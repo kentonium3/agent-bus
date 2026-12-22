@@ -37,7 +37,8 @@ var sliceFourVectors = map[string]string{
 		entry-question-access
 		entry-question-busy
 		entry-seated-mismatch
-		entry-terminal-required`,
+		entry-terminal-required
+		entry-admission`,
 	"hosted.json": `
 		hc-seat-configure-reopen hc-switch-disabled hc-switch-refused hc-switch-unsafe hc-status-reopen hc-hosted-preflight
 		hc-hosted-transport-pairing hc-hosted-pairing-restore hc-launch-lost-reply hc-launch-lookup-reopen hc-hosted-create-closed-control
@@ -86,6 +87,7 @@ var parkedSliceFourVectors = strings.Fields(`
 	entry-question-access
 	entry-question-busy
 	entry-terminal-required
+	entry-admission
 `)
 
 type vectorLocation struct {

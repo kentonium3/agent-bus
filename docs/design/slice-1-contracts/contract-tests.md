@@ -60,6 +60,7 @@ File `vectors/governance.json`, surface `http`, setup `project`.
 | `gov-forbidden-first` | Bearer kind is checked before the body is decoded | `forbidden` | TD-governance, CS-HTTP |
 | `gov-duplicate-role` | Two export entries for one role | `request_invalid` | TD-governance |
 | `gov-export-invalid` | Invalid export names the member | `request_invalid` | TD-governance |
+| `gov-admin-members-refused` | An export with `expiry`, a role `limit` or a role `capacity`, or of version 1 or 2, is planned or published. Both routes refuse before the shape check and name every member and the required version. Expected red until WP05. | `admin_setting_in_export` | D112, FR-009 |
 | `gov-publish-stale` | Publish with a digest that is not the recompiled one | `approval_stale` | TD-governance |
 | `gov-publish-revision` | Publish with a stale expected revision | `state_conflict` | TD-governance |
 | `gov-publish-unknown` | Publish for an unknown project | `not_found` | TD-governance |
@@ -94,6 +95,7 @@ File `vectors/join.json`, surface `http`, setup `project`.
 | `join-approval-gate` | Lead role needs an operator approval bound to this intent before mint | `ok`, `choice_required`, `unchanged`, `state_conflict` | SM-join, mint-guard-2 |
 | `join-ack-unknown` | Acknowledging an unknown intent | `not_found` | SM-join |
 | `join-slot-full` | Mint guard: the role's limit is reached after the choice was presented | `ok`, `choice_required` | mint-guard-3, SM-join |
+| `join-lowered-limit` | The settings file lowers a role's limit below what a pending join was shown. The session that already holds the role keeps working after the restart; the acknowledgement that would add a holder is refused with `limit`, `occupancy` and `source`. The same data is on every mint-guard refusal in `join-slot-full`, the `join-approval-*` and `prj-approve-*` vectors and `roster-available`. Expected red until WP04 (the file is read) and WP07 (the refusal). | `ok`, `choice_required` | D112, FR-014, FR-015 |
 | `join-live-conflict` | Joining again while the conversation's session is live | `ok`, `state_conflict` | SM-session |
 | `join-superseded` | A newer join from the same conversation for another scope supersedes the intent | `ok`, `state_conflict` | SM-join |
 | `join-launch-and-scope` | A launch id with scope is unsupported before the scope rules | `unsupported` | SM-join, F2 |
@@ -368,6 +370,8 @@ File `vectors/cli-local.json`, surface `cli`, setup `root`.
 | `join-late-unscoped-same-hash` | A late unscoped join adopts the pending scoped intent on the same bearer hash | `ok` | FR-010, SM-join |
 | `cl-configure` | controller configure: unchanged, conflict, unsafe root | `unchanged`, `ok`, `state_conflict`, `unsafe_location`, `usage_invalid` | CS-STATUS3 |
 | `cl-run` | controller run: second opener, missing root, clean stop | `busy`, `root_not_found`, `usage_invalid`, `ok` | TD-store-1, reopen |
+| `cl-run-settings-missing` | The controller starts on built-in values when the settings file is absent. `controller run` exits 2 with the file's path and the command that creates it. The root shares the first root's listener, so a controller that skips the check fails to bind instead of serving. Expected red until WP08. | `admin_settings_missing` | D112, FR-003 |
+| `cl-run-settings-invalid` | The controller starts on a file it cannot trust, or stops at the first fault. `controller run` exits 2 and lists every failure by pointer and reason, with the check command. Expected red until WP04 (refusal) and WP08 (command). | `admin_settings_invalid` | D112, FR-002 |
 | `cl-migrate-busy` | controller migrate while the server holds the store | `busy` (exit 2) | TD-store-1, reopen |
 | `cl-migrate-current` | controller migrate after server stop on a current-format (format-3) store | `unchanged` (exit 0), empty steps, null snapshot | TD-store-1, reopen |
 | `cl-install` | install configure: unchanged and unsafe configuration directory | `unchanged`, `unsafe_location`, `usage_invalid` | CS-STATUS3 |
@@ -592,6 +596,7 @@ File `vectors/program.json`, surface `http`, default setup `team`.
 | `program-standing-gone` | An away worker keeps its program standing; past held_until a directive change makes the gone worker's program standing stale while its project standing stays current. Expected red until WP04 (lapse) and WP05 (program standing). | `ok` | FR-003, J2-2, D109 |
 | `program-standing-readd` | A removed and re-added project's sessions follow the program digest, including when the original digest returns | `ok` | FR-005, J-8 |
 | `program-floors` | Program floors are configured, read back by a member through `program.status`, and omitting them restores the floor-free digest | `ok`, `request_invalid` | D104 |
+| `program-floors-refused` | `program.configure` with `floors` configures the program. It is refused with pointer `/floors` and nothing is stored. Expected red until WP05. | `admin_setting_in_export` | D112, FR-009 |
 
 ### Roster selection, offers and cancellation
 

@@ -168,6 +168,9 @@ func checkFrozenPinnedReadTwins(root string) []string {
 				parent[key] = field.old
 			}
 		}
+		if twin.site.id == "prj-approve-stale-role-http" {
+			removeFrozenRoleFull(vector, 8, &failures)
+		}
 		canonical, err := json.Marshal(vector)
 		if err != nil || fmt.Sprintf("%x", sha256.Sum256(canonical)) != twin.baseline {
 			failures = append(failures, fmt.Sprintf("frozen vector %s: content differs from S2 outside the D38 response changes", twin.site.id))
@@ -1210,6 +1213,7 @@ func compareFrozenDocument(label string, old, current map[string]any, readiness,
 		applyFrozenLaunchProofChanges(id, old)
 		applyFrozenSeatLifecycle(id, old)
 		applyFrozenAwayResume(id, old)
+		applyFrozenAdminSettings(id, old)
 	}
 	applyFrozenApprovalChanges(label, old)
 	oldSteps := frozenArray(old["steps"])
@@ -1397,11 +1401,12 @@ func applyFrozenLeaseExpiryChanges(id string, vector map[string]any) {
 }
 
 // These D53 fixtures replace the shared setup for the frozen lease vectors.
+// D112 adds the settings fixture value to the project fixture.
 func checkFrozenLeaseExpiryFixtures(fixtures map[string]map[string]any, failures *[]string) {
 	for _, fixture := range []struct {
 		path, want string
 	}{
-		{"vectors/fixtures/lease-expiry-project.json", "0f034c0fa9ca90ace1a1902b3e56ee541425d71da9f6384361f9f7c6666c5051"},
+		{"vectors/fixtures/lease-expiry-project.json", "1992a6856c7f1679d6e094321c122277bbd5c38693100e36d0f99f8e7037129e"},
 		{"vectors/fixtures/lease-expiry-team.json", "be5b7aae6d185d9fda8b74425b4e0ccd9f6989c4aa5e39c1d3de59870fbb4e29"},
 	} {
 		raw, err := json.Marshal(fixtures[fixture.path])
@@ -1801,5 +1806,82 @@ func applyFrozenAwayCounter(value any) {
 		for _, child := range node {
 			applyFrozenAwayCounter(child)
 		}
+	}
+}
+
+// D112 moves timers, limits, capacities and floors to the settings file. These
+// frozen vectors gain the settings fixture value for what their own
+// publication states, and the mint-guard refusals gain the limit, the
+// occupancy and who sets it. Nothing else in them changes.
+var frozenAdminSettings = func() map[string]string {
+	const other = `{"projects":{"example-other":{"role_limits":{"worker":3},"role_capacity":{"worker":2}}}}`
+	return map[string]string{
+		"attach-readiness-timing":     `{"projects":{"example-readiness-timing":{"observation_interval_seconds":4,"role_limits":{"worker":3},"role_capacity":{"worker":2}}}}`,
+		"msg-delivery-other-project":  other,
+		"msg-recipient-project-scope": other,
+		"msg-send-membership-switch":  other,
+		"work-assign-lead-only":       other,
+	}
+}()
+
+var frozenRoleFullSteps = map[string]int{"join-slot-full": 4, "join-approval-kept-on-slot-failure": 6, "roster-available": 11}
+
+var frozenRoleFull = map[string]any{"limit": json.Number("1"), "occupancy": json.Number("1"), "source": "admin_settings"}
+
+func applyFrozenAdminSettings(id string, vector map[string]any) {
+	if raw, ok := frozenAdminSettings[id]; ok {
+		decoder := json.NewDecoder(strings.NewReader(raw))
+		decoder.UseNumber()
+		var value map[string]any
+		if err := decoder.Decode(&value); err != nil {
+			panic(err)
+		}
+		vector["admin_settings"] = value
+	}
+	if index, ok := frozenRoleFullSteps[id]; ok {
+		for member, value := range frozenRoleFull {
+			addFrozenField(vector, index, "/expect/body/data/"+member, value)
+		}
+	}
+}
+
+// removeFrozenRoleFull takes the D112 members off a digest-pinned vector.
+func removeFrozenRoleFull(vector map[string]any, index int, failures *[]string) {
+	for member, want := range frozenRoleFull {
+		data, key := frozenStepField(vector, index, "/expect/body/data/"+member)
+		if !reflect.DeepEqual(data[key], want) {
+			*failures = append(*failures, fmt.Sprintf("frozen vector step %d /expect/body/data/%s: missing D112 value", index, member))
+		}
+		delete(data, key)
+	}
+}
+
+// Risk: the D112 allowance hides another change to a frozen vector.
+func TestFrozenAdminSettingsRejectsOtherChanges(t *testing.T) {
+	root, err := load.FindModuleRoot(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failures []string
+	before, _ := frozenDocuments(filepath.Join(root, "internal", "contracttest", "gates", "testdata", "pre-slice-2"), true, &failures)
+	after, _ := frozenDocuments(filepath.Join(root, sliceOne), false, &failures)
+	if len(failures) != 0 {
+		t.Fatal(failures)
+	}
+	const settings, full = "work-assign-lead-only", "join-slot-full"
+	projects := after[settings]["admin_settings"].(map[string]any)["projects"].(map[string]any)
+	projects["example-other"].(map[string]any)["role_limits"].(map[string]any)["worker"] = json.Number("4")
+	replaceFrozenField(after[full], 4, "/expect/body/data/occupancy", json.Number("1"), json.Number("2"))
+	replaceFrozenField(after[full], 4, "/expect/status", json.Number("409"), json.Number("200"))
+	compareFrozenDocument("frozen vector "+settings, before[settings], after[settings], false, true, true, &failures)
+	compareFrozenDocument("frozen vector "+full, before[full], after[full], false, true, true, &failures)
+	slices.Sort(failures)
+	want := []string{
+		"frozen vector " + full + " step 4 /expect/body/data/occupancy: value changed",
+		"frozen vector " + full + " step 4 /expect/status: value changed",
+		"frozen vector " + settings + " /admin_settings/projects/example-other/role_limits/worker: value changed",
+	}
+	if !slices.Equal(failures, want) {
+		t.Fatalf("failures = %q, want %q", failures, want)
 	}
 }

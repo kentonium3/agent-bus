@@ -728,3 +728,13 @@ entry-seated-mismatch
 entry-terminal-required
 entry-unready
 entry-wake-questions
+# admin settings (D112)
+cl-run-settings-invalid
+cl-run-settings-missing
+entry-admission
+gov-admin-members-refused
+join-lowered-limit
+program-floors-refused
+settings-check-invalid
+svc-start-settings-invalid
+svc-start-settings-missing

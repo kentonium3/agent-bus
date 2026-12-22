@@ -1854,6 +1854,54 @@
         }
       ],
       "note": "Run each named case through the public surface in an isolated fixture. WP04 owns the candidate check. Expected red until WP04."
+    },
+    {
+      "id": "entry-admission",
+      "title": "Count reservations and late redemptions against the role limit",
+      "cites": [
+        "D112",
+        "FR-014",
+        "FR-015"
+      ],
+      "ci": false,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "reserved-slot": {
+                  "given": "A role with limit 1, no holder, and an unexpired launch reservation for it",
+                  "when": "Another conversation joins the role through an ordinary join and acknowledges",
+                  "expect": "choice_required with limit 1, occupancy 1 and source admin_settings. The reservation is unchanged."
+                },
+                "expired-reservation": {
+                  "given": "The same reservation, past its join deadline and never bound",
+                  "when": "Another conversation joins the role and acknowledges",
+                  "expect": "ok. The role has one holder."
+                },
+                "late-redemption-full": {
+                  "given": "A launch whose join deadline passed, and another conversation now holding the role's only slot",
+                  "when": "The launched conversation joins with its launch id",
+                  "expect": "state_conflict with reason role_full, the seat, limit 1, occupancy 1, source admin_settings and the command agent-bus seat status --seat <seat>. Seat, launch and sessions are unchanged."
+                },
+                "late-redemption-room": {
+                  "given": "The same refused launch, after the holder leaves",
+                  "when": "The launched conversation joins again with the same launch id",
+                  "expect": "ok. The session is bound to the seat."
+                },
+                "retained-slot": {
+                  "given": "Two sessions hold a role whose limit is then lowered to 1",
+                  "when": "One of them resumes its seat and the other rejoins from its own conversation",
+                  "expect": "ok for both. Neither is compared with the limit."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Run each named case through the public surface in an isolated fixture. WP07 owns the candidate check. Expected red until WP07."
     }
   ]
 }

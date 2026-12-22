@@ -3,6 +3,18 @@
   "fixture": "wake-two-projects",
   "title": "Team with an additional session in a different project",
   "extends": "team",
+  "admin_settings": {
+    "projects": {
+      "other-project": {
+        "role_limits": {
+          "worker": 3
+        },
+        "role_capacity": {
+          "worker": 2
+        }
+      }
+    }
+  },
   "steps": [
     {
       "http": {
