@@ -162,11 +162,11 @@
       "shell_pid": 269592,
       "shell_pid_created_at": "1797935302.4",
       "subtasks": {
-        "T017": "planned",
-        "T018": "planned",
-        "T019": "planned",
-        "T020": "planned",
-        "T021": "planned"
+        "T017": "done",
+        "T018": "done",
+        "T019": "done",
+        "T020": "done",
+        "T021": "done"
       }
     },
     "WP05": {
@@ -263,7 +263,8 @@
       "last_transition_at": "2026-12-21T23:25:15.289414+00:00",
       "notes": [
         "- 2026-12-22T00:11:29Z – unknown – README.md still says a capacity proposal changes nothing until the project policy is changed. Correct it with the other documentation (it isn't in owned_files; record the edit).",
-        "- 2026-12-22T08:11:55Z – lab-worker-g – Lead's instruction (bus m-1ydeomokt572wgqna984tqzekv): correct docs/design/admin-settings.md in this PR. In the settings table, the \"owning change\" of the away hold and resume window row (line 40) and of the #114 wait caps row becomes agent-bus#296, and the \"Groups\" sentence near line 92 changes to match. This mission does not add those windows as settings; #296 does, after this mission merges. The file is on main; edit it after main is merged in.\nAlso: slice-1 README suite and vector counts are stale (says 261); run the full vector gate for every changed slice."
+        "- 2026-12-22T08:11:55Z – lab-worker-g – Lead's instruction (bus m-1ydeomokt572wgqna984tqzekv): correct docs/design/admin-settings.md in this PR. In the settings table, the \"owning change\" of the away hold and resume window row (line 40) and of the #114 wait caps row becomes agent-bus#296, and the \"Groups\" sentence near line 92 changes to match. This mission does not add those windows as settings; #296 does, after this mission merges. The file is on main; edit it after main is merged in.\nAlso: slice-1 README suite and vector counts are stale (says 261); run the full vector gate for every changed slice.",
+        "- 2026-12-22T10:38:31Z – lab-worker-g – Lead's instruction (bus m-m81urmx17kfakwoouuipn5aeba): main is merged once, into feat/admin-settings, after consolidate and before the whole-diff review; then every gate is rerun. docs/design/admin-settings.md exists only on main, so its agent-bus#296 corrections are made after that merge, not in this package. Main now includes the declared-wait caps (#302, row D108): they stay constants, which #296 moves later."
       ]
     }
   }
