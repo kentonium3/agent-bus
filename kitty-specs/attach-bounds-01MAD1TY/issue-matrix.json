@@ -37,7 +37,7 @@
       "wp": null
     },
     "#234": {
-      "evidence_ref": "Contract in WP01 (d204015d); behaviour in WP03.",
+      "evidence_ref": "Contract in WP01 (d204015d); behaviour in WP03 (56318fe5): stale, already-confirmed and not-consumed answers are reported. Tests and vectors passed at lane-c c5b7c12a.",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -45,7 +45,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "attach --channel-nonce cannot report a stale or unconsumed answer",
-      "verdict": "in-mission",
+      "verdict": "fixed",
       "wp": "WP03"
     },
     "#241": {
