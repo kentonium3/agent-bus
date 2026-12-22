@@ -6499,7 +6499,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000026"
+                  "owner_session": "s-example0000000000000000026",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -6508,7 +6510,8 @@
             },
             "ignore": [
               "/data/commitment/generation",
-              "/data/commitment/ladder/clock_start"
+              "/data/commitment/ladder/clock_start",
+              "/data/commitment/next_due_at"
             ],
             "bind": {
               "/data/commitment/id": "cm.cli",
@@ -6582,7 +6585,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000020"
+                  "owner_session": "s-example0000000000000000020",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -6591,7 +6596,8 @@
             },
             "ignore": [
               "/data/commitment/generation",
-              "/data/commitment/ladder/clock_start"
+              "/data/commitment/ladder/clock_start",
+              "/data/commitment/next_due_at"
             ],
             "bind": {
               "/data/commitment/id": "cm.cli.op",
@@ -6668,7 +6674,18 @@
                       "step": null
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000026"
+                    "owner_session": "s-example0000000000000000026",
+                    "next_stage": "quiet",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.keep",
+                        "command": "agent-bus commitment keep --conversation example-conv-reviewer --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--evidence-ref"
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
@@ -6683,7 +6700,8 @@
             },
             "ignore": [
               "/data/commitments/0/generation",
-              "/data/commitments/0/ladder/clock_start"
+              "/data/commitments/0/ladder/clock_start",
+              "/data/commitments/0/next_due_at"
             ],
             "vars": {
               "/data/commitments/0/id": "cm.cli",
@@ -6694,7 +6712,10 @@
               "/data/commitments/0/owner_session": "reviewer.session",
               "/scope/session": "reviewer.session"
             },
-            "exit": 0
+            "exit": 0,
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment keep --conversation example-conv-reviewer --commitment {cm.cli}"
+            }
           },
           "note": "A member reads one commitment through the CLI."
         },
@@ -6758,7 +6779,25 @@
                       "step": null
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000020"
+                    "owner_session": "s-example0000000000000000020",
+                    "next_stage": "quiet",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --commitment cm-example0000000000000000002",
+                        "needs": [
+                          "--reason"
+                        ]
+                      },
+                      {
+                        "operation": "commitment.pause",
+                        "command": "agent-bus commitment pause --commitment cm-example0000000000000000002",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
@@ -6772,7 +6811,8 @@
             },
             "ignore": [
               "/data/commitments/0/generation",
-              "/data/commitments/0/ladder/clock_start"
+              "/data/commitments/0/ladder/clock_start",
+              "/data/commitments/0/next_due_at"
             ],
             "vars": {
               "/data/commitments/0/id": "cm.cli.op",
@@ -6780,7 +6820,11 @@
               "/data/commitments/0/updated_at": "cm.cli.op.created_at",
               "/data/commitments/0/owner_session": "lead.session"
             },
-            "exit": 0
+            "exit": 0,
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --commitment {cm.cli.op}",
+              "/data/commitments/0/actions/1/command": "agent-bus commitment pause --commitment {cm.cli.op}"
+            }
           },
           "note": "Risk: the operator read loses --project. The operator reads by project and id."
         },
@@ -6850,7 +6894,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000026"
+                  "owner_session": "s-example0000000000000000026",
+                  "next_stage": "abandoned",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -6861,7 +6907,8 @@
               "/data/commitment/generation",
               "/data/commitment/ladder/clock_start",
               "/data/commitment/updated_at",
-              "/data/commitment/pause/since"
+              "/data/commitment/pause/since",
+              "/data/commitment/next_due_at"
             ],
             "vars": {
               "/data/commitment/id": "cm.cli",
@@ -6933,7 +6980,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000026"
+                  "owner_session": "s-example0000000000000000026",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -6943,7 +6992,8 @@
             "ignore": [
               "/data/commitment/generation",
               "/data/commitment/ladder/clock_start",
-              "/data/commitment/updated_at"
+              "/data/commitment/updated_at",
+              "/data/commitment/next_due_at"
             ],
             "vars": {
               "/data/commitment/id": "cm.cli",
@@ -7134,6 +7184,962 @@
           "note": "Risk: withdraw without --conversation picks a session bearer. The operator withdraws by id alone."
         }
       ]
+    },
+    {
+      "id": "wait-cli",
+      "title": "Wait and event commands bind their arguments, identity and deadlines to the public operations",
+      "cites": [
+        "FR-004",
+        "FR-006",
+        "FR-007",
+        "FR-010",
+        "NFR-001",
+        "D108"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/commitment/create",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-end-01",
+            "body": {
+              "schema_version": 1,
+              "owner_role": "reviewer",
+              "statement": "Example statement: keep the example release moving.",
+              "tracks": [
+                "ref-a"
+              ]
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.commitment.create.request:1",
+          "note": "Use a known commitment to check the operator form of --commitment.",
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.commitment.create.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.create",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "commitment": {
+                  "id": "cm-example0000000000000000001",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "commitment.create",
+                    "actor": "s-example0000000000000000020"
+                  },
+                  "project": "example-project",
+                  "owner": {
+                    "role": "reviewer"
+                  },
+                  "statement": "Example statement: keep the example release moving.",
+                  "tracks": [
+                    "ref-a"
+                  ],
+                  "created_by": "s-example0000000000000000020",
+                  "state": "active",
+                  "pause": null,
+                  "last_progress_at": null,
+                  "ladder": {
+                    "stage": "none",
+                    "episode": 0,
+                    "clock_start": "2000-01-01T00:00:00.000Z",
+                    "due_at": null,
+                    "entered_at": null,
+                    "owner_prompt": null,
+                    "owner_unreachable": false,
+                    "lead_alert": null,
+                    "step": null
+                  },
+                  "end": null,
+                  "owner_session": "s-example0000000000000000026",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/commitment/ladder/clock_start",
+              "/data/commitment/next_due_at"
+            ],
+            "bind": {
+              "/data/commitment/id": "cm.one",
+              "/data/commitment/created_at": "cm.one.created_at",
+              "/data/commitment/generation": "cm.one.generation"
+            },
+            "vars": {
+              "/data/commitment/created_by": "lead.session",
+              "/data/commitment/owner_session": "reviewer.session",
+              "/data/commitment/last_change/actor": "lead.session",
+              "/data/commitment/updated_at": "cm.one.created_at"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/work/assign",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-defer-assign",
+            "body": {
+              "schema_version": 1,
+              "assignee": "s-example0000000000000000023",
+              "subject": "Example task",
+              "body": "Example work."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.assign.request:1",
+          "subst": {
+            "/http/body/assignee": "worker.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.work.assign.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.assign",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000054",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "request",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000023"
+                  ],
+                  "subject": "Example task",
+                  "body": "Example work.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "delivery": {
+                  "id": "d-example0000000000000000055",
+                  "recipient": "s-example0000000000000000023"
+                },
+                "obligation": {
+                  "request": "m-example0000000000000000054",
+                  "assignee": "s-example0000000000000000023",
+                  "requester": "s-example0000000000000000020",
+                  "state": "open",
+                  "reply": null,
+                  "delivery": {
+                    "id": "d-example0000000000000000055",
+                    "consumption": "pending",
+                    "handover": "not_handed"
+                  }
+                },
+                "effects": [
+                  {
+                    "kind": "message",
+                    "target": "m-example0000000000000000054",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "delivery",
+                    "target": "d-example0000000000000000055",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "obligation",
+                    "target": "m-example/s-example",
+                    "result": "applied"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.r",
+              "/data/delivery/id": "d.r"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/delivery/recipient": "worker.session",
+              "/data/obligation/request": "m.r",
+              "/data/obligation/assignee": "worker.session",
+              "/data/obligation/requester": "lead.session",
+              "/data/obligation/delivery/id": "d.r",
+              "/data/effects/0/target": "m.r",
+              "/data/effects/1/target": "d.r"
+            },
+            "templates": {
+              "/data/effects/2/target": "{m.r}/{worker.session}"
+            }
+          },
+          "note": "Give the worker a request so --request can be checked without supplying its delivery."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/work/begin",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-defer-begin",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000055"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.begin.request:1",
+          "subst": {
+            "/http/body/delivery": "d.r"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.work.begin.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.begin",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "delivery": {
+                  "id": "d-example0000000000000000055",
+                  "message": "m-example0000000000000000054",
+                  "recipient": "s-example0000000000000000023",
+                  "consumption": "leased",
+                  "handover": "not_handed",
+                  "claim_epoch": 1,
+                  "handover_epoch": 0,
+                  "effect_key": "0000000000000000000000000000000000000000000000000000000000000038",
+                  "evidence": [],
+                  "external_effect": null,
+                  "updated_at": "2000-01-01T00:00:00.000Z"
+                },
+                "session": {
+                  "id": "s-example0000000000000000023",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "working",
+                  "presence": "working",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "current": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/delivery/effect_key",
+              "/data/delivery/updated_at",
+              "/data/session/lease_deadline"
+            ],
+            "vars": {
+              "/data/delivery/id": "d.r",
+              "/data/delivery/message": "m.r",
+              "/data/delivery/recipient": "worker.session",
+              "/data/session/id": "worker.session",
+              "/data/session/agent": "worker.agent"
+            }
+          },
+          "note": "Begin the request so its leased delivery can be resolved from the worker’s session."
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "wait",
+              "declare",
+              "--conversation",
+              "example-conv-worker",
+              "--request",
+              "m-example0000000000000000054",
+              "--on",
+              "external",
+              "--ref",
+              "ci:run-1",
+              "--reason",
+              "Waiting for the named event.",
+              "--deadline",
+              "+25h",
+              "--json"
+            ]
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "refused",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
+              "data": {
+                "pointer": "/deadline",
+                "reason": "deadline_too_far",
+                "latest_deadline": "2000-01-01T00:00:00.000Z"
+              },
+              "next_step": {
+                "text": "Correct the member named by data.pointer, then send again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "exit": 2,
+            "bind": {
+              "/data/latest_deadline": "offered.cli"
+            }
+          },
+          "note": "The worker receives a deadline it can use when its relative deadline exceeds the external wait cap.",
+          "subst": {
+            "/cli/argv/6": "m.r"
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "wait",
+              "declare",
+              "--conversation",
+              "example-conv-worker",
+              "--request",
+              "m-example0000000000000000054",
+              "--on",
+              "external",
+              "--ref",
+              "ci:run-1",
+              "--reason",
+              "Waiting for the named event.",
+              "--deadline",
+              "2000-01-01T00:00:00.000Z",
+              "--json"
+            ]
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "id": "wt-example0000000000000000001",
+                  "project": "example-project",
+                  "subject": {
+                    "request": "m-example0000000000000000054",
+                    "delivery": "d-example0000000000000000055"
+                  },
+                  "awaited": {
+                    "kind": "external",
+                    "ref": "ci:run-1"
+                  },
+                  "reason": "Waiting for the named event.",
+                  "declared_by": {
+                    "role": "worker"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "exit": 0,
+            "bind": {
+              "/data/wait/id": "wt.req",
+              "/data/wait/declared_at": "wt.req.at"
+            },
+            "vars": {
+              "/data/wait/deadline": "offered.cli",
+              "/data/wait/spell_start": "wt.req.at",
+              "/data/wait/subject/request": "m.r",
+              "/data/wait/subject/delivery": "d.r"
+            }
+          },
+          "note": "A fresh declaration with the offered deadline returns the held request and its resolved delivery.",
+          "subst": {
+            "/cli/argv/6": "m.r",
+            "/cli/argv/14": "offered.cli"
+          }
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "dl.renew",
+              "offset_seconds": 10800
+            }
+          },
+          "note": "Measure the expected deadline against the fixture clock."
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "wait",
+              "renew",
+              "--conversation",
+              "example-conv-worker",
+              "--wait",
+              "wt-example0000000000000000001",
+              "--deadline",
+              "2000-01-01T00:00:00.000Z",
+              "--json"
+            ]
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.wait.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.renew",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "id": "wt-example0000000000000000001",
+                  "project": "example-project",
+                  "subject": {
+                    "request": "m-example0000000000000000054",
+                    "delivery": "d-example0000000000000000055"
+                  },
+                  "awaited": {
+                    "kind": "external",
+                    "ref": "ci:run-1"
+                  },
+                  "reason": "Waiting for the named event.",
+                  "declared_by": {
+                    "role": "worker"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "renewals": 1,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "exit": 0,
+            "vars": {
+              "/data/wait/deadline": "dl.renew",
+              "/data/wait/spell_start": "wt.req.at",
+              "/data/wait/subject/request": "m.r",
+              "/data/wait/subject/delivery": "d.r",
+              "/data/wait/id": "wt.req",
+              "/data/wait/declared_at": "wt.req.at"
+            }
+          },
+          "note": "The session renewal maps --wait to the wait id and keeps an absolute timestamp intact.",
+          "subst": {
+            "/cli/argv/6": "wt.req",
+            "/cli/argv/8": "dl.renew"
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "wait",
+              "clear",
+              "--conversation",
+              "example-conv-worker",
+              "--wait",
+              "wt-example0000000000000000001",
+              "--reason",
+              "Checks are no longer needed.",
+              "--json"
+            ]
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.wait.clear.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.clear",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "id": "wt-example0000000000000000001",
+                  "project": "example-project",
+                  "subject": {
+                    "request": "m-example0000000000000000054",
+                    "delivery": "d-example0000000000000000055"
+                  },
+                  "awaited": {
+                    "kind": "external",
+                    "ref": "ci:run-1"
+                  },
+                  "reason": "Waiting for the named event.",
+                  "declared_by": {
+                    "role": "worker"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "renewals": 1,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "cleared",
+                  "end": {
+                    "at": "2000-01-01T00:00:00.000Z",
+                    "by": "worker",
+                    "reason": "Checks are no longer needed."
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "exit": 0,
+            "bind": {
+              "/data/wait/end/at": "wt.req.end"
+            },
+            "vars": {
+              "/data/wait/deadline": "dl.renew",
+              "/data/wait/spell_start": "wt.req.at",
+              "/data/wait/subject/request": "m.r",
+              "/data/wait/subject/delivery": "d.r",
+              "/data/wait/id": "wt.req",
+              "/data/wait/declared_at": "wt.req.at"
+            }
+          },
+          "note": "The holder’s optional reason reaches the terminal view.",
+          "subst": {
+            "/cli/argv/6": "wt.req"
+          }
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "dl.op",
+              "offset_seconds": 3600
+            }
+          },
+          "note": "Measure the expected deadline against the fixture clock."
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "wait",
+              "declare",
+              "--project",
+              "example-project",
+              "--commitment",
+              "cm-example0000000000000000001",
+              "--on",
+              "operator",
+              "--ref",
+              "decision:design-x",
+              "--reason",
+              "Waiting for the named event.",
+              "--deadline",
+              "2000-01-01T00:00:00.000Z",
+              "--json"
+            ]
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "id": "wt-example0000000000000000002",
+                  "project": "example-project",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000001"
+                  },
+                  "awaited": {
+                    "kind": "operator",
+                    "ref": "decision:design-x"
+                  },
+                  "reason": "Waiting for the named event.",
+                  "declared_by": "operator",
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "exit": 0,
+            "bind": {
+              "/data/wait/id": "wt.decision",
+              "/data/wait/declared_at": "wt.decision.at"
+            },
+            "vars": {
+              "/data/wait/deadline": "dl.op",
+              "/data/wait/spell_start": "wt.decision.at",
+              "/data/wait/subject/commitment": "cm.one"
+            }
+          },
+          "note": "The operator selects a project explicitly and the decision reference stays under awaited.",
+          "subst": {
+            "/cli/argv/6": "cm.one",
+            "/cli/argv/14": "dl.op"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "wait",
+              "renew",
+              "--project",
+              "example-project",
+              "--wait",
+              "wt-example0000000000000000002",
+              "--deadline",
+              "+96h",
+              "--json"
+            ]
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.wait.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.renew",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "id": "wt-example0000000000000000002",
+                  "project": "example-project",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000001"
+                  },
+                  "awaited": {
+                    "kind": "operator",
+                    "ref": "decision:design-x"
+                  },
+                  "reason": "Waiting for the named event.",
+                  "declared_by": "operator",
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "exit": 0,
+            "vars": {
+              "/data/wait/spell_start": "wt.decision.at",
+              "/data/wait/subject/commitment": "cm.one",
+              "/data/wait/id": "wt.decision",
+              "/data/wait/declared_at": "wt.decision.at"
+            },
+            "bind": {
+              "/data/wait/deadline": "wt.decision.extended_deadline"
+            }
+          },
+          "note": "The operator’s relative extension passes the public limit without counting as a session renewal.",
+          "subst": {
+            "/cli/argv/6": "wt.decision"
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "wait",
+              "list",
+              "--conversation",
+              "example-conv-worker",
+              "--kind",
+              "operator",
+              "--state",
+              "all",
+              "--json"
+            ]
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.wait.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.list",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "items": [
+                  {
+                    "id": "wt-example0000000000000000002",
+                    "project": "example-project",
+                    "subject": {
+                      "commitment": "cm-example0000000000000000001"
+                    },
+                    "awaited": {
+                      "kind": "operator",
+                      "ref": "decision:design-x"
+                    },
+                    "reason": "Waiting for the named event.",
+                    "declared_by": "operator",
+                    "declared_at": "2000-01-01T00:00:00.000Z",
+                    "deadline": "2000-01-01T00:00:00.000Z",
+                    "renewals": 0,
+                    "spell_start": "2000-01-01T00:00:00.000Z",
+                    "state": "open",
+                    "end": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "exit": 0,
+            "vars": {
+              "/data/items/0/deadline": "wt.decision.extended_deadline",
+              "/data/items/0/declared_at": "wt.decision.at",
+              "/data/items/0/spell_start": "wt.decision.at",
+              "/data/items/0/subject/commitment": "cm.one",
+              "/data/items/0/id": "wt.decision",
+              "/scope/session": "worker.session"
+            }
+          },
+          "note": "The session list sends both query filters and returns a scoped queue."
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "wait",
+              "list",
+              "--json"
+            ]
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.wait.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.list",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "items": [
+                  {
+                    "id": "wt-example0000000000000000002",
+                    "project": "example-project",
+                    "subject": {
+                      "commitment": "cm-example0000000000000000001"
+                    },
+                    "awaited": {
+                      "kind": "operator",
+                      "ref": "decision:design-x"
+                    },
+                    "reason": "Waiting for the named event.",
+                    "declared_by": "operator",
+                    "declared_at": "2000-01-01T00:00:00.000Z",
+                    "deadline": "2000-01-01T00:00:00.000Z",
+                    "renewals": 0,
+                    "spell_start": "2000-01-01T00:00:00.000Z",
+                    "state": "open",
+                    "end": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443"
+              }
+            },
+            "exit": 0,
+            "vars": {
+              "/data/items/0/deadline": "wt.decision.extended_deadline",
+              "/data/items/0/declared_at": "wt.decision.at",
+              "/data/items/0/spell_start": "wt.decision.at",
+              "/data/items/0/subject/commitment": "cm.one",
+              "/data/items/0/id": "wt.decision"
+            }
+          },
+          "note": "With no project or conversation the operator can list all open waits."
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "wait",
+              "clear",
+              "--project",
+              "example-project",
+              "--wait",
+              "wt-example0000000000000000002",
+              "--decision-ref",
+              "decision:approved",
+              "--json"
+            ]
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.wait.clear.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.clear",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "id": "wt-example0000000000000000002",
+                  "project": "example-project",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000001"
+                  },
+                  "awaited": {
+                    "kind": "operator",
+                    "ref": "decision:design-x"
+                  },
+                  "reason": "Waiting for the named event.",
+                  "declared_by": "operator",
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "met",
+                  "end": {
+                    "at": "2000-01-01T00:00:00.000Z",
+                    "by": "operator",
+                    "decision_ref": "decision:approved"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "exit": 0,
+            "bind": {
+              "/data/wait/end/at": "wt.decision.end"
+            },
+            "vars": {
+              "/data/wait/deadline": "wt.decision.extended_deadline",
+              "/data/wait/spell_start": "wt.decision.at",
+              "/data/wait/subject/commitment": "cm.one",
+              "/data/wait/id": "wt.decision",
+              "/data/wait/declared_at": "wt.decision.at"
+            }
+          },
+          "note": "The operator’s decision reference marks the wait met and appears in the result.",
+          "subst": {
+            "/cli/argv/6": "wt.decision"
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "event",
+              "report",
+              "--conversation",
+              "example-conv-worker",
+              "--ref",
+              "ci:run-1",
+              "--json"
+            ]
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.event.report.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "event.report",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "ref": "ci:run-1",
+                "met": []
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "exit": 0
+          },
+          "note": "Event report maps --ref to the top-level ref and returns an explicit empty match list for the cleared wait."
+        }
+      ],
+      "ci": true
     }
   ]
 }

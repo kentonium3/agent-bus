@@ -1,9 +1,12 @@
 package messaging
 
 import (
+	"time"
+
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
 // relatedParty resolves the other party without revealing requests
@@ -84,7 +87,9 @@ func (s *Service) sendRelated(c *op.Call, sender core.SessionView, request sendR
 	}
 	result, err := s.publishRelated(c, request.RelatesTo.Request, sender, request.Kind, request.Subject, request.Body)
 	if err == nil && sender.ID == d.Recipient && request.Kind == "progress" && d.Consumption == "leased" {
-		err = s.onActivity(c, &d)
+		if err = s.onActivity(c, &d); err == nil {
+			result.Data.(data)["progress_recorded_for"] = data{"request": request.RelatesTo.Request}
+		}
 	}
 	return result, err
 }
@@ -123,10 +128,15 @@ func (s *Service) publishRelated(c *op.Call, request string, sender core.Session
 // onActivity starts a new inactivity episode in the same transaction and
 // ends any recorded stall; begin (including from stalled) and progress use it.
 func (s *Service) onActivity(c *op.Call, d *deliveryRecord) error {
-	d.LastActivityAt = contract.FormatTime(c.Now)
+	return s.recordActivity(c.Tx, d, c.Now)
+}
+
+// recordActivity is onActivity for a wait met at at, which has no call.
+func (s *Service) recordActivity(tx *storage.Tx, d *deliveryRecord, at time.Time) error {
+	d.LastActivityAt = contract.FormatTime(at)
 	d.EpisodeSeq, d.Stall = d.episode()+1, nil
-	if err := s.saveDeliveryAndStamp(c.Tx, d); err != nil {
+	if err := s.saveDeliveryAndStamp(tx, d); err != nil {
 		return err
 	}
-	return s.armInactive(c.Tx, *d)
+	return s.armInactive(tx, *d)
 }

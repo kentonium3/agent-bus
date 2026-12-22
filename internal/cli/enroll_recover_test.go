@@ -90,7 +90,7 @@ func TestEnrollRecoverKeepsEarlierSessionAttempt(t *testing.T) {
 		}
 		exit, raw, _ := wpMain(t, "", args...)
 		if exit != 3 {
-			t.Fatalf("acknowledgement was not left uncertain: exit %d, output %s", exit, raw)
+			t.Fatalf("acknowledgement was not left uncertain: exit %d", exit)
 		}
 		return wpAttempt(t, f.local, raw)
 	}
@@ -321,7 +321,7 @@ func TestEnrollRecoverSettlesOnlyConclusiveRefusals(t *testing.T) {
 		}
 		exit, raw, _ := wpMain(t, "", "governance", "acknowledge", "--conversation", wpConversation, "--digest", strings.Repeat("a", 64), "--intent", wpIntent)
 		if exit != 3 {
-			t.Fatalf("acknowledgement was not left uncertain: exit %d, output %s", exit, raw)
+			t.Fatalf("acknowledgement was not left uncertain: exit %d", exit)
 		}
 		return f, wpAttempt(t, f.local, raw), &acks
 	}
@@ -446,6 +446,36 @@ func TestEnrollRecoverSettlesOnlyConclusiveRefusals(t *testing.T) {
 		sent := *acks
 		if handled, err := recover(); handled || err != nil || *acks != sent {
 			t.Fatalf("a later caller found a record or sent a request: handled=%t, %d sent: %v", handled, *acks-sent, err)
+		}
+		bearerKept(t, f)
+	})
+
+	// Risk: while enrolment waits for the attempt lock, a discard marks the record and stops before
+	// deleting it. Enrolment then sends the request that the discard gave up, or finishes the discard itself.
+	t.Run("record_marked_before_the_lock", func(t *testing.T) {
+		f, a, acks := start(t, func() (int, []byte) {
+			return 200, wpOK("governance.acknowledge", wpAckResult(wpSessionView(wpSession, "idle")))
+		})
+		c := NewClient(f.local, nil)
+		var marked []byte
+		t.Cleanup(func() { crashPoint = nil })
+		crashPoint = func(step string) {
+			if step != "chosen" {
+				return
+			}
+			crashPoint = nil
+			err := c.writeRecord(&a, "discarded")
+			if marked, _ = os.ReadFile(f.local.attemptFile(a.Ref)); err != nil || len(marked) == 0 {
+				t.Errorf("the record was not marked: %v", err)
+			}
+		}
+		_, handled, err := c.enrollRecover(t.Context(), wpConversation, rerun)
+		refusal, ok := errors.AsType[*contract.Refusal](err)
+		if !handled || !ok || refusal.Code != contract.CodeBusy || refusal.Command != rerun || requests != 1 || *acks != 1 {
+			t.Fatalf("enrolment did not stop with busy and the rerun command, or sent a request (%d requests): handled=%t: %v", requests, handled, err)
+		}
+		if kept, err := os.ReadFile(f.local.attemptFile(a.Ref)); err != nil || len(marked) == 0 || !bytes.Equal(kept, marked) {
+			t.Fatalf("enrolment changed the marked record: %v", err)
 		}
 		bearerKept(t, f)
 	})

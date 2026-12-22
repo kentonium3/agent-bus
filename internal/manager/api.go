@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
@@ -67,7 +68,6 @@ type Scheduler interface {
 // Members is membership's narrow read surface for commitment authority and owners.
 type Members interface {
 	Session(tx *storage.Tx, id string) (core.SessionView, bool, error)
-	EffectiveStanding(tx *storage.Tx, sessionID string) (current bool, grants []string, err error)
 	CurrentLead(tx *storage.Tx, sessionID, project string, at time.Time) (bool, error)
 	OwnerSession(tx *storage.Tx, project, role, seat string, at time.Time) (session string, live, known bool, err error)
 }
@@ -81,18 +81,31 @@ type Policy interface {
 	ProgramFloors(tx *storage.Tx, project string) (unresponsiveWindows, leadAbsentSeconds int, err error)
 }
 
-// Work is messaging's narrow read for lead absence: an open obligation in the project.
+// Work reads project-scoped requests for lead absence and declared waits.
 type Work interface {
 	OpenWork(tx *storage.Tx, project string) (bool, error)
+	RequestInProject(tx *storage.Tx, project, request string) (bool, error)
+	RequestEnded(tx *storage.Tx, request, session string) (ended bool, view string, err error)
+}
+
+// Requests is messaging's side of a request-subject wait.
+type Requests interface {
+	Holder(tx *storage.Tx, request, session string) (delivery, seat string, leasedOpen bool, err error)
+	Leased(tx *storage.Tx, delivery string) (seat, role string, leasedOpen bool, err error)
+	Suspend(tx *storage.Tx, delivery string) error
+	Resume(tx *storage.Tx, delivery string, from time.Time, met bool) error
+	Raise(tx *storage.Tx, delivery string, at time.Time) error
 }
 
 type Deps struct {
-	Publisher Publisher
-	Leads     Leads
-	Members   Members
-	Policy    Policy
-	Work      Work
-	Operator  OperatorChannel // Optional; nil is the default no-op.
+	Publisher            Publisher
+	Leads                Leads
+	Members              Members
+	Policy               Policy
+	Work                 Work
+	Requests             Requests
+	AcknowledgementStale func(tx *storage.Tx, session string) (bool, error)
+	Operator             OperatorChannel // Optional; nil is the default no-op.
 }
 
 type Service struct {
@@ -104,7 +117,9 @@ type Service struct {
 func New(owned *storage.Owned, clock platform.Clock, deps Deps) *Service {
 	return &Service{owned: owned, clock: clock, deps: deps}
 }
-func (s *Service) Ops() []op.Op               { return append(s.commitmentOps(), s.lifecycleOps()...) }
+func (s *Service) Ops() []op.Op {
+	return slices.Concat(s.commitmentOps(), s.lifecycleOps(), s.waitOps())
+}
 func Families() []storage.Family              { return managerFamilies() }
 func (s *Service) Families() []storage.Family { return Families() }
 

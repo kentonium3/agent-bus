@@ -102,6 +102,9 @@ func (l *Local) withBearersLocked(fn func(st *bearerStore) (changed bool, err er
 	return l.withBearersLockedThen(fn, nil)
 }
 
+// saveBearerStore is a seam: a test can make the store save fail.
+var saveBearerStore = platform.WriteAtomicStrict
+
 // afterPublish runs after a successful store write, before releasing the lock.
 func (l *Local) withBearersLockedThen(fn func(*bearerStore) (bool, error), afterPublish func() error) (err error) {
 	if err := ensureDirectory(l.configDir, "config"); err != nil {
@@ -121,8 +124,15 @@ func (l *Local) withBearersLockedThen(fn func(*bearerStore) (bool, error), after
 		return err
 	}
 	changed, err := fn(&st)
-	if err != nil || !changed {
+	if err != nil {
 		return err
+	}
+	if !changed {
+		// The caller accepts what the store already holds, so confirm its last save.
+		if syncAttemptDirectory(l.configDir) != nil {
+			return unsafeLocation("bearer_store")
+		}
+		return nil
 	}
 	st.SchemaVersion = 1
 	if st.Sessions == nil {
@@ -138,7 +148,7 @@ func (l *Local) withBearersLockedThen(fn func(*bearerStore) (bool, error), after
 	if _, refusal := contract.Decode(data, bearerStoreShape); refusal != nil {
 		return unsafeLocation("bearer_store")
 	}
-	if err := platform.WriteAtomicStrict(l.bearerFile(), data, 0600); err != nil {
+	if err := saveBearerStore(l.bearerFile(), data, 0600); err != nil {
 		return err
 	}
 	if afterPublish != nil {

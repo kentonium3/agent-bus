@@ -15,7 +15,7 @@ func TestAgentInstructionCommandsParse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	minimum := map[string]int{"shared.md": 43, "claude.md": 1, "codex.md": 3}
+	minimum := map[string]int{"shared.md": 53, "claude.md": 1, "codex.md": 3}
 	for _, path := range paths {
 		name := filepath.Base(path)
 		want := max(1, minimum[name])
@@ -74,6 +74,49 @@ func TestAgentInstructionClaudeAnswersOnlyNewestConfirmPrompt(t *testing.T) {
 	}
 }
 
+// Risk guarded: a wait command without --conversation selects the operator's
+// credential and lists every project. Every wait or report command the skill
+// names, fenced or inline, must carry the session's conversation.
+func TestAgentInstructionWaitCommandsAreSessionScoped(t *testing.T) {
+	doc, err := os.ReadFile("../install/skills/agent-bus/shared.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, checked := string(doc), 0
+	for _, verb := range []string{"wait list", "wait declare", "wait renew", "wait clear", "event report"} {
+		for _, after := range strings.Split(text, verb)[1:] {
+			checked++
+			if !strings.HasPrefix(after, " --conversation <C>") {
+				t.Errorf("shared.md names %q without --conversation <C>: %q", verb, verb+after[:min(len(after), 40)])
+			}
+		}
+	}
+	if checked < 10 || !strings.Contains(text, "\nagent-bus wait list --conversation <C> --state all\n") {
+		t.Errorf("shared.md names %d wait commands, want at least 10, one of them the ended-wait list", checked)
+	}
+}
+
+// Post-merge round 2 wording. Risk guarded: the skill restates automatic
+// settlement in a sentence that reads as "an external wait held on a commitment
+// or request needs no report", and the contract promises quiet after a failed
+// tracked step even while another hold remains.
+func TestWaitWordingRound2(t *testing.T) {
+	skill, err := os.ReadFile("../install/skills/agent-bus/shared.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(skill), "needs no report") {
+		t.Error("shared.md still says a wait on a commitment or a request needs no report")
+	}
+	surfaces, err := os.ReadFile("../../docs/design/slice-1-contracts/surfaces.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(strings.Fields(string(surfaces)), " "), "when this ends the last hold, is at stage `quiet`") {
+		t.Error("surfaces.md does not limit quiet after a failed tracked step to the end of the last hold")
+	}
+}
+
 // Risk guarded: where the bus deliberately returns no command (D111), a skill
 // that does not say who acts, or that tells the agent to rebuild a program
 // send itself, leaves the agent stuck or publishes a related message to the
@@ -115,6 +158,7 @@ func checkInstructionCommands(t testing.TB, name string, doc []byte) (count int)
 		"<S>", "30",
 		"<WAKE>", "wake.json", "<DIR>", "/work",
 		"<CM>", "cm-"+strings.Repeat("a", 26),
+		"<WT>", "wt-"+strings.Repeat("a", 26),
 		"<SEAT>", "example-seat",
 		"<REF>", "example-ref",
 	)

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"slices"
 	"sync"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -28,7 +29,8 @@ func (c *Client) replay(
 }
 
 // errAttemptGone is replayThen's report, to a caller that passed a step, that
-// the attempt was gone when it was read under its lock. Nothing else returns it.
+// the attempt was gone or marked discarded when it was read under its lock.
+// Nothing else returns it.
 var errAttemptGone = errors.New("attempt is gone")
 
 // then runs on the replay's final reply, before the attempt lock is released.
@@ -71,15 +73,17 @@ func (c *Client) replayThen(
 			return Reply{}, contract.Refuse(contract.CodeNotMember)
 		}
 	}
+	// A record marked discarded is never sent (AD-10).
+	marked := err == nil && a.State == "discarded"
 	if rotating.Session != "" {
-		if errors.Is(err, os.ErrNotExist) {
+		if errors.Is(err, os.ErrNotExist) || marked {
 			return Reply{}, nil
 		}
 		if err == nil && (a.Operation != "session.join" || !sameString(a.Scope.Conversation, &rotating.ConversationRef)) {
 			return Reply{}, contract.Refuse(contract.CodeRecordCorrupt)
 		}
 	}
-	if then != nil && errors.Is(err, os.ErrNotExist) {
+	if then != nil && (errors.Is(err, os.ErrNotExist) || marked) {
 		return Reply{}, errAttemptGone
 	}
 	if errors.Is(err, os.ErrNotExist) || err == nil && expected.operation != "" && a.Operation != expected.operation {
@@ -88,11 +92,17 @@ func (c *Client) replayThen(
 	if err != nil {
 		return Reply{}, err
 	}
-	if discard {
-		err := c.local.settle(ref, true, true)
+	if discard || marked {
+		if _, err := c.discardAttempt(&a); err != nil {
+			return Reply{}, err
+		}
+		if !discard {
+			// The clean-up is finished. Answer as for an unknown attempt.
+			return Reply{}, usage(expected)
+		}
 		return resultReply(a.Operation, contract.Result{Code: contract.CodeOK, Data: map[string]any{
 			"attempt": ref, "effects": []map[string]string{{"kind": "attempt", "target": ref, "result": "applied"}},
-		}}), err
+		}}), nil
 	}
 
 	// A hosted seat replay uses the same receipt and launch fences as start.
@@ -103,7 +113,17 @@ func (c *Client) replayThen(
 			Options: map[string]string{"attempt": ref}, Stderr: stderr})
 	}
 
+	// Confirm the record on disk before it is sent again (AD-3).
+	if err := c.local.confirmAttempt(ref); err != nil {
+		return Reply{}, err
+	}
 	cmd, _ := commandFor(a.Operation)
+	if a.Local.Output != nil {
+		// The folder can have changed since the attempt was recorded.
+		if refusal, _ := errors.AsType[*contract.Refusal](c.local.checkSecretOutput(*a.Local.Output, true)); refusal != nil {
+			return withAttempt(localReply(a.Operation, refusal), cmd, ref, false), nil
+		}
+	}
 	conversation := ""
 	if a.Scope.Conversation != nil {
 		conversation = *a.Scope.Conversation
@@ -182,6 +202,50 @@ func (c *Client) replayThen(
 		err = then(reply)
 	}
 	return reply, err
+}
+
+// discardAttempt gives up an attempt in the fixed order of AD-10. The caller
+// holds the attempt lock. A failure before the record is deleted returns an
+// error, and the same call can be made again. It reports whether the record
+// was marked: a marked record is never sent.
+func (c *Client) discardAttempt(a *attemptRecord) (marked bool, err error) {
+	l := c.local
+	// 1. Confirm the store, so that a credential it already holds isn't lost
+	// once the record no longer recovers it.
+	if err := l.withBearersLocked(func(*bearerStore) (bool, error) { return false, nil }); err != nil {
+		return false, err
+	}
+	// 2. Mark the record.
+	if err := c.writeRecord(a, "discarded"); err != nil {
+		return false, err
+	}
+	// 3. Drop the pending entry. An entry with an intent is a join that waits
+	// for approval, so it stays unless another entry has the same intent and
+	// credential, or the credential is the conversation's stored session's.
+	if err := l.mutateBearers(func(st *bearerStore) (bool, error) {
+		if p := st.pending(a.Ref); p != nil && p.Intent != nil &&
+			!slices.ContainsFunc(st.Sessions, func(s sessionEntry) bool {
+				return s.Bearer == p.Bearer && sameString(p.ConversationRef, &s.ConversationRef)
+			}) && !slices.ContainsFunc(st.Pending, func(other pendingEntry) bool {
+			return other.Attempt != p.Attempt && sameString(other.Intent, p.Intent) && other.Bearer == p.Bearer
+		}) {
+			return false, nil
+		}
+		return st.dropPending(a.Ref), nil
+	}); err != nil {
+		return true, err
+	}
+	// 4. Delete the record. If only the confirmation fails, a record that
+	// reappears is already marked.
+	path := l.attemptFile(a.Ref)
+	if unlinkAttempt(path) != nil {
+		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+			return true, unsafeLocation("attempts")
+		}
+	}
+	_ = os.Remove(l.predecessor(a.Ref))
+	published("settled")
+	return true, nil
 }
 
 func (run *writeRun) verifyAttachIntent(ctx context.Context, reply Reply) Reply {

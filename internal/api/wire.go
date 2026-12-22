@@ -96,11 +96,17 @@ func wire(store *storage.Store, membershipOwner *storage.Owned, clock platform.C
 	statusService.SetLaunchReadiness(memberService.ReadinessAllowed, memberService.ApplyLaunchReadiness)
 	identityService := identity.New(store.Owner("identity"), clock, identity.Deps{Agents: memberService})
 	notifier := &messaging.Notifier{}
+	acknowledgementStale := func(tx *storage.Tx, session string) (bool, error) {
+		stale, err := memberService.StaleAcknowledgements(tx, session)
+		return len(stale) > 0, err
+	}
 	messageService = messaging.New(store.Owner("messaging"), clock, messaging.Deps{
 		Members: memberService, Policy: governanceService, Notifier: notifier, ProviderProof: cfg.ProviderProof,
+		AcknowledgementStale: acknowledgementStale,
 	})
 	managerService := manager.New(store.Owner("manager"), clock, manager.Deps{Publisher: messageService, Leads: memberService,
-		Members: memberService, Policy: governanceService, Work: messageService})
+		Members: memberService, Policy: governanceService, Work: messageService, Requests: messageService,
+		AcknowledgementStale: acknowledgementStale})
 	// Roster derives its state from other owners and has no store bucket.
 	rosterService := roster.New(nil, clock, roster.Deps{
 		Sessions: memberService, Roles: governanceService, Load: messageService, Readiness: statusService,
@@ -122,7 +128,7 @@ func wire(store *storage.Store, membershipOwner *storage.Owned, clock platform.C
 	messageService.SetEligibility(rosterService)
 	messageService.SetStallHook(managerService)
 	messageService.SetCommitments(managerService)
-	messageService.SetCapacityStanding(memberService) // capacity only (#239 PP-2/PP-3; agent-bus#250)
+	messageService.SetWaits(managerService)
 	sweeper := manager.NewSweeper(store, managerService, memberService, messageService, manager.Ticker{}, notifier)
 	sweeper.BeforeWrite = func(tx *storage.Tx) error {
 		tx.OnCommitted(func() { logRules(logger, status.ComponentSweeper, tx.Rules()) })
@@ -242,11 +248,13 @@ var (
 	_ messaging.Eligibility       = (*roster.Service)(nil)
 	_ messaging.StallHook         = (*manager.Service)(nil)
 	_ messaging.Commitments       = (*manager.Service)(nil)
+	_ messaging.Waits             = (*manager.Service)(nil)
 	_ roster.Sessions             = (*membership.Service)(nil)
 	_ roster.Roles                = (*governance.Service)(nil)
 	_ roster.Load                 = (*messaging.Service)(nil)
 	_ roster.Readiness            = (*status.Service)(nil)
 	_ manager.Publisher           = (*messaging.Service)(nil)
+	_ manager.Requests            = (*messaging.Service)(nil)
 	_ manager.WorkPublisher       = (*messaging.Service)(nil)
 	_ manager.Leads               = (*membership.Service)(nil)
 	_ manager.Members             = (*membership.Service)(nil)

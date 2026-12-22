@@ -99,6 +99,11 @@ func parseArgs(args []string) (invocation, *contract.Refusal) {
 	if inv.values["discard"] != nil || inv.operation == "controller.configure" && !inv.configureForm() {
 		return inv, usage(inv.command)
 	}
+	hasConversation, hasProject := inv.values["conversation"] != nil, inv.values["project"] != nil
+	if inv.operation == "wait.declare" && hasConversation == hasProject ||
+		inv.operation == "wait.list" && hasConversation && hasProject {
+		return inv, usage(inv.command)
+	}
 	for _, o := range inv.options {
 		if o.required && inv.values[o.name] == nil {
 			return inv, usage(inv.command)
@@ -244,11 +249,16 @@ func (inv invocation) request(stdin io.Reader) (Request, error) {
 		default:
 			if key, ok := strings.CutPrefix(o.member, "evidence."); ok {
 				evidence[key] = value
-			} else if key, ok := strings.CutPrefix(o.member, "relates_to."); ok {
-				if strings.HasPrefix(value, "cm-") { // A commitment id relates to the commitment (F-08).
+			} else if parent, key, nested := strings.Cut(o.member, "."); nested {
+				if parent == "relates_to" && strings.HasPrefix(value, "cm-") { // A commitment id relates to the commitment (F-08).
 					key = "commitment"
 				}
-				body["relates_to"] = map[string]string{key: value}
+				members, ok := body[parent].(map[string]string)
+				if !ok {
+					members = map[string]string{}
+					body[parent] = members
+				}
+				members[key] = value
 			} else {
 				body[o.member] = value
 			}

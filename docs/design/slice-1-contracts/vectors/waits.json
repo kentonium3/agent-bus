@@ -1,0 +1,4719 @@
+{
+  "schema_version": 1,
+  "suite": "waits",
+  "title": "Project waits on commitments and begun requests",
+  "surface": "http",
+  "setup": "team",
+  "vectors": [
+    {
+      "id": "waits",
+      "title": "Declaration, project queues, authority on replay, and deadline limits",
+      "cites": [
+        "FR-002",
+        "FR-003",
+        "FR-010",
+        "FR-011",
+        "NFR-003",
+        "C-003",
+        "D108"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/commitment/create",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-end-01",
+            "body": {
+              "schema_version": 1,
+              "owner_role": "reviewer",
+              "statement": "Example statement: keep the example release moving.",
+              "tracks": [
+                "ref-a"
+              ]
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.commitment.create.request:1",
+          "note": "Set up a commitment owned by the reviewer so the owner and current lead exercise distinct authority.",
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.commitment.create.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.create",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "commitment": {
+                  "id": "cm-example0000000000000000001",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "commitment.create",
+                    "actor": "s-example0000000000000000020"
+                  },
+                  "project": "example-project",
+                  "owner": {
+                    "role": "reviewer"
+                  },
+                  "statement": "Example statement: keep the example release moving.",
+                  "tracks": [
+                    "ref-a"
+                  ],
+                  "created_by": "s-example0000000000000000020",
+                  "state": "active",
+                  "pause": null,
+                  "last_progress_at": null,
+                  "ladder": {
+                    "stage": "none",
+                    "episode": 0,
+                    "clock_start": "2000-01-01T00:00:00.000Z",
+                    "due_at": null,
+                    "entered_at": null,
+                    "owner_prompt": null,
+                    "owner_unreachable": false,
+                    "lead_alert": null,
+                    "step": null
+                  },
+                  "end": null,
+                  "owner_session": "s-example0000000000000000026",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/commitment/ladder/clock_start",
+              "/data/commitment/next_due_at"
+            ],
+            "bind": {
+              "/data/commitment/id": "cm.one",
+              "/data/commitment/created_at": "cm.one.created_at",
+              "/data/commitment/generation": "cm.one.generation"
+            },
+            "vars": {
+              "/data/commitment/created_by": "lead.session",
+              "/data/commitment/owner_session": "reviewer.session",
+              "/data/commitment/last_change/actor": "lead.session",
+              "/data/commitment/updated_at": "cm.one.created_at"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/commitment/create",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-end-15",
+            "body": {
+              "schema_version": 1,
+              "owner_role": "lead",
+              "statement": "Example statement: keep the example release moving."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.commitment.create.request:1",
+          "note": "Set up a second commitment for an awaited commitment reference.",
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.commitment.create.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.create",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "commitment": {
+                  "id": "cm-example0000000000000000002",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "commitment.create",
+                    "actor": "s-example0000000000000000020"
+                  },
+                  "project": "example-project",
+                  "owner": {
+                    "role": "lead"
+                  },
+                  "statement": "Example statement: keep the example release moving.",
+                  "tracks": [],
+                  "created_by": "s-example0000000000000000020",
+                  "state": "active",
+                  "pause": null,
+                  "last_progress_at": null,
+                  "ladder": {
+                    "stage": "none",
+                    "episode": 0,
+                    "clock_start": "2000-01-01T00:00:00.000Z",
+                    "due_at": null,
+                    "entered_at": null,
+                    "owner_prompt": null,
+                    "owner_unreachable": false,
+                    "lead_alert": null,
+                    "step": null
+                  },
+                  "end": null,
+                  "owner_session": "s-example0000000000000000020",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/commitment/ladder/clock_start",
+              "/data/commitment/next_due_at"
+            ],
+            "bind": {
+              "/data/commitment/id": "cm.two",
+              "/data/commitment/created_at": "cm.two.created_at",
+              "/data/commitment/generation": "cm.two.generation"
+            },
+            "vars": {
+              "/data/commitment/created_by": "lead.session",
+              "/data/commitment/owner_session": "lead.session",
+              "/data/commitment/last_change/actor": "lead.session",
+              "/data/commitment/updated_at": "cm.two.created_at"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "deadline.hour",
+              "offset_seconds": 3600
+            }
+          },
+          "note": "Measure the hour deadline from the fixture clock."
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-owner",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "commitment": "cm-example0000000000000000001"
+              },
+              "awaited": {
+                "kind": "operator",
+                "ref": "decision:design-x"
+              },
+              "reason": "Waiting for the named event.",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "The owner may wait on a decision. Its role, exact ref, initial spell and renewal count are returned.",
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "id": "wt-example0000000000000000001",
+                  "project": "example-project",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000001"
+                  },
+                  "awaited": {
+                    "kind": "operator",
+                    "ref": "decision:design-x"
+                  },
+                  "reason": "Waiting for the named event.",
+                  "declared_by": {
+                    "role": "reviewer"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/wait/id": "wait.owner",
+              "/data/wait/declared_at": "wait.owner.at"
+            },
+            "vars": {
+              "/data/wait/subject/commitment": "cm.one",
+              "/data/wait/deadline": "deadline.hour",
+              "/data/wait/spell_start": "wait.owner.at"
+            }
+          },
+          "subst": {
+            "/http/body/subject/commitment": "cm.one",
+            "/http/body/deadline": "deadline.hour"
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 0.01
+            }
+          },
+          "note": "Give the next declaration a distinct time so its queue order is observable."
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-6",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "commitment": "cm-example0000000000000000001"
+              },
+              "awaited": {
+                "kind": "commitment",
+                "ref": "cm-example0000000000000000002"
+              },
+              "reason": "Waiting for the named event.",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "The current lead may declare on another owner’s active commitment. Joining its continuous hold preserves the first spell start.",
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "id": "wt-example0000000000000000001",
+                  "project": "example-project",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000001"
+                  },
+                  "awaited": {
+                    "kind": "commitment",
+                    "ref": "cm-example0000000000000000002"
+                  },
+                  "reason": "Waiting for the named event.",
+                  "declared_by": {
+                    "role": "lead"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/wait/id": "wait.lead",
+              "/data/wait/declared_at": "wait.lead.at"
+            },
+            "vars": {
+              "/data/wait/subject/commitment": "cm.one",
+              "/data/wait/awaited/ref": "cm.two",
+              "/data/wait/deadline": "deadline.hour",
+              "/data/wait/spell_start": "wait.owner.at"
+            }
+          },
+          "subst": {
+            "/http/body/subject/commitment": "cm.one",
+            "/http/body/deadline": "deadline.hour",
+            "/http/body/awaited/ref": "cm.two"
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 0.01
+            }
+          },
+          "note": "Give the next declaration a distinct time so its queue order is observable."
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "deadline.threeplus",
+              "offset_seconds": 262800
+            }
+          },
+          "note": "Measure the threeplus deadline from the fixture clock."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-wait-9",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "commitment": "cm-example0000000000000000001"
+              },
+              "awaited": {
+                "kind": "external",
+                "ref": "release:external"
+              },
+              "reason": "Waiting for the named event.",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "The operator may exceed the session cap. The durable declarer is the literal operator.",
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "id": "wt-example0000000000000000001",
+                  "project": "example-project",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000001"
+                  },
+                  "awaited": {
+                    "kind": "external",
+                    "ref": "release:external"
+                  },
+                  "reason": "Waiting for the named event.",
+                  "declared_by": "operator",
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/wait/id": "wait.admin",
+              "/data/wait/declared_at": "wait.admin.at"
+            },
+            "vars": {
+              "/data/wait/subject/commitment": "cm.one",
+              "/data/wait/deadline": "deadline.threeplus",
+              "/data/wait/spell_start": "wait.owner.at"
+            }
+          },
+          "subst": {
+            "/http/body/subject/commitment": "cm.one",
+            "/http/body/deadline": "deadline.threeplus"
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/work/assign",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-defer-assign",
+            "body": {
+              "schema_version": 1,
+              "assignee": "s-example0000000000000000023",
+              "subject": "Example task",
+              "body": "Example work."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.assign.request:1",
+          "subst": {
+            "/http/body/assignee": "worker.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.work.assign.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.assign",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000054",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "request",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000023"
+                  ],
+                  "subject": "Example task",
+                  "body": "Example work.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "delivery": {
+                  "id": "d-example0000000000000000055",
+                  "recipient": "s-example0000000000000000023"
+                },
+                "obligation": {
+                  "request": "m-example0000000000000000054",
+                  "assignee": "s-example0000000000000000023",
+                  "requester": "s-example0000000000000000020",
+                  "state": "open",
+                  "reply": null,
+                  "delivery": {
+                    "id": "d-example0000000000000000055",
+                    "consumption": "pending",
+                    "handover": "not_handed"
+                  }
+                },
+                "effects": [
+                  {
+                    "kind": "message",
+                    "target": "m-example0000000000000000054",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "delivery",
+                    "target": "d-example0000000000000000055",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "obligation",
+                    "target": "m-example/s-example",
+                    "result": "applied"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.r",
+              "/data/delivery/id": "d.r"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/delivery/recipient": "worker.session",
+              "/data/obligation/request": "m.r",
+              "/data/obligation/assignee": "worker.session",
+              "/data/obligation/requester": "lead.session",
+              "/data/obligation/delivery/id": "d.r",
+              "/data/effects/0/target": "m.r",
+              "/data/effects/1/target": "d.r"
+            },
+            "templates": {
+              "/data/effects/2/target": "{m.r}/{worker.session}"
+            }
+          },
+          "note": "Assign a request to a worker so declaration authority can be checked against its delivery."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-11",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "request": "m-example0000000000000000054",
+                "delivery": "d-example0000000000000000055"
+              },
+              "awaited": {
+                "kind": "external",
+                "ref": "build:ci"
+              },
+              "reason": "Waiting for the named event.",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "An assigned worker cannot declare until it begins the delivery.",
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "refused",
+              "code": "state_conflict",
+              "message": "The object's current state does not allow this change.",
+              "data": null,
+              "next_step": {
+                "text": "Read the current state, decide, and send a new request.",
+                "command": "agent-bus work read --conversation example-conv-worker --view assigned"
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/http/body/subject/request": "m.r",
+            "/http/body/subject/delivery": "d.r",
+            "/http/body/deadline": "deadline.hour"
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/work/begin",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-defer-begin",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000055"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.begin.request:1",
+          "subst": {
+            "/http/body/delivery": "d.r"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.work.begin.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.begin",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "delivery": {
+                  "id": "d-example0000000000000000055",
+                  "message": "m-example0000000000000000054",
+                  "recipient": "s-example0000000000000000023",
+                  "consumption": "leased",
+                  "handover": "not_handed",
+                  "claim_epoch": 1,
+                  "handover_epoch": 0,
+                  "effect_key": "0000000000000000000000000000000000000000000000000000000000000038",
+                  "evidence": [],
+                  "external_effect": null,
+                  "updated_at": "2000-01-01T00:00:00.000Z"
+                },
+                "session": {
+                  "id": "s-example0000000000000000023",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "working",
+                  "presence": "working",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "current": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/delivery/effect_key",
+              "/data/delivery/updated_at",
+              "/data/session/lease_deadline"
+            ],
+            "vars": {
+              "/data/delivery/id": "d.r",
+              "/data/delivery/message": "m.r",
+              "/data/delivery/recipient": "worker.session",
+              "/data/session/id": "worker.session",
+              "/data/session/agent": "worker.agent"
+            }
+          },
+          "note": "Begin the assigned delivery so the worker can declare."
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 0.01
+            }
+          },
+          "note": "Give the next declaration a distinct time so its queue order is observable."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-holder",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "request": "m-example0000000000000000054",
+                "delivery": "d-example0000000000000000055"
+              },
+              "awaited": {
+                "kind": "external",
+                "ref": "ci:run-1"
+              },
+              "reason": "Waiting for the named event.",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "A begun request records its request and its holder’s delivery together.",
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "id": "wt-example0000000000000000001",
+                  "project": "example-project",
+                  "subject": {
+                    "request": "m-example0000000000000000054",
+                    "delivery": "d-example0000000000000000055"
+                  },
+                  "awaited": {
+                    "kind": "external",
+                    "ref": "ci:run-1"
+                  },
+                  "reason": "Waiting for the named event.",
+                  "declared_by": {
+                    "role": "worker"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/wait/id": "wait.holder",
+              "/data/wait/declared_at": "wait.holder.at"
+            },
+            "vars": {
+              "/data/wait/subject/request": "m.r",
+              "/data/wait/subject/delivery": "d.r",
+              "/data/wait/deadline": "deadline.hour",
+              "/data/wait/spell_start": "wait.holder.at"
+            }
+          },
+          "subst": {
+            "/http/body/subject/request": "m.r",
+            "/http/body/subject/delivery": "d.r",
+            "/http/body/deadline": "deadline.hour"
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 0.01
+            }
+          },
+          "note": "Give the next declaration a distinct time so its queue order is observable."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-wait-16",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "request": "m-example0000000000000000054",
+                "delivery": "d-example0000000000000000055"
+              },
+              "awaited": {
+                "kind": "commitment",
+                "ref": "cm-example0000000000000000002"
+              },
+              "reason": "Waiting for the named event.",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "The operator may declare on the request when exactly one open delivery is leased.",
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "id": "wt-example0000000000000000001",
+                  "project": "example-project",
+                  "subject": {
+                    "request": "m-example0000000000000000054",
+                    "delivery": "d-example0000000000000000055"
+                  },
+                  "awaited": {
+                    "kind": "commitment",
+                    "ref": "cm-example0000000000000000002"
+                  },
+                  "reason": "Waiting for the named event.",
+                  "declared_by": "operator",
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/wait/id": "wait.requestoperator",
+              "/data/wait/declared_at": "wait.requestoperator.at"
+            },
+            "vars": {
+              "/data/wait/subject/request": "m.r",
+              "/data/wait/subject/delivery": "d.r",
+              "/data/wait/awaited/ref": "cm.two",
+              "/data/wait/deadline": "deadline.hour",
+              "/data/wait/spell_start": "wait.requestoperator.at"
+            }
+          },
+          "subst": {
+            "/http/body/subject/request": "m.r",
+            "/http/body/subject/delivery": "d.r",
+            "/http/body/deadline": "deadline.hour",
+            "/http/body/awaited/ref": "cm.two"
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 0.01
+            }
+          },
+          "note": "Give the next declaration a distinct time so its queue order is observable."
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-18",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "commitment": "cm-example0000000000000000001"
+              },
+              "awaited": {
+                "kind": "obligation",
+                "ref": "m-example0000000000000000054"
+              },
+              "reason": "Waiting for the named event.",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "An owner can await a request in the same project even when another member holds its delivery.",
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "id": "wt-example0000000000000000001",
+                  "project": "example-project",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000001"
+                  },
+                  "awaited": {
+                    "kind": "obligation",
+                    "ref": "m-example0000000000000000054"
+                  },
+                  "reason": "Waiting for the named event.",
+                  "declared_by": {
+                    "role": "reviewer"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/wait/id": "wait.obligation",
+              "/data/wait/declared_at": "wait.obligation.at"
+            },
+            "vars": {
+              "/data/wait/subject/commitment": "cm.one",
+              "/data/wait/awaited/ref": "m.r",
+              "/data/wait/deadline": "deadline.hour",
+              "/data/wait/spell_start": "wait.owner.at"
+            }
+          },
+          "subst": {
+            "/http/body/subject/commitment": "cm.one",
+            "/http/body/deadline": "deadline.hour",
+            "/http/body/awaited/ref": "m.r"
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg.bearer"
+            },
+            "idempotency_key": "example-key-related-third-worker-0",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000052",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000083",
+                  "machine": "example-machine-worker3",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {
+                  "id": "c-example0000000000000000084",
+                  "audience": {
+                    "origin": "https://bus.example.test:8443",
+                    "hat": "example-hat"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/agent/registered_at"
+            ],
+            "bind": {
+              "/data/agent/id": "worker3.agent",
+              "/data/base/id": "worker3.base"
+            }
+          },
+          "note": "Join an independent second worker to test holder authority (identity/register)."
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker3.base_bearer"
+            },
+            "idempotency_key": "example-key-related-third-worker-1",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker3",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
+              "project": "example-project",
+              "role": "worker",
+              "workspace_ref": "example-workspace-worker3"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus governance acknowledge --intent j-example --digest example",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "policy": {
+                    "schema_version": 1,
+                    "project": "example-project",
+                    "role": {
+                      "role": "worker",
+                      "limit": 3,
+                      "capacity": 2,
+                      "needs_approval": false,
+                      "instructions": "Example worker instructions.",
+                      "grants": [
+                        "send",
+                        "respond",
+                        "work",
+                        "observe",
+                        "wake",
+                        "reconcile"
+                      ]
+                    },
+                    "expiry": {
+                      "session_lease_seconds": 6,
+                      "heartbeat_seconds": 2,
+                      "retirement_seconds": 12,
+                      "observation_interval_seconds": 2,
+                      "handover_lease_seconds": 4,
+                      "join_intent_seconds": 120,
+                      "launch_join_seconds": 4,
+                      "stall_not_begun_seconds": 8
+                    }
+                  }
+                },
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker3.intent"
+            },
+            "vars": {
+              "/data/policy/digest": "worker.digest"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-worker3 --intent {worker3.intent} --digest {worker.digest}"
+            }
+          },
+          "note": "Join an independent second worker to test holder authority (session/join)."
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/governance/acknowledge",
+            "auth": {
+              "bearer": "worker3.base_bearer"
+            },
+            "idempotency_key": "example-key-related-third-worker-2",
+            "body": {
+              "schema_version": 1,
+              "intent": "j-example0000000000000000022",
+              "digest": "0000000000000000000000000000000000000000000000000000000000000010"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.acknowledge.request:1",
+          "subst": {
+            "/http/body/intent": "worker3.intent",
+            "/http/body/digest": "worker.digest"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.acknowledge.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "joined",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "session": {
+                  "id": "s-example0000000000000000023",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker3",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "acknowledgement": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "state": "current",
+                  "acknowledged_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "wake_not_observed",
+                  "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
+                }
+              ],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline",
+              "/data/session/lease_deadline",
+              "/data/acknowledgement/acknowledged_at"
+            ],
+            "bind": {
+              "/data/session/id": "worker3.session"
+            },
+            "vars": {
+              "/data/intent/id": "worker3.intent",
+              "/data/session/agent": "worker3.agent",
+              "/data/acknowledgement/digest": "worker.digest"
+            }
+          },
+          "note": "Join an independent second worker to test holder authority (governance/acknowledge)."
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "worker3.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-22",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "request": "m-example0000000000000000054",
+                "delivery": "d-example0000000000000000055"
+              },
+              "awaited": {
+                "kind": "external",
+                "ref": "build:ci"
+              },
+              "reason": "Waiting for the named event.",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "Another worker has no obligation on this request and cannot declare for its holder.",
+          "expect": {
+            "status": 403,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "refused",
+              "code": "forbidden",
+              "message": "The credential does not allow this action on this resource.",
+              "data": {
+                "capability": "owner"
+              },
+              "next_step": {
+                "text": "Ask the operator or lead for the capability in data.capability.",
+                "command": "agent-bus work read --conversation example-conv-worker3 --view assigned"
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/http/body/subject/request": "m.r",
+            "/http/body/subject/delivery": "d.r",
+            "/http/body/deadline": "deadline.hour"
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-23",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "commitment": "cm-example0000000000000000001"
+              },
+              "awaited": {
+                "kind": "external",
+                "ref": "build:ci"
+              },
+              "reason": "Waiting for the named event.",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "A non-lead worker without the commitment owner role cannot declare on it.",
+          "expect": {
+            "status": 403,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "refused",
+              "code": "forbidden",
+              "message": "The credential does not allow this action on this resource.",
+              "data": {
+                "capability": "owner"
+              },
+              "next_step": {
+                "text": "Ask the operator or lead for the capability in data.capability.",
+                "command": "agent-bus commitment read --conversation example-conv-worker"
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/http/body/subject/commitment": "cm.one",
+            "/http/body/deadline": "deadline.hour"
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/project/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-cm-other-configure",
+            "body": {
+              "schema_version": 1,
+              "action": "create",
+              "project": "example-other"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.configure.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.project.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": {
+                  "id": "example-other",
+                  "enabled": true
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "note": "Set up a second project and its current lead to check project isolation (project/configure)."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/plan",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-rev-1"
+                },
+                "project": "example-other",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              }
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.plan.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-other",
+                "project_digest": "0000000000000000000000000000000000000000000000000000000000000050",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000051"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000038"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000038"
+                  }
+                ],
+                "expected_revision": 0
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/roles/1/digest",
+              "/data/roles/2/digest"
+            ],
+            "bind": {
+              "/data/project_digest": "other.digest",
+              "/data/roles/0/digest": "other.lead.digest"
+            }
+          },
+          "note": "Set up a second project and its current lead to check project isolation (governance/plan)."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/publish",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-cm-other-publish",
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-rev-1"
+                },
+                "project": "example-other",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              },
+              "approved_digest": "0000000000000000000000000000000000000000000000000000000000000050",
+              "expected_revision": 0
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.publish.request:1",
+          "subst": {
+            "/http/body/approved_digest": "other.digest"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.publish.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.publish",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-other",
+                "revision": 1,
+                "project_digest": "0000000000000000000000000000000000000000000000000000000000000050",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000051"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000038"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000038"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/roles/1/digest",
+              "/data/roles/2/digest"
+            ],
+            "vars": {
+              "/data/project_digest": "other.digest",
+              "/data/roles/0/digest": "other.lead.digest"
+            }
+          },
+          "note": "Set up a second project and its current lead to check project isolation (governance/publish)."
+        },
+        {
+          "http": {
+            "actor": "lead2",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg.bearer"
+            },
+            "idempotency_key": "example-key-cm-other-register",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000052",
+              "machine": "example-machine-lead2",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:lead2.base_bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000083",
+                  "machine": "example-machine-lead2",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {
+                  "id": "c-example0000000000000000084",
+                  "audience": {
+                    "origin": "https://bus.example.test:8443",
+                    "hat": "example-hat"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/agent/registered_at"
+            ],
+            "bind": {
+              "/data/agent/id": "lead2.agent",
+              "/data/base/id": "lead2.base"
+            }
+          },
+          "note": "Set up a second project and its current lead to check project isolation (identity/register)."
+        },
+        {
+          "http": {
+            "actor": "lead2",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "lead2.base_bearer"
+            },
+            "idempotency_key": "example-key-cm-other-join",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-lead2",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000055",
+              "project": "example-other",
+              "role": "lead",
+              "workspace_ref": "example-workspace-lead2"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:lead2.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000086",
+                  "state": "awaiting_approval",
+                  "scope": {
+                    "project": "example-other",
+                    "role": "lead"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Operator approves this join",
+                    "command": "x",
+                    "approver": "operator"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Wait for approval",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "lead2.intent"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus project configure --project example-other --approve-intent {lead2.intent} --role lead"
+            }
+          },
+          "note": "Set up a second project and its current lead to check project isolation (session/join)."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/project/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-cm-other-approve",
+            "body": {
+              "schema_version": 1,
+              "action": "approve_intent",
+              "project": "example-other",
+              "role": "lead",
+              "intent": "j-example0000000000000000086"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.configure.request:1",
+          "subst": {
+            "/http/body/intent": "lead2.intent"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.project.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "approval": {
+                  "id": "p-example0000000000000000087",
+                  "intent": "j-example0000000000000000086",
+                  "state": "approved"
+                },
+                "intent": {
+                  "id": "j-example0000000000000000086",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-other",
+                    "role": "lead"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/approval/id": "lead2.approval"
+            },
+            "vars": {
+              "/data/approval/intent": "lead2.intent",
+              "/data/intent/id": "lead2.intent"
+            }
+          },
+          "note": "Set up a second project and its current lead to check project isolation (project/configure)."
+        },
+        {
+          "http": {
+            "actor": "lead2",
+            "method": "POST",
+            "path": "/v1/governance/acknowledge",
+            "auth": {
+              "bearer": "lead2.base_bearer"
+            },
+            "idempotency_key": "example-key-cm-other-ack",
+            "body": {
+              "schema_version": 1,
+              "intent": "j-example0000000000000000086",
+              "digest": "0000000000000000000000000000000000000000000000000000000000000051"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.acknowledge.request:1",
+          "subst": {
+            "/http/body/intent": "lead2.intent",
+            "/http/body/digest": "other.lead.digest"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.acknowledge.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000086",
+                  "state": "joined",
+                  "scope": {
+                    "project": "example-other",
+                    "role": "lead"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "session": {
+                  "id": "s-example0000000000000000088",
+                  "agent": "a-example0000000000000000083",
+                  "conversation_ref": "example-conv-lead2",
+                  "project": "example-other",
+                  "role": "lead",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "acknowledgement": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000051",
+                  "state": "current",
+                  "acknowledged_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "wake_not_observed",
+                  "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
+                }
+              ],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline",
+              "/data/session/lease_deadline",
+              "/data/acknowledgement/acknowledged_at"
+            ],
+            "bind": {
+              "/data/session/id": "lead2.session"
+            },
+            "vars": {
+              "/data/intent/id": "lead2.intent",
+              "/data/session/agent": "lead2.agent",
+              "/data/acknowledgement/digest": "other.lead.digest"
+            }
+          },
+          "note": "Set up a second project and its current lead to check project isolation (governance/acknowledge)."
+        },
+        {
+          "http": {
+            "actor": "lead2",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "lead2.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-31",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "commitment": "cm-example0000000000000000001"
+              },
+              "awaited": {
+                "kind": "external",
+                "ref": "build:ci"
+              },
+              "reason": "Waiting for the named event.",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "Naming another project never exposes a commitment to the caller.",
+          "expect": {
+            "status": 404,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "refused",
+              "code": "not_found",
+              "message": "The named object does not exist in the scope examined.",
+              "data": null,
+              "next_step": {
+                "text": "List the scope with the matching read command and check the id.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/http/body/subject/commitment": "cm.one",
+            "/http/body/deadline": "deadline.hour"
+          }
+        },
+        {
+          "http": {
+            "actor": "lead2",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "lead2.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-32",
+            "body": {
+              "schema_version": 1,
+              "project": "example-other",
+              "subject": {
+                "commitment": "cm-example0000000000000000001"
+              },
+              "awaited": {
+                "kind": "external",
+                "ref": "build:ci"
+              },
+              "reason": "Waiting for the named event.",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "Looking up another project’s commitment in the caller’s own project reveals no record.",
+          "expect": {
+            "status": 404,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "refused",
+              "code": "not_found",
+              "message": "The named object does not exist in the scope examined.",
+              "data": null,
+              "next_step": {
+                "text": "List the scope with the matching read command and check the id.",
+                "command": "agent-bus commitment read --conversation example-conv-lead2"
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/http/body/subject/commitment": "cm.one",
+            "/http/body/deadline": "deadline.hour"
+          }
+        },
+        {
+          "http": {
+            "actor": "lead2",
+            "method": "POST",
+            "path": "/v1/commitment/create",
+            "auth": {
+              "bearer": "lead2.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-other-cm",
+            "body": {
+              "schema_version": 1,
+              "owner_role": "lead",
+              "statement": "Example statement: keep the example release moving."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.commitment.create.request:1",
+          "note": "Create a commitment in the other project so an awaited ref can name a real foreign record.",
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.commitment.create.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.create",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "commitment": {
+                  "id": "cm-example0000000000000000002",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "commitment.create",
+                    "actor": "s-example0000000000000000020"
+                  },
+                  "project": "example-other",
+                  "owner": {
+                    "role": "lead"
+                  },
+                  "statement": "Example statement: keep the example release moving.",
+                  "tracks": [],
+                  "created_by": "s-example0000000000000000020",
+                  "state": "active",
+                  "pause": null,
+                  "last_progress_at": null,
+                  "ladder": {
+                    "stage": "none",
+                    "episode": 0,
+                    "clock_start": "2000-01-01T00:00:00.000Z",
+                    "due_at": null,
+                    "entered_at": null,
+                    "owner_prompt": null,
+                    "owner_unreachable": false,
+                    "lead_alert": null,
+                    "step": null
+                  },
+                  "end": null,
+                  "owner_session": "s-example0000000000000000020",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/commitment/ladder/clock_start",
+              "/data/commitment/next_due_at"
+            ],
+            "bind": {
+              "/data/commitment/id": "cm.other",
+              "/data/commitment/created_at": "cm.other.created_at",
+              "/data/commitment/generation": "cm.other.generation"
+            },
+            "vars": {
+              "/data/commitment/created_by": "lead2.session",
+              "/data/commitment/owner_session": "lead2.session",
+              "/data/commitment/last_change/actor": "lead2.session",
+              "/data/commitment/updated_at": "cm.other.created_at"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-34",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "commitment": "cm-example0000000000000000001"
+              },
+              "awaited": {
+                "kind": "commitment",
+                "ref": "cm-example0000000000000000003"
+              },
+              "reason": "Waiting for the named event.",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "A local commitment cannot await a real commitment in another project.",
+          "expect": {
+            "status": 404,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "refused",
+              "code": "not_found",
+              "message": "The named object does not exist in the scope examined.",
+              "data": null,
+              "next_step": {
+                "text": "List the scope with the matching read command and check the id.",
+                "command": "agent-bus commitment read --conversation example-conv-reviewer"
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/http/body/subject/commitment": "cm.one",
+            "/http/body/deadline": "deadline.hour",
+            "/http/body/awaited/ref": "cm.other"
+          }
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "deadline.dayplus",
+              "offset_seconds": 90000
+            }
+          },
+          "note": "Measure the dayplus deadline from the fixture clock."
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-36",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "commitment": "cm-example0000000000000000001"
+              },
+              "awaited": {
+                "kind": "external",
+                "ref": "build:ci"
+              },
+              "reason": "Waiting for the named event.",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "A non-operator wait more than 24 hours ahead exceeds its cap.",
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "refused",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
+              "data": {
+                "pointer": "/deadline",
+                "reason": "deadline_too_far",
+                "latest_deadline": "2000-01-01T00:00:00.000Z"
+              },
+              "next_step": {
+                "text": "Correct the member named by data.pointer, then send again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/latest_deadline": "offered.external"
+            }
+          },
+          "subst": {
+            "/http/body/subject/commitment": "cm.one",
+            "/http/body/deadline": "deadline.dayplus"
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-external-retry",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "commitment": "cm-example0000000000000000001"
+              },
+              "awaited": {
+                "kind": "external",
+                "ref": "build:ci"
+              },
+              "reason": "Waiting for the named event.",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "The reviewer can declare the same external wait with the deadline returned by the refusal.",
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "id": "wt-example0000000000000000001",
+                  "project": "example-project",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000001"
+                  },
+                  "awaited": {
+                    "kind": "external",
+                    "ref": "build:ci"
+                  },
+                  "reason": "Waiting for the named event.",
+                  "declared_by": {
+                    "role": "reviewer"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/wait/id": "wait.external.retry",
+              "/data/wait/declared_at": "wait.external.retry.at"
+            },
+            "vars": {
+              "/data/wait/subject/commitment": "cm.one",
+              "/data/wait/deadline": "offered.external",
+              "/data/wait/spell_start": "wait.owner.at"
+            }
+          },
+          "subst": {
+            "/http/body/subject/commitment": "cm.one",
+            "/http/body/deadline": "offered.external"
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/wait/clear",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-external-clear",
+            "body": {
+              "schema_version": 1,
+              "id": "wt-example0000000000000000001",
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.clear.request:1",
+          "note": "Clear the retried declaration before checking the open queue.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.wait.clear.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.clear",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "id": "wt-example0000000000000000001",
+                  "project": "example-project",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000001"
+                  },
+                  "awaited": {
+                    "kind": "external",
+                    "ref": "build:ci"
+                  },
+                  "reason": "Waiting for the named event.",
+                  "declared_by": {
+                    "role": "reviewer"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "cleared",
+                  "end": {
+                    "at": "2000-01-01T00:00:00.000Z",
+                    "by": "reviewer"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/wait/subject/commitment": "cm.one",
+              "/data/wait/deadline": "offered.external",
+              "/data/wait/spell_start": "wait.owner.at",
+              "/data/wait/id": "wait.external.retry",
+              "/data/wait/declared_at": "wait.external.retry.at"
+            },
+            "ignore": [
+              "/data/wait/end/at"
+            ]
+          },
+          "subst": {
+            "/http/body/id": "wait.external.retry"
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 0.01
+            }
+          },
+          "note": "Give the next declaration a distinct time so its queue order is observable."
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "deadline.three",
+              "offset_seconds": 259200
+            }
+          },
+          "note": "Measure the three deadline from the fixture clock."
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-39",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "commitment": "cm-example0000000000000000001"
+              },
+              "awaited": {
+                "kind": "operator",
+                "ref": "decision:release"
+              },
+              "reason": "Waiting for the named event.",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "An operator decision deadline exactly 72 hours ahead is accepted.",
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "id": "wt-example0000000000000000001",
+                  "project": "example-project",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000001"
+                  },
+                  "awaited": {
+                    "kind": "operator",
+                    "ref": "decision:release"
+                  },
+                  "reason": "Waiting for the named event.",
+                  "declared_by": {
+                    "role": "reviewer"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/wait/id": "wait.boundary",
+              "/data/wait/declared_at": "wait.boundary.at"
+            },
+            "vars": {
+              "/data/wait/subject/commitment": "cm.one",
+              "/data/wait/deadline": "deadline.three",
+              "/data/wait/spell_start": "wait.owner.at"
+            }
+          },
+          "subst": {
+            "/http/body/subject/commitment": "cm.one",
+            "/http/body/deadline": "deadline.three"
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-40",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "commitment": "cm-example0000000000000000001"
+              },
+              "awaited": {
+                "kind": "operator",
+                "ref": "build:ci"
+              },
+              "reason": "Waiting for the named event.",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "A decision wait 73 hours ahead exceeds its cap.",
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "refused",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
+              "data": {
+                "pointer": "/deadline",
+                "reason": "deadline_too_far",
+                "latest_deadline": "2000-01-01T00:00:00.000Z"
+              },
+              "next_step": {
+                "text": "Correct the member named by data.pointer, then send again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/latest_deadline": "offered.decision"
+            }
+          },
+          "subst": {
+            "/http/body/subject/commitment": "cm.one",
+            "/http/body/deadline": "deadline.threeplus"
+          }
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "deadline.past",
+              "offset_seconds": -1
+            }
+          },
+          "note": "Measure the past deadline from the fixture clock."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-wait-42",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "commitment": "cm-example0000000000000000001"
+              },
+              "awaited": {
+                "kind": "external",
+                "ref": "build:ci"
+              },
+              "reason": "Waiting for the named event.",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "Even the operator cannot declare a deadline already in the past.",
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "refused",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
+              "data": {
+                "pointer": "/deadline",
+                "reason": "deadline_too_far",
+                "latest_deadline": "2000-01-01T00:00:00.000Z"
+              },
+              "next_step": {
+                "text": "Correct the member named by data.pointer, then send again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/latest_deadline": "offered.past"
+            }
+          },
+          "subst": {
+            "/http/body/subject/commitment": "cm.one",
+            "/http/body/deadline": "deadline.past"
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-owner",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "commitment": "cm-example0000000000000000001"
+              },
+              "awaited": {
+                "kind": "operator",
+                "ref": "decision:design-x"
+              },
+              "reason": "Waiting for the named event.",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "Replaying an identical declaration returns its original wait id and declaration time.",
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "id": "wt-example0000000000000000001",
+                  "project": "example-project",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000001"
+                  },
+                  "awaited": {
+                    "kind": "operator",
+                    "ref": "decision:design-x"
+                  },
+                  "reason": "Waiting for the named event.",
+                  "declared_by": {
+                    "role": "reviewer"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "replayed": true
+            },
+            "vars": {
+              "/data/wait/subject/commitment": "cm.one",
+              "/data/wait/deadline": "deadline.hour",
+              "/data/wait/spell_start": "wait.owner.at",
+              "/data/wait/id": "wait.owner",
+              "/data/wait/declared_at": "wait.owner.at"
+            }
+          },
+          "subst": {
+            "/http/body/subject/commitment": "cm.one",
+            "/http/body/deadline": "deadline.hour"
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-owner",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "commitment": "cm-example0000000000000000001"
+              },
+              "awaited": {
+                "kind": "operator",
+                "ref": "decision:other"
+              },
+              "reason": "Waiting for the named event.",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "Changing an opaque ref with the same retry key must not create a new wait.",
+          "expect": {
+            "status": 422,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "refused",
+              "code": "retry_key_reused",
+              "message": "This retry key was already used for a different request.",
+              "data": null,
+              "next_step": {
+                "text": "Send the new request with a new retry key.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/http/body/subject/commitment": "cm.one",
+            "/http/body/deadline": "deadline.hour"
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/wait/list",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.list.request:1",
+          "note": "The project queue returns each open wait once in declaration order, with the full subject, awaited event, reason, declarer, deadline and renewal count.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.wait.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.list",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "items": [
+                  {
+                    "id": "wt-example0000000000000000001",
+                    "project": "example-project",
+                    "subject": {
+                      "commitment": "cm-example0000000000000000001"
+                    },
+                    "awaited": {
+                      "kind": "operator",
+                      "ref": "decision:design-x"
+                    },
+                    "reason": "Waiting for the named event.",
+                    "declared_by": {
+                      "role": "reviewer"
+                    },
+                    "declared_at": "2000-01-01T00:00:00.000Z",
+                    "deadline": "2000-01-01T00:00:00.000Z",
+                    "renewals": 0,
+                    "spell_start": "2000-01-01T00:00:00.000Z",
+                    "state": "open",
+                    "end": null
+                  },
+                  {
+                    "id": "wt-example0000000000000000001",
+                    "project": "example-project",
+                    "subject": {
+                      "commitment": "cm-example0000000000000000001"
+                    },
+                    "awaited": {
+                      "kind": "commitment",
+                      "ref": "cm-example0000000000000000002"
+                    },
+                    "reason": "Waiting for the named event.",
+                    "declared_by": {
+                      "role": "lead"
+                    },
+                    "declared_at": "2000-01-01T00:00:00.000Z",
+                    "deadline": "2000-01-01T00:00:00.000Z",
+                    "renewals": 0,
+                    "spell_start": "2000-01-01T00:00:00.000Z",
+                    "state": "open",
+                    "end": null
+                  },
+                  {
+                    "id": "wt-example0000000000000000001",
+                    "project": "example-project",
+                    "subject": {
+                      "commitment": "cm-example0000000000000000001"
+                    },
+                    "awaited": {
+                      "kind": "external",
+                      "ref": "release:external"
+                    },
+                    "reason": "Waiting for the named event.",
+                    "declared_by": "operator",
+                    "declared_at": "2000-01-01T00:00:00.000Z",
+                    "deadline": "2000-01-01T00:00:00.000Z",
+                    "renewals": 0,
+                    "spell_start": "2000-01-01T00:00:00.000Z",
+                    "state": "open",
+                    "end": null
+                  },
+                  {
+                    "id": "wt-example0000000000000000001",
+                    "project": "example-project",
+                    "subject": {
+                      "request": "m-example0000000000000000054",
+                      "delivery": "d-example0000000000000000055"
+                    },
+                    "awaited": {
+                      "kind": "external",
+                      "ref": "ci:run-1"
+                    },
+                    "reason": "Waiting for the named event.",
+                    "declared_by": {
+                      "role": "worker"
+                    },
+                    "declared_at": "2000-01-01T00:00:00.000Z",
+                    "deadline": "2000-01-01T00:00:00.000Z",
+                    "renewals": 0,
+                    "spell_start": "2000-01-01T00:00:00.000Z",
+                    "state": "open",
+                    "end": null
+                  },
+                  {
+                    "id": "wt-example0000000000000000001",
+                    "project": "example-project",
+                    "subject": {
+                      "request": "m-example0000000000000000054",
+                      "delivery": "d-example0000000000000000055"
+                    },
+                    "awaited": {
+                      "kind": "commitment",
+                      "ref": "cm-example0000000000000000002"
+                    },
+                    "reason": "Waiting for the named event.",
+                    "declared_by": "operator",
+                    "declared_at": "2000-01-01T00:00:00.000Z",
+                    "deadline": "2000-01-01T00:00:00.000Z",
+                    "renewals": 0,
+                    "spell_start": "2000-01-01T00:00:00.000Z",
+                    "state": "open",
+                    "end": null
+                  },
+                  {
+                    "id": "wt-example0000000000000000001",
+                    "project": "example-project",
+                    "subject": {
+                      "commitment": "cm-example0000000000000000001"
+                    },
+                    "awaited": {
+                      "kind": "obligation",
+                      "ref": "m-example0000000000000000054"
+                    },
+                    "reason": "Waiting for the named event.",
+                    "declared_by": {
+                      "role": "reviewer"
+                    },
+                    "declared_at": "2000-01-01T00:00:00.000Z",
+                    "deadline": "2000-01-01T00:00:00.000Z",
+                    "renewals": 0,
+                    "spell_start": "2000-01-01T00:00:00.000Z",
+                    "state": "open",
+                    "end": null
+                  },
+                  {
+                    "id": "wt-example0000000000000000001",
+                    "project": "example-project",
+                    "subject": {
+                      "commitment": "cm-example0000000000000000001"
+                    },
+                    "awaited": {
+                      "kind": "operator",
+                      "ref": "decision:release"
+                    },
+                    "reason": "Waiting for the named event.",
+                    "declared_by": {
+                      "role": "reviewer"
+                    },
+                    "declared_at": "2000-01-01T00:00:00.000Z",
+                    "deadline": "2000-01-01T00:00:00.000Z",
+                    "renewals": 0,
+                    "spell_start": "2000-01-01T00:00:00.000Z",
+                    "state": "open",
+                    "end": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000020"
+              }
+            },
+            "vars": {
+              "/scope/session": "worker.session",
+              "/data/items/0/subject/commitment": "cm.one",
+              "/data/items/0/deadline": "deadline.hour",
+              "/data/items/0/spell_start": "wait.owner.at",
+              "/data/items/0/id": "wait.owner",
+              "/data/items/0/declared_at": "wait.owner.at",
+              "/data/items/1/subject/commitment": "cm.one",
+              "/data/items/1/awaited/ref": "cm.two",
+              "/data/items/1/deadline": "deadline.hour",
+              "/data/items/1/spell_start": "wait.owner.at",
+              "/data/items/1/id": "wait.lead",
+              "/data/items/1/declared_at": "wait.lead.at",
+              "/data/items/2/subject/commitment": "cm.one",
+              "/data/items/2/deadline": "deadline.threeplus",
+              "/data/items/2/spell_start": "wait.owner.at",
+              "/data/items/2/id": "wait.admin",
+              "/data/items/2/declared_at": "wait.admin.at",
+              "/data/items/3/subject/request": "m.r",
+              "/data/items/3/subject/delivery": "d.r",
+              "/data/items/3/deadline": "deadline.hour",
+              "/data/items/3/spell_start": "wait.holder.at",
+              "/data/items/3/id": "wait.holder",
+              "/data/items/3/declared_at": "wait.holder.at",
+              "/data/items/4/subject/request": "m.r",
+              "/data/items/4/subject/delivery": "d.r",
+              "/data/items/4/awaited/ref": "cm.two",
+              "/data/items/4/deadline": "deadline.hour",
+              "/data/items/4/spell_start": "wait.requestoperator.at",
+              "/data/items/4/id": "wait.requestoperator",
+              "/data/items/4/declared_at": "wait.requestoperator.at",
+              "/data/items/5/subject/commitment": "cm.one",
+              "/data/items/5/awaited/ref": "m.r",
+              "/data/items/5/deadline": "deadline.hour",
+              "/data/items/5/spell_start": "wait.owner.at",
+              "/data/items/5/id": "wait.obligation",
+              "/data/items/5/declared_at": "wait.obligation.at",
+              "/data/items/6/subject/commitment": "cm.one",
+              "/data/items/6/deadline": "deadline.three",
+              "/data/items/6/spell_start": "wait.owner.at",
+              "/data/items/6/id": "wait.boundary",
+              "/data/items/6/declared_at": "wait.boundary.at"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/wait/list",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "kind": "operator"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.list.request:1",
+          "note": "Filtering for operator decisions excludes commitment and external waits.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.wait.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.list",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "items": [
+                  {
+                    "id": "wt-example0000000000000000001",
+                    "project": "example-project",
+                    "subject": {
+                      "commitment": "cm-example0000000000000000001"
+                    },
+                    "awaited": {
+                      "kind": "operator",
+                      "ref": "decision:design-x"
+                    },
+                    "reason": "Waiting for the named event.",
+                    "declared_by": {
+                      "role": "reviewer"
+                    },
+                    "declared_at": "2000-01-01T00:00:00.000Z",
+                    "deadline": "2000-01-01T00:00:00.000Z",
+                    "renewals": 0,
+                    "spell_start": "2000-01-01T00:00:00.000Z",
+                    "state": "open",
+                    "end": null
+                  },
+                  {
+                    "id": "wt-example0000000000000000001",
+                    "project": "example-project",
+                    "subject": {
+                      "commitment": "cm-example0000000000000000001"
+                    },
+                    "awaited": {
+                      "kind": "operator",
+                      "ref": "decision:release"
+                    },
+                    "reason": "Waiting for the named event.",
+                    "declared_by": {
+                      "role": "reviewer"
+                    },
+                    "declared_at": "2000-01-01T00:00:00.000Z",
+                    "deadline": "2000-01-01T00:00:00.000Z",
+                    "renewals": 0,
+                    "spell_start": "2000-01-01T00:00:00.000Z",
+                    "state": "open",
+                    "end": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000020"
+              }
+            },
+            "vars": {
+              "/scope/session": "worker.session",
+              "/data/items/0/subject/commitment": "cm.one",
+              "/data/items/0/deadline": "deadline.hour",
+              "/data/items/0/spell_start": "wait.owner.at",
+              "/data/items/0/id": "wait.owner",
+              "/data/items/0/declared_at": "wait.owner.at",
+              "/data/items/1/subject/commitment": "cm.one",
+              "/data/items/1/deadline": "deadline.three",
+              "/data/items/1/spell_start": "wait.owner.at",
+              "/data/items/1/id": "wait.boundary",
+              "/data/items/1/declared_at": "wait.boundary.at"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead2",
+            "method": "GET",
+            "path": "/v1/wait/list",
+            "auth": {
+              "bearer": "lead2.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.list.request:1",
+          "note": "A member of another project sees none of the first project’s waits.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.wait.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.list",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "items": []
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-other",
+                "session": "s-example0000000000000000020"
+              }
+            },
+            "vars": {
+              "/scope/session": "lead2.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead2",
+            "method": "GET",
+            "path": "/v1/wait/list",
+            "auth": {
+              "bearer": "lead2.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.list.request:1",
+          "note": "A project named explicitly cannot bypass session scope.",
+          "expect": {
+            "status": 404,
+            "schema": "urn:agent-bus:contract:op.wait.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.list",
+              "status": "refused",
+              "code": "not_found",
+              "message": "The named object does not exist in the scope examined.",
+              "data": null,
+              "next_step": {
+                "text": "List the scope with the matching read command and check the id.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead2",
+            "method": "GET",
+            "path": "/v1/wait/list",
+            "auth": {
+              "bearer": "lead2.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "example_extra": "1"
+            }
+          },
+          "note": "Reject an unknown filter so callers cannot mistake the full result for a filtered queue.",
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.wait.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.list",
+              "status": "refused",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
+              "data": {
+                "pointer": "",
+                "reason": "unknown_member"
+              },
+              "next_step": {
+                "text": "Correct the member named by data.pointer, then send again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 0.01
+            }
+          },
+          "note": "Give the next declaration a distinct time so its queue order is observable."
+        },
+        {
+          "http": {
+            "actor": "lead2",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "lead2.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-51",
+            "body": {
+              "schema_version": 1,
+              "project": "example-other",
+              "subject": {
+                "commitment": "cm-example0000000000000000003"
+              },
+              "awaited": {
+                "kind": "external",
+                "ref": "release:other"
+              },
+              "reason": "Waiting for the named event.",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "The other project has its own wait for the cross-project operator queue.",
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "id": "wt-example0000000000000000001",
+                  "project": "example-other",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000003"
+                  },
+                  "awaited": {
+                    "kind": "external",
+                    "ref": "release:other"
+                  },
+                  "reason": "Waiting for the named event.",
+                  "declared_by": {
+                    "role": "lead"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/wait/id": "wait.second",
+              "/data/wait/declared_at": "wait.second.at"
+            },
+            "vars": {
+              "/data/wait/subject/commitment": "cm.other",
+              "/data/wait/deadline": "deadline.hour",
+              "/data/wait/spell_start": "wait.second.at"
+            }
+          },
+          "subst": {
+            "/http/body/subject/commitment": "cm.other",
+            "/http/body/deadline": "deadline.hour"
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/wait/list",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.list.request:1",
+          "note": "An operator query without project includes open waits from both projects.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.wait.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.list",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "items": [
+                  {
+                    "id": "wt-example0000000000000000001",
+                    "project": "example-project",
+                    "subject": {
+                      "commitment": "cm-example0000000000000000001"
+                    },
+                    "awaited": {
+                      "kind": "operator",
+                      "ref": "decision:design-x"
+                    },
+                    "reason": "Waiting for the named event.",
+                    "declared_by": {
+                      "role": "reviewer"
+                    },
+                    "declared_at": "2000-01-01T00:00:00.000Z",
+                    "deadline": "2000-01-01T00:00:00.000Z",
+                    "renewals": 0,
+                    "spell_start": "2000-01-01T00:00:00.000Z",
+                    "state": "open",
+                    "end": null
+                  },
+                  {
+                    "id": "wt-example0000000000000000001",
+                    "project": "example-project",
+                    "subject": {
+                      "commitment": "cm-example0000000000000000001"
+                    },
+                    "awaited": {
+                      "kind": "commitment",
+                      "ref": "cm-example0000000000000000002"
+                    },
+                    "reason": "Waiting for the named event.",
+                    "declared_by": {
+                      "role": "lead"
+                    },
+                    "declared_at": "2000-01-01T00:00:00.000Z",
+                    "deadline": "2000-01-01T00:00:00.000Z",
+                    "renewals": 0,
+                    "spell_start": "2000-01-01T00:00:00.000Z",
+                    "state": "open",
+                    "end": null
+                  },
+                  {
+                    "id": "wt-example0000000000000000001",
+                    "project": "example-project",
+                    "subject": {
+                      "commitment": "cm-example0000000000000000001"
+                    },
+                    "awaited": {
+                      "kind": "external",
+                      "ref": "release:external"
+                    },
+                    "reason": "Waiting for the named event.",
+                    "declared_by": "operator",
+                    "declared_at": "2000-01-01T00:00:00.000Z",
+                    "deadline": "2000-01-01T00:00:00.000Z",
+                    "renewals": 0,
+                    "spell_start": "2000-01-01T00:00:00.000Z",
+                    "state": "open",
+                    "end": null
+                  },
+                  {
+                    "id": "wt-example0000000000000000001",
+                    "project": "example-project",
+                    "subject": {
+                      "request": "m-example0000000000000000054",
+                      "delivery": "d-example0000000000000000055"
+                    },
+                    "awaited": {
+                      "kind": "external",
+                      "ref": "ci:run-1"
+                    },
+                    "reason": "Waiting for the named event.",
+                    "declared_by": {
+                      "role": "worker"
+                    },
+                    "declared_at": "2000-01-01T00:00:00.000Z",
+                    "deadline": "2000-01-01T00:00:00.000Z",
+                    "renewals": 0,
+                    "spell_start": "2000-01-01T00:00:00.000Z",
+                    "state": "open",
+                    "end": null
+                  },
+                  {
+                    "id": "wt-example0000000000000000001",
+                    "project": "example-project",
+                    "subject": {
+                      "request": "m-example0000000000000000054",
+                      "delivery": "d-example0000000000000000055"
+                    },
+                    "awaited": {
+                      "kind": "commitment",
+                      "ref": "cm-example0000000000000000002"
+                    },
+                    "reason": "Waiting for the named event.",
+                    "declared_by": "operator",
+                    "declared_at": "2000-01-01T00:00:00.000Z",
+                    "deadline": "2000-01-01T00:00:00.000Z",
+                    "renewals": 0,
+                    "spell_start": "2000-01-01T00:00:00.000Z",
+                    "state": "open",
+                    "end": null
+                  },
+                  {
+                    "id": "wt-example0000000000000000001",
+                    "project": "example-project",
+                    "subject": {
+                      "commitment": "cm-example0000000000000000001"
+                    },
+                    "awaited": {
+                      "kind": "obligation",
+                      "ref": "m-example0000000000000000054"
+                    },
+                    "reason": "Waiting for the named event.",
+                    "declared_by": {
+                      "role": "reviewer"
+                    },
+                    "declared_at": "2000-01-01T00:00:00.000Z",
+                    "deadline": "2000-01-01T00:00:00.000Z",
+                    "renewals": 0,
+                    "spell_start": "2000-01-01T00:00:00.000Z",
+                    "state": "open",
+                    "end": null
+                  },
+                  {
+                    "id": "wt-example0000000000000000001",
+                    "project": "example-project",
+                    "subject": {
+                      "commitment": "cm-example0000000000000000001"
+                    },
+                    "awaited": {
+                      "kind": "operator",
+                      "ref": "decision:release"
+                    },
+                    "reason": "Waiting for the named event.",
+                    "declared_by": {
+                      "role": "reviewer"
+                    },
+                    "declared_at": "2000-01-01T00:00:00.000Z",
+                    "deadline": "2000-01-01T00:00:00.000Z",
+                    "renewals": 0,
+                    "spell_start": "2000-01-01T00:00:00.000Z",
+                    "state": "open",
+                    "end": null
+                  },
+                  {
+                    "id": "wt-example0000000000000000001",
+                    "project": "example-other",
+                    "subject": {
+                      "commitment": "cm-example0000000000000000003"
+                    },
+                    "awaited": {
+                      "kind": "external",
+                      "ref": "release:other"
+                    },
+                    "reason": "Waiting for the named event.",
+                    "declared_by": {
+                      "role": "lead"
+                    },
+                    "declared_at": "2000-01-01T00:00:00.000Z",
+                    "deadline": "2000-01-01T00:00:00.000Z",
+                    "renewals": 0,
+                    "spell_start": "2000-01-01T00:00:00.000Z",
+                    "state": "open",
+                    "end": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443"
+              }
+            },
+            "vars": {
+              "/data/items/0/subject/commitment": "cm.one",
+              "/data/items/0/deadline": "deadline.hour",
+              "/data/items/0/spell_start": "wait.owner.at",
+              "/data/items/0/id": "wait.owner",
+              "/data/items/0/declared_at": "wait.owner.at",
+              "/data/items/1/subject/commitment": "cm.one",
+              "/data/items/1/awaited/ref": "cm.two",
+              "/data/items/1/deadline": "deadline.hour",
+              "/data/items/1/spell_start": "wait.owner.at",
+              "/data/items/1/id": "wait.lead",
+              "/data/items/1/declared_at": "wait.lead.at",
+              "/data/items/2/subject/commitment": "cm.one",
+              "/data/items/2/deadline": "deadline.threeplus",
+              "/data/items/2/spell_start": "wait.owner.at",
+              "/data/items/2/id": "wait.admin",
+              "/data/items/2/declared_at": "wait.admin.at",
+              "/data/items/3/subject/request": "m.r",
+              "/data/items/3/subject/delivery": "d.r",
+              "/data/items/3/deadline": "deadline.hour",
+              "/data/items/3/spell_start": "wait.holder.at",
+              "/data/items/3/id": "wait.holder",
+              "/data/items/3/declared_at": "wait.holder.at",
+              "/data/items/4/subject/request": "m.r",
+              "/data/items/4/subject/delivery": "d.r",
+              "/data/items/4/awaited/ref": "cm.two",
+              "/data/items/4/deadline": "deadline.hour",
+              "/data/items/4/spell_start": "wait.requestoperator.at",
+              "/data/items/4/id": "wait.requestoperator",
+              "/data/items/4/declared_at": "wait.requestoperator.at",
+              "/data/items/5/subject/commitment": "cm.one",
+              "/data/items/5/awaited/ref": "m.r",
+              "/data/items/5/deadline": "deadline.hour",
+              "/data/items/5/spell_start": "wait.owner.at",
+              "/data/items/5/id": "wait.obligation",
+              "/data/items/5/declared_at": "wait.obligation.at",
+              "/data/items/6/subject/commitment": "cm.one",
+              "/data/items/6/deadline": "deadline.three",
+              "/data/items/6/spell_start": "wait.owner.at",
+              "/data/items/6/id": "wait.boundary",
+              "/data/items/6/declared_at": "wait.boundary.at",
+              "/data/items/7/subject/commitment": "cm.other",
+              "/data/items/7/deadline": "deadline.hour",
+              "/data/items/7/spell_start": "wait.second.at",
+              "/data/items/7/id": "wait.second",
+              "/data/items/7/declared_at": "wait.second.at"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-resolve-holder",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "request": "m-example0000000000000000054"
+              },
+              "awaited": {
+                "kind": "external",
+                "ref": "ci:run-1"
+              },
+              "reason": "Waiting for the named event.",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "A holder names just the request. The returned subject includes its resolved leased delivery.",
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "id": "wt-example0000000000000000001",
+                  "project": "example-project",
+                  "subject": {
+                    "request": "m-example0000000000000000054",
+                    "delivery": "d-example0000000000000000055"
+                  },
+                  "awaited": {
+                    "kind": "external",
+                    "ref": "ci:run-1"
+                  },
+                  "reason": "Waiting for the named event.",
+                  "declared_by": {
+                    "role": "worker"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/wait/id": "wait.resolved",
+              "/data/wait/declared_at": "wait.resolved.at"
+            },
+            "vars": {
+              "/data/wait/subject/request": "m.r",
+              "/data/wait/subject/delivery": "d.r",
+              "/data/wait/deadline": "deadline.hour",
+              "/data/wait/spell_start": "wait.resolved.at"
+            }
+          },
+          "subst": {
+            "/http/body/subject/request": "m.r",
+            "/http/body/deadline": "deadline.hour"
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/work/defer",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-defer-first",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000055",
+              "no_external_effect": true
+            }
+          },
+          "subst": {
+            "/http/body/delivery": "d.r"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.work.defer.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.defer",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "delivery": "d-example0000000000000000055",
+                "state": "pending"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/delivery": "d.r"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.defer.request:1",
+          "note": "Defer the work so the delivery no longer qualifies as begun."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-holder",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "request": "m-example0000000000000000054",
+                "delivery": "d-example0000000000000000055"
+              },
+              "awaited": {
+                "kind": "external",
+                "ref": "ci:run-1"
+              },
+              "reason": "Waiting for the named event.",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "A replay by the worker after deferral must recheck its lease before returning a saved result.",
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "refused",
+              "code": "state_conflict",
+              "message": "The object's current state does not allow this change.",
+              "data": null,
+              "next_step": {
+                "text": "Read the current state, decide, and send a new request.",
+                "command": "agent-bus work read --conversation example-conv-worker --view assigned"
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/http/body/subject/request": "m.r",
+            "/http/body/subject/delivery": "d.r",
+            "/http/body/deadline": "deadline.hour"
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/commitment/keep",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-end-09",
+            "body": {
+              "schema_version": 1,
+              "commitment": "cm-example0000000000000000002",
+              "evidence_ref": "example-evidence-ref-1"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.commitment.keep.request:1",
+          "subst": {
+            "/http/body/commitment": "cm.two"
+          },
+          "note": "Keep the second commitment to check that a terminal subject cannot start a new wait.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.commitment.keep.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.keep",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "commitment": {
+                  "id": "cm-example0000000000000000002",
+                  "revision": 2,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "commitment.keep",
+                    "actor": "s-example0000000000000000020"
+                  },
+                  "project": "example-project",
+                  "owner": {
+                    "role": "lead"
+                  },
+                  "statement": "Example statement: keep the example release moving.",
+                  "tracks": [],
+                  "created_by": "s-example0000000000000000020",
+                  "state": "kept",
+                  "pause": null,
+                  "last_progress_at": null,
+                  "ladder": {
+                    "stage": "none",
+                    "episode": 0,
+                    "clock_start": "2000-01-01T00:00:00.000Z",
+                    "due_at": null,
+                    "entered_at": null,
+                    "owner_prompt": null,
+                    "owner_unreachable": false,
+                    "lead_alert": null,
+                    "step": null
+                  },
+                  "end": {
+                    "by": "s-example0000000000000000026",
+                    "at": "2000-01-01T00:00:00.000Z",
+                    "evidence_ref": "example-evidence-ref-1"
+                  },
+                  "owner_session": "s-example0000000000000000020"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/commitment/end/at": "cm.two.kept_at",
+              "/data/commitment/updated_at": "cm.two.kept_updated_at",
+              "/data/commitment/generation": "cm.two.kept_generation"
+            },
+            "vars": {
+              "/data/commitment/id": "cm.two",
+              "/data/commitment/created_at": "cm.two.created_at",
+              "/data/commitment/created_by": "lead.session",
+              "/data/commitment/owner_session": "lead.session",
+              "/data/commitment/last_change/actor": "lead.session",
+              "/data/commitment/end/by": "lead.session",
+              "/data/commitment/ladder/clock_start": "cm.two.created_at"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-56",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "commitment": "cm-example0000000000000000002"
+              },
+              "awaited": {
+                "kind": "external",
+                "ref": "build:ci"
+              },
+              "reason": "Waiting for the named event.",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "A kept commitment is terminal and cannot be the subject of a new wait.",
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "refused",
+              "code": "state_conflict",
+              "message": "The object's current state does not allow this change.",
+              "data": null,
+              "next_step": {
+                "text": "Read the current state, decide, and send a new request.",
+                "command": "agent-bus commitment read --conversation example-conv-lead"
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/http/body/subject/commitment": "cm.two",
+            "/http/body/deadline": "deadline.hour"
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/plan",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-revision-a"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions. example-revision-a",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions. example-revision-a",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              }
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.plan.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ],
+                "expected_revision": 1
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/project_digest": "publish.a",
+              "/data/roles/0/digest": "publish.a.lead",
+              "/data/roles/1/digest": "publish.a.reviewer",
+              "/data/roles/2/digest": "publish.a.worker"
+            }
+          },
+          "note": "Republish changed role instructions so the commitment owner has a stale acknowledgement (governance/plan)."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/publish",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-cm-republish",
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-revision-a"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions. example-revision-a",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions. example-revision-a",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              },
+              "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+              "expected_revision": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.publish.request:1",
+          "subst": {
+            "/http/body/approved_digest": "publish.a"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.publish.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.publish",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "revision": 2,
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/project_digest": "publish.a",
+              "/data/roles/0/digest": "publish.a.lead",
+              "/data/roles/1/digest": "publish.a.reviewer",
+              "/data/roles/2/digest": "publish.a.worker"
+            }
+          },
+          "note": "Republish changed role instructions so the commitment owner has a stale acknowledgement (governance/publish)."
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-owner",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "commitment": "cm-example0000000000000000001"
+              },
+              "awaited": {
+                "kind": "operator",
+                "ref": "decision:design-x"
+              },
+              "reason": "Waiting for the named event.",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "A successful receipt stays replayable after instructions change and reports the caller’s current acknowledgement warning.",
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "id": "wt-example0000000000000000001",
+                  "project": "example-project",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000001"
+                  },
+                  "awaited": {
+                    "kind": "operator",
+                    "ref": "decision:design-x"
+                  },
+                  "reason": "Waiting for the named event.",
+                  "declared_by": {
+                    "role": "reviewer"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
+              "exclusions": [],
+              "replayed": true
+            },
+            "vars": {
+              "/data/wait/subject/commitment": "cm.one",
+              "/data/wait/deadline": "deadline.hour",
+              "/data/wait/spell_start": "wait.owner.at",
+              "/data/wait/id": "wait.owner",
+              "/data/wait/declared_at": "wait.owner.at"
+            }
+          },
+          "subst": {
+            "/http/body/subject/commitment": "cm.one",
+            "/http/body/deadline": "deadline.hour"
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 0.01
+            }
+          },
+          "note": "Give the next declaration a distinct time so its queue order is observable."
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-60",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "commitment": "cm-example0000000000000000001"
+              },
+              "awaited": {
+                "kind": "external",
+                "ref": "review:later"
+              },
+              "reason": "Waiting for the named event.",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "A project member with stale acknowledgement retains owner authority and receives the D99 warning.",
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "id": "wt-example0000000000000000001",
+                  "project": "example-project",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000001"
+                  },
+                  "awaited": {
+                    "kind": "external",
+                    "ref": "review:later"
+                  },
+                  "reason": "Waiting for the named event.",
+                  "declared_by": {
+                    "role": "reviewer"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/wait/id": "wait.stale",
+              "/data/wait/declared_at": "wait.stale.at"
+            },
+            "vars": {
+              "/data/wait/subject/commitment": "cm.one",
+              "/data/wait/deadline": "deadline.hour",
+              "/data/wait/spell_start": "wait.owner.at"
+            }
+          },
+          "subst": {
+            "/http/body/subject/commitment": "cm.one",
+            "/http/body/deadline": "deadline.hour"
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "GET",
+            "path": "/v1/wait/list",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "kind": "operator"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.list.request:1",
+          "note": "A stale acknowledgement also warns on the decision queue without blocking the read.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.wait.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.list",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "items": [
+                  {
+                    "id": "wt-example0000000000000000001",
+                    "project": "example-project",
+                    "subject": {
+                      "commitment": "cm-example0000000000000000001"
+                    },
+                    "awaited": {
+                      "kind": "operator",
+                      "ref": "decision:design-x"
+                    },
+                    "reason": "Waiting for the named event.",
+                    "declared_by": {
+                      "role": "reviewer"
+                    },
+                    "declared_at": "2000-01-01T00:00:00.000Z",
+                    "deadline": "2000-01-01T00:00:00.000Z",
+                    "renewals": 0,
+                    "spell_start": "2000-01-01T00:00:00.000Z",
+                    "state": "open",
+                    "end": null
+                  },
+                  {
+                    "id": "wt-example0000000000000000001",
+                    "project": "example-project",
+                    "subject": {
+                      "commitment": "cm-example0000000000000000001"
+                    },
+                    "awaited": {
+                      "kind": "operator",
+                      "ref": "decision:release"
+                    },
+                    "reason": "Waiting for the named event.",
+                    "declared_by": {
+                      "role": "reviewer"
+                    },
+                    "declared_at": "2000-01-01T00:00:00.000Z",
+                    "deadline": "2000-01-01T00:00:00.000Z",
+                    "renewals": 0,
+                    "spell_start": "2000-01-01T00:00:00.000Z",
+                    "state": "open",
+                    "end": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000020"
+              }
+            },
+            "vars": {
+              "/scope/session": "reviewer.session",
+              "/data/items/0/subject/commitment": "cm.one",
+              "/data/items/0/deadline": "deadline.hour",
+              "/data/items/0/spell_start": "wait.owner.at",
+              "/data/items/0/id": "wait.owner",
+              "/data/items/0/declared_at": "wait.owner.at",
+              "/data/items/1/subject/commitment": "cm.one",
+              "/data/items/1/deadline": "deadline.three",
+              "/data/items/1/spell_start": "wait.owner.at",
+              "/data/items/1/id": "wait.boundary",
+              "/data/items/1/declared_at": "wait.boundary.at"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          },
+          "note": "Close the fixture server before reading its durable wait record."
+        },
+        {
+          "harness": {
+            "action": "store_record_members",
+            "args": {
+              "bucket": "manager",
+              "family": "waits",
+              "where": {
+                "/declared_by": "operator",
+                "/awaited/ref": "release:external"
+              },
+              "count": 1,
+              "expect": {
+                "declared_by": "operator",
+                "last_change": {
+                  "by": "command",
+                  "name": "wait.declare",
+                  "actor": "operator"
+                }
+              }
+            }
+          },
+          "note": "The operator write must stamp the durable actor and declarer as operator without retaining a credential id."
+        },
+        {
+          "store_write": {
+            "bucket": "manager",
+            "family": "waits",
+            "key": [
+              "example-other",
+              "wt-example0000000000000000001"
+            ],
+            "record": {
+              "schema_version": 1,
+              "revision": 2,
+              "generation": 1,
+              "created_at": "2000-01-01T00:00:00.000Z",
+              "updated_at": "2000-01-01T00:00:00.000Z",
+              "last_change": {
+                "by": "command",
+                "name": "wait.clear",
+                "actor": "operator"
+              },
+              "id": "wt-example0000000000000000001",
+              "project": "example-other",
+              "subject": {
+                "commitment": "cm-example0000000000000000003"
+              },
+              "awaited": {
+                "kind": "external",
+                "ref": "release:other"
+              },
+              "reason": "Waiting for the named event.",
+              "declared_by": {
+                "role": "lead"
+              },
+              "declared_at": "2000-01-01T00:00:00.000Z",
+              "deadline": "2000-01-01T00:00:00.000Z",
+              "renewals": 0,
+              "spell_start": "2000-01-01T00:00:00.000Z",
+              "state": "cleared",
+              "end": {
+                "at": "2000-01-01T00:00:00.000Z",
+                "by": "operator",
+                "reason": "Decision recorded separately."
+              }
+            },
+            "schema_valid": true
+          },
+          "subst": {
+            "/store_write/key/1": "wait.second",
+            "/store_write/record/generation": "cm.two.kept_generation",
+            "/store_write/record/created_at": "wait.second.at",
+            "/store_write/record/updated_at": "cm.two.kept_at",
+            "/store_write/record/subject/commitment": "cm.other",
+            "/store_write/record/deadline": "deadline.hour",
+            "/store_write/record/spell_start": "wait.second.at",
+            "/store_write/record/id": "wait.second",
+            "/store_write/record/declared_at": "wait.second.at",
+            "/store_write/record/end/at": "cm.two.kept_at"
+          },
+          "note": "Seed a schema-validated terminal wait at its original key in the stopped fixture so state filtering can be checked before the lifecycle operations land."
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          },
+          "note": "Reopen the fixture so both reads see the same stored terminal wait."
+        },
+        {
+          "http": {
+            "actor": "lead2",
+            "method": "GET",
+            "path": "/v1/wait/list",
+            "auth": {
+              "bearer": "lead2.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "kind": "external"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.list.request:1",
+          "note": "The default open list omits a stored cleared wait of the requested kind.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.wait.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.list",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "items": []
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-other",
+                "session": "s-example0000000000000000020"
+              }
+            },
+            "vars": {
+              "/scope/session": "lead2.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead2",
+            "method": "GET",
+            "path": "/v1/wait/list",
+            "auth": {
+              "bearer": "lead2.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "kind": "external",
+              "state": "all"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.list.request:1",
+          "note": "The same project and kind with state=all return the cleared wait and its end details.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.wait.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.list",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "items": [
+                  {
+                    "id": "wt-example0000000000000000001",
+                    "project": "example-other",
+                    "subject": {
+                      "commitment": "cm-example0000000000000000003"
+                    },
+                    "awaited": {
+                      "kind": "external",
+                      "ref": "release:other"
+                    },
+                    "reason": "Waiting for the named event.",
+                    "declared_by": {
+                      "role": "lead"
+                    },
+                    "declared_at": "2000-01-01T00:00:00.000Z",
+                    "deadline": "2000-01-01T00:00:00.000Z",
+                    "renewals": 0,
+                    "spell_start": "2000-01-01T00:00:00.000Z",
+                    "state": "cleared",
+                    "end": {
+                      "at": "2000-01-01T00:00:00.000Z",
+                      "by": "operator",
+                      "reason": "Decision recorded separately."
+                    }
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-other",
+                "session": "s-example0000000000000000020"
+              }
+            },
+            "vars": {
+              "/scope/session": "lead2.session",
+              "/data/items/0/subject/commitment": "cm.other",
+              "/data/items/0/deadline": "deadline.hour",
+              "/data/items/0/spell_start": "wait.second.at",
+              "/data/items/0/id": "wait.second",
+              "/data/items/0/declared_at": "wait.second.at",
+              "/data/items/0/end/at": "cm.two.kept_at"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/commitment/read",
+            "auth": {
+              "bearer": "unregistered.bearer1"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.commitment.read.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.commitment.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.read",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          },
+          "note": "Exercise the shared route lockout before the keyed declaration (1 of 5 unknown fixture bearers)."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/commitment/read",
+            "auth": {
+              "bearer": "unregistered.bearer2"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.commitment.read.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.commitment.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.read",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          },
+          "note": "Exercise the shared route lockout before the keyed declaration (2 of 5 unknown fixture bearers)."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/commitment/read",
+            "auth": {
+              "bearer": "unregistered.bearer3"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.commitment.read.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.commitment.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.read",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          },
+          "note": "Exercise the shared route lockout before the keyed declaration (3 of 5 unknown fixture bearers)."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/commitment/read",
+            "auth": {
+              "bearer": "unregistered.bearer4"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.commitment.read.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.commitment.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.read",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          },
+          "note": "Exercise the shared route lockout before the keyed declaration (4 of 5 unknown fixture bearers)."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/commitment/read",
+            "auth": {
+              "bearer": "unregistered.bearer5"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.commitment.read.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.commitment.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.read",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          },
+          "note": "Exercise the shared route lockout before the keyed declaration (5 of 5 unknown fixture bearers)."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-67",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "commitment": "cm-example0000000000000000001"
+              },
+              "awaited": {
+                "kind": "external",
+                "ref": "build:ci"
+              },
+              "reason": "Waiting for the named event.",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "A locked-out peer cannot declare and receives a bounded retry interval.",
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          },
+          "subst": {
+            "/http/body/subject/commitment": "cm.one",
+            "/http/body/deadline": "deadline.hour"
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/wait/list",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.list.request:1",
+          "note": "A locked-out peer also receives the shared route retry interval on a read.",
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.wait.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.list",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

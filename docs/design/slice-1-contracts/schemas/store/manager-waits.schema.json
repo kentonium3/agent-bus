@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:store.manager.waits:1",
+  "title": "Stored record manager/waits, format version 1",
+  "description": "A declared wait, keyed by [project, id]. The family is additive.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "id": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/wait_id"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "generation": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "created_at": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    },
+    "updated_at": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    },
+    "last_change": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "enum": [
+            "command",
+            "rule"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.]{0,63}$"
+        },
+        "actor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "by",
+        "name",
+        "actor"
+      ],
+      "additionalProperties": false
+    },
+    "project": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "subject": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/wait_subject"
+    },
+    "awaited": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/wait_awaited"
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "declared_by": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "seat": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+            },
+            "role": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+            }
+          },
+          "required": [
+            "role"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "const": "operator"
+        }
+      ]
+    },
+    "declared_at": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    },
+    "deadline": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    },
+    "renewals": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "spell_start": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    },
+    "state": {
+      "enum": [
+        "open",
+        "met",
+        "cleared",
+        "expired",
+        "failed"
+      ]
+    },
+    "end": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "at": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+            },
+            "by": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/slug",
+              "description": "The ending seat or role, operator, or rule."
+            },
+            "event_ref": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "decision_ref": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          "required": [
+            "at",
+            "by"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "revision",
+    "generation",
+    "created_at",
+    "updated_at",
+    "last_change",
+    "project",
+    "subject",
+    "awaited",
+    "reason",
+    "declared_by",
+    "declared_at",
+    "deadline",
+    "renewals",
+    "spell_start",
+    "state",
+    "end"
+  ],
+  "additionalProperties": false
+}

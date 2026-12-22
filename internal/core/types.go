@@ -123,6 +123,16 @@ type DeliveryState struct {
 	Episode          uint64
 	Project, Request string
 }
+type WaitAwaited struct {
+	Kind string `json:"kind"`
+	Ref  string `json:"ref"`
+}
+type WaitSummary struct {
+	ID       string      `json:"id"`
+	Awaited  WaitAwaited `json:"awaited"`
+	Deadline string      `json:"deadline"`
+	Renewals int         `json:"renewals"`
+}
 type AlertEvent struct {
 	Rule             string  `json:"rule"`
 	Delivery         string  `json:"delivery,omitempty"`
@@ -131,6 +141,10 @@ type AlertEvent struct {
 	Commitment       string  `json:"commitment,omitempty"`
 	Project          string  `json:"project,omitempty"`
 	OwnerUnreachable bool    `json:"owner_unreachable,omitempty"`
+	// Commitment rules only: who is told, the exact read command, and why abandoned.
+	RecipientRole string `json:"recipient_role,omitempty"`
+	Command       string `json:"command,omitempty"`
+	Cause         string `json:"cause,omitempty"`
 }
 type ReadinessView struct {
 	Value      *string `json:"value"`
