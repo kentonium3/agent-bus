@@ -49,47 +49,63 @@ func ConvertExport(raw []byte, settings *adminsettings.Settings) (Conversion, er
 	if version, _ := export.Get("schema_version"); !slices.Contains([]any{json.Number("1"), json.Number("2"), json.Number("3")}, version) {
 		return Conversion{}, invalid(export.Pointer("schema_version"), "format")
 	}
+	// A version 1 export could state none of these, so a file that does was
+	// never valid. Converting it would make its exception publishable.
+	if version, _ := export.Get("schema_version"); version == json.Number("1") {
+		for _, name := range []string{"exceptions", "programs", "repos"} {
+			if export.Has(name) {
+				return Conversion{}, invalid(export.Pointer(name), "unknown_member")
+			}
+		}
+	}
 	dropped, _ := ObsoleteExportMembers(export)
 	result := Conversion{Dropped: dropped, Checked: settings != nil, Differs: []string{}}
 	project, _ := export.Get("project")
 	name, _ := project.(string)
-	// differ records a dropped value that the settings file does not state.
-	differ := func(at string, dropped any, effective int) {
-		if number, _ := dropped.(json.Number); settings != nil && string(number) != strconv.Itoa(effective) {
+	// differ checks a dropped value and records one the settings file does
+	// not state. A value that is no whole number is refused where it is.
+	differ := func(at string, dropped any, effective int) *contract.Refusal {
+		number, _ := dropped.(json.Number)
+		if _, err := strconv.Atoi(string(number)); err != nil {
+			return invalid(at, "type")
+		}
+		if settings != nil && string(number) != strconv.Itoa(effective) {
 			result.Differs = append(result.Differs, at)
 		}
+		return nil
 	}
-	if timers, _ := export.Get("expiry"); timers != nil {
+	if timers, has := export.Get("expiry"); has {
 		object, _ := timers.(*contract.Object)
 		if object == nil {
-			differ(export.Pointer("expiry"), nil, 0)
-		} else {
-			effective := settings.Effective(name, nil).Values
-			for _, timer := range object.Fields {
-				// A member that is no timer equals no setting.
-				at := slices.IndexFunc(effective, func(v adminsettings.Value) bool { return v.Name == timer.Name })
-				if at < 0 {
-					differ(object.Pointer(timer.Name), nil, 0)
-					continue
-				}
-				differ(object.Pointer(timer.Name), timer.Value, effective[at].Value)
+			return Conversion{}, invalid(export.Pointer("expiry"), "type")
+		}
+		effective := settings.Effective(name, nil).Values
+		for _, timer := range object.Fields {
+			// A member that is no timer is refused, never dropped with the others.
+			at := slices.IndexFunc(effective, func(v adminsettings.Value) bool { return v.Name == timer.Name })
+			if at < 0 {
+				return Conversion{}, invalid(object.Pointer(timer.Name), "unknown_member")
+			}
+			if refusal := differ(object.Pointer(timer.Name), timer.Value, effective[at].Value); refusal != nil {
+				return Conversion{}, refusal
 			}
 		}
 	}
-	if roles, _ := export.Get("roles"); roles != nil {
-		items, _ := roles.([]any)
-		for _, item := range items {
-			role, _ := item.(*contract.Object)
-			if role == nil {
-				continue
-			}
-			id, _ := role.Get("role")
-			roleName, _ := id.(string)
-			if limit, has := role.Get("limit"); has {
-				differ(role.Pointer("limit"), limit, settings.RoleLimit(name, roleName).Value)
-			}
-			if capacity, has := role.Get("capacity"); has {
-				differ(role.Pointer("capacity"), capacity, settings.RoleCapacity(name, roleName).Value)
+	roles, _ := export.Get("roles")
+	items, _ := roles.([]any)
+	for _, item := range items {
+		role, _ := item.(*contract.Object)
+		if role == nil {
+			continue
+		}
+		id, _ := role.Get("role")
+		roleName, _ := id.(string)
+		for i, effective := range []int{settings.RoleLimit(name, roleName).Value, settings.RoleCapacity(name, roleName).Value} {
+			member := []string{"limit", "capacity"}[i]
+			if value, has := role.Get(member); has {
+				if refusal := differ(role.Pointer(member), value, effective); refusal != nil {
+					return Conversion{}, refusal
+				}
 			}
 		}
 	}

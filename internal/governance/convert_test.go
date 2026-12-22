@@ -110,6 +110,24 @@ func TestConvertExportRefusals(t *testing.T) {
 		{"no version", `{"project":"example-project"}`, contract.CodeRequestInvalid, map[string]any{"pointer": "/export/schema_version", "reason": "format"}},
 		{"invalid team rule", strings.Replace(string(oldExport(1, "")), `"grants": ["assign"]`, `"grants": ["example-unknown"]`, 1),
 			contract.CodeRequestInvalid, map[string]any{"pointer": "/export/roles/1/grants/0", "reason": "format"}},
+		// Review round 1, item 1: a version 1 export could state no exception,
+		// program or repo, so such a file was never valid. Converting it would
+		// make its exception publishable.
+		{"version 1 with an exception", string(oldExport(1, oldExportExtras)), contract.CodeRequestInvalid, map[string]any{"pointer": "/export/exceptions", "reason": "unknown_member"}},
+		{"version 1 with a program", string(oldExport(1, `, "programs": []`)), contract.CodeRequestInvalid, map[string]any{"pointer": "/export/programs", "reason": "unknown_member"}},
+		{"version 1 with repos", string(oldExport(1, `, "repos": []`)), contract.CodeRequestInvalid, map[string]any{"pointer": "/export/repos", "reason": "unknown_member"}},
+		// A member the converter does not know is refused where it is, never
+		// dropped with the object that holds it.
+		{"unknown member among the timers", strings.Replace(string(oldExport(2, "")), `"heartbeat_seconds": 2,`, `"heartbeat_seconds": 2, "example_unknown": 1,`, 1),
+			contract.CodeRequestInvalid, map[string]any{"pointer": "/export/expiry/example_unknown", "reason": "unknown_member"}},
+		{"timers that are no object", `{"schema_version": 2, "project": "example-project", "expiry": 5}`,
+			contract.CodeRequestInvalid, map[string]any{"pointer": "/export/expiry", "reason": "type"}},
+		{"timer that is no number", strings.Replace(string(oldExport(2, "")), `"heartbeat_seconds": 2,`, `"heartbeat_seconds": "2",`, 1),
+			contract.CodeRequestInvalid, map[string]any{"pointer": "/export/expiry/heartbeat_seconds", "reason": "type"}},
+		{"limit that is no number", strings.Replace(string(oldExport(2, "")), `"limit": 3,`, `"limit": [3],`, 1),
+			contract.CodeRequestInvalid, map[string]any{"pointer": "/export/roles/0/limit", "reason": "type"}},
+		{"unknown member in a role", strings.Replace(string(oldExport(2, "")), `"limit": 3,`, `"limit": 3, "example_unknown": 1,`, 1),
+			contract.CodeRequestInvalid, map[string]any{"pointer": "/export/roles/0", "reason": "unknown_member"}},
 		{"member that is no setting", string(oldExport(2, `, "floors": {}`)), contract.CodeRequestInvalid, map[string]any{"pointer": "/export", "reason": "unknown_member"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
