@@ -182,6 +182,9 @@
       "last_event_id": "01MAF1J5992CXDDE8F13BJ183E",
       "last_transition_at": "2026-12-22T14:12:53.673500+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "317dba71: T021-T025 and all ruling DoD items incl. the three T025 must-fixes; grants m-omoqqtjiyi7f2i8foj10b0x347. Built by Claude Fable 5.2; verified by Opus 5.5."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 1547762,
