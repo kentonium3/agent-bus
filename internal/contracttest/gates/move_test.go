@@ -13,6 +13,31 @@ import (
 
 // D63, D69–D71, D74 and D79 pin the Slice 4 vectors to their exact suites.
 var sliceFourVectors = map[string]string{
+	"seat-entry.json": `
+		entry-format-six
+		entry-configure
+		entry-role-grant
+		entry-attended
+		entry-process
+		entry-mode
+		entry-pins
+		entry-provision
+		entry-profile
+		entry-policy-repos
+		entry-questions
+		entry-credential
+		entry-list
+		entry-unready
+		entry-consent
+		entry-restart
+		entry-repo-unknown
+		entry-foreign-directory
+		entry-live-adoption
+		entry-attended-preflight
+		entry-question-access
+		entry-question-busy
+		entry-seated-mismatch
+		entry-terminal-required`,
 	"hosted.json": `
 		hc-seat-configure-reopen hc-switch-disabled hc-switch-refused hc-switch-unsafe hc-status-reopen hc-hosted-preflight
 		hc-hosted-transport-pairing hc-hosted-pairing-restore hc-launch-lost-reply hc-launch-lookup-reopen hc-hosted-create-closed-control
@@ -33,14 +58,35 @@ var sliceFourVectors = map[string]string{
 		seat-http-pipeline seat-cli-usage seat-cli-server-error seat-cli-transport seat-cli-trust seat-cli-interrupt-control
 		seat-http-retry-key-conflict seat-status-not-member seat-status-session-expired seat-cli-probe-unknown`,
 	"seat-ready.json": `
-		sr-unchanged sr-negative-wake sr-stale-wake sr-hold-epoch sr-case-g sr-release-uncertain sr-launch-taken sr-remove-busy-seat sr-claim-paused`,
+		sr-unchanged sr-negative-wake sr-stale-wake sr-hold-epoch sr-case-g sr-release-uncertain roster-away-seated sr-launch-taken sr-remove-busy-seat sr-claim-paused`,
 	"seat.json": `
 		seat-configure seat-decisions seat-workspace-approval seat-overlap seat-late-dispatch seat-report-guards seat-stale-launch-ack`,
 	"store-seat.json": "st-h",
 	"store.json":      "st-c2 st-i",
 }
 
-var parkedSliceFourVectors []string
+var parkedSliceFourVectors = strings.Fields(`
+	entry-format-six
+	entry-configure
+	entry-role-grant
+	entry-attended
+	entry-process
+	entry-mode
+	entry-pins
+	entry-provision
+	entry-profile
+	entry-policy-repos
+	entry-questions
+	entry-credential
+	entry-list
+	entry-unready
+	entry-consent
+	entry-restart
+	entry-attended-preflight
+	entry-question-access
+	entry-question-busy
+	entry-terminal-required
+`)
 
 type vectorLocation struct {
 	path string

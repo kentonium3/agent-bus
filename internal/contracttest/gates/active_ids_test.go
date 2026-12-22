@@ -14,6 +14,8 @@ import (
 
 func TestSlice4aActiveVectors(t *testing.T) {
 	wantIDs := strings.Fields(`
+		lx-away-overdue-pure-read
+		lx-away-return-pure-read
 		wake-cli-interrupted
 		wake-notify-cached-off
 		wake-notify-cached-on
@@ -49,6 +51,11 @@ func TestSlice4aActiveVectors(t *testing.T) {
 		wake-status-removed-lead
 		wake-status-worker
 	`)
+	parkedIDs := strings.Fields(`
+		entry-attach-pointers
+		entry-channel-boundary
+		entry-wake-questions
+	`)
 	wantExclusions := []string{
 		"wake-cli-interrupted/windows",
 		"wake-prefs-cli-unsafe/windows",
@@ -67,9 +74,10 @@ func TestSlice4aActiveVectors(t *testing.T) {
 	exclusions := make(map[string]bool)
 	for _, suite := range pkg.Suites {
 		for _, vector := range suite.Vectors {
-			if vector.CI == nil || !*vector.CI {
-				t.Errorf("%s: %s must declare ci:true", suite.File, vector.ID)
-			} else {
+			active := !slices.Contains(parkedIDs, vector.ID)
+			if vector.CI == nil || *vector.CI != active {
+				t.Errorf("%s: %s must declare ci:%t", suite.File, vector.ID, active)
+			} else if active {
 				activeIDs = append(activeIDs, vector.ID)
 			}
 			setup := suite.Setup

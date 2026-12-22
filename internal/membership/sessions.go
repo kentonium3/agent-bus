@@ -160,7 +160,7 @@ func (s *Service) sessionView(tx *storage.Tx, r *sessionRecord) (core.SessionVie
 	view := core.SessionView{
 		ID: r.ID, Agent: r.Agent, ConversationRef: r.ConversationRef, Project: r.Project, Role: r.Role,
 		State: r.State, Presence: r.Presence, LeaseDeadline: r.LeaseDeadline, RetireDeadline: r.RetireDeadline,
-		Incarnation: r.Incarnation, Seat: r.Seat,
+		Incarnation: r.Incarnation, Seat: r.Seat, Retirement: r.Retirement,
 	}
 	if notified != nil {
 		formatted := contract.FormatTime(*notified)

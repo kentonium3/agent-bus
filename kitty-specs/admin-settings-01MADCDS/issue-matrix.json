@@ -1,15 +1,15 @@
 {
   "rows": {
     "#263": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "PR 263 merged as 080b8822; cited as the mission's input, no work owed",
       "fr": null,
       "nfr": null,
       "repo": null,
       "sc": null,
       "scope": null,
       "source_file": "spec.md",
-      "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "title": "Admin settings design (merged PR)",
+      "verdict": "not-applicable",
       "wp": null
     }
   },

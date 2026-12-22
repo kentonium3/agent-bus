@@ -903,7 +903,7 @@
         {
           "operation": "work.cancel",
           "name": "work_cancel",
-          "description": "Cancel a work request as its requester or lead. Without force, pending work closes and begun work gets a cooperative cancellation request and stays open until the assignee finishes it; use force only when the assignee is gone or the delivery is stalled.",
+          "description": "Cancel a work request as its requester or lead. Without force, pending work closes and begun work gets a cooperative cancellation request and stays open until the assignee finishes it; use force only when the assignee is away or gone, or the delivery is stalled.",
           "inputSchema": {
             "type": "object",
             "properties": {

@@ -875,7 +875,8 @@
       "title": "A gone session's bearer is forbidden on an operator route and session_expired on a session route",
       "cites": [
         "CS-HTTP",
-        "OI-27"
+        "OI-27",
+        "D109"
       ],
       "steps": [
         {
@@ -888,12 +889,51 @@
         },
         {
           "harness": {
-            "action": "wait",
+            "action": "heartbeat_stop",
             "args": {
-              "seconds": 8
+              "actor": "lead"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "reviewer"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "t.gone",
+              "offset_seconds": 259209
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "schedule",
+            "args": {
+              "inline": true,
+              "at": "2000-01-01T00:00:00.000Z",
+              "steps": [
+                {
+                  "harness": {
+                    "action": "wait",
+                    "args": {
+                      "seconds": 0
+                    }
+                  }
+                }
+              ]
             }
           },
-          "note": "Matches the lease-expiry timing in lx-gone."
+          "subst": {
+            "/harness/args/at": "t.gone"
+          },
+          "note": "The 6 s lease lapses within 6 s of the stop and the session is away for the 72 h hold. The inline schedule moves the logical clock 259209 s, 3 to 4 s past held_until and at least 8 s before the 12 s retirement, and the zero wait runs the sweep. Every fixture heartbeat is stopped first, so the crossing replays none."
         },
         {
           "http": {
@@ -960,7 +1000,7 @@
               "data": null,
               "next_step": {
                 "text": "Join again.",
-                "command": "agent-bus session join"
+                "command": "agent-bus session join --conversation example-conv-worker"
               },
               "warnings": [],
               "exclusions": []
@@ -1116,7 +1156,7 @@
               "message": "The session is not a member of this conversation.",
               "data": null,
               "next_step": {
-                "text": "Ask the project lead to add this session, then send again.",
+                "text": "Run next_step.command when one is given; otherwise stop and report it to the project lead.",
                 "command": null
               },
               "warnings": [],

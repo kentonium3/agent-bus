@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.seat.attach.response:1",
+  "title": "seat.attach result, version 1",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "seat.attach"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "usage_invalid",
+            "credential_missing",
+            "forbidden",
+            "not_found",
+            "unsupported",
+            "state_conflict",
+            "prerequisite_missing"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "seat": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+              },
+              "machine": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+              }
+            },
+            "required": [
+              "seat",
+              "machine"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "credential_missing"
+          },
+          "data": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "code",
+          "data"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "required": [
+              "profile"
+            ]
+          },
+          "next_step": {
+            "properties": {
+              "command": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

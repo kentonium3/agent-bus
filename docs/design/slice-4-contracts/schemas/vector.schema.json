@@ -319,6 +319,10 @@
               },
               "minItems": 1
             },
+            "secondary_executable": {
+              "enum": ["format_2", "format_4"],
+              "description": "Run the step with the separately supplied and independently probed format-2 or format-4 binary. Used by the shared slice-1 fixtures."
+            },
             "stdin_text": {
               "type": "string"
             },
@@ -435,12 +439,109 @@
                   "const": true
                 }
               }
+            },
+            {
+              "type": "object",
+              "description": "A refusal reported before any protocol output: nothing on stdout and a stderr line 'agent-bus: <code>: ...'. Used by attach, which speaks MCP and writes no envelope (D92).",
+              "required": [
+                "exit",
+                "stdout_empty",
+                "stderr_code"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "exit": {
+                  "const": 2
+                },
+                "stdout_empty": {
+                  "const": true
+                },
+                "stderr_code": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                }
+              }
             }
           ]
         }
       }
     },
     "harness_step": {
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "harness": {
+                "properties": {
+                  "action": {
+                    "const": "seat_entry_check"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "harness": {
+                "if": {
+                  "properties": {
+                    "action": {
+                      "const": "seat_entry_check"
+                    }
+                  },
+                  "required": [
+                    "action"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "args": {
+                      "type": "object",
+                      "properties": {
+                        "cases": {
+                          "type": "object",
+                          "minProperties": 1,
+                          "propertyNames": {
+                            "pattern": "^[a-z][a-z0-9-]*$"
+                          },
+                          "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                              "given": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "when": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "expect": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "given",
+                              "when",
+                              "expect"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "cases"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              },
+              "subst": false
+            }
+          }
+        }
+      ],
       "type": "object",
       "required": [
         "harness"
@@ -457,6 +558,7 @@
           "properties": {
             "action": {
               "enum": [
+                "seat_entry_check",
                 "server_start",
                 "server_stop",
                 "server_restart_after",
@@ -510,13 +612,75 @@
                 "hosted_lock",
                 "hosted_status_assert",
                 "hosted_store",
-                "hosted_create_check"
+                "hosted_create_check",
+                "store_record_members"
               ]
             },
             "args": {
               "type": "object"
             }
-          }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "action": {
+                    "const": "store_record_members"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "args": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "description": "From the stopped store, assert a raw record's named JSON members by key, or a filtered count with optional member assertions on matches. Supports historical records without applying the current schema.",
+                    "required": [
+                      "bucket",
+                      "family"
+                    ],
+                    "oneOf": [
+                      {
+                        "required": [
+                          "key",
+                          "expect"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "where",
+                          "count"
+                        ]
+                      }
+                    ],
+                    "properties": {
+                      "bucket": {
+                        "type": "string"
+                      },
+                      "family": {
+                        "type": "string"
+                      },
+                      "key": {
+                        "type": "array",
+                        "minItems": 1
+                      },
+                      "where": {
+                        "type": "object"
+                      },
+                      "count": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "expect": {
+                        "type": "object",
+                        "minProperties": 1
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
         },
         "subst": {
           "type": "object",
@@ -530,12 +694,24 @@
       },
       "if": {
         "properties": {
-          "harness": { "properties": { "action": { "const": "hosted_create_check" } } }
+          "harness": {
+            "properties": {
+              "action": {
+                "const": "hosted_create_check"
+              }
+            }
+          }
         }
       },
       "then": {
         "properties": {
-          "harness": { "properties": { "args": { "maxProperties": 0 } } },
+          "harness": {
+            "properties": {
+              "args": {
+                "maxProperties": 0
+              }
+            }
+          },
           "subst": false
         }
       }

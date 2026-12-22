@@ -31,7 +31,8 @@
             "unauthenticated",
             "internal_error",
             "retry_key_reused",
-            "unsafe_location"
+            "unsafe_location",
+            "session_live"
           ]
         }
       }
