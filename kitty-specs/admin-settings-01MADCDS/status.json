@@ -204,11 +204,11 @@
       "shell_pid": 3008544,
       "shell_pid_created_at": "1797941554.69",
       "subtasks": {
-        "T022": "planned",
-        "T023": "planned",
-        "T024": "planned",
-        "T025": "planned",
-        "T026": "planned"
+        "T022": "done",
+        "T023": "done",
+        "T024": "done",
+        "T025": "done",
+        "T026": "done"
       }
     },
     "WP06": {
