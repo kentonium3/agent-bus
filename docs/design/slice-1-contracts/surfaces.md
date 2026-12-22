@@ -2429,10 +2429,11 @@ already has a saved session.
 
 One conflict is handled before all of this and keeps its behaviour: a
 `state_conflict` that names the current intent as `cancelled`. Attach picks up
-a saved session if there is one. If the cancelled join was the one pending
-when attach started and no join is pending now, attach starts a new join,
-once. Otherwise it ends with the reply's code. It never waits on a cancelled
-intent, even when a record for that intent remains. Two more outcomes come
+a saved session if there is one. It may start one fresh join only under the
+startup rule in step 2 (resume a join): the first pinned read at startup
+confirms the cancellation. A cancellation seen on a later poll ends with the
+reply's code. It never waits on a cancelled intent, even when a record for
+that intent remains. Two more outcomes come
 before any conflict is handled and also keep their behaviour: a session found
 saved before the read, and a join that expires while attach polls.
 

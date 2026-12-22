@@ -131,7 +131,8 @@ second later and then repeats every condition above, reading the wait file
 again, before it answers `needs_action`. The record's conversation and join
 intent are compared on both reads. If the lock is now held, or the file now
 names a different record, the answer is `saving`. If a session was saved
-meanwhile, it sends the normal request instead. Every other refusal of this command keeps `refusal_data`.
+meanwhile, it sends the normal request instead. Every other refusal of this
+command keeps `refusal_data`.
 
 A wait file or acknowledgement record that cannot be read is an error, never
 "no wait". A malformed wait file is `record_corrupt` with `data.role`
