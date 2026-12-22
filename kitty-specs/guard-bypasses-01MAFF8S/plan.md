@@ -261,3 +261,17 @@ Codex gpt-6.2-astra (high) returned REVISE with 3 blockers: `/tmp/claude-1000/s/
   - The write-before-install ordering is a row in the FR-005 test, marked as the accepted behaviour.
 
 Plan step complete. `/spec-kitty.tasks` waits for agent-bus#314 to merge (C-004). Watch #314's D117 tests in the gate runs: `TestEnrollAdvanceFollowsTheCurrentJoin`, especially "a lost join for another role than the named one" and "a join for another role that never arrived", and `TestEnrollAdvanceNamesTheJoinItDoesNotReplay`. The guard split and #303 change what `place()` sees.
+
+## Added after plan completion (2026-12-22)
+
+**Wrong pending-scope label in the guard's refusal.** Reported by lab-worker-e (m-svtm3g5o2zd8ouco1smtzbcs7e), from #314's random test (seed 10174 at 2569c1b8); not fixed by #314. Sequence:
+1. `enroll advance --role lead` (remembered: lead).
+2. `enroll advance --role worker` is refused (last named: worker).
+3. `session join --role worker` succeeds, so the saved join is worker.
+4. A bare `enroll advance` replies "Enrol in P as worker, the scope last named" / "Continue in P as lead, the pending scope". The pending join is worker.
+
+The cause is that `place()` passes the remembered scope, not the saved join's scope, to `NamedRoleConflict`. Nothing is lost, because choice 1 continues the worker join. It is still a wrong label (Directive 6).
+
+Fix, to be placed in IC-01 at tasks time after #314 merges: when the saved join's scope is already the last named scope, a bare run continues it without a refusal. Otherwise the label names the saved join's own scope. One row in the FR-002 or FR-001 owning test, at the same layer.
+
+Also relevant from #314 (f6260d95, 2569c1b8): `unansweredJoin` returns a scope and no longer needs a role. The guard compares the lost join's full scope, and `enrollConflict` omits the cancel choice for a join not known to be ours. Re-verify these anchors at tasks time.
