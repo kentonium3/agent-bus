@@ -101,7 +101,7 @@ type keepReply struct {
 	Data struct {
 		Boundary string
 		Session  json.RawMessage
-		Choices  []struct{ Label, Command string }
+		Choices  []struct{ Command string }
 	}
 }
 
@@ -515,8 +515,8 @@ func TestKeepRecoveryInRandomUse(t *testing.T) {
 					fail(what)
 				}
 			}
-			// At the end, one enroll advance reaches the live session, or its choice to
-			// continue does. Known limit
+			// At the end, one enroll advance reaches the live session, or its first
+			// choice does. Known limit
 			// (agent-bus#304, agent-bus#305): not while a saved session has ended.
 			// Enrolment recovers acknowledgements of first joins: a session that a
 			// later join took over is that join's (D111), and isn't checked here.
@@ -535,15 +535,15 @@ func TestKeepRecoveryInRandomUse(t *testing.T) {
 				}
 				got := k.run("enroll", "advance", "--conversation", attachConversation)
 				k.note("the last enroll advance: %s %s", got.Code, got.Data.Boundary)
-				// After a run that named another role, enrolment asks first (D107): the
-				// choice to continue names the join's own role, and reaches the session.
-				for _, choice := range got.Data.Choices {
-					if got.Code == contract.CodeStateConflict && strings.HasPrefix(choice.Label, "Continue ") {
-						got = k.run(strings.Fields(choice.Command)[1:]...)
-						k.note("the choice to continue: %s %s", got.Code, got.Data.Boundary)
-						reached["a session after the choice to continue"]++
+				// After a run that named another role, enrolment asks first (D107): its
+				// first choice reaches the session, at most by way of one more question.
+				for range 2 {
+					if got.Code != contract.CodeStateConflict || len(got.Data.Choices) == 0 {
 						break
 					}
+					got = k.run(strings.Fields(got.Data.Choices[0].Command)[1:]...)
+					k.note("its first choice: %s %s", got.Code, got.Data.Boundary)
+					reached["a choice followed at the end"]++
 				}
 				if bus.taken && local.saved != "" && got.Code == contract.CodeUnauthenticated {
 					// Two lost rejoins of a session that is still saved: the same known limit (agent-bus#311).

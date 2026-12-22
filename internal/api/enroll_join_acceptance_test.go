@@ -699,7 +699,14 @@ func TestEnrollAdvanceFollowsTheCurrentJoin(t *testing.T) {
 		x.clock.step.Add(1)
 		x.hold, x.lose = "", joinPath
 		x.command("session", "join", "--conversation", attachConversation, "--project", wiringProject, "--role", attachRole)
-		requireEnrollBoundary(t, runEnrollAdvance(t, x.attachAcceptance, attachConversation, "--project", wiringProject), "acknowledgement")
+		x.clock.step.Add(1)
+		x.lose = joinPath
+		x.command("session", "join", "--conversation", attachConversation, "--project", wiringProject, "--role", "lead")
+		got := runEnrollAdvance(t, x.attachAcceptance, attachConversation, "--project", wiringProject)
+		requireEnrollBoundary(t, got, "acknowledgement")
+		if got.Data.Instructions.Role != "lead" {
+			t.Fatalf("the run did not send the newest lost join: %s", got)
+		}
 	})
 
 	// The longest run: the current join is this client's menu, and the agent
