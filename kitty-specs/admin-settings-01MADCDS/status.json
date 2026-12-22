@@ -1,7 +1,7 @@
 {
-  "event_count": 43,
-  "last_event_id": "01MAED8WPZVZWQCDD3AP3FTX6A",
-  "materialized_at": "2026-12-22T08:18:18.463523+00:00",
+  "event_count": 45,
+  "last_event_id": "01MAED90GSDK6VJWXF982Y1KY3",
+  "materialized_at": "2026-12-22T08:18:22.252130+00:00",
   "mission_number": "",
   "mission_slug": "admin-settings-01MADCDS",
   "mission_type": "software-dev",
@@ -13,9 +13,9 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
+    "in_progress": 1,
     "in_review": 0,
-    "planned": 11
+    "planned": 10
   },
   "work_packages": {
     "WP01": {
@@ -94,15 +94,15 @@
       }
     },
     "WP03": {
-      "actor": "codex",
-      "agent": null,
+      "actor": "claude",
+      "agent": "claude:claude-fable-5-2:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
-      "implementer_of_record": "claude",
-      "lane": "planned",
-      "last_event_id": "01MAED8WPZVZWQCDD3AP3FTX6A",
-      "last_transition_at": "2026-12-22T08:18:18.463523+00:00",
+      "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
+      "lane": "in_progress",
+      "last_event_id": "01MAED90GSDK6VJWXF982Y1KY3",
+      "last_transition_at": "2026-12-22T08:18:22.252130+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-21T23:41:43Z – unknown – From the WP01 review: the contract for settings values has a fourth source, program_floors, and the failure reasons include invalid_id.",
@@ -117,9 +117,9 @@
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
         "verdict": "changes_requested"
       },
-      "role": "reviewer",
-      "shell_pid": null,
-      "shell_pid_created_at": null,
+      "role": "implementer",
+      "shell_pid": 1368065,
+      "shell_pid_created_at": "1797927495.13",
       "subtasks": {
         "T011": "planned",
         "T012": "planned",
