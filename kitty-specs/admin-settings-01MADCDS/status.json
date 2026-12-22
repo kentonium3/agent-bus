@@ -409,7 +409,8 @@
         "- 2026-12-22T16:20:31Z – lab-worker-g – Codex budget ruling from Kent, relayed by the lead (bus m-v92oj95zakxu3ahyq8zoxvl9e8), 2026-12-22, for new dispatches until Thursday's reset. Work package and fix-round reviews: medium, not high. Post-merge review of the whole diff: high, not xhigh; earlier notes that say xhigh are replaced by this. No Codex for doc-only checks, test-only rounds, or confirming one small fix: reviewer-renata on Sonnet 5.5, recorded as the budget fallback. Give Codex the diff and the exact files. One round per dispatch. Record the effort used.",
         "- 2026-12-22T16:21:07Z – lab-worker-g – From WP10's review. migrate.ReadSnapshot verifies the settings file but not the database, and restore.go:60 still uses ReadManifest. In this package, staging must be one step that copies the opened database, hashes it as it is copied, compares it with the manifest, verifies the settings bytes, and succeeds only when both match. Test a changed database with intact settings, and a missing settings file. A snapshot of a stopped store can hold a settings edit that was never loaded; that is allowed.",
         "Implemented by Claude Fable 5.2 at 5191fd40. The agent reports 40 packages, vet for three systems, contract validate and hygiene passing; slice 5: 77 pass and 4 fail for other packages' reasons; slice 6: 56 pass; slice 1: 330 pass, 75 fail, as at the start. The restore code was written before its tests; the failing run against the old code was recorded afterwards. Open: slice 5 surfaces.md describes the old rerun, and install rollback does not check for a pending restore.",
-        "- 2026-12-22T17:56:32Z – lab-worker-g – shell_pid=4061450 – Lead's ruling (bus m-13if3qm5sui420eeibojrzyu5s), 2026-12-22. 1. WP11 may change the restore text in slice 5 surfaces.md, listed in D112. 2. install rollback during an unfinished restore is accepted as a known limitation, with no new slice 6 refusal. D112's known limits and the PR's known-limitations section must tell an operator that finishing an interrupted restore after a rollback replaces the rolled-back store, and that the replaced store is kept as a backup, with its path pattern."
+        "- 2026-12-22T17:56:32Z – lab-worker-g – shell_pid=4061450 – Lead's ruling (bus m-13if3qm5sui420eeibojrzyu5s), 2026-12-22. 1. WP11 may change the restore text in slice 5 surfaces.md, listed in D112. 2. install rollback during an unfinished restore is accepted as a known limitation, with no new slice 6 refusal. D112's known limits and the PR's known-limitations section must tell an operator that finishing an interrupted restore after a rollback replaces the rolled-back store, and that the replaced store is kept as a backup, with its path pattern.",
+        "- 2026-12-22T18:00:36Z – lab-worker-g – shell_pid=4122210 – Lead's ruling on Codex finding 5 (bus m-59tc9ie6wovtmt88skx4e30810), 2026-12-22: a missing staged file needs no confirmation when the live file already matches the record's digest. The digest decides, not existence or size. Tests for both sides: live matching, finish without asking; live not matching, refuse and name the exact restore command. Round 2 goes to Codex at medium."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
@@ -423,13 +424,13 @@
       "shell_pid": 4122210,
       "shell_pid_created_at": "1797962364.94",
       "subtasks": {
-        "T054": "planned",
-        "T055": "planned",
-        "T056": "planned",
-        "T057": "planned",
-        "T058": "planned",
-        "T059": "planned",
-        "T060": "planned"
+        "T054": "done",
+        "T055": "done",
+        "T056": "done",
+        "T057": "done",
+        "T058": "done",
+        "T059": "done",
+        "T060": "done"
       }
     },
     "WP12": {
