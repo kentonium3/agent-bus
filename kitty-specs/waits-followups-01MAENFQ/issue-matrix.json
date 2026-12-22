@@ -1,15 +1,15 @@
 {
   "rows": {
     "#114": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "Context only: part 2 shipped in PR #302 (063f615a); this mission owes #114 no work.",
       "fr": null,
       "nfr": null,
       "repo": null,
       "sc": null,
       "scope": null,
       "source_file": "spec.md",
-      "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "title": "Declared waits (agent-bus#114)",
+      "verdict": "not-applicable",
       "wp": null
     },
     "#295": {
