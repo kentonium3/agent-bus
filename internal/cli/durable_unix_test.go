@@ -197,3 +197,47 @@ func TestAttemptUnlinkSyncsBeforeDroppingSecret(t *testing.T) {
 		t.Fatal("durable unlink did not drop the secret")
 	}
 }
+
+// Risk: a join candidate is retired because its record looks deleted, the
+// deletion was never confirmed, and the record comes back without its secret.
+func TestCandidateStaysUntilRecordDeletionIsFlushed(t *testing.T) {
+	conversation, newer := wpConversation, "j-"+strings.Repeat("7", 26)
+	for _, tc := range []struct {
+		name      string
+		supersede func(*testing.T, *Local)
+	}{
+		{"AdoptJoinCandidate", func(t *testing.T, l *Local) {
+			if found, err := l.AdoptJoinCandidate(conversation, newer, "", wpIntent); !found || err != nil {
+				t.Fatalf("adoption = %t, %v", found, err)
+			}
+		}},
+		{"session join", func(t *testing.T, _ *Local) {
+			if exit, _, _ := wpMain(t, "", "session", "join", "--conversation", conversation); exit != 3 {
+				t.Fatalf("join returned exit %d", exit)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := wpFake(t, func(*http.Request) (int, []byte) { return 0, nil })
+			wpSetBase(t, f.local, false)
+			if err := f.local.mutateBearers(func(st *bearerStore) (bool, error) {
+				st.Pending = []pendingEntry{
+					{Attempt: "exampleold", Kind: "session", Intent: &wpIntent, ConversationRef: &conversation, Bearer: "example-candidate"},
+					{Attempt: "examplenew", Kind: "session", Intent: &newer, ConversationRef: &conversation, Bearer: "example-candidate"},
+				}
+				return true, nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.local.newReference(); err != nil {
+				t.Fatal(err)
+			}
+			armed := true
+			failFlush(t, filepath.Dir(f.local.attemptFile("")), &armed)
+			tc.supersede(t, f.local)
+			if st, err := f.local.loadBearers(); err != nil || st.pending("exampleold") == nil {
+				t.Fatalf("the old candidate was retired on an unconfirmed deletion (load error %v)", err)
+			}
+		})
+	}
+}
