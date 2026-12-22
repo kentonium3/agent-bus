@@ -1784,6 +1784,8 @@ func TestAckWaitStartupResetsFile(t *testing.T) {
 	deadline := time.Now().Add(time.Hour).Truncate(time.Millisecond)
 	stale := cli.AttachWait{Conversation: conversation, Intent: intentID, Attempt: ackA, Deadline: deadline, Waiting: true}
 	path := func(p *ackProfile) string { return filepath.Join(p.state, "attach", conversation+".wait") }
+	// check runs while attach replaces or removes the file. On Windows a read can
+	// fail at that moment, so a failed read isn't the result yet: look again.
 	for _, test := range []struct {
 		name        string
 		withSession bool
@@ -1791,15 +1793,21 @@ func TestAckWaitStartupResetsFile(t *testing.T) {
 		check       func(p *ackProfile) bool
 	}{
 		{"no record, no session", false, func(p *ackProfile) { must(p.t, p.local.WriteAttachWait(stale)) },
-			func(p *ackProfile) bool { _, found := p.waitFile(); return !found }},
+			func(p *ackProfile) bool {
+				_, found, err := p.local.ReadAttachWait(conversation)
+				return err == nil && !found
+			}},
 		{"no record, saved session", true, func(p *ackProfile) { must(p.t, p.local.WriteAttachWait(stale)) },
-			func(p *ackProfile) bool { _, found := p.waitFile(); return !found }},
+			func(p *ackProfile) bool {
+				_, found, err := p.local.ReadAttachWait(conversation)
+				return err == nil && !found
+			}},
 		{"record remains, saved session", true, func(p *ackProfile) {
 			must(p.t, p.local.WriteAttachWait(stale))
 			p.record(ackA, conversation, intentID, time.Now())
 		}, func(p *ackProfile) bool {
-			got, found := p.waitFile()
-			return found && !got.Waiting && got.Deadline.Equal(deadline) && got.Attempt == ackA && got.Intent == intentID
+			got, found, err := p.local.ReadAttachWait(conversation)
+			return err == nil && found && !got.Waiting && got.Deadline.Equal(deadline) && got.Attempt == ackA && got.Intent == intentID
 		}},
 		{"unreadable file, saved session", true, func(p *ackProfile) { writeOwnerFile(p.t, path(p), []byte(`{"schema_version":1}`)) },
 			func(p *ackProfile) bool {
