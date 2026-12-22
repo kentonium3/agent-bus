@@ -324,6 +324,10 @@ WP09 from the requested shape is split into WP09 (alert/status) and WP10 (questi
   - cause deliberate: leave the seat, with a question;
   - cause rule, inside the window but refused: B's next step.
   WP05 makes the one-time contract edit (`seat_view` gains `session_retirement`, with the mirrors and a D110 note), serves it, and switches WP04's single decision point in `internal/cli/start_decision.go` to it. That is WP05's one permitted edit to WP04's files. Until then, WP04 leaves the seat on session_retired (safe default).
+- WP04 rulings (lead ruling, 2026-12-21, m-m40ymt8a1dhhs470xg5uq3gdhx):
+  - Size accepted: +790 against 744 allowed (46 over, from Codex's safety fixes), noted in D110; the trim is left to WP12's lean audit.
+  - Explicit --new and --resume run the shared decision first on attended seats only; terminal seats keep the server's answer, as frozen vector start-attempt requires.
+  - On macOS a pinned stop of a live attended provider returns unknown and signals nothing. WP12 writes this in the operator docs as a known limitation (close the terminal); follow-up kentonium3/agent-bus#276.
 - Grants under the pin-file allowance: WP04's three TestCommandTable rows; the cli and launcher caps (WP04, WP07); ci.yml passed (N) (WP04).
 
 **Model routing from 2026-12-21** (Kent's decision, relayed by the lead, m-yn7by57a0y9h5c7q3cgo4xvegl):
