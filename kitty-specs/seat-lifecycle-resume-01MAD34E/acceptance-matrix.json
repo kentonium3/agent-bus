@@ -2,7 +2,7 @@
   "mission_slug": "seat-lifecycle-resume-01MAD34E",
   "mission_number": "",
   "mission_type": "software-dev",
-  "overall_verdict": "pending",
+  "overall_verdict": "pass",
   "criteria": [
     {
       "criterion_id": "FR-001",
@@ -148,13 +148,13 @@
     },
     {
       "criterion_id": "FR-014",
-      "description": "Verify FR-014 is satisfied",
+      "description": "The agent skill describes away and resume in one line each and leaves the choice of return action to the bus.",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "TestAgentInstructionsNameNoAwayRule and TestAgentInstructionCommandsParse are named as passing in build2/green-T042-no-condition.txt, with the integrated CLI package passing in run1/go-test-full.txt:9. Skill text: internal/install/skills/agent-bus/shared.md:65,67. Checks: internal/cli/agent_instructions_test.go:14,83.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:acceptance-verifier",
+      "verified_at": "2026-12-22T15:59:14.608411+00:00",
+      "notes": "Verifier: Codex gpt-6.2-astra, effort high, 2026-12-22, independent of all builders. I verified the two lines directly: the first describes held claims and same-session return, and the second directs the agent to run next_step.command. The automated checks cover prohibited rule text and command syntax; they do not assert that both lines remain present."
     }
   ],
   "negative_invariants": []
