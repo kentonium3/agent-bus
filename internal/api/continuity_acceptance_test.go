@@ -26,9 +26,11 @@ const acknowledgePath = "/v1/governance/acknowledge"
 // the stale acknowledgement as current, or keeps the seat on old timers.
 func TestAttachAutomaticContinuityAfterPolicyChange(t *testing.T) {
 	f := newAttachAcceptance(t)
-	timers := attachExpiry
-	timers.HandoverLeaseSeconds++ // A real changed value, not a presence check.
-	original, oldHash, digest := seedContinuity(t, f, timers)
+	// The republished export states another handover lease. Exports are no
+	// longer a source of timers, so the rejoin presents the admin value in force.
+	exported := attachExpiry
+	exported.HandoverLeaseSeconds++
+	original, oldHash, digest := seedContinuity(t, f, exported)
 
 	p := f.start()
 	joined := p.joinRead(1)
@@ -36,7 +38,7 @@ func TestAttachAutomaticContinuityAfterPolicyChange(t *testing.T) {
 	var reply struct{ Expiry *core.Expiry }
 	attachMust(t, json.Unmarshal(joined.raw, &reply))
 	if joined.data.Intent.State != "joined" || joined.data.Session.ID != original || joined.data.Policy != nil ||
-		reply.Expiry == nil || *reply.Expiry != timers {
+		reply.Expiry == nil || *reply.Expiry != attachExpiry {
 		t.Fatalf("continuity rejoin did not resume the original session with the current expiry: %s", joined.raw)
 	}
 	assertContinuityReadiness(t, p, original, joined.body.Hash)

@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
+	"github.com/kentonium3/agent-bus/internal/adminsettings/settingstest"
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
@@ -49,10 +51,40 @@ func newWiringFixtureOnStore(t *testing.T, store *storage.Store) wiringFixture {
 	})
 }
 
+// wiringSettings is the admin settings value of the shared test exports:
+// exports still state timers, limits and capacities, and the controller now
+// reads none of them. A test that needs other values passes its own file in
+// Config.settings, through settingsWith.
+func wiringSettings() adminsettings.File {
+	return adminsettings.File{
+		Defaults: adminsettings.Values{"session_lease_seconds": 60, "heartbeat_seconds": 10, "retirement_seconds": 120,
+			"observation_interval_seconds": 10, "handover_lease_seconds": 30, "join_intent_seconds": 60,
+			"launch_join_seconds": 30, "stall_not_begun_seconds": 20},
+		Projects: map[string]adminsettings.Project{wiringProject: {
+			Timers:       adminsettings.Values{},
+			RoleLimits:   map[string]int{"worker": 4},
+			RoleCapacity: map[string]int{"worker": 2, "lead": 1, "reviewer": 1, "unused": 1},
+		}},
+	}
+}
+
+// settingsWith returns the shared settings after change has edited them.
+func settingsWith(t testing.TB, change func(*adminsettings.File)) *adminsettings.Settings {
+	t.Helper()
+	file := wiringSettings()
+	if change != nil {
+		change(&file)
+	}
+	return settingstest.Of(t, file)
+}
+
 func newWiringFixtureWithConfig(t *testing.T, store *storage.Store, cfg Config) wiringFixture {
 	t.Helper()
 	clock := cfg.clock()
-	app := wire(store, store.Owner("membership"), clock, testOrigin, "example", nil, cfg.Root, Config{})
+	if cfg.settings == nil {
+		cfg.settings = settingsWith(t, nil)
+	}
+	app := wire(store, store.Owner("membership"), clock, testOrigin, "example", nil, cfg.Root, Config{settings: cfg.settings})
 	if err := store.Update(func(tx *storage.Tx) error {
 		tx.SetNow(clock.Now())
 		tx.Change(storage.Change{By: "command", Name: "test.seed"})

@@ -19,6 +19,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -26,6 +27,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/launcher"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 	"github.com/kentonium3/agent-bus/internal/wake"
 )
 
@@ -146,8 +148,27 @@ func newAttachAcceptanceWithIntercept(t *testing.T, intercept func(http.Response
 
 func newAttachAcceptanceWithTimeout(t *testing.T, responseTimeoutSeconds int, intercept func(http.ResponseWriter, *http.Request, attachRequest) bool) *attachAcceptance {
 	t.Helper()
+	return newAttachAcceptanceWithLimit(t, responseTimeoutSeconds, intercept, 4)
+}
+
+// attachWiring is the shared fixture on the attach timers, with the attach
+// role's limit: the admin settings value of the exports these tests publish.
+func attachWiring(t *testing.T, limit int) wiringFixture {
+	t.Helper()
+	return newWiringFixtureWithConfig(t, storagetest.TempStore(t, Families(), nil), Config{
+		Root: t.TempDir(), Clock: fixedClock(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
+		settings: settingsWith(t, func(file *adminsettings.File) {
+			file.Defaults["heartbeat_seconds"], file.Defaults["observation_interval_seconds"] = attachExpiry.HeartbeatSeconds, attachExpiry.ObservationIntervalSeconds
+			roles := file.Projects[wiringProject]
+			roles.RoleLimits[attachRole], roles.RoleLimits["lead"], roles.RoleCapacity[attachRole] = limit, 2, 1
+		}),
+	})
+}
+
+func newAttachAcceptanceWithLimit(t *testing.T, responseTimeoutSeconds int, intercept func(http.ResponseWriter, *http.Request, attachRequest) bool, limit int) *attachAcceptance {
+	t.Helper()
 	f := &attachAcceptance{
-		wiringFixture: newWiringFixture(t), changed: make(chan struct{}, 1), intercept: intercept,
+		wiringFixture: attachWiring(t, limit), changed: make(chan struct{}, 1), intercept: intercept,
 		responseTimeoutSeconds: responseTimeoutSeconds,
 	}
 	f.clock = &attachClock{start: f.h.clock.Now()}
@@ -708,7 +729,7 @@ const readinessPhaseDelay = 4500 * time.Millisecond
 func TestFirstAttachReadinessWaitsForBothResponses(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := &attachAcceptance{
-			wiringFixture: newWiringFixture(t), changed: make(chan struct{}, 1), responseTimeoutSeconds: 6,
+			wiringFixture: attachWiring(t, 4), changed: make(chan struct{}, 1), responseTimeoutSeconds: 6,
 			intercept: func(http.ResponseWriter, *http.Request, attachRequest) bool {
 				time.Sleep(readinessPhaseDelay)
 				return false
@@ -755,7 +776,7 @@ func TestFirstAttachReadinessUsesCompletionCutoff(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				f := &attachAcceptance{
-					wiringFixture: newWiringFixture(t), changed: make(chan struct{}, 1), responseTimeoutSeconds: 4,
+					wiringFixture: attachWiring(t, 4), changed: make(chan struct{}, 1), responseTimeoutSeconds: 4,
 				}
 				p := &runningAttach{f: f, drained: make(chan struct{})}
 				cutoff := p.readinessCutoff(time.Now())
@@ -917,7 +938,7 @@ func TestRunningAttachAcceptance(t *testing.T) {
 	})
 
 	t.Run("slot_loss_and_same_scope_offer", func(t *testing.T) {
-		f := newAttachAcceptance(t)
+		f := newAttachAcceptanceWithLimit(t, 4, nil, 1)
 		f.mapWorkspace()
 		digest := f.publishRole(1, 1, true)
 		intent := f.agentJoin("seed", "", "")

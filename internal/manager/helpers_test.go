@@ -109,8 +109,7 @@ func (f *fakeMembers) OwnerSession(tx *storage.Tx, project, role, seat string, a
 
 type fakePolicy struct {
 	Policy
-	ExpiryFunc        func(tx *storage.Tx, project string) (core.Expiry, bool, error)
-	ProgramFloorsFunc func(tx *storage.Tx, project string) (int, int, error)
+	ExpiryFunc func(tx *storage.Tx, project string) (core.Expiry, bool, error)
 }
 
 var _ Policy = (*fakePolicy)(nil)
@@ -120,10 +119,4 @@ func (f *fakePolicy) Expiry(tx *storage.Tx, project string) (core.Expiry, bool, 
 		return f.ExpiryFunc(tx, project)
 	}
 	return f.Policy.Expiry(tx, project)
-}
-func (f *fakePolicy) ProgramFloors(tx *storage.Tx, project string) (int, int, error) {
-	if f.ProgramFloorsFunc != nil {
-		return f.ProgramFloorsFunc(tx, project)
-	}
-	return f.Policy.ProgramFloors(tx, project)
 }

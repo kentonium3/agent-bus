@@ -1,0 +1,257 @@
+package governance
+
+import (
+	"encoding/json"
+	"reflect"
+	"testing"
+
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
+	"github.com/kentonium3/agent-bus/internal/adminsettings/settingstest"
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
+)
+
+const settingsProject = "example-project"
+
+// changedSettings moves every value the fixture export states: the export has
+// lead 1/0, reviewer 1/0, worker 3/2 and the timers 6, 2, 2, 4, 120, 4, 12, 8.
+func changedSettings() adminsettings.File {
+	return adminsettings.File{
+		Defaults: adminsettings.Values{"session_lease_seconds": 200, "heartbeat_seconds": 20, "handover_lease_seconds": 40},
+		Projects: map[string]adminsettings.Project{settingsProject: {
+			Timers:       adminsettings.Values{"session_lease_seconds": 100, "stall_inactive_seconds": 70, "lead_absent_seconds": 50},
+			RoleLimits:   map[string]int{"lead": 2, "worker": 7},
+			RoleCapacity: map[string]int{"lead": 4, "worker": 5},
+		}},
+		ProgramFloors: map[string]adminsettings.Values{"estate": {"lead_absent_seconds": 900, "commitment_unresponsive_windows": 6}},
+	}
+}
+
+// publishedWith publishes the fixture export on a service that holds settings.
+func publishedWith(t *testing.T, store *storage.Store, settings *adminsettings.Settings) (*Service, Compiled) {
+	t.Helper()
+	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}, Settings: settings})
+	raw := fixtureExport(t)
+	compiled := compile(t, raw)
+	invoke(t, store, "project.configure", service.configure, map[string]any{"action": "create", "project": settingsProject}, contract.CodeOK, true)
+	invoke(t, store, "governance.publish", service.publish, map[string]any{"export": raw, "approved_digest": compiled.ProjectDigest, "expected_revision": 0}, contract.CodeOK, true)
+	return service, compiled
+}
+
+func view(t *testing.T, store *storage.Store, read func(*storage.Tx) error) {
+	t.Helper()
+	if err := store.View(read); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Risk: Role keeps the export's limit and capacity, so eligibility and
+// admission ignore the admin's values (FR-009).
+func TestRoleServesAdminLimitAndCapacity(t *testing.T) {
+	store := storagetest.TempStore(t, Families(), nil)
+	service, _ := publishedWith(t, store, settingstest.Of(t, changedSettings()))
+	view(t, store, func(tx *storage.Tx) error {
+		for role, want := range map[string][2]int{"lead": {2, 4}, "worker": {7, 5}, "reviewer": {1, 0}} {
+			got, found, err := service.Role(tx, settingsProject, role)
+			if err != nil || !found || got.Limit != want[0] || got.Capacity != want[1] {
+				t.Errorf("%s = limit %d capacity %d, %v, %v; want %v", role, got.Limit, got.Capacity, found, err, want)
+			}
+		}
+		return nil
+	})
+}
+
+// Risk: the join menu reads Roles, so it would offer slots by the export's limit.
+func TestRolesServeAdminLimit(t *testing.T) {
+	store := storagetest.TempStore(t, Families(), nil)
+	service, _ := publishedWith(t, store, settingstest.Of(t, changedSettings()))
+	view(t, store, func(tx *storage.Tx) error {
+		got, err := service.Roles(tx)
+		want := []core.ProjectRole{
+			{Project: settingsProject, Role: "lead", Limit: 2, NeedsApproval: true},
+			{Project: settingsProject, Role: "reviewer", Limit: 1},
+			{Project: settingsProject, Role: "worker", Limit: 7},
+		}
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("roles = %+v, %v; want %+v", got, err, want)
+		}
+		return nil
+	})
+}
+
+// Risk: the capacity read and the role-owner check read ProjectRoles.
+func TestProjectRolesServeAdminLimitAndCapacity(t *testing.T) {
+	store := storagetest.TempStore(t, Families(), nil)
+	service, _ := publishedWith(t, store, settingstest.Of(t, changedSettings()))
+	view(t, store, func(tx *storage.Tx) error {
+		roles, err := service.ProjectRoles(tx, settingsProject)
+		got := map[string][2]int{}
+		for _, role := range roles {
+			got[role.Role] = [2]int{role.Limit, role.Capacity}
+		}
+		if want := map[string][2]int{"lead": {2, 4}, "reviewer": {1, 0}, "worker": {7, 5}}; err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("project roles = %v, %v; want %v", got, err, want)
+		}
+		return nil
+	})
+}
+
+// Risk: a limit or capacity applied before hashing makes every acknowledgement
+// stale after an admin edit (AD-1). The digest must equal the published one
+// whatever the file says, while the view carries the admin's values.
+func TestAdminValuesStayOutOfTheAcknowledgementDigest(t *testing.T) {
+	store := storagetest.TempStore(t, Families(), nil)
+	service, compiled := publishedWith(t, store, settingstest.Of(t, changedSettings()))
+	published := map[string]string{}
+	for _, role := range compiled.RoleDigests {
+		published[role.Role] = role.Digest
+	}
+	view(t, store, func(tx *storage.Tx) error {
+		for _, role := range []string{"lead", "worker"} {
+			got, found, err := service.EffectivePolicy(tx, settingsProject, role, "example-base", sampleTime)
+			if err != nil || !found {
+				t.Fatalf("%s: %v, %v", role, found, err)
+			}
+			if got.Digest != published[role] {
+				t.Errorf("%s digest = %s, want the published %s", role, got.Digest, published[role])
+			}
+			if want, _, _ := service.Role(tx, settingsProject, role); got.Role.Limit != want.Limit || got.Role.Capacity != want.Capacity || got.Role.Limit == 1 {
+				t.Errorf("%s view = limit %d capacity %d, want the admin's %d and %d", role, got.Role.Limit, got.Role.Capacity, want.Limit, want.Capacity)
+			}
+		}
+		return nil
+	})
+}
+
+func timers(t *testing.T, expiry core.Expiry) map[string]int {
+	t.Helper()
+	var out map[string]int
+	if err := json.Unmarshal(marshal(t, expiry), &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// Risk: a controller-side reader gets a timer from the export, or a project
+// without an entry gets nothing (FR-009). Expiry resolves on each lookup:
+// project entry, else defaults, else built-in, then the program floors.
+func TestExpiryResolvesFromSettingsOnEachLookup(t *testing.T) {
+	store := storagetest.TempStore(t, Families(), nil)
+	service, _ := publishedWith(t, store, settingstest.Of(t, changedSettings()))
+	read := func(project string) core.Expiry {
+		var got core.Expiry
+		view(t, store, func(tx *storage.Tx) error {
+			expiry, found, err := service.Expiry(tx, project)
+			if !found {
+				t.Errorf("%s: expiry not found", project)
+			}
+			got = expiry
+			return err
+		})
+		return got
+	}
+	want := (*adminsettings.Settings)(nil).Effective("", nil).Expiry
+	want.SessionLeaseSeconds, want.HeartbeatSeconds, want.HandoverLeaseSeconds = 100, 20, 40
+	want.StallInactiveSeconds, want.LeadAbsentSeconds = 70, 50
+	if got := read(settingsProject); got != want {
+		t.Errorf("project expiry = %+v, want %+v", got, want)
+	}
+	// A project the file does not name, created after the value was loaded.
+	invoke(t, store, "project.configure", service.configure, map[string]any{"action": "create", "project": "example-later"}, contract.CodeOK, true)
+	later := want
+	later.SessionLeaseSeconds, later.StallInactiveSeconds, later.LeadAbsentSeconds = 200, 3600, 600
+	if got := read("example-later"); got != later {
+		t.Errorf("later project expiry = %+v, want %+v", got, later)
+	}
+	// Joining a program applies its floors at the next lookup, with no restart.
+	invoke(t, store, "program.configure", service.configureProgram, map[string]any{"schema_version": 1, "program": "estate",
+		"projects": []string{settingsProject}, "directives": []string{"Example directive."}}, contract.CodeOK, true)
+	want.LeadAbsentSeconds, want.CommitmentUnresponsiveWindows = 900, 6
+	if got := read(settingsProject); got != want {
+		t.Errorf("floored expiry = %+v, want %+v", got, want)
+	}
+	if got := read("example-later"); got != later {
+		t.Errorf("a project outside the program took its floors: %+v", got)
+	}
+}
+
+// Risk: presented timers change shape and break client caches (FR-010), or
+// keep the export's values (FR-009). The eight required members are always
+// presented; an optional one only when the file sets it; a floor never.
+func TestPresentedTimersKeepTheirShape(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		settings *adminsettings.Settings
+		want     map[string]int
+	}{
+		{"no settings value presents the built-ins", nil, map[string]int{"session_lease_seconds": 90, "heartbeat_seconds": 30,
+			"observation_interval_seconds": 30, "handover_lease_seconds": 300, "join_intent_seconds": 1800, "launch_join_seconds": 120,
+			"retirement_seconds": 604800, "stall_not_begun_seconds": 900}},
+		{"the file's values, and the optional members it sets", settingstest.Of(t, changedSettings()), map[string]int{"session_lease_seconds": 100,
+			"heartbeat_seconds": 20, "observation_interval_seconds": 30, "handover_lease_seconds": 40, "join_intent_seconds": 1800,
+			"launch_join_seconds": 120, "retirement_seconds": 604800, "stall_not_begun_seconds": 900,
+			"stall_inactive_seconds": 70, "lead_absent_seconds": 50}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := storagetest.TempStore(t, Families(), nil)
+			service, _ := publishedWith(t, store, tc.settings)
+			invoke(t, store, "program.configure", service.configureProgram, map[string]any{"schema_version": 1, "program": "estate",
+				"projects": []string{settingsProject}, "directives": []string{"Example directive."}}, contract.CodeOK, true)
+			view(t, store, func(tx *storage.Tx) error {
+				current, found, err := service.Current(tx, settingsProject)
+				if err != nil || !found {
+					t.Fatalf("current: %v, %v", found, err)
+				}
+				effective, found, err := service.EffectivePolicy(tx, settingsProject, "worker", "example-base", sampleTime)
+				if err != nil || !found {
+					t.Fatalf("effective: %v, %v", found, err)
+				}
+				for name, expiry := range map[string]core.Expiry{"Current": current.Expiry, "EffectivePolicy": effective.Expiry} {
+					if got := timers(t, expiry); !reflect.DeepEqual(got, tc.want) {
+						t.Errorf("%s presents %v, want %v", name, got, tc.want)
+					}
+				}
+				return nil
+			})
+		})
+	}
+}
+
+// Risk: a restart applies nothing, applies it to a running controller, or
+// stales acknowledgements (FR-011, C-003). A restart is a new service on the
+// same store with the newly loaded value; the value a service holds never
+// changes, whatever happens to the file content it was built from.
+func TestRestartAppliesNewSettingsAndKeepsDigests(t *testing.T) {
+	store := storagetest.TempStore(t, Families(), nil)
+	file := changedSettings()
+	before, compiled := publishedWith(t, store, settingstest.Of(t, file))
+	file.Projects[settingsProject].RoleLimits["worker"] = 9
+	file.Projects[settingsProject].Timers["session_lease_seconds"] = 300
+	file.Defaults["heartbeat_seconds"] = 25
+	after := &Service{owned: before.owned, deps: Deps{Source: SpecKittyExport{}, Settings: settingstest.Of(t, file)}}
+	view(t, store, func(tx *storage.Tx) error {
+		for _, tc := range []struct {
+			service                 *Service
+			limit, lease, heartbeat int
+		}{{before, 7, 100, 20}, {after, 9, 300, 25}} {
+			policy, _, err := tc.service.EffectivePolicy(tx, settingsProject, "worker", "example-base", sampleTime)
+			if err != nil {
+				return err
+			}
+			if policy.Role.Limit != tc.limit || policy.Expiry.SessionLeaseSeconds != tc.lease || policy.Expiry.HeartbeatSeconds != tc.heartbeat {
+				t.Errorf("limit %d lease %d heartbeat %d, want %d %d %d", policy.Role.Limit, policy.Expiry.SessionLeaseSeconds,
+					policy.Expiry.HeartbeatSeconds, tc.limit, tc.lease, tc.heartbeat)
+			}
+			current, _, err := tc.service.Current(tx, settingsProject)
+			if err != nil {
+				return err
+			}
+			if policy.Digest != compiled.RoleDigests[2].Digest || current.Digest != compiled.ProjectDigest {
+				t.Errorf("digests moved with the settings: role %s project %s", policy.Digest, current.Digest)
+			}
+		}
+		return nil
+	})
+}

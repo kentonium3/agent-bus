@@ -20,6 +20,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
+	"github.com/kentonium3/agent-bus/internal/adminsettings/settingstest"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
@@ -101,6 +103,13 @@ type rehearsal struct {
 
 func configureRehearsal(t *testing.T, bin, busHat string) *rehearsal {
 	t.Helper()
+	return configureRehearsalWith(t, bin, busHat, nil)
+}
+
+// configureRehearsalWith also puts settings into the new root before the
+// controller first starts, since a restart is the only way to apply them.
+func configureRehearsalWith(t *testing.T, bin, busHat string, settings *adminsettings.File) *rehearsal {
+	t.Helper()
 	r := &rehearsal{
 		operator: actor{bin, t.TempDir()},
 		root:     filepath.Join(physicalTempDir(t), "bus"), listen: freeLoopbackAddress(t), hat: busHat,
@@ -108,6 +117,10 @@ func configureRehearsal(t *testing.T, bin, busHat string) *rehearsal {
 	r.trust, r.bearer = filepath.Join(r.root, "trust-root.crt"), filepath.Join(r.root, "operator.bearer")
 	runOK(t, r.operator, "configure controller", "controller", "configure", "--root", r.root,
 		"--hat", busHat, "--origin", origin, "--listen", r.listen)
+	if settings != nil {
+		settings.Hat = busHat
+		settingstest.Write(t, r.root, *settings)
+	}
 	r.server = startController(t, r.operator, r.root)
 	r.server.ready(t, r.trust, r.listen) // A newly configured store starts at generation 1.
 	r.install(t, r.operator, "example-operator", r.listen, r.bearer)
@@ -116,11 +129,10 @@ func configureRehearsal(t *testing.T, bin, busHat string) *rehearsal {
 
 func setupRehearsal(t *testing.T, bin, moduleRoot string, workers, capacity int) *rehearsal {
 	t.Helper()
-	r := configureRehearsal(t, bin, hat)
 	export := fixtureExport(t, moduleRoot)
 	var policy struct {
 		Roles  []map[string]any
-		Expiry map[string]int
+		Expiry adminsettings.Values
 	}
 	raw := readRehearsalFile(t, export)
 	var fields map[string]json.RawMessage
@@ -136,6 +148,10 @@ func setupRehearsal(t *testing.T, bin, moduleRoot string, workers, capacity int)
 	policy.Expiry["stall_not_begun_seconds"] = 3600
 	policy.Expiry["session_lease_seconds"], policy.Expiry["retirement_seconds"] = 3600, 7200
 	fields["roles"], fields["expiry"] = marshal(t, policy.Roles), marshal(t, policy.Expiry)
+	// The export still states these values, but the controller reads them from
+	// the admin settings file, so the root gets the same ones there.
+	r := configureRehearsalWith(t, bin, hat, &adminsettings.File{Defaults: policy.Expiry, Projects: map[string]adminsettings.Project{
+		project: {RoleLimits: map[string]int{"worker": workers}, RoleCapacity: map[string]int{"worker": capacity}}}})
 	export = ownerRehearsalFile(t, "policy.json", marshal(t, fields))
 	runOK(t, r.operator, "create project", "project", "configure", "--project", project, "--create")
 	var plan struct {

@@ -15,34 +15,17 @@ import (
 // change applies at the next check. The ladder records and alerts only; it
 // never assigns, reassigns or changes work (C-002).
 
-// Threshold defaults live at the use site (P3); zero in the policy means unset.
-const (
-	defaultWindowSeconds       = 3600
-	defaultUnresponsiveWindows = 3
-	defaultAbandonedSeconds    = 86400
-	defaultAwayLimitSeconds    = 259200
-	defaultLeadAbsentSeconds   = 600
-)
-
 type thresholds struct{ window, unresponsive, abandoned, awayLimit, leadAbsent time.Duration }
 
-// thresholds returns the effective W, N×W, A, L and T for project. Only N and
-// T take a program floor (FR-011).
+// thresholds returns the effective W, N×W, A, L and T for project. Policy
+// serves them from the admin settings, program floors already applied.
 func (s *Service) thresholds(tx *storage.Tx, project string) (thresholds, error) {
 	expiry, _, err := s.deps.Policy.Expiry(tx, project)
-	if err != nil {
-		return thresholds{}, err
-	}
-	floor, absentFloor, err := s.deps.Policy.ProgramFloors(tx, project)
-	seconds := func(value, fallback int) time.Duration {
-		return time.Duration(core.ExpirySeconds(value, fallback, value > 0)) * time.Second
-	}
-	window := seconds(expiry.CommitmentWindowSeconds, defaultWindowSeconds)
-	windows := max(core.ExpirySeconds(expiry.CommitmentUnresponsiveWindows, defaultUnresponsiveWindows, expiry.CommitmentUnresponsiveWindows > 0), floor)
-	return thresholds{window: window, unresponsive: time.Duration(windows) * window,
-		abandoned:  seconds(expiry.CommitmentAbandonedSeconds, defaultAbandonedSeconds),
-		awayLimit:  seconds(expiry.CommitmentAwayLimitSeconds, defaultAwayLimitSeconds),
-		leadAbsent: max(seconds(expiry.LeadAbsentSeconds, defaultLeadAbsentSeconds), time.Duration(absentFloor)*time.Second)}, err
+	seconds := func(value int) time.Duration { return time.Duration(value) * time.Second }
+	window := seconds(expiry.CommitmentWindowSeconds)
+	return thresholds{window: window, unresponsive: time.Duration(expiry.CommitmentUnresponsiveWindows) * window,
+		abandoned: seconds(expiry.CommitmentAbandonedSeconds), awayLimit: seconds(expiry.CommitmentAwayLimitSeconds),
+		leadAbsent: seconds(expiry.LeadAbsentSeconds)}, err
 }
 
 // ladderSteps maps each rule to the stage it enters.

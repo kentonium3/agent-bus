@@ -19,6 +19,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
@@ -522,5 +523,64 @@ func TestRunPublishesMissedAlertAfterRestartFloor(t *testing.T) {
 	}
 	if secondMessage := assertAlert("after second Run"); secondMessage != firstMessage {
 		t.Fatalf("second Run changed the alert message from %q to %q", firstMessage, secondMessage)
+	}
+}
+
+func writeSettings(t *testing.T, root, content string) {
+	t.Helper()
+	if err := adminsettings.Replace(root, []byte(content)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Risk: the controller starts on a file it cannot trust, or names only the
+// first fault. Run refuses before it serves, with every failure and the check
+// command; a missing file still starts on the built-ins until it is required.
+func TestRunLoadsOrRefusesTheSettingsFile(t *testing.T) {
+	root, _ := controllerFixture(t, nil)
+	stopped, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := Run(stopped, Config{Root: root}); err != nil {
+		t.Fatalf("run without a settings file: %v", err)
+	}
+	writeSettings(t, root, `{"schema_version":1,"hat":"example","defaults":{"session_lease_seconds":0,"heartbeat_seconds":0},"projects":{},"program_floors":{}}`)
+	err := Run(stopped, Config{Root: root})
+	var refusal *contract.Refusal
+	if !errors.As(err, &refusal) || refusal.Code != contract.CodeAdminSettingsInvalid {
+		t.Fatalf("run on an invalid file: %v", err)
+	}
+	data, _ := refusal.Data.(map[string]any)
+	failures, _ := data["failures"].([]adminsettings.Failure)
+	if len(failures) != 2 || failures[0].Pointer != "/defaults/session_lease_seconds" || failures[1].Reason != adminsettings.ReasonOutOfBounds {
+		t.Errorf("failures = %+v, want both out-of-bounds members", failures)
+	}
+	if want := "agent-bus controller settings check --root " + root; refusal.Command != want {
+		t.Errorf("command = %q, want %q", refusal.Command, want)
+	}
+	writeSettings(t, root, `{"schema_version":1,"hat":"example","defaults":{"session_lease_seconds":45},"projects":{},"program_floors":{}}`)
+	if err := Run(stopped, Config{Root: root}); err != nil {
+		t.Fatalf("run on a valid file: %v", err)
+	}
+}
+
+// Risk: the loaded value stops at Run and a reader keeps another source. The
+// value wire receives is the one governance serves to every reader.
+func TestWireServesTheLoadedSettings(t *testing.T) {
+	root, _ := controllerFixture(t, nil)
+	writeSettings(t, root, `{"schema_version":1,"hat":"example","defaults":{"handover_lease_seconds":45},"projects":{},"program_floors":{}}`)
+	settings, err := loadSettings(root, "example", root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := storagetest.TempStore(t, Families(), nil)
+	app := wire(store, store.Owner("membership"), platform.SystemClock{}, testOrigin, "example", nil, root, Config{settings: settings})
+	if err := store.View(func(tx *storage.Tx) error {
+		expiry, _, err := app.Governance.Expiry(tx, "example-project")
+		if expiry.HandoverLeaseSeconds != 45 || expiry.SessionLeaseSeconds != 90 {
+			t.Errorf("served handover %d and lease %d, want the file's 45 and the built-in 90", expiry.HandoverLeaseSeconds, expiry.SessionLeaseSeconds)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
 	}
 }

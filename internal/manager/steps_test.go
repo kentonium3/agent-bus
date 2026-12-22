@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings/settingstest"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
@@ -37,10 +38,12 @@ func TestOperatorChannelStep(t *testing.T) {
 		Members: &fakeMembers{OwnerSessionFunc: func(*storage.Tx, string, string, string, time.Time) (string, bool, bool, error) {
 			return "", false, true, nil
 		}},
-		Policy: &fakePolicy{
-			ExpiryFunc:        func(*storage.Tx, string) (core.Expiry, bool, error) { return core.Expiry{}, true, nil },
-			ProgramFloorsFunc: func(*storage.Tx, string) (int, int, error) { return 4, 0, nil },
-		},
+		// Governance serves the thresholds with the program floor of 4 applied.
+		Policy: &fakePolicy{ExpiryFunc: func(*storage.Tx, string) (core.Expiry, bool, error) {
+			expiry := settingstest.BuiltIn()
+			expiry.CommitmentUnresponsiveWindows = 4
+			return expiry, true, nil
+		}},
 		Operator: channel,
 	})
 	none := &fakeRuleSource{DueFunc: func(*storage.Tx, time.Time) ([]core.Due, error) { return nil, nil }}

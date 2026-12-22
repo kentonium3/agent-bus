@@ -78,7 +78,6 @@ type Policy interface {
 	Role(tx *storage.Tx, project, role string) (core.RoleEntry, bool, error)
 	Project(tx *storage.Tx, project string) (bool, error)
 	Expiry(tx *storage.Tx, project string) (core.Expiry, bool, error)
-	ProgramFloors(tx *storage.Tx, project string) (unresponsiveWindows, leadAbsentSeconds int, err error)
 }
 
 // Work is messaging's narrow read for lead absence: an open obligation in the project.
