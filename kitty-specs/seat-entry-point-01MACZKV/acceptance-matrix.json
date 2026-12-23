@@ -73,12 +73,14 @@
     {
       "criterion_id": "FR-007",
       "description": "Verify FR-007 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "proof_type": "scope_reset",
+      "evidence": "Stage A 10c (results ~/agent-bus-go/slice1-acceptance/results-stage-a.md); internal/launcher/consent.go",
+      "pass_fail": "deferred",
+      "verified_by": "lab-worker-c",
+      "verified_at": "2026-12-23T02:51:13.926403+00:00",
+      "notes": "Consent built (WP07) but not wired; wiring went with canceled WP08 and comes with autostart. Stage A 10c: operator answered the prompt. Lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "deferral_reason": "Out of slice-1 scope after the 2026-12-22 scope reset; lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "deferral_follow_up": "kentonium3/agent-bus#225"
     },
     {
       "criterion_id": "FR-008",
