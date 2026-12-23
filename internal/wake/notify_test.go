@@ -111,6 +111,10 @@ func TestPollPreferenceDecisions(t *testing.T) {
 				reply := cli.Reply{Code: contract.CodeOK}
 				switch req.Operation {
 				case "message.read":
+					if req.Query["limit"] == "1" { // The wait for something newer.
+						reply.Data, _ = json.Marshal(object{"items": []object{}})
+						break
+					}
 					if req.Query["after"] == "" {
 						select {
 						case completed <- struct{}{}:
