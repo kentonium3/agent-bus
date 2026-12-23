@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Slice-1 scheduling costs in seconds",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "default_seconds", "common", "by_os"],
+  "properties": {
+    "version": {"const": 1},
+    "default_seconds": {"$ref": "#/$defs/seconds"},
+    "common": {"$ref": "#/$defs/costs"},
+    "by_os": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["linux", "darwin", "windows"],
+      "properties": {
+        "linux": {"$ref": "#/$defs/costs"},
+        "darwin": {"$ref": "#/$defs/costs"},
+        "windows": {"$ref": "#/$defs/costs"}
+      }
+    }
+  },
+  "$defs": {
+    "seconds": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+    "costs": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[a-z0-9-]+$"},
+      "additionalProperties": {"$ref": "#/$defs/seconds"}
+    }
+  }
+}
