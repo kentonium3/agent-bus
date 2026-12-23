@@ -512,10 +512,10 @@
       "shell_pid": 1929271,
       "shell_pid_created_at": "1798013367.19",
       "subtasks": {
-        "T061": "planned",
-        "T062": "planned",
-        "T063": "planned",
-        "T064": "planned"
+        "T061": "done",
+        "T062": "done",
+        "T063": "done",
+        "T064": "done"
       }
     },
     "WP13": {
