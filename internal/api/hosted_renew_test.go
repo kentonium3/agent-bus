@@ -66,7 +66,7 @@ func TestHostedRenewGate(t *testing.T) {
 				renew(wiringOperator, "renew", launch.ID, contract.CodeOK)
 				unchanged(current)
 				f.ok(f.post("session/stop", wiringOperator, "stop", map[string]any{
-					"seat": seat, "launch_id": launch.ID, "hold_epoch": 0, "dispatch": "unknown", "process": "unknown",
+					"seat": seat, "launch_id": launch.ID, "hold_epoch": 0, "dispatch": "unknown", "process": "unknown", "bound_session": session,
 				}), 200, nil)
 				renew(wiringOperator, "after-stop", launch.ID, contract.CodeStateConflict)
 				renew(wiringOperator, "renew", launch.ID, contract.CodeStateConflict)
