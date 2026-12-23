@@ -1669,7 +1669,8 @@
               "remove",
               "reconcile",
               "observe"
-            ]
+            ],
+            "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-lead --scope program:example-program --digest 0000000000000000000000000000000000000000000000000000000000000000"
           },
           "next_step": null,
           "warnings": [],
@@ -1683,6 +1684,9 @@
         "vars": {
           "/data/digest": "p.v1",
           "/scope/session": "lead.session"
+        },
+        "templates": {
+          "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-lead --scope program:example-program --digest {p.v1}"
         }
       }
     },

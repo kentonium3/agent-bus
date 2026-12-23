@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -85,7 +86,11 @@ type attachRequest struct {
 	raw         json.RawMessage
 	response    []byte // the full response body, for interceptors
 	replay      bool
+	seq         int // the request's place in the recorder's history
+	arrivedAt   time.Time
 	completedAt time.Time
+	elapsed     time.Duration // spent in the handler
+	contextErr  error         // the request context's state when the handler returned
 }
 
 func (r attachRequest) read() bool {
@@ -93,6 +98,7 @@ func (r attachRequest) read() bool {
 }
 
 type attachMessage struct {
+	raw     string // the line as attach wrote it
 	ID      json.RawMessage
 	Version string `json:"jsonrpc"`
 	Method  string
@@ -109,6 +115,9 @@ type attachMessage struct {
 		Meta    struct {
 			Intent, Digest string
 			Nonce          string `json:"channel_nonce"`
+			// The terminal report (D100) and the acknowledgement wait notice (D113).
+			Code, Message, Conversation, Deadline, Command string
+			NextStep                                       string `json:"next_step"`
 		}
 	}
 }
@@ -119,12 +128,79 @@ type attachAcceptance struct {
 	local                  *cli.Local
 	client                 *cli.Client
 	responseTimeoutSeconds int
+	expiry                 core.Expiry // what publishRole publishes
 	storeSeed              map[string]any
 	intercept              func(http.ResponseWriter, *http.Request, attachRequest) bool
+	unreceived             func(attachRequest) bool // requests the server never sees
 
 	mu       sync.Mutex
 	changed  chan struct{}
 	requests []attachRequest
+	gates    []*attachGate
+	secrets  map[string][]string // every secret the fixture held at any time, by kind
+	attaches []*runningAttach    // every attach this fixture started
+}
+
+// attachGate holds the requests it matches at one point of the recorder until
+// it is released. A gate before the handler holds a request the bus has not
+// seen yet, so the bus can change first and then answer it. A gate after the
+// handler holds a reply the bus has already committed, as intercept does.
+type attachGate struct {
+	before  bool
+	match   func(attachRequest) bool
+	held    []attachRequest // every request the gate held, in order; guarded by f.mu
+	open    chan struct{}
+	release func()
+	// lose makes the recorder drop the connection of each request it held, in
+	// place of an answer: a request lost before the handler, or a lost reply.
+	lose atomic.Bool
+}
+
+func (f *attachAcceptance) gate(before bool, match func(attachRequest) bool) *attachGate {
+	f.t.Helper()
+	g := &attachGate{before: before, match: match, open: make(chan struct{})}
+	g.release = sync.OnceFunc(func() { close(g.open) })
+	// Registered after the server's cleanup, so it runs first: no handler outlives the test.
+	f.t.Cleanup(g.release)
+	f.mu.Lock()
+	f.gates = append(f.gates, g)
+	f.mu.Unlock()
+	return g
+}
+
+// pass holds request at every closed gate of this point that matches it. A
+// client that gave up, or died, releases its own request: held before the
+// handler, that request is dropped and the bus never sees it. A gate that
+// loses its requests does so whether it is closed or open.
+func (f *attachAcceptance) pass(before bool, r *http.Request, request attachRequest) {
+	f.mu.Lock()
+	gates := slices.Clone(f.gates)
+	f.mu.Unlock()
+	for _, g := range gates {
+		if g.before != before || !g.match(request) {
+			continue
+		}
+		select {
+		case <-g.open:
+		default:
+			f.mu.Lock()
+			g.held = append(g.held, request)
+			f.mu.Unlock()
+			f.signal()
+			select {
+			case <-g.open:
+			case <-r.Context().Done():
+			}
+		}
+		// A request its client gave up, here or at an earlier point, never
+		// reaches the handler through a gate that is there to hold it back.
+		if before && r.Context().Err() != nil {
+			panic(http.ErrAbortHandler)
+		}
+		if g.lose.Load() {
+			panic(http.ErrAbortHandler)
+		}
+	}
 }
 
 func attachMust(t *testing.T, err error) {
@@ -148,7 +224,7 @@ func newAttachAcceptanceWithTimeout(t *testing.T, responseTimeoutSeconds int, in
 	t.Helper()
 	f := &attachAcceptance{
 		wiringFixture: newWiringFixture(t), changed: make(chan struct{}, 1), intercept: intercept,
-		responseTimeoutSeconds: responseTimeoutSeconds,
+		responseTimeoutSeconds: responseTimeoutSeconds, expiry: attachExpiry,
 	}
 	f.clock = &attachClock{start: f.h.clock.Now()}
 	f.h.clock = f.clock
@@ -185,6 +261,10 @@ func (f *attachAcceptance) startClient(dir string, local *cli.Local) bool {
 		ResponseTimeoutSeconds: f.responseTimeoutSeconds}
 	attachMust(t, platform.WriteAtomic(cfg.TrustRootFile, root, 0600))
 	attachMust(t, f.local.WriteConfig(cfg, root))
+	// A zero override is omitted from the file. Budgets follow what the client reads.
+	effective, err := f.local.ReadConfig()
+	attachMust(t, err)
+	f.responseTimeoutSeconds = effective.ResponseTimeoutSeconds
 	var base op.Principal
 	attachMust(t, f.store.View(func(tx *storage.Tx) error {
 		var err error
@@ -220,11 +300,11 @@ func (f *attachAcceptance) signal() {
 }
 
 func (f *attachAcceptance) record(w http.ResponseWriter, r *http.Request) {
-	request := attachRequest{method: r.Method, path: r.URL.Path, key: r.Header.Get("Idempotency-Key")}
+	request := attachRequest{method: r.Method, path: r.URL.Path, key: r.Header.Get("Idempotency-Key"), arrivedAt: time.Now()}
 	bearer, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	request.bearerHash = wiringHash(bearer)
 	tracked := request.path == "/v1/session/join" || request.path == observationPath ||
-		request.path == "/v1/governance/acknowledge" || request.path == "/v1/session/refresh"
+		request.path == "/v1/governance/acknowledge" || request.path == "/v1/session/refresh" || request.path == "/v1/session/cancel"
 	if tracked {
 		raw, err := io.ReadAll(r.Body)
 		if err != nil || json.Unmarshal(raw, &request.body) != nil {
@@ -234,15 +314,23 @@ func (f *attachAcceptance) record(w http.ResponseWriter, r *http.Request) {
 	}
 	f.mu.Lock()
 	index := len(f.requests)
+	request.seq = index
 	f.requests = append(f.requests, request)
 	f.mu.Unlock()
+	if f.unreceived != nil && f.unreceived(request) {
+		_, _ = w.Write([]byte("{"))
+		return
+	}
 	if !tracked && request.path != wakeStatusPath {
 		f.h.ServeHTTP(w, r)
 		return
 	}
 
+	f.pass(true, r, request)
 	result := httptest.NewRecorder()
+	started := time.Now()
 	f.h.ServeHTTP(result, r)
+	request.elapsed, request.contextErr = time.Since(started), r.Context().Err()
 	request.status = result.Code
 	var envelope struct {
 		Code     contract.Code
@@ -269,6 +357,7 @@ func (f *attachAcceptance) record(w http.ResponseWriter, r *http.Request) {
 	} else {
 		complete()
 	}
+	f.pass(false, r, request)
 	if f.intercept != nil && f.intercept(w, r, request) {
 		return
 	}
@@ -281,29 +370,44 @@ func (f *attachAcceptance) record(w http.ResponseWriter, r *http.Request) {
 
 func (f *attachAcceptance) publishRole(previous, limit int, approval bool) string {
 	f.t.Helper()
-	return f.publishRoleWithExpiry(previous, limit, approval, attachExpiry)
+	return f.publishRoleWithExpiry(previous, limit, approval, f.expiry)
 }
 
 func (f *attachAcceptance) publishRoleWithExpiry(previous, limit int, approval bool, expiry core.Expiry) string {
 	f.t.Helper()
+	f.digest = f.publishRoles(previous, limit, approval, expiry, attachRole)[attachRole]
+	return f.digest
+}
+
+// publishRoles publishes the named roles alike and returns each role's digest.
+func (f *attachAcceptance) publishRoles(previous, limit int, approval bool, expiry core.Expiry, names ...string) map[string]string {
+	f.t.Helper()
+	var roles []core.RoleEntry
+	for _, name := range names {
+		roles = append(roles, core.RoleEntry{Role: name, Limit: limit, Capacity: 1, NeedsApproval: approval,
+			Instructions: fmt.Sprintf("Attach instructions for revision %d.", previous+1), Grants: []string{"send", "observe"}})
+	}
 	export := map[string]any{
 		"schema_version": 1, "source": map[string]string{"name": "spec-kitty", "revision": fmt.Sprint(previous + 1)},
-		"project": wiringProject, "expiry": expiry,
-		"roles": []core.RoleEntry{{Role: attachRole, Limit: limit, Capacity: 1, NeedsApproval: approval,
-			Instructions: fmt.Sprintf("Attach instructions for revision %d.", previous+1), Grants: []string{"send", "observe"}}},
+		"project": wiringProject, "expiry": expiry, "roles": roles,
 	}
 	var plan struct {
 		Digest string `json:"project_digest"`
-		Roles  []struct{ Digest string }
+		Roles  []struct{ Role, Digest string }
 	}
 	f.ok(f.post("governance/plan", wiringOperator, "", map[string]any{"export": export}), 200, &plan)
-	if len(plan.Roles) != 1 || plan.Roles[0].Digest == "" {
-		f.t.Fatal("fixture publication did not plan the worker role")
+	digests := make(map[string]string)
+	for _, role := range plan.Roles {
+		digests[role.Role] = role.Digest
+	}
+	for _, name := range names {
+		if len(plan.Roles) != len(names) || digests[name] == "" {
+			f.t.Fatalf("fixture publication did not plan the %s role", name)
+		}
 	}
 	f.ok(f.post("governance/publish", wiringOperator, fmt.Sprintf("attach-publish-%d", previous),
 		map[string]any{"export": export, "approved_digest": plan.Digest, "expected_revision": previous}), 200, nil)
-	f.digest = plan.Roles[0].Digest
-	return f.digest
+	return digests
 }
 
 func (f *attachAcceptance) approve(id string) string {
@@ -329,9 +433,8 @@ func (f *attachAcceptance) joinRequest(pin string) (cli.Request, map[string]any)
 func (f *attachAcceptance) agentJoin(key, pin, choice string) core.IntentView {
 	f.t.Helper()
 	req, body := f.joinRequest(pin)
-	if choice == "" {
-		body["project"], body["role"] = wiringProject, attachRole
-	} else {
+	body["project"], body["role"] = wiringProject, attachRole
+	if choice != "" {
 		body["choice"] = choice
 	}
 	var err error
@@ -356,6 +459,7 @@ type runningAttach struct {
 	last     int
 	input    *io.PipeWriter
 	exited   chan struct{}
+	exitedAt time.Time // set before exited is closed
 	drained  chan struct{}
 	code     int
 	stop     func()
@@ -378,9 +482,11 @@ func (f *attachAcceptance) startAttach(checkShutdown bool, timing wake.AttachTim
 	p := &runningAttach{f: f, input: stdin, exited: make(chan struct{}), drained: make(chan struct{})}
 	f.mu.Lock()
 	p.first = len(f.requests)
+	f.attaches = append(f.attaches, p)
 	f.mu.Unlock()
 	go func() {
 		p.code = wake.MainWithTiming([]string{"attach", "--conversation", attachConversation}, input, output, p, timing)
+		p.exitedAt = time.Now()
 		_ = output.Close()
 		close(p.exited)
 	}()
@@ -388,7 +494,7 @@ func (f *attachAcceptance) startAttach(checkShutdown bool, timing wake.AttachTim
 		defer close(p.drained)
 		scanner := bufio.NewScanner(stdout)
 		for scanner.Scan() {
-			var message attachMessage
+			message := attachMessage{raw: scanner.Text()}
 			if json.Unmarshal(scanner.Bytes(), &message) != nil || message.Version != "2.0" {
 				f.t.Error("invalid MCP output from attach")
 				continue
@@ -418,7 +524,7 @@ func (f *attachAcceptance) startAttach(checkShutdown bool, timing wake.AttachTim
 			}
 		}
 		if checkShutdown && p.code != 0 {
-			f.t.Errorf("wake.Main exited with code %d, want 0\nstderr: %s", p.code, p.stderr.String())
+			f.t.Errorf("wake.Main exited with code %d, want 0\nstderr: %s", p.code, f.redacted(p.stderrText()))
 		}
 	})
 	f.t.Cleanup(p.stop)
@@ -469,7 +575,7 @@ func (p *runningAttach) awaitWithin(budget time.Duration, what string, ready fun
 	}
 	select {
 	case <-p.exited:
-		p.f.t.Fatalf("wake.Main exited with code %d while waiting for %s\nstderr: %s", p.code, what, p.stderr.String())
+		p.f.t.Fatalf("wake.Main exited with code %d while waiting for %s\nstderr: %s", p.code, what, p.f.redacted(p.stderrText()))
 	default:
 		p.f.t.Fatalf("timed out waiting for %s", what)
 	}
@@ -504,6 +610,27 @@ func (p *runningAttach) joinRead(n int) attachRequest {
 	p.awaitWithin(p.joinPollBudget(), fmt.Sprintf("completed attach join read %d", n), func() bool {
 		count := 0
 		for _, req := range p.f.requests[p.first:] {
+			if req.read() {
+				count++
+				if count == n {
+					got = req
+					return req.status != 0
+				}
+			}
+		}
+		return false
+	})
+	return got
+}
+
+// joinReadAfter returns the nth join read that arrived after the request at
+// place seq of the recorder's history, once it is completed.
+func (p *runningAttach) joinReadAfter(seq, n int) attachRequest {
+	p.f.t.Helper()
+	var got attachRequest
+	p.awaitWithin(p.joinPollBudget(), fmt.Sprintf("completed attach join read %d after the selection", n), func() bool {
+		count := 0
+		for _, req := range p.f.requests[seq+1:] {
 			if req.read() {
 				count++
 				if count == n {
@@ -600,8 +727,20 @@ func (p *runningAttach) mintReady(id, digest, nonce, candidateHash string) {
 
 func (p *runningAttach) acknowledgeTool(callID int, id, digest, nonce string) attachMessage {
 	p.f.t.Helper()
+	p.callAcknowledgeTool(callID, id, digest, nonce)
+	return p.toolReply(callID)
+}
+
+// callAcknowledgeTool sends the acknowledgement through attach's own tool and
+// does not wait for the answer.
+func (p *runningAttach) callAcknowledgeTool(callID int, id, digest, nonce string) {
+	p.f.t.Helper()
 	p.send(fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"governance_acknowledge","arguments":{"intent":%q,"digest":%q,"channel_nonce":%q}}}`,
 		callID, id, digest, nonce))
+}
+
+func (p *runningAttach) toolReply(callID int) attachMessage {
+	p.f.t.Helper()
 	var reply attachMessage
 	responseID := fmt.Sprint(callID)
 	p.await("MCP acknowledgement response "+responseID, func() bool {
@@ -614,7 +753,7 @@ func (p *runningAttach) acknowledgeTool(callID int, id, digest, nonce string) at
 		return false
 	})
 	if len(reply.Error) != 0 {
-		p.f.t.Fatalf("MCP acknowledgement returned a JSON-RPC error: %s", reply.Error)
+		p.f.t.Fatalf("MCP acknowledgement returned a JSON-RPC error: %s", p.f.redacted(string(reply.Error)))
 	}
 	return reply
 }
@@ -687,8 +826,7 @@ func (p *runningAttach) assertReady(start int, cutoff time.Time, session, candid
 	report := p.firstReadiness(start, cutoff)
 	if candidateHash == "" || report.bearerHash != candidateHash || report.body.Value != "ready" ||
 		report.status != http.StatusOK || report.code != contract.CodeOK {
-		p.f.t.Fatalf("first wake_readiness report: matching bearer=%t value=%q HTTP %d %s",
-			candidateHash != "" && report.bearerHash == candidateHash, report.body.Value, report.status, report.code)
+		p.f.t.Fatal(p.readinessMismatch(report, candidateHash))
 	}
 	attachMust(p.f.t, p.f.store.View(func(tx *storage.Tx) error {
 		ready, err := p.f.h.app.Status.Readiness(tx, session, p.f.clock.Now())
@@ -701,6 +839,55 @@ func (p *runningAttach) assertReady(start int, cutoff time.Time, session, candid
 		return nil
 	}))
 	return report
+}
+
+// readinessMismatch states what the recorder saw and leaves the cause to the
+// reader. A response without an envelope code gets the handler-side facts.
+func (p *runningAttach) readinessMismatch(report attachRequest, candidateHash string) string {
+	text := fmt.Sprintf("first wake_readiness report: matching bearer=%t value=%q HTTP %d %s",
+		candidateHash != "" && report.bearerHash == candidateHash, report.body.Value, report.status, report.code)
+	if report.code == "" {
+		text += fmt.Sprintf("; no envelope code: handler_elapsed=%s response_bytes=%d request_context_error=%v response_timeout=%ds",
+			report.elapsed, len(report.response), report.contextErr, p.f.responseTimeoutSeconds)
+	}
+	return text
+}
+
+// handlerDelay spends delay on the fake clock at each handler clock read.
+type handlerDelay struct {
+	platform.Clock
+	delay time.Duration
+}
+
+func (c handlerDelay) Now() time.Time {
+	time.Sleep(c.delay)
+	return c.Clock.Now()
+}
+
+func TestReadinessMismatchStatesRecordedFacts(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &attachAcceptance{
+			wiringFixture: newWiringFixture(t), changed: make(chan struct{}, 1), responseTimeoutSeconds: 4,
+		}
+		f.h.clock = handlerDelay{f.h.clock, 3 * time.Second}
+		p := &runningAttach{f: f, drained: make(chan struct{})}
+		// The handler reads its clock once, then writes nothing because its
+		// request context has ended.
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		f.record(httptest.NewRecorder(), request(http.MethodPost, observationPath,
+			`{"subject":"wake_readiness","value":"ready"}`, "").WithContext(ctx))
+		report := p.firstReadiness(0, time.Now().Add(time.Second))
+		got := p.readinessMismatch(report, "")
+		for _, want := range []string{
+			"matching bearer=false value=\"ready\" HTTP 200 ;", "handler_elapsed=3s ", "response_bytes=0",
+			"request_context_error=context canceled", "response_timeout=4s",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("readiness failure text %q lacks %q", got, want)
+			}
+		}
+	})
 }
 
 const readinessPhaseDelay = 4500 * time.Millisecond
@@ -857,13 +1044,56 @@ func (f *attachAcceptance) agentRequest(key string) attachRequest {
 	return attachRequest{}
 }
 
-func TestRunningAttachAcceptance(t *testing.T) {
-	t.Run("approval_after_demotion", func(t *testing.T) {
-		f := newAttachAcceptance(t)
+// attachMint is a running attach that is one acknowledgement away from its session.
+type attachMint struct {
+	p             *runningAttach
+	intent        string
+	digest, nonce string
+	candidate     string // SHA-256 of the pending credential the session will use
+	tool          int    // the MCP call ID, when the scenario acknowledges through attach's own tool
+	known         bool
+	presentations [][2]string
+	verify        func() // the scenario's own checks on the finished run
+}
+
+// mint acknowledges as the scenario does and requires readiness.
+func (m attachMint) mint() {
+	p := m.p
+	p.f.t.Helper()
+	if m.tool == 0 {
+		p.mintReady(m.intent, m.digest, m.nonce, m.candidate)
+		return
+	}
+	before := requestCount(p.f)
+	cutoff := p.readinessCutoff(time.Now())
+	minted := p.acknowledgeTool(m.tool, m.intent, m.digest, m.nonce)
+	if minted.Result.IsError || minted.Result.StructuredContent.Code != contract.CodeOK {
+		p.f.t.Fatalf("MCP acknowledgement with the fresh nonce returned %s, want ok", minted.Result.StructuredContent.Code)
+	}
+	p.checkReady(before, cutoff, m.intent, m.candidate, minted.Result.StructuredContent.Data)
+}
+
+func (m attachMint) finish() {
+	m.p.f.t.Helper()
+	m.p.check(m.known, m.presentations...)
+	if m.verify != nil {
+		m.verify()
+	}
+}
+
+// attachScenarios are the ways this fixture brings a running attach to the
+// acknowledgement that mints its session. start begins the attach. The
+// acknowledgement wait tests (D113) run the same scenarios with a slow
+// acknowledgement.
+var attachScenarios = []struct {
+	name  string
+	reach func(t *testing.T, f *attachAcceptance, start func() *runningAttach) attachMint
+}{
+	{"approval_after_demotion", func(t *testing.T, f *attachAcceptance, start func() *runningAttach) attachMint {
 		f.mapWorkspace()
 		before := f.publishRole(1, 4, false)
 		intent := f.agentJoin("seed", "", "")
-		p := f.start()
+		p := start()
 		p.instructions(intent.ID, before)
 
 		after := f.publishRole(2, 4, true)
@@ -873,16 +1103,15 @@ func TestRunningAttachAcceptance(t *testing.T) {
 		}
 		f.approve(intent.ID)
 		nonce := p.instructions(intent.ID, after)
-		p.mintReady(intent.ID, after, nonce, f.agentRequest("seed").body.Hash)
-		p.check(true, [2]string{intent.ID, before}, [2]string{intent.ID, after})
-	})
+		return attachMint{p: p, intent: intent.ID, digest: after, nonce: nonce, candidate: f.agentRequest("seed").body.Hash,
+			known: true, presentations: [][2]string{{intent.ID, before}, {intent.ID, after}}}
+	}},
 
-	t.Run("requirement_drop", func(t *testing.T) {
-		f := newAttachAcceptance(t)
+	{"requirement_drop", func(t *testing.T, f *attachAcceptance, start func() *runningAttach) attachMint {
 		f.mapWorkspace()
 		f.publishRole(1, 4, true)
 		intent := f.agentJoin("seed", "", "")
-		p := f.start()
+		p := start()
 		keys := map[string]bool{}
 		checkRead := func(read attachRequest) {
 			t.Helper()
@@ -912,17 +1141,16 @@ func TestRunningAttachAcceptance(t *testing.T) {
 			}
 		}
 		nonce := p.instructions(intent.ID, digest)
-		p.mintReady(intent.ID, digest, nonce, f.agentRequest("seed").body.Hash)
-		p.check(true, [2]string{intent.ID, digest})
-	})
+		return attachMint{p: p, intent: intent.ID, digest: digest, nonce: nonce, candidate: f.agentRequest("seed").body.Hash,
+			known: true, presentations: [][2]string{{intent.ID, digest}}}
+	}},
 
-	t.Run("slot_loss_and_same_scope_offer", func(t *testing.T) {
-		f := newAttachAcceptance(t)
+	{"slot_loss_and_same_scope_offer", func(t *testing.T, f *attachAcceptance, start func() *runningAttach) attachMint {
 		f.mapWorkspace()
 		digest := f.publishRole(1, 1, true)
 		intent := f.agentJoin("seed", "", "")
 		grantID := f.approve(intent.ID)
-		p := f.start()
+		p := start()
 		nonce := p.instructions(intent.ID, digest)
 
 		const blocker = "example-attach-slot-blocker"
@@ -935,7 +1163,7 @@ func TestRunningAttachAcceptance(t *testing.T) {
 		if refusal.Code != contract.CodeChoiceRequired || lost.Intent.ID != intent.ID || lost.Intent.State != "available" {
 			t.Fatalf("slot loss did not return the original intent to the menu, got %s and %s", refusal.Code, lost.Intent.State)
 		}
-		p.notification(intent.ID, "", "choose a role")
+		p.notification(intent.ID, "", "join choices")
 		f.ok(f.post("session/leave", blocker, "attach-blocker-leave", map[string]any{}), 200, nil)
 
 		var selection string
@@ -952,7 +1180,7 @@ func TestRunningAttachAcceptance(t *testing.T) {
 		f.ok(f.post("session/offer", wiringOperator, "attach-offer", map[string]any{
 			"selection": selection, "project": wiringProject, "role": attachRole,
 		}), 200, nil)
-		p.notification(intent.ID, "", "--from-intent "+intent.ID+" --choice accept_offer")
+		p.notification(intent.ID, "", "--project "+wiringProject+" --role "+attachRole+" --from-intent "+intent.ID+" --choice accept_offer")
 		offered := p.joinState(2, intent.ID, "offered")
 		if got := f.agentJoin("offer", intent.ID, "accept_offer"); got.ID != intent.ID || got.State != "awaiting_acknowledgement" {
 			t.Fatalf("offer acceptance did not resume the original intent, got %s and %s", got.ID, got.State)
@@ -969,59 +1197,53 @@ func TestRunningAttachAcceptance(t *testing.T) {
 		if !stale.Result.IsError || stale.Result.StructuredContent.Code != contract.CodeForbidden {
 			t.Fatalf("MCP acknowledgement with the stale nonce returned %s, want forbidden", stale.Result.StructuredContent.Code)
 		}
-		before := requestCount(f)
-		cutoff := p.readinessCutoff(time.Now())
-		minted := p.acknowledgeTool(3, intent.ID, digest, fresh)
-		if minted.Result.IsError || minted.Result.StructuredContent.Code != contract.CodeOK {
-			t.Fatalf("MCP acknowledgement with the fresh nonce returned %s, want ok", minted.Result.StructuredContent.Code)
-		}
-		p.checkReady(before, cutoff, intent.ID, f.agentRequest("offer").body.Hash, minted.Result.StructuredContent.Data)
 		presentation := [2]string{intent.ID, digest}
-		p.check(true, presentation, presentation)
-
-		attachMust(t, f.store.View(func(tx *storage.Tx) error {
-			grant, exists, err := f.h.app.Governance.Approval(tx, intent.ID)
-			if err != nil {
-				return err
-			}
-			if !exists || grant.ID != grantID || grant.State != "consumed" {
-				return fmt.Errorf("original grant was not consumed for intent %s", intent.ID)
-			}
-			var ids []string
-			for after := ""; ; {
-				page, err := tx.InspectRecords("membership/join_intents", after, 100)
-				if err != nil {
-					return err
-				}
-				for _, row := range page.Items {
-					_, conversation, found, err := f.h.app.Membership.ConversationOfIntent(tx, row.ID)
+		return attachMint{p: p, intent: intent.ID, digest: digest, nonce: fresh, candidate: f.agentRequest("offer").body.Hash,
+			tool: 3, known: true, presentations: [][2]string{presentation, presentation}, verify: func() {
+				t.Helper()
+				attachMust(t, f.store.View(func(tx *storage.Tx) error {
+					grant, exists, err := f.h.app.Governance.Approval(tx, intent.ID)
 					if err != nil {
 						return err
 					}
-					if !found {
-						return fmt.Errorf("listed join intent %s could not be loaded", row.ID)
+					if !exists || grant.ID != grantID || grant.State != "consumed" {
+						return fmt.Errorf("original grant was not consumed for intent %s", intent.ID)
 					}
-					if conversation == attachConversation {
-						ids = append(ids, row.ID)
+					var ids []string
+					for after := ""; ; {
+						page, err := tx.InspectRecords("membership/join_intents", after, 100)
+						if err != nil {
+							return err
+						}
+						for _, row := range page.Items {
+							_, conversation, found, err := f.h.app.Membership.ConversationOfIntent(tx, row.ID)
+							if err != nil {
+								return err
+							}
+							if !found {
+								return fmt.Errorf("listed join intent %s could not be loaded", row.ID)
+							}
+							if conversation == attachConversation {
+								ids = append(ids, row.ID)
+							}
+						}
+						if page.Next == "" {
+							break
+						}
+						after = page.Next
 					}
-				}
-				if page.Next == "" {
-					break
-				}
-				after = page.Next
-			}
-			if len(ids) != 1 || ids[0] != intent.ID {
-				return fmt.Errorf("slot loss and offer created another intent: %v", ids)
-			}
-			return nil
-		}))
-	})
+					if len(ids) != 1 || ids[0] != intent.ID {
+						return fmt.Errorf("slot loss and offer created another intent: %v", ids)
+					}
+					return nil
+				}))
+			}}
+	}},
 
-	t.Run("role_selection_hands_off_pin", func(t *testing.T) {
-		f := newAttachAcceptance(t)
+	{"role_selection_hands_off_pin", func(t *testing.T, f *attachAcceptance, start func() *runningAttach) attachMint {
 		f.mapWorkspace()
 		digest := f.publishRole(1, 4, false)
-		p := f.start()
+		p := start()
 		first := p.joinRead(1)
 		a := first.data.Intent.ID
 		if first.code != contract.CodeOK || a == "" || first.data.Intent.State != "available" {
@@ -1030,6 +1252,10 @@ func TestRunningAttachAcceptance(t *testing.T) {
 		p.notification(a, "", "--role "+attachRole+" --from-intent "+a)
 		f.clock.step.Add(1) // The server orders newer intents by creation time, then ID.
 		b := f.agentJoin("select", a, "")
+		// The selecting command has ended, so B is saved on this machine.
+		f.mu.Lock()
+		saved := len(f.requests) - 1
+		f.mu.Unlock()
 		if b.ID == a || b.State != "awaiting_acknowledgement" {
 			t.Fatalf("role selection did not create waiting intent B, got %s and %s", b.ID, b.State)
 		}
@@ -1039,35 +1265,71 @@ func TestRunningAttachAcceptance(t *testing.T) {
 			t.Fatal("recorder did not identify the agent's A-to-B role selection")
 		}
 
+		// However many reads a slow run let through before the selection, each
+		// is the first, unpinned one or is pinned to A.
+		f.mu.Lock()
+		earlier := 0
+		for _, req := range f.requests[p.first:selection.seq] {
+			if req.read() {
+				if earlier++; req.body.Pin != a && (earlier != 1 || req.body.Pin != "") {
+					f.mu.Unlock()
+					t.Fatal("a read before the role selection was not for A")
+				}
+			}
+		}
 		adopted := 0
-		for n := 2; n <= 8 && adopted < 2; n++ {
-			read := p.joinRead(n)
+		handsOff := func(read attachRequest) {
 			if adopted == 0 && read.body.Pin == a {
-				continue // A can be read until wake learns about B.
+				return // A can be read until wake learns about B.
 			}
 			if read.body.Pin != b.ID || read.body.Hash != selection.body.Hash {
 				t.Fatalf("attach did not hand the pin and candidate to B, got from_intent=%q", read.body.Pin)
 			}
 			adopted++
 		}
-		if adopted != 2 {
+		// A slow run can let any number of reads through between the selection's
+		// arrival and B's save. The bound of eight starts once B is saved.
+		between := append([]attachRequest(nil), f.requests[selection.seq+1:saved+1]...)
+		f.mu.Unlock()
+		for _, req := range between {
+			if req.read() {
+				handsOff(req)
+			}
+		}
+		for n := 1; n <= 8 && adopted < 2; n++ {
+			handsOff(p.joinReadAfter(saved, n))
+		}
+		if adopted < 2 {
 			t.Fatal("attach did not settle on B across two reads after role selection")
 		}
 		nonce := p.instructions(b.ID, digest)
-		p.mintReady(b.ID, digest, nonce, selection.body.Hash)
-		p.check(false, [2]string{b.ID, digest})
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		seenB := false
-		for _, req := range f.requests[p.first:p.last] {
-			if req.read() {
-				seenB = seenB || req.body.Pin == b.ID
-				if seenB && req.body.Pin != b.ID {
-					t.Error("attach changed its pin after adopting B")
+		return attachMint{p: p, intent: b.ID, digest: digest, nonce: nonce, candidate: selection.body.Hash,
+			presentations: [][2]string{{b.ID, digest}}, verify: func() {
+				t.Helper()
+				f.mu.Lock()
+				defer f.mu.Unlock()
+				seenB := false
+				for _, req := range f.requests[p.first:p.last] {
+					if req.read() {
+						seenB = seenB || req.body.Pin == b.ID
+						if seenB && req.body.Pin != b.ID {
+							t.Error("attach changed its pin after adopting B")
+						}
+					}
 				}
-			}
-		}
-	})
+			}}
+	}},
+}
+
+func TestRunningAttachAcceptance(t *testing.T) {
+	for _, scenario := range attachScenarios {
+		t.Run(scenario.name, func(t *testing.T) {
+			f := newAttachAcceptance(t)
+			m := scenario.reach(t, f, f.start)
+			m.mint()
+			m.finish()
+		})
+	}
 
 	t.Run("restart_pins_despite_stale_scope", func(t *testing.T) {
 		f := newAttachAcceptance(t)

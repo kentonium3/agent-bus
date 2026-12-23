@@ -45,7 +45,11 @@ func (s *Service) ackDeliveries(c *op.Call, ids []string) ([]deliveryRecord, err
 			}
 		}
 		if m.Kind == "request" {
-			return nil, contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus work begin")
+			caller, err := s.caller(c)
+			if err != nil {
+				return nil, err
+			}
+			return nil, contract.Refuse(contract.CodeStateConflict).WithCommand(contract.BeginWorkCommand(caller.ConversationRef, d.ID))
 		}
 		deliveries = append(deliveries, d)
 	}

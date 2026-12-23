@@ -17,6 +17,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/install"
+	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 	"github.com/kentonium3/agent-bus/internal/storage/migrate"
@@ -211,7 +212,8 @@ func TestRestoreAcrossSnapshotAndRestart(t *testing.T) {
 
 	rotatedWorker := live.join(reg, "example-leaving", project, "worker", digests["worker"])
 	clock.at = clock.at.Add(7 * time.Second)
-	requireStageB(t, live.app.Sweeper.Sweep(clock.Now()))
+	// Sweep through the away hold as well, so the session is gone (D109).
+	requireStageB(t, live.app.Sweeper.Sweep(clock.Now().Add(membership.AwayHold)))
 	const rotated = "example-rotated-session"
 	rotation := restoreJoinBody(project, "worker", "example-leaving", rotated)
 	const rotationKey = "example-real-rotation"
@@ -229,8 +231,10 @@ func TestRestoreAcrossSnapshotAndRestart(t *testing.T) {
 	stalled := live.assign(oldLead, oldStalledWorker)
 	live.post("work/begin", "example-stalled-session", restoreFields{"delivery": stalled.Delivery.ID}, nil)
 	live.post("session/leave", "example-stalled-session", restoreFields{}, nil)
-	if alerts := live.alerts(oldLead); len(alerts) != 1 || alerts[0].Delivery != stalled.Delivery.ID {
-		t.Fatal("original stall alert did not reach the old lead")
+	// The lead's arrival first published the note retained for the worker that
+	// lapsed before any lead had joined (D109).
+	if alerts := live.alerts(oldLead); len(alerts) != 2 || alerts[0].Session != rotatedWorker || alerts[1].Delivery != stalled.Delivery.ID {
+		t.Fatal("the retained away note and the original stall alert did not reach the old lead")
 	}
 	terminal := live.assign(oldLead, worker)
 	live.post("work/begin", oldWorker, restoreFields{"delivery": terminal.Delivery.ID}, nil)

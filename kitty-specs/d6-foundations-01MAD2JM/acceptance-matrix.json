@@ -1,0 +1,139 @@
+{
+  "mission_slug": "d6-foundations-01MAD2JM",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01 (Codex-built, Fable-reviewed): warning command field; TestTextOutputKeepsWarningCommandOnStderr; slice-1 stale-warning vectors with command; go test 39 pkgs ok; vector gates slice-1 376/376, slice-4a 34/34 at 7516c992",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-22T11:45:28.978433+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01: one acknowledgement_stale warning per stale scope, project first then programs by ID; TestStaleCommandsRestoreOnlyTheInspectedScope; vectors; go test 39 pkgs ok; vector gates slice-1 376/376, slice-4a 34/34 at 7516c992",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-22T11:45:31.087459+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01: inspect reply acknowledge_command for the caller's own scope and digest; TestInspectToolAcceptsOldAndNewStaleReplies; vectors; go test 39 pkgs ok; vector gates slice-1 376/376, slice-4a 34/34 at 7516c992",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-22T11:45:33.104985+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "Ratchet: existing outdated-digest and wrong-scope acknowledgement refusal vectors unchanged and passing; go test 39 pkgs ok; vector gates slice-1 376/376, slice-4a 34/34 at 7516c992",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-22T11:45:35.201075+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01/WP03: command identical in text (stderr), JSON and wake reminder; TestTextOutputKeepsWarningCommandOnStderr, TestWakeMenuMatchesRawJoinReply; go test 39 pkgs ok; vector gates slice-1 376/376, slice-4a 34/34 at 7516c992",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-22T11:45:37.338964+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP02: full_roles with limit and holder count on every menu path; TestFullRoleIsReportedOnEveryMenuPath, TestFreshAgentSeesEveryFullRole, TestFullRoleWithLimitZero; vector join-full-role-reason; go test 39 pkgs ok; vector gates slice-1 376/376, slice-4a 34/34 at 7516c992",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-22T11:45:39.385603+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP02: full role carries holder-listing command and admin-setting message, no limit-changing command; TestFullRoleHoldersAreTheStatusEntries; skill names no admin setting (Codex WP05 final); go test 39 pkgs ok; vector gates slice-1 376/376, slice-4a 34/34 at 7516c992",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-22T11:45:41.549432+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP02: menu recomputed on every reply that returns a menu; TestMenuIsComputedOnEveryReadOfOneIntent, TestJoinMenuRetries, TestRefusalFullRolesNeedAnAvailableIntent; vector join-slot-opens-same-intent; go test 39 pkgs ok; vector gates slice-1 376/376, slice-4a 34/34 at 7516c992",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-22T11:45:43.546190+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP03 (Fable-built; Codex+renata reviewed, lead final ruling m-o0r0prfx47e0d6ihvu2y8nwh4m): TestEnrollKeepsTheRequestedRole, TestOldAcceptCommandCannotAcceptADifferentOffer, TestCancelClearsOnlyTheCancelledCandidate; vectors cli-enroll-keeps-requested-role, cli-enroll-scope-conflict; known limitations in D107; G-1 in post-merge fix pass; go test 39 pkgs ok; vector gates slice-1 376/376, slice-4a 34/34 at 7516c992",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-22T11:45:45.586674+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP04: numbered choices with label, approver and command, plus full-role reasons; TestWakeMenuMatchesRawJoinReply; go test 39 pkgs ok; vector gates slice-1 376/376, slice-4a 34/34 at 7516c992",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-22T11:45:47.722983+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Verify FR-011 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP04: resend only on changed ordered choices; TestMenuRepeatsOnlyWhenChoicesChange, TestApprovalMenuSentOncePerEntry; go test 39 pkgs ok; vector gates slice-1 376/376, slice-4a 34/34 at 7516c992",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-22T11:45:49.860835+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Verify FR-012 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP05: surfaces.md, D107 row and pin, rollout notes, skill; Codex gpt-6.2-astra high APPROVE at 7516c992 (3 rounds); contract validations 0 errors; hygiene ok",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-22T11:45:51.986219+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "Verify FR-013 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01: stale warning text 'Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.' pinned in slice-1 vectors; Codex WP05 final confirmed text matches code; go test 39 pkgs ok; vector gates slice-1 376/376, slice-4a 34/34 at 7516c992",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-22T11:45:54.175723+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    }
+  ],
+  "negative_invariants": []
+}

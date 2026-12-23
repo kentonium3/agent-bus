@@ -18,9 +18,10 @@ func (h *handler) writeRenewalTime(call *op.Call, deadline time.Time) func() (ti
 		}
 		return at, storage.RollbackThen(func(tx *storage.Tx) error {
 			tx.SetNow(at)
-			// Apply the lease transition to the original state at its deadline.
-			// A subsequent authorization or sweep handles any later retirement.
-			_, err := h.app.SessionGate.Authorize(tx, call.Principal.SessionID, deadline)
+			// Apply the lapse to the original state at its deadline. This is an
+			// internal recheck: the session goes away and is not returned, and the
+			// write is answered session_expired. Its next request returns it.
+			_, _, err := h.app.SessionGate.Authorize(tx, call.Principal.SessionID, deadline, membership.Recheck)
 			return err
 		})
 	}

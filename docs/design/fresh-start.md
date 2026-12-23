@@ -79,29 +79,32 @@
    attended launcher, the first `agent-bus launch print --wake-config <wake-file> --workspace <workspace> --json`
    prepares the wake file and returns the conversation reference.
 
-   A lead passes `--role lead` on its first `enroll advance`. The role binds when
-   a call selects a slot, and a call that only returns choices leaves the role
-   undecided. Once a conversation is enrolled as a worker, it cannot change role
-   (agent-bus#186).
+   Every participant passes `--project` with its assigned project
+   (agent-bus#303): without it, enrolment can pick the only open project when
+   the assigned one is full. A lead passes `--role lead` on its first `enroll advance`. A role named with
+   `--role` is remembered for the conversation, also when the call returns
+   only choices. A first call without `--role` defaults to worker when it
+   selects an open worker slot. Once a conversation is enrolled as a worker, it
+   cannot change role (agent-bus#186).
 
    Start a lead with this command.
 
    ```text
-   agent-bus enroll advance --conversation <conversation> --role lead
+   agent-bus enroll advance --conversation <conversation> --project <project> --role lead
    ```
 
    Start a worker with this command.
 
    ```text
-   agent-bus enroll advance --conversation <conversation>
+   agent-bus enroll advance --conversation <conversation> --project <project>
    ```
 
-   Follow the scope or approval steps the skill presents, then read the
-   instructions and acknowledge their displayed digest.
-
-   ```text
-   agent-bus enroll advance --conversation <conversation> --digest <digest>
-   ```
+   Follow the scope or approval steps the skill presents. Each participant
+   then reads the instructions shown and runs the acknowledgement command the
+   bus returned for its own conversation, unchanged. That command carries the
+   participant's own role, so never copy another participant's command. Before
+   acknowledging, each participant checks the shown project and role against
+   its assignment and stops on a mismatch.
 
 9. **Restart participants against Go.** For attended launch, use
    `agent-bus launch print --wake-config <wake-file> --workspace <workspace>`

@@ -912,7 +912,7 @@
               },
               "force": {
                 "type": "boolean",
-                "description": "Absent or false asks cooperatively. True closes never-begun pending work at once; after a begin it requires the assignee to be gone, left or retired, or the delivery to be stalled, and records the external effect as unknown."
+                "description": "Absent or false asks cooperatively. True closes never-begun pending work at once; after a begin it requires the assignee to be away, gone, left or retired, or the delivery to be stalled, and records the external effect as unknown."
               },
               "reason": {
                 "type": "string",
@@ -934,7 +934,7 @@
                   },
                   "force": {
                     "type": "boolean",
-                    "description": "Absent or false asks cooperatively. True closes never-begun pending work at once; after a begin it requires the assignee to be gone, left or retired, or the delivery to be stalled, and records the external effect as unknown."
+                    "description": "Absent or false asks cooperatively. True closes never-begun pending work at once; after a begin it requires the assignee to be away, gone, left or retired, or the delivery to be stalled, and records the external effect as unknown."
                   },
                   "reason": {
                     "type": "string",
