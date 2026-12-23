@@ -37,7 +37,7 @@
       "wp": null
     },
     "#225": {
-      "evidence_ref": "Mission seat-entry-point-01MACZKV; contracts approved in WP01 (e6edd175), behaviour in WP02 to WP12",
+      "evidence_ref": "Slice 1 delivered seat add (Stage A PASS); remainder continues in slice 2 under kentonium3/agent-bus#225; lead ruling m-ff3uu9realt1jihzmd3dy09oos",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -45,7 +45,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "Seat lifecycle, mission C: seat entry point",
-      "verdict": "in-mission",
+      "verdict": "deferred-with-followup",
       "wp": null
     },
     "#231": {
@@ -61,7 +61,7 @@
       "wp": null
     },
     "#232": {
-      "evidence_ref": "FR-012; contracted in WP01 (C-9), built in WP03",
+      "evidence_ref": "FR-012 pass (acceptance-verdict); WP03 approved; Stage A step 7",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -69,7 +69,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "Structured repo list decision (FR-012)",
-      "verdict": "in-mission",
+      "verdict": "fixed",
       "wp": "WP03"
     },
     "#233": {
@@ -97,7 +97,7 @@
       "wp": null
     },
     "#237": {
-      "evidence_ref": "C-003; contracted in WP01 (C-11 to C-13), built in WP08",
+      "evidence_ref": "WP08 (Go autostart, C-003) canceled in the 2026-12-22 scope reset; follow-up kentonium3/agent-bus#237; lead ruling m-ff3uu9realt1jihzmd3dy09oos",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -105,11 +105,11 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "No host scripts; autostart is a Go component (C-003)",
-      "verdict": "in-mission",
+      "verdict": "deferred-with-followup",
       "wp": "WP08"
     },
     "#238": {
-      "evidence_ref": "FR-011; contracted in WP01 (C-7, D110 amends D101), built in WP06",
+      "evidence_ref": "FR-011 pass (acceptance-verdict); WP06 approved; workspace_mismatch vectors",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -117,7 +117,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "launch print treats the seated workspace as authoritative (FR-011)",
-      "verdict": "in-mission",
+      "verdict": "fixed",
       "wp": "WP06"
     },
     "#243": {
@@ -169,7 +169,7 @@
       "wp": null
     },
     "#255": {
-      "evidence_ref": "FR-014; contracted in WP01, built in WP12",
+      "evidence_ref": "Row number mislabelled: #255 is a merged docs PR; the row means the FR-014 channel boundary, deferred with follow-up kentonium3/agent-bus#225; lead ruling m-ff3uu9realt1jihzmd3dy09oos",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -177,7 +177,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "Channel boundary for seats that poll by hand (FR-014)",
-      "verdict": "in-mission",
+      "verdict": "deferred-with-followup",
       "wp": "WP12"
     },
     "#256": {
