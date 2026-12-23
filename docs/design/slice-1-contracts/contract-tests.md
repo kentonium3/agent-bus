@@ -95,7 +95,7 @@ File `vectors/join.json`, surface `http`, setup `project`.
 | `join-approval-gate` | Lead role needs an operator approval bound to this intent before mint | `ok`, `choice_required`, `unchanged`, `state_conflict` | SM-join, mint-guard-2 |
 | `join-ack-unknown` | Acknowledging an unknown intent | `not_found` | SM-join |
 | `join-slot-full` | Mint guard: the role's limit is reached after the choice was presented | `ok`, `choice_required` | mint-guard-3, SM-join |
-| `join-lowered-limit` | The settings file lowers a role's limit below what a pending join was shown. The session that already holds the role keeps working after the restart; the acknowledgement that would add a holder is refused with `limit`, `occupancy` and `source`. The same data is on every mint-guard refusal in `join-slot-full`, the `join-approval-*` and `prj-approve-*` vectors and `roster-available`. Expected red until WP04 (the file is read) and WP07 (the refusal). | `ok`, `choice_required` | D112, FR-014, FR-015 |
+| `join-lowered-limit` | The settings file lowers a role's limit below what a pending join was shown. The session that already holds the role keeps working after the restart; the acknowledgement that would add a holder is refused with `limit`, `occupancy` and `source`. The same data is on every mint-guard refusal in `join-slot-full`, the `join-approval-*` and `prj-approve-*` vectors and `roster-available`. | `ok`, `choice_required` | D112, FR-014, FR-015 |
 | `join-live-conflict` | Joining again while the conversation's session is live | `ok`, `state_conflict` | SM-session |
 | `join-superseded` | A newer join from the same conversation for another scope supersedes the intent | `ok`, `state_conflict` | SM-join |
 | `join-launch-and-scope` | A launch id with scope is unsupported before the scope rules | `unsupported` | SM-join, F2 |
@@ -625,7 +625,7 @@ File `vectors/session-offer.json`, surface `http`, default setup `team`.
 | `session-cancel-offered` | Cancel an offered intent | `ok` | FR-005 |
 | `session-cancel-workspace` | Cancel a choosing_workspace intent | `ok` | FR-005 |
 | `session-offer-guards` | Unknown selection is refused and an offered intent cannot be offered again | `not_found`, `ok`, `state_conflict` | FR-004 |
-| `session-offer-role-full` | An offer for a role with no room is refused like an already offered intent, so the lead cannot tell a full role from a stale selection. The refusal states `limit`, `occupancy` and `source`. Expected red until WP07 of the admin settings mission. | `ok`, `state_conflict` | D112, FR-014 |
+| `session-offer-role-full` | An offer for a role with no room is refused like an already offered intent, so the lead cannot tell a full role from a stale selection. The refusal states `limit`, `occupancy` and `source`. | `ok`, `state_conflict` | D112, FR-014 |
 | `session-cancel-guards` | Unknown and terminal intents cannot be cancelled | `ok`, `not_found`, `state_conflict` | FR-005 |
 | `session-offer-issuer-removed-accept` | The recipient can accept an outstanding offer after the issuer's lead role is removed while the target role has an open slot | `ok` | FR-004, FR-007, R2-5 |
 | `session-offer-removed-lead` | A former lead is forbidden from making a fresh offer after the published role is removed | `ok`, `forbidden` | FR-007, R2-5 |
@@ -741,7 +741,7 @@ File `vectors/commitments.json`, surface `http`, setup `team`. Seat ownership ne
 
 | Vector | Risk guarded | Results | Cites |
 |---|---|---|---|
-| `commitment-create` | A member creates a commitment owned by a seat or role not its own; a role that allows several holders owns one, or the refusal shows a worker where the limit is set (it carries the limit only; expected red until WP07 of the admin settings mission); an unknown owner, a session-named project, two owners or a missing operator project are accepted; a replay records a second commitment; a stale member is refused a commitment operation, unlike every other D97 operation (its replayed create, a new create and its read succeed with `acknowledgement_stale`); another project's commitment is visible; the operator's credential id reaches the record; a create or read view omits the stored revision, generation, created_at, updated_at or last_change. | `ok`, `request_invalid`, `forbidden`, `not_found`, `retry_key_reused`, `busy`, `role_owner_ambiguous` | FR-002, FR-012, NFR-001, NFR-003, NFR-004, D104, D97, D112 |
+| `commitment-create` | A member creates a commitment owned by a seat or role not its own; a role that allows several holders owns one, or the refusal shows a worker where the limit is set (it carries the limit only); an unknown owner, a session-named project, two owners or a missing operator project are accepted; a replay records a second commitment; a stale member is refused a commitment operation, unlike every other D97 operation (its replayed create, a new create and its read succeed with `acknowledgement_stale`); another project's commitment is visible; the operator's credential id reaches the record; a create or read view omits the stored revision, generation, created_at, updated_at or last_change. | `ok`, `request_invalid`, `forbidden`, `not_found`, `retry_key_reused`, `busy`, `role_owner_ambiguous` | FR-002, FR-012, NFR-001, NFR-003, NFR-004, D104, D97, D112 |
 
 ### Declared waits (declared-waits WP01)
 
