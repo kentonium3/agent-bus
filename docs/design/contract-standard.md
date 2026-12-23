@@ -85,7 +85,7 @@ second result shape.
 | `checks` | array | no | Verified facts the result depends on: `{ "name": string, "result": "true" \| "false" \| "could_not_check", "code": string or null }`. |
 | `scope` | object | for reads | What was examined: the bus root or origin, the project, the conversation. A read always names its scope, so "nothing found" and "looked in the wrong place" differ. |
 | `replayed` | boolean | no | `true` when a verified duplicate retry returned the original result. |
-| `attempt` | string | when `uncertain` after a write, and on every replay of an unresolved attempt that does not return `ok` | A short local attempt reference. Never the retry key. |
+| `attempt` | string | when `uncertain` after a write, and on every replay of an unresolved attempt that does not return `ok`, except a refusal that settles the attempt (slice 1 D117) | A short local attempt reference. Never the retry key. |
 | `retry_after_seconds` | integer | with `busy` | When a retry can help. |
 
 Rules:
@@ -220,7 +220,7 @@ An example refusal, as written to stdout under `--json`:
   "code": "not_member",
   "message": "The session is not a member of this conversation.",
   "data": null,
-  "next_step": { "text": "Ask the project lead to add this session, then send again.", "command": null },
+  "next_step": { "text": "Run next_step.command when one is given; otherwise stop and report it to the project lead.", "command": null },
   "warnings": [],
   "exclusions": []
 }
@@ -405,7 +405,7 @@ sessions), `credentials`, `install` (install, update, rollback), `lifecycle`
 | `unauthenticated` | 401 | no | The credential is not valid for this bus. | Ask the operator for a current credential. | credentials |
 | `session_expired` | 401 | no | The session's lease has ended. | Join again. | store |
 | `forbidden` | 403 | no | The credential does not allow this action on this resource. | Ask the operator or lead for the capability in `data.capability`. | credentials |
-| `not_member` | 403 | no | The session is not a member of this conversation. | Ask the project lead to add this session, then send again. | store |
+| `not_member` | 403 | no | The session is not a member of this conversation. | Run next_step.command when one is given; otherwise stop and report it to the project lead. | store |
 
 ### State (`refused`, exit 2)
 
@@ -641,7 +641,11 @@ agent-bus <command> [<subcommand>] [options] [--] [operands]
   `membership_changed`), so a lost request is never executed and a saved
   result never released under it (WP17 XV-01, ARCH-02). One exception: keys for `agent-bus start` are scoped to the launcher's
   principal and the seat, because a headless start with `--new` reserves the
-  seat before any conversation exists.
+  seat before any conversation exists. A second exception: a continuity
+  `session join` made with the bearer of an away, gone or rule-retired
+  session uses the base bearer's scope (the agent and its conversation), so a
+  base-bearer retry after a lost rotation reply finds the same reservation
+  ([Retry keys](slice-1-contracts/surfaces.md#retry-keys)).
 - Same key and same intent: the caller is authorized again, against current
   credentials and membership, **before** the saved result is released. If the
   caller is still allowed, the original result is returned with
@@ -652,13 +656,15 @@ agent-bus <command> [<subcommand>] [options] [--] [operands]
   `internal_error`) does not settle the attempt either: the commit is
   unverified, so the CLI keeps the record, key and intent, and the envelope
   carries the same `attempt` with a next step to re-run with `--attempt`.
-- After a lost reply, only `ok` settles the attempt. Every other replay
+- After a lost reply, only `ok` settles the attempt, apart from the D117 rule
+  below. Every other replay
   result keeps it pending, because the original write may have committed: a
   refusal for access (`not_member`, `forbidden`, `unauthenticated`,
   `session_expired`), `busy`, `uncertain` with `internal_error`, or another
   lost reply. The envelope carries the same `attempt`, and its next step is to
   re-run with `--attempt <attempt>`, after restoring access where that is the
-  cause. One exception: the CLI's own `membership_changed` refusal carries the
+  cause. When the bus's reply names the command that restores access, the
+  envelope keeps that command and the handle stays in `attempt`. One exception: the CLI's own `membership_changed` refusal carries the
   `attempt`, a null command and `data.actor` `operator`, because a re-run
   would meet the same refusal. The operator reconciles that attempt. The caller is never told to send again with a fresh key, which could
   duplicate the original. Where a catalogue next step says "send again" and the
@@ -669,9 +675,18 @@ agent-bus <command> [<subcommand>] [options] [--] [operands]
   `replayed: true` and the seat's current state and readiness, with their
   observation times, in `data.current`, plus a warning when they differ from
   the original result.
-- A pending attempt ends without a replay only by `--attempt <attempt>
+- Apart from the D117 rule below, a pending attempt ends without a replay only by `--attempt <attempt>
   --discard`, a local operation the caller runs after reading the
   conversation. It changes nothing on the server.
+- One kind of record has its own rule ([slice 1 D117](slice-1-contracts/freeze.md)):
+  an unfinished acknowledgement of a first join is kept after a refused
+  replay unless the reply shows that its join is over, in which case it is
+  settled and the reply carries no `attempt`; it also ends without a replay
+  when a later reply shows that, when another acknowledgement of the join
+  saves the session, or when the conversation's session is live, which also
+  ends an unanswered `session.join` record of a first join; and it
+  can't be discarded while no session is saved. The slice 1
+  [join flow](slice-1-contracts/surfaces.md#join-flow) has the full rule.
 - Same key and a different intent: `retry_key_reused`.
 - Same key while the first attempt is still running: `busy` with a retry hint.
 - A lost reply is `outcome_unknown` with `attempt`. Re-running the same command
@@ -752,7 +767,8 @@ above that are easiest to get wrong:
    The caller is then removed from the conversation and re-runs with
    `--attempt`. Expected: `refused`, `not_member`, exit 2, no part of the saved
    result in the output, the same `attempt` in the envelope, and a next step
-   that names `--attempt`, not a fresh key. After access is restored to the
+   that is the join or enrol command the bus's reply supplies, kept as given
+   with the handle in `attempt`, or else names `--attempt`; never a fresh key. After access is restored to the
    **same membership** (a rejoin with continuity after the lease ended), the
    same re-run returns the original result with `replayed: true`, exit 0, and
    the conversation holds exactly one copy of the message. After a removal

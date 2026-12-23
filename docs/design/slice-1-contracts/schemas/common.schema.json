@@ -306,6 +306,48 @@
       ],
       "additionalProperties": false
     },
+    "full_role": {
+      "type": "object",
+      "description": "A published role whose slot holders (idle, working or gone sessions) are at or above its limit. Returned beside a join menu so a missing choice has a reason.",
+      "properties": {
+        "project": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "role": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "holders": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "command": {
+          "type": "string",
+          "maxLength": 400,
+          "description": "Lists every session in the project that has not left or retired. The holders are the entries with this role."
+        },
+        "approver": {
+          "const": "operator"
+        }
+      },
+      "required": [
+        "project",
+        "role",
+        "limit",
+        "holders",
+        "message",
+        "command",
+        "approver"
+      ],
+      "additionalProperties": false
+    },
     "agent_view": {
       "type": "object",
       "properties": {
@@ -507,6 +549,43 @@
       ],
       "additionalProperties": false
     },
+    "away_detail": {
+      "type": "object",
+      "description": "Present exactly when the session is away. held_until is since plus the away hold; at held_until the session becomes gone.",
+      "properties": {
+        "since": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        },
+        "held_until": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        }
+      },
+      "required": [
+        "since",
+        "held_until"
+      ],
+      "additionalProperties": false
+    },
+    "session_retirement": {
+      "type": "object",
+      "description": "Present exactly when the session is retired. cause rule is stale-session retirement, where at is the retire_deadline that passed; cause deliberate is session.remove, revocation or restore. Only a rule retirement can resume.",
+      "properties": {
+        "cause": {
+          "enum": [
+            "rule",
+            "deliberate"
+          ]
+        },
+        "at": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        }
+      },
+      "required": [
+        "cause",
+        "at"
+      ],
+      "additionalProperties": false
+    },
     "session_view": {
       "type": "object",
       "properties": {
@@ -529,10 +608,17 @@
           "enum": [
             "idle",
             "working",
+            "away",
             "gone",
             "left",
             "retired"
           ]
+        },
+        "away": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/away_detail"
+        },
+        "retirement": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/session_retirement"
         },
         "presence": {
           "enum": [
@@ -1508,6 +1594,9 @@
           },
           "minItems": 1
         },
+        "away": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/away_detail"
+        },
         "waits": {
           "type": "array",
           "items": {
@@ -1625,10 +1714,16 @@
                 "qualified_role_required",
                 "unknown",
                 "role_not_unique",
+                "session_retired",
                 "deadline_too_far",
                 "renewal_limit",
-                "client_directory"
+                "client_directory",
+                "unfinished_join"
               ]
+            },
+            "fresh_conversation": {
+              "const": true,
+              "description": "Present on not_member with reason session_retired when the old conversation is held by another session: enrol in a new conversation. The envelope schema refuses it with any other code or reason."
             },
             "latest_deadline": {
               "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
@@ -1657,6 +1752,13 @@
             },
             "intent": {
               "$ref": "urn:agent-bus:contract:common:1#/$defs/intent_view"
+            },
+            "full_roles": {
+              "type": "array",
+              "items": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/full_role"
+              },
+              "description": "Only beside an intent in state available: one entry per full role, possibly none."
             },
             "reasons": {
               "type": "array",
@@ -1724,7 +1826,9 @@
                 "bearer_store",
                 "output_file",
                 "launch_account",
-                "workspace"
+                "workspace",
+                "enroll-request",
+                "attach"
               ]
             },
             "seat": {
@@ -1826,7 +1930,26 @@
             }
           ],
           "required": [],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "if": {
+            "required": [
+              "full_roles"
+            ]
+          },
+          "then": {
+            "required": [
+              "intent"
+            ],
+            "properties": {
+              "intent": {
+                "properties": {
+                  "state": {
+                    "const": "available"
+                  }
+                }
+              }
+            }
+          }
         }
       ]
     },
@@ -1874,10 +1997,17 @@
           "enum": [
             "idle",
             "working",
+            "away",
             "gone",
             "left",
             "retired"
           ]
+        },
+        "away": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/away_detail"
+        },
+        "retirement": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/session_retirement"
         },
         "presence": {
           "enum": [
@@ -2246,7 +2376,8 @@
               "properties": {
                 "source": {
                   "enum": [
-                    "operator"
+                    "operator",
+                    "away"
                   ]
                 },
                 "reason": {

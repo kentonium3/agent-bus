@@ -33,7 +33,7 @@ type WorkspaceIntent struct {
 // Sessions resolves an authenticated session to its policy scope and reports
 // the acknowledgement standing computed by the session owner.
 type Sessions interface {
-	SessionScope(tx *storage.Tx, id string) (project, role, base string, exists bool, err error)
+	SessionScope(tx *storage.Tx, id string) (project, role, base, conversation string, exists bool, err error)
 	Standing(tx *storage.Tx, project string) ([]SessionStanding, error)
 }
 

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -70,6 +71,42 @@ func TestAgentInstructionClaudeAnswersOnlyNewestConfirmPrompt(t *testing.T) {
 	for _, phrase := range []string{"answer only the newest such prompt", "Skip older prompts", "Exit 0 means the channel is confirmed", "On exit 2, run the next step it prints", "channel_answer_stale", "different, newer prompt", "report it to your lead", "operator if you have no lead", "channel_answer_not_consumed", "Never answer the same prompt again, except once when the command reports `busy`"} {
 		if !strings.Contains(string(doc), phrase) {
 			t.Errorf("claude.md lacks %q", phrase)
+		}
+	}
+}
+
+// Risk guarded: the skill text states a rule the bus decides, such as the
+// away hold (72 hours), the resume window (7 days) or a condition for resuming
+// with no duration ("only if the role slot is free"), so an agent acts on its
+// own copy of the rule instead of the command the bus returns (C-004, NFR-001;
+// seat-lifecycle-resume D-6).
+func TestAgentInstructionsNameNoAwayRule(t *testing.T) {
+	rule := regexp.MustCompile(`(?i)\b\d+\s*-?\s*(h|hrs?|hours?|d|days?)\b|\b(seventy-two|seven)\s+(hours?|days?)\b|AwayHold|ResumeWindow|away[ _]hold|resume[ _]window|held_until|retire_deadline|returned_at` +
+		// A condition on resuming or enrolling, or the facts the bus judges it by.
+		`|\b(resum|rejoin|enrol)\w*\b[^.]*\b(only (if|when|while)|unless|provided|as long as)\b|\b(role'?s? slot|slot (is|are) (free|taken)|conversation (is|are) (free|taken))\b`)
+	// The check itself must catch a decision stated without a duration
+	// (WP10 review round 1, Codex 5).
+	for _, line := range []string{"Resume only if the role slot and conversation are free.", "You can rejoin unless the window has passed."} {
+		if !rule.MatchString(line) {
+			t.Errorf("the rule check accepts %q", line)
+		}
+	}
+	callerDeadline := regexp.MustCompile("\\+[0-9]+[mh]\\b")
+	paths, err := filepath.Glob("../install/skills/agent-bus/*.md")
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no skill sources: %v", err)
+	}
+	for _, path := range paths {
+		doc, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, line := range strings.Split(string(doc), "\n") {
+			// A wait's relative deadline (+2h) is the caller's own choice, not a rule the bus decides (D108).
+			line = callerDeadline.ReplaceAllString(line, "")
+			if match := rule.FindString(line); match != "" {
+				t.Errorf("%s:%d names a rule the bus decides (%q); point to the returned command instead", path, i+1, match)
+			}
 		}
 	}
 }

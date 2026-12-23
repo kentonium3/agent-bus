@@ -25,6 +25,7 @@ import (
 type Options struct {
 	CLI, ListenHost, Server string
 	SecondaryCLI            string
+	SecondaryFormat4CLI     string // Pinned format-4 binary for the rollback rehearsal.
 	Only                    []string
 	Preset                  map[string]match.Value
 	VectorTimeout           time.Duration
@@ -56,7 +57,7 @@ func runWithManager(ctx context.Context, pkg *model.Package, opts Options, reg *
 	}
 	var schemas schemaCheck
 	var format json.Number
-	var secondary string
+	secondary := map[string]string{}
 	suites := slices.Clone(pkg.Suites)
 	slices.SortStableFunc(suites, func(a, b *model.Suite) int { return strings.Compare(a.File, b.File) })
 	report = Report{Results: []VectorResult{}}
@@ -95,17 +96,24 @@ func runWithManager(ctx context.Context, pkg *model.Package, opts Options, reg *
 					schemas = newSchemaCheck(pkg)
 				}
 				outcome, reason = withinVectorDeadline(ctx, opts.VectorTimeout, func(vectorCtx context.Context) (string, string) {
-					format2 := func() (string, error) {
-						if secondary != "" {
-							return secondary, nil
-						}
-						path, err := probeFormat2(vectorCtx, opts.SecondaryCLI)
-						if err == nil {
-							secondary = path
-						}
-						return path, err
+					// Probe each pinned binary at most once per run, on first use.
+					historical := map[string]func() (string, error){}
+					for selector, pinned := range map[string]struct {
+						cli  string
+						want int64
+					}{format2Selector: {opts.SecondaryCLI, 2}, format4Selector: {opts.SecondaryFormat4CLI, 4}} {
+						historical[selector] = sync.OnceValues(func() (string, error) {
+							if path := secondary[selector]; path != "" {
+								return path, nil
+							}
+							path, err := probeHistorical(vectorCtx, pinned.cli, selector, pinned.want)
+							if err == nil {
+								secondary[selector] = path
+							}
+							return path, err
+						})
 					}
-					return runVector(vectorCtx, pkg, v, i, chain, opts, format, schemas, reg, sync.OnceValues(format2), allocation)
+					return runVector(vectorCtx, pkg, v, i, chain, opts, format, schemas, reg, historical, allocation)
 				})
 			}
 			switch outcome {
@@ -190,7 +198,7 @@ func vectorPointer(v *model.Vector, index int) string {
 	return fmt.Sprintf("/vectors/%d", index)
 }
 
-func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index int, chain []*model.Fixture, opts Options, format json.Number, schemas schemaCheck, reg *registry, format2 func() (string, error), service *serviceAllocation) (outcome, reason string) {
+func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index int, chain []*model.Fixture, opts Options, format json.Number, schemas schemaCheck, reg *registry, historical map[string]func() (string, error), service *serviceAllocation) (outcome, reason string) {
 	if ctx.Err() != nil {
 		return "failed", "execution canceled"
 	}
@@ -223,7 +231,7 @@ func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index i
 	defer cancel()
 	x := &executor{
 		ctx: ctx, cancel: cancel, tmp: tmp, workspace: workspace, cli: opts.CLI, schemas: schemas, reg: reg,
-		pkgRoot: pkg.Root, catalogue: pkg.Catalogue, format2: format2, service: service,
+		pkgRoot: pkg.Root, catalogue: pkg.Catalogue, historical: historical, service: service,
 		groups: make(map[string]*backgroundGroup), heartbeats: make(map[string]heartbeat),
 		foregroundDone: make(chan struct{}),
 		vectorID:       v.ID, stepOutcome: opts.StepOutcome, legacyChannelMeta: opts.LegacyChannelMeta,
@@ -235,6 +243,9 @@ func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index i
 		if hostedReopenID(x.vectorID) {
 			base := &x.hostedState().base
 			x.clock.wallTime = func() bool { return base.Load() != nil }
+		} else {
+			// A pinned historical server has no contract clock: run on wall time while it serves.
+			x.clock.wallTime = x.historicalServer.Load
 		}
 		x.vars.now = x.clock.now
 	}
@@ -352,7 +363,7 @@ type executor struct {
 	pkgRoot       string
 	workspace     *os.Root
 	cli           string
-	format2       func() (string, error)
+	historical    map[string]func() (string, error) // secondary selector to its probed binary
 	vars          variables
 	pathVars      map[string]bool
 	clock         harnessClock
@@ -360,7 +371,9 @@ type executor struct {
 	pollID        atomic.Uint64
 	attachID      atomic.Uint64
 	scheduledPoll *scheduledPollAction
-	labels        labels
+	// historicalServer is set while a pinned secondary binary runs as the server.
+	historicalServer atomic.Bool
+	labels           labels
 
 	legacyChannelMeta bool
 

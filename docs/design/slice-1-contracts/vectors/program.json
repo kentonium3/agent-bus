@@ -678,7 +678,8 @@
       "title": "Changing program directives makes a gone worker stale while its project acknowledgement stays current",
       "cites": [
         "FR-003",
-        "J2-2"
+        "J2-2",
+        "D109"
       ],
       "steps": [
         {
@@ -853,12 +854,240 @@
           }
         },
         {
-          "harness": {
-            "action": "wait",
-            "args": {
-              "seconds": 8
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/session/status",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project",
+              "session": "s-example0000000000000000023"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+          "subst": {
+            "/http/query/session": "worker.session"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "sessions": [
+                  {
+                    "id": "s-example0000000000000000023",
+                    "agent": "a-example0000000000000000008",
+                    "conversation_ref": "example-conv-worker",
+                    "project": "example-project",
+                    "role": "worker",
+                    "state": "idle",
+                    "presence": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "retire_deadline": null,
+                    "incarnation": 1,
+                    "seat": null,
+                    "last_notified_at": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "vars": {
+              "/data/sessions/0/id": "worker.session",
+              "/data/sessions/0/agent": "worker.agent"
+            },
+            "bind": {
+              "/data/sessions/0/lease_deadline": "worker.lease"
             }
           }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "reviewer"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat",
+            "args": {
+              "actor": "lead",
+              "refresh": false,
+              "readiness": null,
+              "read": true,
+              "every_seconds": 80
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "schedule",
+            "args": {
+              "inline": true,
+              "at": "2000-01-01T00:00:00.000Z",
+              "steps": [
+                {
+                  "harness": {
+                    "action": "set_time",
+                    "args": {
+                      "into": "t.pg.away",
+                      "offset_seconds": 2
+                    }
+                  }
+                },
+                {
+                  "harness": {
+                    "action": "set_time",
+                    "args": {
+                      "into": "t.pg.held",
+                      "offset_seconds": 259200
+                    }
+                  }
+                },
+                {
+                  "harness": {
+                    "action": "set_time",
+                    "args": {
+                      "into": "t.pg.gone",
+                      "offset_seconds": 259202
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "subst": {
+            "/harness/args/at": "worker.lease"
+          },
+          "note": "The clock is now the worker's lease deadline, which the lapse records as away.since; held_until is 72 h later."
+        },
+        {
+          "harness": {
+            "action": "schedule",
+            "args": {
+              "inline": true,
+              "at": "2000-01-01T00:00:00.000Z",
+              "steps": [
+                {
+                  "harness": {
+                    "action": "wait",
+                    "args": {
+                      "seconds": 0
+                    }
+                  }
+                },
+                {
+                  "http": {
+                    "actor": "operator",
+                    "method": "GET",
+                    "path": "/v1/program/status",
+                    "auth": {
+                      "bearer": "operator.bearer"
+                    },
+                    "idempotency_key": null,
+                    "query": {
+                      "program": "project"
+                    }
+                  },
+                  "request_schema": "urn:agent-bus:contract:op.program.status.request:1",
+                  "expect": {
+                    "status": 200,
+                    "schema": "urn:agent-bus:contract:op.program.status.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "program.status",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "program": {
+                          "id": "project",
+                          "projects": [
+                            "example-project"
+                          ],
+                          "directives": [
+                            "Example program instruction."
+                          ],
+                          "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                          "revision": 1
+                        },
+                        "sessions": [
+                          {
+                            "session": "s-example0000000000000000023",
+                            "standing": "none"
+                          },
+                          {
+                            "session": "s-example0000000000000000023",
+                            "standing": "none"
+                          },
+                          {
+                            "session": "s-example0000000000000000023",
+                            "standing": "current"
+                          }
+                        ]
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": [],
+                      "scope": {
+                        "origin": "https://bus.example.test:8443"
+                      }
+                    },
+                    "vars": {
+                      "/data/sessions/0/session": "lead.session",
+                      "/data/sessions/1/session": "reviewer.session",
+                      "/data/sessions/2/session": "worker.session",
+                      "/data/program/digest": "program.v1"
+                    }
+                  },
+                  "note": "Away-window check: an away worker keeps its program standing."
+                }
+              ]
+            }
+          },
+          "subst": {
+            "/harness/args/at": "t.pg.away"
+          },
+          "note": "Two seconds past the lapsed lease the session is away: its claim is still leased and nothing has stalled (D109)."
+        },
+        {
+          "harness": {
+            "action": "schedule",
+            "args": {
+              "inline": true,
+              "at": "2000-01-01T00:00:00.000Z",
+              "steps": [
+                {
+                  "harness": {
+                    "action": "wait",
+                    "args": {
+                      "seconds": 0
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "subst": {
+            "/harness/args/at": "t.pg.gone"
+          },
+          "note": "Two seconds past held_until (the lapse plus the 72 h away hold) the session is gone and the gone effects apply. The lead stays live on an 80 s read heartbeat."
         },
         {
           "http": {
@@ -1102,7 +1331,8 @@
           }
         }
       ],
-      "ci": true
+      "ci": true,
+      "setup": "lease-expiry-team"
     },
     {
       "id": "program-standing-readd",

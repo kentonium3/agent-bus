@@ -7,7 +7,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
-type Summary struct{ Idle, Working, Gone, Left, Retired int }
+type Summary struct{ Idle, Working, Away, Gone, Left, Retired int }
 
 func (s *Service) Summary(tx *storage.Tx) (Summary, error) {
 	var summary Summary
@@ -21,6 +21,8 @@ func (s *Service) Summary(tx *storage.Tx) (Summary, error) {
 			summary.Idle++
 		case "working":
 			summary.Working++
+		case "away":
+			summary.Away++
 		case "gone":
 			summary.Gone++
 		case "left":

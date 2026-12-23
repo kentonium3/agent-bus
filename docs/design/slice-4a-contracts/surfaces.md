@@ -83,16 +83,81 @@ class. Both CLI commands preserve server envelopes and use the existing CLI
 usage, credential, transport and uncertainty rules for a keyed write or unkeyed
 read.
 
+### A wait on an unfinished acknowledgement (D113)
+
+`agent-bus wake status --conversation C` gives one answer from local state,
+without sending anything to the bus. It applies only where the command would
+otherwise refuse with `credential_missing` because conversation `C` has no
+saved session on a configured client profile. A missing or unreadable client
+configuration keeps its own refusal. The wait itself is defined in the
+[slice-1 wake channel](../slice-1-contracts/surfaces.md#the-wake-channel-agent-bus-attach).
+
+The command reports a wait only if all of these hold:
+
+- the attach lock for `C` is held, and the wait file `attach/<C>.wait` exists
+  with `waiting` true;
+- the deadline in the file has not passed;
+- the exact acknowledgement record the file names is unfinished, is for
+  conversation `C`, has the join intent in the file and has this profile's bus
+  origin. The command reads that record by its reference. It never takes the
+  newest match in its place, so a file that names another conversation's or
+  another intent's record reports no wait and gives no command;
+- this profile's bearer store has a pending join for the same conversation and
+  that record's join intent. This excludes another profile that shares the
+  state directory.
+
+If any condition fails, there is no wait to report and the command refuses
+with `credential_missing` as before. A wait that has ended or has passed its
+deadline is not reported, and neither is one whose `attach` process is gone
+and has not been replaced.
+
+One interval is accepted. When an `attach` replaces one that died while
+waiting, the command can still show the old wait for the few milliseconds
+between the new `attach` taking the conversation lock and resetting `waiting`.
+The record is unfinished in that case, so the advice is still right.
+
+The answer is the refusal `acknowledgement_unsettled` (exit 2, retry true, no
+HTTP status). `data` has exactly `conversation_ref`, `state` and `deadline`.
+`deadline` is the time `attach` stops waiting.
+
+| `state` | When | `next_step.command` |
+|---|---|---|
+| `saving` | A process holds the record's lock, or the lock has been seen free only once. | `agent-bus wake status --conversation <C>`, the same read again |
+| `needs_action` | The record's lock was free on two checks of the same record at least 1 second apart. | `agent-bus governance acknowledge --attempt <ref>`, with the record's reference |
+
+`next_step.command` is never null in this answer (lead's ruling, 2026-12-22).
+`next_step.text` is the catalogue text in both states, because the catalogue
+has one text per code. When the lock looks free, the command checks it again 1
+second later and then repeats every condition above, reading the wait file
+again, before it answers `needs_action`. The record's conversation and join
+intent are compared on both reads. If the lock is now held, or the file now
+names a different record, the answer is `saving`. If a session was saved
+meanwhile, it sends the normal request instead. Every other refusal of this
+command keeps `refusal_data`.
+
+A wait file or acknowledgement record that cannot be read is an error, never
+"no wait". A malformed wait file is `record_corrupt` with `data.role`
+`attach`. An unsafe `attach` directory or wait file is `unsafe_location` with
+the same role. A malformed acknowledgement record keeps the attempt journal's
+existing refusal.
+
+This answer exists only on the machine and client profile where `attach`
+runs. The bus, the lead and other sessions cannot see the wait, and this
+contract does not cover remote visibility (agent-bus#269).
+
 ## Wake self read and the status line
 
 `GET /v1/wake/self` serves a session its own presence and wake readiness for
 the provider's status line (agent-bus#223). It is a pure read: it renews no
-session and changes no session or lease record, so a seat whose status line
-keeps being redrawn still lapses on schedule. The shared authentication
+live session and changes no live session's session or lease record, so a seat
+whose status line keeps being redrawn still lapses on schedule. Once the
+session is `away`, the request is its first request and applies the away
+return (slice-1 D109). The shared authentication
 bookkeeping (for example, clearing an earlier failure for the same peer) and
 telemetry apply to it as to every request, so the store generation can still
-advance. A passed lease is refused with `session_expired` and the sweep owns
-the transition.
+advance. Once the away hold has also passed, the request gets the answer the
+slice-1 Sessions table gives a session-route request for the session's state
+([Sessions](../slice-1-contracts/surfaces.md#sessions)).
 
 The query is a closed empty object. There is no selector: the bearer is the
 only subject, and any query member is refused as `request_invalid` with
@@ -241,4 +306,6 @@ sends nothing from the receipt. A stale acknowledgement stays stale and the
 session gets the ordinary reminder. Neither path requests fresh channel confirmation;
 confirmation follows only the process-start rule (slice 1 D102). Apart from
 the `expiry` object a continuity join with a non-null session carries
-(slice 1 D103), the existing join and acknowledge result shapes remain frozen.
+(slice 1 D103), and the optional `full_roles` list beside a join menu, in a
+result or in refusal data (slice 1 D107), the existing join and acknowledge
+result shapes remain frozen.

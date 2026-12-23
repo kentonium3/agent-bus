@@ -25,11 +25,11 @@ func TestGovernanceScope(t *testing.T) {
 		return s.saveSession(tx, &r)
 	})
 	mustView(t, store, func(tx *storage.Tx) error {
-		project, role, base, exists, err := s.GovernanceScope(tx, id)
+		project, role, base, _, exists, err := s.GovernanceScope(tx, id)
 		if err != nil || !exists || project != exampleProject || role != "worker" || base != principal.CredentialID {
 			t.Fatalf("scope = %q, %q, %q, %t, %v", project, role, base, exists, err)
 		}
-		_, _, _, exists, err = s.GovernanceScope(tx, exampleID('s', 99))
+		_, _, _, _, exists, err = s.GovernanceScope(tx, exampleID('s', 99))
 		if exists || err != nil {
 			t.Fatalf("unknown scope exists = %t, err = %v", exists, err)
 		}

@@ -166,13 +166,14 @@ func (s *Service) offer(c *op.Call) (contract.Result, error) {
 
 func (s *Service) answerOffer(c *op.Call, r intentRecord, body joinBody) (contract.Result, error) {
 	if r.BearerSHA256 != body.BearerSHA256 {
-		return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithData(map[string]any{"intent": r.view(), "choices": r.Choices})
+		return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithData(map[string]any{"intent": r.view(), "choices": offerChoices(r)})
 	}
 	if body.Choice == "decline_offer" {
-		if err := s.resetToMenu(c.Tx, &r); err != nil {
+		full, err := s.resetToMenu(c.Tx, &r)
+		if err != nil {
 			return contract.Result{}, err
 		}
-		return joinResult(c, r, nil, nil), nil
+		return menuResult(c, r, full), nil
 	}
 	open, err := s.joinRoleOpen(c.Tx, body)
 	if err != nil {

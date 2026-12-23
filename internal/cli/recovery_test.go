@@ -9,14 +9,17 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
 func TestReplayMembershipBindingSendsNothing(t *testing.T) {
@@ -605,7 +608,8 @@ func TestMarkedRecordIsNeverSent(t *testing.T) {
 // only entry that names the waiting intent, and the bus refuses a new join
 // while the live intent holds that credential's hash (AD-10). After a choice
 // from a menu, the old menu entry has the same credential under another
-// intent, and an acknowledgement can't use it.
+// intent, and an acknowledgement can't use it. The choice's reply is a saved
+// one here, because a fresh one removes the menu entry (D117).
 func TestDiscardKeepsWaitingJoinEntry(t *testing.T) {
 	scope := &JoinScope{Project: "project", Role: "worker"}
 	session := wpSessionView(wpSession, "idle")
@@ -638,7 +642,7 @@ func TestDiscardKeepsWaitingJoinEntry(t *testing.T) {
 				}
 				result := wpJoinResult("awaiting_acknowledgement", scope, nil, nil)
 				result["intent"] = core.IntentView{ID: tc.waiting, State: "awaiting_acknowledgement", Scope: scope}
-				return 200, wpOK("session.join", result)
+				return 200, contract.Envelope("session.join", contract.Result{Code: contract.CodeOK, Data: result, Replayed: len(tc.joins) > 1})
 			})
 			wpSetBase(t, f.local, false)
 			for _, join := range tc.joins {
@@ -823,4 +827,285 @@ func TestRecoveredJoinKeepsReceiptWhenCleanupFails(t *testing.T) {
 			}
 		})
 	}
+}
+
+// overFiles reads every file in the client's config and state folders.
+func overFiles(t *testing.T, l *Local) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	for _, dir := range []string{l.configDir, l.stateDir} {
+		if err := filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			raw, err := os.ReadFile(path)
+			files[path] = string(raw)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return files
+}
+
+// Risk (agent-bus#273, D117): a discard deletes the only way back to a session
+// that the bus created or can still create. Only an unfinished acknowledgement
+// of a first join without a saved session is refused: every other discard
+// works as before.
+func TestDiscardThatCanLoseASessionIsRefused(t *testing.T) {
+	ack := []string{"governance", "acknowledge"}
+	for _, tc := range []struct {
+		name    string
+		prepare func(*testing.T, *overBus, *attemptRecord) // changes the fixture, or names another record
+		command []string
+		refused bool
+	}{
+		{"a first join's acknowledgement without a saved session", func(*testing.T, *overBus, *attemptRecord) {}, ack, true},
+		{"the session is saved", func(t *testing.T, bus *overBus, _ *attemptRecord) {
+			if err := bus.local.mutateBearers(func(st *bearerStore) (bool, error) {
+				st.Sessions = []sessionEntry{{ConversationRef: wpConversation, Session: wpSession, Project: "project", Role: "worker", Bearer: "example-session"}}
+				return true, nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}, ack, false},
+		{"the record belongs to an earlier session", func(t *testing.T, bus *overBus, a *attemptRecord) {
+			if err := bus.local.savePredecessor(a.Ref, wpSession); err != nil {
+				t.Fatal(err)
+			}
+		}, ack, false},
+		{"the credential copy is gone", func(t *testing.T, bus *overBus, a *attemptRecord) {
+			if err := bus.local.mutateBearers(func(st *bearerStore) (bool, error) { return st.dropPending(a.Ref), nil }); err != nil {
+				t.Fatal(err)
+			}
+		}, ack, false},
+		{"another operation", func(t *testing.T, bus *overBus, a *attemptRecord) {
+			*a = wpAttempt(t, bus.local, bus.join(t, 3, overLost))
+		}, []string{"session", "join"}, false},
+		{"the record is already marked discarded", func(t *testing.T, bus *overBus, a *attemptRecord) {
+			if err := NewClient(bus.local, nil).writeRecord(a, "discarded"); err != nil {
+				t.Fatal(err)
+			}
+		}, ack, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bus := overStart(t)
+			a := bus.unfinished(t)
+			tc.prepare(t, bus, &a)
+			before, requests := overFiles(t, bus.local), 0
+			exit := 0
+			if tc.refused {
+				exit = 2
+			}
+			raw := bus.run(t, exit, func(string, map[string]json.RawMessage) (int, []byte) {
+				requests++
+				return 0, nil
+			}, append(slices.Clone(tc.command), "--attempt", a.Ref, "--discard")...)
+			record, _ := bus.kept(t, a.Ref)
+			if requests != 0 || record != tc.refused {
+				t.Fatalf("the discard sent %d requests and kept the record: %t, want 0 and %t", requests, record, tc.refused)
+			}
+			if !tc.refused {
+				return
+			}
+			after := overFiles(t, bus.local)
+			for path, content := range after {
+				if old, existed := before[path]; !existed || old != content {
+					t.Errorf("the refused discard changed %s", filepath.Base(path))
+				}
+			}
+			if len(after) != len(before) {
+				t.Errorf("the refused discard left %d files, want %d", len(after), len(before))
+			}
+			advance := "agent-bus enroll advance --conversation " + wpConversation
+			want := map[string]any{
+				"schema_version": 1.0, "operation": "governance.acknowledge", "status": "refused", "code": "state_conflict",
+				"message": contract.Message(contract.CodeStateConflict), "attempt": a.Ref, "warnings": []any{}, "exclusions": []any{},
+				"next_step": map[string]any{"text": contract.NextStepText(contract.CodeStateConflict), "command": advance},
+				"data": map[string]any{"reason": "unfinished_join", "choices": []any{
+					map[string]any{"number": 1.0, "label": "Recover the session or continue the join", "command": advance, "approver": "agent"},
+					map[string]any{"number": 2.0, "label": "Give up the join", "command": "agent-bus session cancel --intent " + wpIntent, "approver": "agent"},
+				}},
+			}
+			var got map[string]any
+			if err := json.Unmarshal(raw, &got); err != nil {
+				t.Fatal(err)
+			}
+			if fields := differingFields(got, want); len(fields) != 0 {
+				t.Errorf("the refusal has code %v and differs in %v", got["code"], fields)
+			}
+			if err := overResponseSchema(t, "governance.acknowledge").Validate(got); err != nil {
+				t.Errorf("the refusal fails the frozen schema: %v", err)
+			}
+			// Each command that the refusal gives runs as it is printed.
+			for command, path := range map[string]string{advance: "/v1/governance/acknowledge", "agent-bus session cancel --intent " + wpIntent: "/v1/session/cancel"} {
+				var paths []string
+				bus.reply = func(path string, _ map[string]json.RawMessage) (int, []byte) {
+					paths = append(paths, path)
+					return 0, nil
+				}
+				// The installed command wires enroll advance in the same way.
+				args := append(strings.Fields(command)[1:], "--json")
+				if exit := MainWithHandlers(args, strings.NewReader(""), io.Discard, io.Discard, Handlers{"enroll.advance": enrollAdvance}); exit != 3 || !slices.Equal(paths, []string{path}) {
+					t.Errorf("%q returned exit %d after the requests %v, want one lost request to %s", command, exit, paths, path)
+				}
+			}
+		})
+	}
+}
+
+// overResponseSchema compiles the frozen schema of a command's CLI result.
+func overResponseSchema(t *testing.T, operation string) *jsonschema.Schema {
+	t.Helper()
+	root := filepath.Join("..", "..", "docs", "design", "slice-1-contracts", "schemas")
+	compiler, id := jsonschema.NewCompiler(), "urn:agent-bus:contract:cli."+operation+".response:1"
+	for address, path := range map[string]string{
+		"urn:agent-bus:contract:common:1": "common.schema.json", "urn:agent-bus:contract:envelope:1": "envelope.schema.json",
+		id: filepath.Join("cli", operation+".response.schema.json"),
+	} {
+		f, err := os.Open(filepath.Join(root, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc, err := jsonschema.UnmarshalJSON(f)
+		f.Close()
+		if err == nil {
+			err = compiler.AddResource(address, doc)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	schema, err := compiler.Compile(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return schema
+}
+
+// Risk (agent-bus#273, D117, AD-13): the bus refuses to cancel a join that has
+// joined, expired or been replaced with a bare conflict, and the agent is left
+// without a way on while this machine still holds the join's entry or record.
+// A refusal about a join that this machine doesn't know stays as the bus sent it.
+func TestRefusedCancelNamesTheWayOn(t *testing.T) {
+	conflict := contract.RefusalEnvelope("session.cancel", contract.Refuse(contract.CodeStateConflict))
+	for _, tc := range []struct {
+		name    string
+		prepare func(*overBus, attemptRecord) error
+		intent  string
+		status  int
+		reply   []byte
+		way     bool // the refusal names enroll advance
+		gone    bool // the record and its copy go
+	}{
+		{"an entry names the join", func(bus *overBus, a attemptRecord) error { return bus.local.settle(a.Ref, true) }, wpIntent, 409, conflict, true, true},
+		{"only a record names the join", func(bus *overBus, _ attemptRecord) error {
+			return bus.local.mutateBearers(func(st *bearerStore) (bool, error) {
+				st.Pending = slices.DeleteFunc(st.Pending, func(p pendingEntry) bool { return p.Intent != nil })
+				return true, nil
+			})
+		}, wpIntent, 409, conflict, true, false},
+		{"nothing on this machine names the join", nil, overOlder, 409, conflict, false, false},
+		{"another refusal", nil, wpIntent, 404, contract.RefusalEnvelope("session.cancel", contract.Refuse(contract.CodeNotFound)), false, false},
+		{"the cancel is accepted", nil, wpIntent, 200,
+			wpOK("session.cancel", map[string]any{"intent": core.IntentView{ID: wpIntent, State: "cancelled", Scope: overScope}}), false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bus := overStart(t)
+			a := bus.unfinished(t)
+			if tc.prepare != nil {
+				if err := tc.prepare(bus, a); err != nil {
+					t.Fatal(err)
+				}
+			}
+			exit := 2
+			if tc.status == 200 {
+				exit = 0
+			}
+			raw := bus.run(t, exit, func(string, map[string]json.RawMessage) (int, []byte) { return tc.status, tc.reply }, "session", "cancel", "--intent", tc.intent)
+			if record, copy := bus.kept(t, a.Ref); record == tc.gone || copy == tc.gone || tc.status == 200 && bus.names(t, wpIntent) {
+				t.Errorf("record kept %t, copy kept %t, want both gone %t; after an accepted cancel no entry may name the join", record, copy, tc.gone)
+			}
+			var got, sent map[string]any
+			if err := errors.Join(json.Unmarshal(raw, &got), json.Unmarshal(tc.reply, &sent)); err != nil {
+				t.Fatal(err)
+			}
+			if tc.way {
+				sent["next_step"].(map[string]any)["command"] = "agent-bus enroll advance --conversation " + wpConversation
+			}
+			if fields := differingFields(got, sent); len(fields) != 0 {
+				t.Errorf("the reply has code %v and differs from the bus's reply in %v; the way on is wanted: %t", got["code"], fields, tc.way)
+			}
+			if err := overResponseSchema(t, "session.cancel").Validate(got); tc.way && err != nil {
+				t.Errorf("the reply fails the frozen schema: %v", err)
+			}
+		})
+	}
+}
+
+// Risk (agent-bus#273, D117): the store can't be read for a moment, the
+// discard takes that as a mark of an earlier session, and its next read works:
+// the only record that recovers the session is deleted. The store is
+// unreadable while the discard decides, and readable again once it waits for
+// the store lock.
+func TestDiscardIsNotAllowedByAnUnreadableStore(t *testing.T) {
+	bus := overStart(t)
+	a := bus.unfinished(t)
+	store := bus.local.bearerFile()
+	saved, err := os.ReadFile(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := platform.Lock(store + ".lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := platform.WriteAtomic(store, []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	type result struct {
+		code contract.Code
+		err  error
+	}
+	done := make(chan result, 1)
+	go func() {
+		cmd, _ := commandFor("governance.acknowledge")
+		reply, err := NewClient(NewLocal(bus.local.configDir, bus.local.stateDir), nil).replay(context.Background(), a.Ref, cmd, true, nil, sessionEntry{})
+		done <- result{reply.Code, err}
+	}()
+	// A discard that got past its decision waits for the store lock now.
+	var got result
+	select {
+	case got = <-done:
+	case <-time.After(500 * time.Millisecond):
+	}
+	if err := errors.Join(platform.WriteAtomic(store, saved, 0600), unlock()); err != nil {
+		t.Fatal(err)
+	}
+	if got == (result{}) {
+		got = <-done
+	}
+	record, copy := bus.kept(t, a.Ref)
+	if kept, _ := bus.local.readAttempt(a.Ref); got.err == nil && got.code != contract.CodeStateConflict || !record || !copy || kept.State == "discarded" {
+		t.Fatalf("the discard returned code %q (error: %t); record kept %t, copy kept %t, marked discarded %t",
+			got.code, got.err != nil, record, copy, kept.State == "discarded")
+	}
+}
+
+// differingFields names the top-level fields in which two envelopes differ.
+// A failure reports these names and never a value, which may be a secret.
+func differingFields(got, want map[string]any) []string {
+	var fields []string
+	for key, value := range want {
+		if !reflect.DeepEqual(got[key], value) {
+			fields = append(fields, key)
+		}
+	}
+	for key := range got {
+		if _, ok := want[key]; !ok {
+			fields = append(fields, key)
+		}
+	}
+	slices.Sort(fields)
+	return fields
 }

@@ -71,6 +71,9 @@ func TestProviderHelpNamesContractValues(t *testing.T) {
 // Risk: an operator discards an attempt whose request the bus accepted, and
 // loses the only copy of the new credential without having been told (AD-10).
 func TestDiscardWarningInCredentialHelp(t *testing.T) {
+	// Risk (agent-bus#273, D117): the help of governance acknowledge promises a
+	// discard that is refused, and doesn't say what to run instead.
+	const refused = "\nFor an acknowledgement that can still recover a session, --discard is refused. Run agent-bus enroll advance --conversation C to recover the session or continue the join, or agent-bus session cancel --intent J to give up the join.\n"
 	const warning = "--discard gives up the attempt named by --attempt and sends nothing. If the bus already accepted the request, this can delete the only copy of the new credential. To try to recover it, run --attempt without --discard first."
 	for command, want := range map[string]bool{
 		"identity issue": true, "identity register": true, "identity renew": true, "session join": true,
@@ -84,6 +87,9 @@ func TestDiscardWarningInCredentialHelp(t *testing.T) {
 		options := strings.LastIndex(help, "\n  --")
 		if got := strings.Index(help, warning); (got >= 0) != want || want && (got < options || strings.Count(help, warning) != 1) {
 			t.Errorf("%s help: the discard warning after the options is %t, want %t", command, got > options, want)
+		}
+		if got := strings.HasSuffix(help, warning+"\n"+refused); got != (command == "governance acknowledge") || !got && strings.Contains(help, "refused") {
+			t.Errorf("%s help: it ends with the refused discard and its ways out: %t", command, got)
 		}
 	}
 }

@@ -61,7 +61,7 @@ func controllerFixtureWithExtraMessages(t *testing.T, extraMessages int) (*stora
 			return []storage.MigrationView{{Sequence: 1, FromVersion: 1, ToVersion: 2,
 				GenerationBefore: 1, GenerationAfter: 2, StartedAt: start, Result: "failed"}}, nil
 		},
-		Sessions: func(*storage.Tx) (SessionCounts, error) { return SessionCounts{1, 2, 3, 4, 5}, nil },
+		Sessions: func(*storage.Tx) (SessionCounts, error) { return SessionCounts{1, 2, 0, 3, 4, 5}, nil },
 		Ended:    func(*storage.Tx) ([]string, error) { return nil, nil },
 		Pending: func(_ *storage.Tx, before time.Time) ([]PendingGroup, error) {
 			if want := testTime.Add(-300 * time.Second); !before.Equal(want) {
@@ -251,7 +251,7 @@ func TestControllerStatus(t *testing.T) {
 	data := readControllerStatus(t, store, service, StatusQuery{})
 	validate(data)
 	if data.Server != (StatusServer{"1.0.0", contract.FormatTime(testTime), true}) ||
-		data.Sessions != (SessionCounts{1, 2, 3, 4, 5}) ||
+		data.Sessions != (SessionCounts{1, 2, 0, 3, 4, 5}) ||
 		data.Store != (StatusStore{storage.CurrentFormat, storage.CurrentFormat, generation, 12345, 9}) ||
 		len(data.Migrations) != 1 || data.Migrations[0].Result != "failed" ||
 		len(data.StalledPending) != 1 || data.StalledPending[0].Count != 2 ||

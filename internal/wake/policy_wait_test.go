@@ -29,7 +29,10 @@ func policyWaitFixture(policyDigest string) object {
 	policy := object{"digest": policyDigest, "policy": object{"schema_version": 1, "project": "example",
 		"expiry": policyFixture(2, 4), "role": object{"role": "worker", "instructions": instructionsText,
 			"limit": 2, "capacity": 1, "needs_approval": false, "grants": []string{"observe", "wake"}}}}
-	return joinFixture(scopedIntent, "awaiting_acknowledgement", scopeFixture, []object{}, policy, nil)
+	// The reply carries the acknowledge choice: attach shows the bus's command and never builds one (D109, K-11).
+	choices := []object{{"number": 1, "label": "Acknowledge the presented instructions", "approver": "agent",
+		"command": "agent-bus governance acknowledge --conversation " + conversation + " --intent " + scopedIntent + " --digest " + policyDigest}}
+	return joinFixture(scopedIntent, "awaiting_acknowledgement", scopeFixture, choices, policy, nil)
 }
 
 func testPolicyWaitOnExpiry(t *testing.T) {
@@ -255,7 +258,7 @@ func testPolicyWaitOnStartupReplay(t *testing.T) {
 				"items": []object{itemFixture(deliveryID, "pending", 1)}}}
 			// The seat previously acknowledged A. A fresh join on B leaves that standing stale.
 			if savedDigest != currentDigest {
-				result.Warnings = []contract.Code{contract.WarnAcknowledgementStale}
+				result.Warnings = []contract.Warning{{Code: contract.WarnAcknowledgementStale, Command: inspect}}
 			}
 			f.receipt(w, req, result)
 		case "session.status":
@@ -287,7 +290,7 @@ func testPolicyWaitOnStartupReplay(t *testing.T) {
 	awaitEvent(t, ctx, liveRefresh, "refresh of original session with the promoted bearer")
 	hint := peer.next()
 	want := "agent-bus: new deliveries are pending; run agent-bus message read --conversation " + conversation + "\n" +
-		"agent-bus: instructions for project changed; inspect them with " + inspect + ", then acknowledge."
+		contract.Message(contract.WarnAcknowledgementStale) + "\n" + inspect
 	if hint.Method != launcher.ClaudeChannelMethod || hint.Params.Content != want || !reflect.DeepEqual(hint.Params.Meta, object{"deliveries": deliveryID}) {
 		t.Fatalf("unexpected stale delivery reminder: %q %v", hint.Params.Content, hint.Params.Meta)
 	}
@@ -347,7 +350,10 @@ func continuityWaiting(t *testing.T, deadline time.Time, digest string) cli.Repl
 	t.Helper()
 	policy := object{"digest": digest, "policy": object{"project": "example",
 		"role": object{"role": "worker", "instructions": instructionsText}}}
-	data := joinFixture(scopedIntent, "awaiting_acknowledgement", scopeFixture, nil, policy, nil)
+	// The bus returns the acknowledgement choice; wake prints its command.
+	choices := acknowledgementFixture(scopedIntent)
+	choices[0]["command"] = "agent-bus governance acknowledge --conversation " + conversation + " --intent " + scopedIntent + " --digest " + digest
+	data := joinFixture(scopedIntent, "awaiting_acknowledgement", scopeFixture, choices, policy, nil)
 	data["intent"].(object)["deadline"] = contract.FormatTime(deadline)
 	return continuityReply(t, contract.CodeOK, data)
 }
@@ -455,7 +461,7 @@ func TestContinuitySavedWait(t *testing.T) {
 					}
 				}
 				writer := startWorker(ctx, func(ctx context.Context) { s.peer.write(ctx, &stdout, func(int) { cancel() }) })
-				code := s.run(ctx)
+				code := s.run(ctx).code
 				writer.stop()
 				if code != tc.code || rejoins != tc.rejoins || liveRefresh != (tc.code == "") {
 					t.Fatalf("code %q, rejoins %d, completed live refresh %t; want %q, %d, %t",
@@ -556,7 +562,7 @@ func TestContinuityTerminalOutcomes(t *testing.T) {
 					defer close(writerDone)
 					s.peer.write(ctx, io.Discard, func(int) { cancel() })
 				}()
-				code := s.run(ctx)
+				code := s.run(ctx).code
 				if code != test.want || binds != 1 || !strings.Contains(log.String(), test.diagnostic) ||
 					strings.Count(log.String(), "agent-bus governance acknowledge --conversation ") != 2 {
 					t.Fatalf("code %s, binds %d, diagnostics %s", code, binds, log.String())
@@ -662,7 +668,7 @@ func TestContinuityResumesOnOriginalBinding(t *testing.T) {
 					log:  &diagnostic{out: &stderr},
 					peer: mcpPeer{out: make(chan outputLine), tools: &channelTools{client: recorder, conversation: conversation}}}
 				done := make(chan contract.Code, 1)
-				go func() { done <- s.run(ctx) }()
+				go func() { done <- s.run(ctx).code }()
 				var digests []string
 				for {
 					select {

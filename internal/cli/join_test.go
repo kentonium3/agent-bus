@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -133,6 +134,10 @@ func TestJoinLostReplyAndAcknowledgeCrash(t *testing.T) {
 	}
 }
 
+// Risk: a stale saved session's join falls back to a first join that the bus
+// cannot place, or whose replay sends another body. The saved-session join
+// omits the workspace; the fallback restores the first-join default and
+// journals the body it sent (Codex r1 finding 4). A changed entry is kept.
 func TestStaleJoinKeepsChangedEntry(t *testing.T) {
 	for _, changed := range []bool{false, true} {
 		name := "cleared"
@@ -156,7 +161,24 @@ func TestStaleJoinKeepsChangedEntry(t *testing.T) {
 							t.Error(err)
 						}
 					}
+					if _, sent := wpBody(t, r)["workspace_ref"]; sent {
+						t.Error("the saved session's join sent workspace_ref")
+					}
 					return 403, wpRefused("session.join", contract.CodeNotMember)
+				}
+				sent := wpBody(t, r)["workspace_ref"]
+				if len(sent) < 3 {
+					t.Error("the fallback first join sent no workspace_ref")
+				}
+				// The journal already holds this body, so a replay sends it
+				// again; reading the record checks its digest.
+				var journaled map[string]json.RawMessage
+				entries, _ := os.ReadDir(filepath.Dir(local.attemptFile("")))
+				if len(entries) != 1 {
+					t.Errorf("attempts = %d", len(entries))
+				} else if a, err := local.readAttempt(strings.TrimSuffix(entries[0].Name(), ".json")); err != nil ||
+					json.Unmarshal(a.Intent.Body, &journaled) != nil || !bytes.Equal(journaled["workspace_ref"], sent) {
+					t.Errorf("journaled body %s, %v", a.Intent.Body, err)
 				}
 				if r.Header.Get("Idempotency-Key") != key || r.Header.Get("Authorization") != "Bearer example-base" {
 					t.Error("stale join changed retry key or selected wrong bearer")
@@ -176,6 +198,167 @@ func TestStaleJoinKeepsChangedEntry(t *testing.T) {
 				t.Fatal("stale join discarded concurrent replacement")
 			}
 			wpAssertRedacted(t, raw, stderr, key, "example-session", "example-base", "example-new")
+		})
+	}
+}
+
+// Risk (R-17 fix 5, A-6): the join fallback swallows the bus's deliberate
+// session_retired refusal and silently enrols a fresh identity with the base
+// bearer, or a delayed refusal clears a newer binding. The refusal is handled
+// before the stale-entry rule: one request, the reply unchanged, and only the
+// exact entry that sent it is cleared. A direct join and the wake heartbeat
+// (session refresh) both take this path.
+func TestSessionRetiredRefusalClearsOnlyItsBinding(t *testing.T) {
+	const enrol = "agent-bus enroll advance --conversation " + wpConversation + " --project project --role worker"
+	for _, c := range []struct {
+		name, operation string
+		args            []string
+		changed         bool
+	}{
+		{"direct join", "session.join", []string{"session", "join", "--conversation", wpConversation}, false},
+		{"heartbeat", "session.refresh", []string{"session", "refresh", "--conversation", wpConversation}, false},
+		{"newer binding", "session.join", []string{"session", "join", "--conversation", wpConversation}, true},
+		// Fix round 2, finding 2: a session-authenticated renewal skipped the cleanup.
+		{"session renewal", "identity.renew", []string{"identity", "renew", "--conversation", wpConversation}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var local *Local
+			requests := 0
+			f := wpFake(t, func(r *http.Request) (int, []byte) {
+				requests++
+				if r.Header.Get("Authorization") != "Bearer example-session" {
+					t.Error("the refused request was sent again with another bearer")
+				}
+				// The printed join command works from any directory: with a saved
+				// session the workspace is omitted and taken from the session.
+				if _, sent := wpBody(t, r)["workspace_ref"]; sent {
+					t.Error("a join from a saved session sent workspace_ref")
+				}
+				if c.changed {
+					if err := local.mutateBearers(func(st *bearerStore) (bool, error) {
+						st.Sessions[0].Bearer = "example-new"
+						return true, nil
+					}); err != nil {
+						t.Error(err)
+					}
+				}
+				return 403, contract.RefusalEnvelope(c.operation, contract.Refuse(contract.CodeNotMember).
+					WithData(map[string]any{"reason": "session_retired"}).WithCommand(enrol))
+			})
+			local = f.local
+			wpSetBase(t, local, true)
+			exit, raw, _ := wpMain(t, "", c.args...)
+			var reply struct {
+				Code     string
+				Data     struct{ Reason string }
+				NextStep struct{ Command string } `json:"next_step"`
+			}
+			if err := json.Unmarshal(raw, &reply); err != nil || exit != 2 || requests != 1 || reply.Code != "not_member" ||
+				reply.Data.Reason != "session_retired" || reply.NextStep.Command != enrol {
+				t.Fatalf("exit %d after %d requests: %s (%v)", exit, requests, raw, err)
+			}
+			st, err := local.loadBearers()
+			if err != nil || st.Base == nil {
+				t.Fatalf("store: base %v, %v", st.Base, err)
+			}
+			if c.changed && (len(st.Sessions) != 1 || st.Sessions[0].Bearer != "example-new") {
+				t.Fatal("a delayed refusal cleared the newer binding")
+			}
+			if !c.changed && len(st.Sessions) != 0 {
+				t.Fatal("the binding that received session_retired was kept")
+			}
+		})
+	}
+}
+
+// Risk (surfaces.md Sessions, D109; fix round 2, finding 2): an unkeyed read
+// that gets session_retired keeps the binding that sent it, so the next
+// command sends the retired credential again. Only that exact entry is
+// cleared: the promoted one after a rotation retry, never a newer binding. The
+// refusal and its command come back unchanged.
+func TestUnkeyedSessionRetiredClearsTheBindingThatSentIt(t *testing.T) {
+	const enrol = "agent-bus enroll advance --conversation " + wpConversation + " --project project --role worker"
+	read := []string{"message", "read", "--conversation", wpConversation}
+	for _, c := range []struct {
+		name, path       string
+		args             []string
+		changed, retried bool
+	}{
+		{"message read", "/v1/message/read", read, false, false},
+		{"wake status", "/v1/wake/status", []string{"wake", "status", "--conversation", wpConversation}, false, false},
+		{"newer binding", "/v1/message/read", read, true, false},
+		{"retried read", "/v1/message/read", read, false, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			var mu sync.Mutex
+			var local *Local
+			var seen []string
+			view := wpSessionView("s-"+strings.Repeat("0", 26), "idle")
+			f := startTLSFixture(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				defer mu.Unlock()
+				bearer := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+				stored := bearer == "example-session" || bearer == "example-base"
+				seen = append(seen, r.URL.Path)
+				switch {
+				case r.URL.Path == "/v1/session/join" && len(seen) == 1:
+					// The rotation's reply is lost: its attempt stays pending.
+					if conn, _, err := w.(http.Hijacker).Hijack(); err == nil {
+						conn.Close()
+					}
+				case r.URL.Path == "/v1/session/join" && bearer == "example-base":
+					w.Write(wpOK("session.join", wpJoinResult("joined", nil, &view, nil)))
+				case c.retried && stored:
+					w.WriteHeader(401)
+					w.Write(wpRefused(strings.ReplaceAll(r.URL.Path[4:], "/", "."), contract.CodeUnauthenticated))
+				case r.URL.Path == c.path && stored != c.retried:
+					if c.changed {
+						if err := local.mutateBearers(func(st *bearerStore) (bool, error) {
+							st.Sessions[0].Bearer = "example-new"
+							return true, nil
+						}); err != nil {
+							t.Error(err)
+						}
+					}
+					w.WriteHeader(403)
+					w.Write(contract.RefusalEnvelope(strings.ReplaceAll(c.path[4:], "/", "."), contract.Refuse(contract.CodeNotMember).
+						WithData(map[string]any{"reason": "session_retired"}).WithCommand(enrol)))
+				default:
+					t.Errorf("unexpected request %s", r.URL.Path)
+				}
+			}))
+			local = f.local
+			wpSetBase(t, local, true)
+			want := []string{c.path}
+			if c.retried {
+				if reply, err := NewClient(local, nil).Join(t.Context(), wpConversation, nil); err != nil || reply.Code != contract.CodeOutcomeUnknown {
+					t.Fatalf("the lost rotation was not retained: %s, %v", reply.Code, err)
+				}
+				want = []string{"/v1/session/join", c.path, "/v1/session/join", "/v1/session/join", c.path}
+			}
+			exit, raw, _ := wpMain(t, "", c.args...)
+			var reply struct {
+				Code     string
+				Data     struct{ Reason string }
+				NextStep struct{ Command string } `json:"next_step"`
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if err := json.Unmarshal(raw, &reply); err != nil || exit != 2 || !slices.Equal(seen, want) || reply.Code != "not_member" ||
+				reply.Data.Reason != "session_retired" || reply.NextStep.Command != enrol {
+				t.Fatalf("exit %d after requests %q: %s (%v)", exit, seen, raw, err)
+			}
+			st, err := local.loadBearers()
+			if err != nil || st.Base == nil {
+				t.Fatalf("store: base %v, %v", st.Base, err)
+			}
+			if c.changed && (len(st.Sessions) != 1 || st.Sessions[0].Bearer != "example-new") {
+				t.Fatal("a delayed refusal cleared the newer binding")
+			}
+			if !c.changed && len(st.Sessions) != 0 {
+				t.Fatal("the binding that received session_retired was kept")
+			}
 		})
 	}
 }
@@ -471,7 +654,7 @@ func TestJoinWorkspaceReference(t *testing.T) {
 
 func joinWorkspaceReference(t *testing.T) string {
 	t.Helper()
-	request, err := joinRequest(wpConversation, nil, "", "", "", true)
+	request, err := joinRequest(wpConversation, nil, "", "", "", true, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -756,7 +939,7 @@ func TestReadOfferAndRunDisplayedAnswer(t *testing.T) {
 	for _, choice := range []string{"accept_offer", "decline_offer", "different_intent", "same_intent_conflict"} {
 		t.Run(choice, func(t *testing.T) {
 			const operation = "session.join"
-			command := "agent-bus session join --conversation " + wpConversation + " --from-intent " + wpIntent + " --choice "
+			command := "agent-bus session join --conversation " + wpConversation + " --project project --role worker --from-intent " + wpIntent + " --choice "
 			scope := &JoinScope{Project: "project", Role: "worker"}
 			offer := wpJoinResult("offered", scope, nil, nil)
 			offer["choices"] = []map[string]any{
@@ -783,7 +966,8 @@ func TestReadOfferAndRunDisplayedAnswer(t *testing.T) {
 				if choice == "same_intent_conflict" {
 					wantChoice = "accept_offer"
 				}
-				if requestHash != hash || fieldString(body, "choice") != wantChoice || fieldString(body, "from_intent") != wpIntent {
+				if requestHash != hash || fieldString(body, "choice") != wantChoice || fieldString(body, "from_intent") != wpIntent ||
+					fieldString(body, "project") != scope.Project || fieldString(body, "role") != scope.Role {
 					return 409, wpRefused(operation, contract.CodeStateConflict)
 				}
 				switch choice {
@@ -828,8 +1012,13 @@ func TestReadOfferAndRunDisplayedAnswer(t *testing.T) {
 
 func TestJoinConflictKeepsOrDropsPendingBearer(t *testing.T) {
 	for _, form := range []string{"join", "acknowledge"} {
-		for _, state := range []string{"cancelled", "awaiting_acknowledgement", "other_cancelled_intent"} {
+		// other_cancelled_intent names the newest join, with choices, as the bus
+		// does for a request with from_intent. cancelled_credential is the bus's
+		// refusal of the credential that was sent: it has no choices, and the
+		// entry may name another join, for example a menu whose answer was lost.
+		for _, state := range []string{"cancelled", "awaiting_acknowledgement", "other_cancelled_intent", "cancelled_credential"} {
 			t.Run(form+"/"+state, func(t *testing.T) {
+				wantGuidance := state == "cancelled" || state == "cancelled_credential" && form == "join"
 				const join = "session.join"
 				requests := 0
 				var hash string
@@ -848,13 +1037,16 @@ func TestJoinConflictKeepsOrDropsPendingBearer(t *testing.T) {
 							t.Error("conflicted join did not use the pending bearer")
 						}
 						intent := core.IntentView{ID: wpIntent, State: state}
-						if state == "other_cancelled_intent" {
+						data := map[string]any{"intent": &intent}
+						if state == "other_cancelled_intent" || state == "cancelled_credential" {
 							intent.ID, intent.State = "j-"+strings.Repeat("8", 26), "cancelled"
 						}
-						return 409, contract.RefusalEnvelope(operation, contract.Refuse(contract.CodeStateConflict).
-							WithData(map[string]any{"intent": intent}))
+						if state == "other_cancelled_intent" {
+							data["choices"] = nil // the bus sends null when the join has no choices
+						}
+						return 409, contract.RefusalEnvelope(operation, contract.Refuse(contract.CodeStateConflict).WithData(data))
 					default:
-						if reused := fieldString(body, "bearer_sha256") == hash; reused != (state != "cancelled") {
+						if reused := fieldString(body, "bearer_sha256") == hash; reused == wantGuidance {
 							t.Errorf("restarted attach reused pending bearer: %t", reused)
 						}
 						return 200, wpOK(join, wpJoinResult("available", nil, nil, nil))
@@ -871,7 +1063,7 @@ func TestJoinConflictKeepsOrDropsPendingBearer(t *testing.T) {
 						"--digest", strings.Repeat("a", 64)}
 				}
 				exit, _, stderr := wpMain(t, "", args...)
-				wantGuidance, guidance := state == "cancelled", ""
+				guidance := ""
 				if wantGuidance {
 					guidance = "agent-bus: the join ended (cancelled or expired). Run agent-bus session join --conversation " + wpConversation + " to start a new join.\n"
 				}

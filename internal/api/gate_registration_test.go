@@ -17,6 +17,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/identity"
+	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
@@ -179,7 +180,7 @@ func TestRegistrationOpaque401(t *testing.T) {
 				if err != nil {
 					return err
 				}
-				view, err := app.SessionGate.Authorize(tx, principal.SessionID, tx.Now())
+				view, _, err := app.SessionGate.Authorize(tx, principal.SessionID, tx.Now(), membership.FirstAdmission)
 				if err != nil {
 					return err
 				}

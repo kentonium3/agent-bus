@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
@@ -160,11 +161,17 @@ func (l *Local) newReference() (string, error) {
 }
 
 func (l *Local) lockAttempt(ref string, removeWhenEmpty bool) (func(), error) {
+	return l.lockAttemptWithin(ref, removeWhenEmpty, -1)
+}
+
+// lockAttemptWithin waits for the lock without limit when timeout is
+// negative. With a zero timeout it tries once: a busy lock is an error.
+func (l *Local) lockAttemptWithin(ref string, removeWhenEmpty bool, timeout time.Duration) (func(), error) {
 	path, err := l.stateFile(platform.AttemptLocksDir, ref, platform.AttemptLockSuffix, true)
 	if err != nil {
 		return nil, err
 	}
-	unlock, err := platform.Lock(path)
+	unlock, err := platform.LockWithin(path, false, timeout)
 	if err != nil {
 		return nil, unsafeLocation("attempts")
 	}
@@ -513,13 +520,27 @@ func (run *writeRun) finish(reply Reply, sent, replay bool) (Reply, error) {
 	if a.Operation == "identity.renew" {
 		reply = run.verifiedRotation(reply)
 	}
+	var over core.IntentView
+	var open string
+	if a.Operation == "session.join" || a.Operation == "session.cancel" || a.Operation == "governance.acknowledge" && a.Scope.Session == nil {
+		over, open = joinFacts(reply)
+	}
 	if reply.Status == "ok" && !run.recoveredJoin {
-		if err := run.promote(reply); err != nil {
-			reply = localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown))
+		if err := run.promote(reply, open); err != nil {
+			reply, over, open = localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown)), core.IntentView{}, ""
+		} else if view := (membershipView{}); a.Operation == "governance.acknowledge" && a.Scope.Session == nil && a.Scope.Conversation != nil &&
+			json.Unmarshal(reply.Data, &view) == nil && view.Session != nil {
+			// The session is saved first; then the join's other records go.
+			_ = run.client.dropFirstJoins(&run.store, *a.Scope.Conversation, view.Session.ID, view.Intent.ID, a.Ref)
 		}
 	}
-	if err := run.dropCancelledJoin(reply); err != nil {
+	// A record that went with its join is settled: the reply names no attempt.
+	settled, err := run.dropCancelledJoin(reply, over, open)
+	if err != nil {
 		return Reply{}, err
+	}
+	if settled {
+		return reply, nil
 	}
 	if replay && reply.Status != "ok" || sent && reply.Status == "uncertain" {
 		state := "unknown"
@@ -528,6 +549,10 @@ func (run *writeRun) finish(reply Reply, sent, replay bool) (Reply, error) {
 		}
 		// The earlier durable record is still replayable if this publication fails.
 		_ = run.client.record(a, state)
+		if replay && reply.Status != "uncertain" && reply.Command != "" {
+			// The bus's prerequisite command stays the next step; the handle goes in attempt (K-10).
+			return withAttemptHandle(reply, a.Ref), nil
+		}
 		return withAttempt(reply, run.cmd, a.Ref, false), nil
 	}
 	if run.recoveredJoin {
@@ -551,7 +576,7 @@ func (run *writeRun) finish(reply Reply, sent, replay bool) (Reply, error) {
 	if reply.Status == "ok" {
 		run.cachePolicy(reply)
 	}
-	return reply, nil
+	return run.refusedCancel(reply), nil
 }
 
 func jsonValue(value any) json.RawMessage {
@@ -581,15 +606,29 @@ func localReply(op string, refusal *contract.Refusal) Reply {
 }
 
 func withAttempt(reply Reply, cmd command, ref string, discard bool) Reply {
-	var envelope map[string]json.RawMessage
-	_ = json.Unmarshal(reply.Raw, &envelope)
-	next := map[string]json.RawMessage{"text": jsonValue(contract.NextStepText(reply.Code))}
-	reply.Attempt, reply.Command = jsonValue(ref), "agent-bus "+cmd.path()+" --attempt "+ref
+	reply.Command = "agent-bus " + cmd.path() + " --attempt " + ref
 	if discard {
 		reply.Command += " --discard"
 	}
-	next["command"], envelope["attempt"] = jsonValue(reply.Command), reply.Attempt
-	envelope["next_step"] = jsonValue(next)
+	return withAttemptHandle(reply, ref)
+}
+
+// AttemptCommand reports whether the command is the CLI's own replay or discard command for this reply's attempt.
+func (r Reply) AttemptCommand() bool {
+	var ref string
+	if json.Unmarshal(r.Attempt, &ref) != nil || ref == "" {
+		return false
+	}
+	return strings.HasSuffix(strings.TrimSuffix(r.Command, " --discard"), " --attempt "+ref)
+}
+
+// withAttemptHandle adds the handle and keeps the reply's command as the next step.
+func withAttemptHandle(reply Reply, ref string) Reply {
+	var envelope map[string]json.RawMessage
+	_ = json.Unmarshal(reply.Raw, &envelope)
+	reply.Attempt = jsonValue(ref)
+	envelope["attempt"] = reply.Attempt
+	envelope["next_step"] = jsonValue(map[string]string{"text": contract.NextStepText(reply.Code), "command": reply.Command})
 	reply.Raw = jsonValue(envelope)
 	return reply
 }

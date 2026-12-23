@@ -8,10 +8,20 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
+// inactiveDeadline counts from the later of the last work activity and the
+// holder's last in-place return from away (D109): a return restarts the clock
+// without counting as work progress.
 func (s *Service) inactiveDeadline(tx *storage.Tx, d deliveryRecord) (time.Time, error) {
 	activity, err := contract.ParseTime(d.LastActivityAt)
 	if err != nil {
 		return time.Time{}, err
+	}
+	returned, ok, err := s.deps.Members.ReturnedAt(tx, d.Recipient)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if ok && returned.After(activity) {
+		activity = returned
 	}
 	ref, err := s.deliveryRef(tx, d)
 	if err != nil {
@@ -22,7 +32,8 @@ func (s *Service) inactiveDeadline(tx *storage.Tx, d deliveryRecord) (time.Time,
 }
 
 // armInactive replaces the delivery's inactive deadline. While a wait holds the
-// delivery it only deletes the old one: activity is recorded but cannot re-arm.
+// delivery, or its holder is away (D109), it only deletes the old one: activity
+// is recorded but cannot re-arm. The holder's return re-arms (HoldReturn).
 func (s *Service) armInactive(tx *storage.Tx, d deliveryRecord) error {
 	deadline, err := s.inactiveDeadline(tx, d)
 	if err != nil {
@@ -34,6 +45,9 @@ func (s *Service) armInactive(tx *storage.Tx, d deliveryRecord) error {
 	if held, err := s.held(tx, d); err != nil || held {
 		return err
 	}
+	if away, err := s.holderAway(tx, d); err != nil || away {
+		return err
+	}
 	return s.owned.In(tx).PutIndex("deadlines", deadlineKey(deadline, core.RuleInactive, d.ID), nil)
 }
 
@@ -43,6 +57,12 @@ func (s *Service) held(tx *storage.Tx, d deliveryRecord) (bool, error) {
 		return false, err
 	}
 	return s.deps.Waits.Held(tx, ref.Project, d.ID)
+}
+
+// holderAway judges the holder as observed, from its lapse to its return.
+func (s *Service) holderAway(tx *storage.Tx, d deliveryRecord) (bool, error) {
+	holder, found, err := s.observed(tx, d.Recipient)
+	return found && holder.State == "away", err
 }
 
 // Suspend deletes the delivery's inactive deadline when a wait is declared on it.
@@ -68,10 +88,13 @@ func (s *Service) Resume(tx *storage.Tx, delivery string, from time.Time, met bo
 // Raise records the inactive stall at at, in a new episode, so the alert is not
 // de-duplicated against an earlier one in this request, and tells the holder
 // too. It arms no deadline: applyInactive would re-check the last activity and
-// re-arm instead of alerting.
+// re-arm instead of alerting. Nothing blames an away holder (D109).
 func (s *Service) Raise(tx *storage.Tx, delivery string, at time.Time) error {
 	d, found, err := s.loadDelivery(tx, delivery)
 	if err != nil || !found || d.Consumption != "leased" {
+		return err
+	}
+	if away, err := s.holderAway(tx, d); err != nil || away {
 		return err
 	}
 	defer tx.Change(tx.CurrentChange())
@@ -223,8 +246,29 @@ func (s *Service) WorkStallState(tx *storage.Tx, id string) (episode uint64, liv
 	if err != nil || !found {
 		return 0, false, false, err
 	}
-	member, found, err := s.deps.Members.Session(tx, d.Recipient)
+	member, found, err := s.observed(tx, d.Recipient)
 	live = found && liveSession(member)
 	notBegun = live && d.Consumption == "pending" && d.Stall != nil && d.Stall.Rule == core.RuleNotBegun
-	return d.episode(), live, notBegun, err
+	episode = d.episode()
+	if !live && d.Consumption == "leased" && d.Stall != nil && d.Stall.Rule == core.RuleInactive {
+		// The holder's lapse is due and not yet stored. It ends this stall in
+		// a new episode (HoldAway), so the stall's alert is already closed.
+		episode++
+	}
+	return episode, live, notBegun, err
+}
+
+type ruleOrderKey struct{}
+
+// observed reads a session as it stands when the transaction looks at it
+// (D109). A request sees the effective state at its own time: a lease that
+// has lapsed makes the session away before any sweep stores it. A transaction
+// that applies deadlines takes them in order, so there the stored state is
+// the state at the instant being applied; looking ahead to the sweep's own
+// time would end a stall before the lapse that follows it.
+func (s *Service) observed(tx *storage.Tx, id string) (core.SessionView, bool, error) {
+	if _, ordered := tx.Scratch()[ruleOrderKey{}]; ordered || tx.Now().IsZero() {
+		return s.deps.Members.Session(tx, id)
+	}
+	return s.deps.Members.EffectiveSession(tx, id, tx.Now())
 }

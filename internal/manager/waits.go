@@ -426,8 +426,8 @@ func (s *Service) staleWarning(c *op.Call, result contract.Result) (contract.Res
 		return result, nil
 	}
 	stale, err := s.deps.AcknowledgementStale(c.Tx, c.Principal.SessionID)
-	if stale {
-		result.Warnings = append(result.Warnings, contract.WarnAcknowledgementStale)
+	for _, command := range stale {
+		result.Warnings = append(result.Warnings, contract.Warning{Code: contract.WarnAcknowledgementStale, Command: command})
 	}
 	return result, err
 }
