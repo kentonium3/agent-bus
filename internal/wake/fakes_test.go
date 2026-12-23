@@ -224,7 +224,17 @@ func (f *fakeBus) receipt(w http.ResponseWriter, req busRequest, result contract
 	if (req.Operation == "message.read" || req.Operation == "wake.status") && code == contract.CodeOK {
 		result.Scope = &contract.Scope{Origin: "https://bus.example.test", Project: "example", Session: sessionID}
 	}
-	raw := contract.Envelope(req.Operation, result)
+	f.send(w, req, code, contract.Envelope(req.Operation, result))
+}
+
+// refuse answers with a refusal that carries its own next-step command.
+func (f *fakeBus) refuse(w http.ResponseWriter, req busRequest, refusal *contract.Refusal) {
+	f.t.Helper()
+	f.send(w, req, refusal.Code, contract.RefusalEnvelope(req.Operation, refusal))
+}
+
+func (f *fakeBus) send(w http.ResponseWriter, req busRequest, code contract.Code, raw []byte) {
+	f.t.Helper()
 	if schema := f.schemas[req.Operation]; schema != nil {
 		var decoded any
 		if err := json.Unmarshal(raw, &decoded); err != nil {

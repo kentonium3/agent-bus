@@ -604,7 +604,9 @@ func TestEnrollAdvanceCleansUpWhenTheSessionIsLive(t *testing.T) {
 			if live {
 				want = [3]int{}
 			} else {
-				x.clock.step.Add(61)
+				// D109: a lapsed session is away, and its own read returns it in
+				// place. It is not live only once the away hold (72 hours) has ended.
+				x.clock.step.Add(61 + 72*3600)
 				attachMust(t, x.h.app.Sweeper.Sweep(x.clock.Now()))
 			}
 			before = requestCount(x.attachAcceptance)

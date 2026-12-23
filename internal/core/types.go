@@ -15,6 +15,23 @@ type SessionView struct {
 	Incarnation     uint64  `json:"incarnation"`
 	Seat            *string `json:"seat"`
 	LastNotifiedAt  *string `json:"last_notified_at"`
+	// Away is present exactly while the session is away, and Retirement
+	// exactly while it is retired (D109).
+	Away       *AwayView          `json:"away,omitempty"`
+	Retirement *SessionRetirement `json:"retirement,omitempty"`
+}
+
+// AwayView is the away detail of a session: HeldUntil is Since plus the away hold.
+type AwayView struct {
+	Since     string `json:"since"`
+	HeldUntil string `json:"held_until"`
+}
+
+// SessionRetirement is the stored retirement of a session. Cause is "rule" or
+// "deliberate"; only a rule retirement can resume.
+type SessionRetirement struct {
+	Cause string `json:"cause"`
+	At    string `json:"at"`
 }
 type IntentScope struct {
 	Project string `json:"project"`
@@ -145,6 +162,18 @@ type AlertEvent struct {
 	RecipientRole string `json:"recipient_role,omitempty"`
 	Command       string `json:"command,omitempty"`
 	Cause         string `json:"cause,omitempty"`
+	// session_away (D109): the session and its detail, in place of Delivery.
+	Session string    `json:"session,omitempty"`
+	Away    *AwayNote `json:"away,omitempty"`
+}
+
+// AwayNote is the subject of a session_away alert, captured at the lapse.
+type AwayNote struct {
+	Project   string  `json:"project"`
+	Role      string  `json:"role"`
+	Seat      *string `json:"seat"`
+	Since     string  `json:"since"`
+	HeldUntil string  `json:"held_until"`
 }
 type ReadinessView struct {
 	Value      *string `json:"value"`
@@ -237,4 +266,34 @@ func InactiveSeconds(e Expiry, found bool) int {
 		return 3600
 	}
 	return e.StallInactiveSeconds
+}
+
+// conversationOption renders --conversation for a command the bus returns
+// (D109): the one rule every builder below shares. A reference that starts
+// with "-" is attached with "=", so the CLI reads it as the value, not an option.
+func conversationOption(conversation string) string {
+	if conversation != "" && conversation[0] == '-' {
+		return "--conversation=" + conversation
+	}
+	return "--conversation " + conversation
+}
+
+// JoinCommand is the session_expired next step.
+func JoinCommand(conversation string) string {
+	return "agent-bus session join " + conversationOption(conversation)
+}
+
+// EnrolCommand is the session_retired next step: a fresh enrolment (A-6).
+func EnrolCommand(conversation, project, role string) string {
+	return "agent-bus enroll advance " + conversationOption(conversation) + " --project " + project + " --role " + role
+}
+
+// LeaveCommand is the next step when a live session holds the conversation.
+func LeaveCommand(conversation string) string {
+	return "agent-bus session leave " + conversationOption(conversation)
+}
+
+// AwayStatusCommand is the away note's last line, for the lead that reads it.
+func AwayStatusCommand(project, conversation, session string) string {
+	return "agent-bus session status --project " + project + " " + conversationOption(conversation) + " --session " + session + " --include-departed"
 }

@@ -148,10 +148,13 @@ func (run *writeRun) callWithRotation(ctx context.Context, input Request) (Reply
 		if storeErr != nil {
 			return reply, nil
 		}
-		if _, next, err := run.client.replayRotation(ctx, run.session, st.Pending); err == nil && next.Session != "" {
+		if _, next, replayErr := run.client.replayRotation(ctx, run.session, st.Pending); replayErr == nil && next.Session != "" {
 			run.session, run.bearer = next, next.Bearer
-			return callTarget(ctx, run.cmd, input, run.dst, run.bearer)
+			reply, err = callTarget(ctx, run.cmd, input, run.dst, run.bearer)
 		}
+	}
+	if err == nil {
+		run.dropRetired(reply)
 	}
 	return reply, err
 }
@@ -393,7 +396,7 @@ var controllerResultShapes = map[string][]*contract.Shape{
 			contract.RequiredMember("started_at", str), contract.RequiredMember("finished_at", nullable(str)), contract.RequiredMember("result", str),
 		))),
 		contract.RequiredMember("sessions", object(
-			contract.RequiredMember("idle", integer), contract.RequiredMember("working", integer), contract.RequiredMember("gone", integer),
+			contract.RequiredMember("idle", integer), contract.RequiredMember("working", integer), contract.RequiredMember("away", integer), contract.RequiredMember("gone", integer),
 			contract.RequiredMember("left", integer), contract.RequiredMember("retired", integer),
 		)),
 		contract.RequiredMember("components", array(object(

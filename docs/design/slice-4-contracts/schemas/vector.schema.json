@@ -319,6 +319,10 @@
               },
               "minItems": 1
             },
+            "secondary_executable": {
+              "enum": ["format_2", "format_4"],
+              "description": "Run the step with the separately supplied and independently probed format-2 or format-4 binary. Used by the shared slice-1 fixtures."
+            },
             "stdin_text": {
               "type": "string"
             },

@@ -132,9 +132,9 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 		case <-ctx.Done():
 			return
 		}
-		if code := s.run(ctx); code != "" {
+		if end := s.run(ctx); end.code != "" {
 			exitOnce.Do(func() {
-				reportTerminal(ctx, peer, &log, code, s.terminalStep, second)
+				reportTerminal(ctx, peer, &log, end, s.terminalStep, second)
 				finish(2)
 			})
 		}
@@ -212,13 +212,31 @@ func attachArgs(args []string) (conversation, launch, nonce string, valid bool) 
 // that stopped reading stdout cannot hold attach open.
 const terminalNoticeSeconds = 10
 
+// terminal is why attach stops: the code and, when a bus refusal named one,
+// its next-step command, which wake carries unchanged and never builds (K-11).
+type terminal struct {
+	code    contract.Code
+	command string
+}
+
+// stopped is the terminal value of one call's outcome. The CLI's own attempt
+// replay command is not the bus's command and is left out.
+func stopped(reply cli.Reply, err error) terminal {
+	if reply.AttemptCommand() {
+		reply.Command = ""
+	}
+	return terminal{codeOf(reply, err), reply.Command}
+}
+
 // reportTerminal sends the D100 terminal report: one final channel
 // notification with the catalogue code, message and next step, then the same
-// text on stderr. The supervisor runs only after the MCP handshake, so the
-// channel is ready here. A failed notification leaves the stderr line. A
-// step, when given, takes the place of the catalogue next step (D113).
-func reportTerminal(ctx context.Context, peer mcpPeer, log *diagnostic, code contract.Code, step string, second time.Duration) {
-	step = cmp.Or(step, contract.NextStepText(code))
+// text on stderr. The next step is the bus's command when the refusal carried
+// one, else the replay command of an expired acknowledgement wait (D113), else
+// the catalogue text. The supervisor runs only after the MCP handshake, so the
+// channel is ready here. A failed notification leaves the stderr line.
+func reportTerminal(ctx context.Context, peer mcpPeer, log *diagnostic, end terminal, step string, second time.Duration) {
+	code := end.code
+	step = cmp.Or(end.command, step, contract.NextStepText(code))
 	text := string(code) + ": " + contract.Message(code) + " Next: " + step
 	ctx, cancel := context.WithTimeout(ctx, terminalNoticeSeconds*second)
 	defer cancel()

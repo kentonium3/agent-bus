@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -244,5 +245,80 @@ func assertRosterResponse(t *testing.T, schema *jsonschema.Schema, result contra
 	}
 	if err := schema.Validate(body); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Risk: the roster offers an away session, runs a live-only seat check on it,
+// or hides it from the operator (D109, FR-009). An overdue candidate that is
+// still stored live is judged away: excluded first as lease_expired with its
+// away detail, with no seat-hold read, and it is the operator's away projection.
+func TestRosterAwayCandidate(t *testing.T) {
+	store := storagetest.TempStore(t, nil, nil)
+	caller := exampleSession(9, "idle")
+	caller.Role = "lead"
+	seat := "example-seat"
+	away, live := exampleSession(2, "idle"), exampleSession(1, "idle")
+	away.Seat = &seat
+	detail := core.AwayView{Since: contract.FormatTime(rosterTime.Add(-time.Minute)), HeldUntil: contract.FormatTime(rosterTime.Add(72 * time.Hour))}
+	service := New(nil, nil, Deps{
+		Roles: &fakeRoles{RoleFunc: func(*storage.Tx, string, string) (core.RoleEntry, bool, error) {
+			return core.RoleEntry{Capacity: 1}, true, nil
+		}},
+		Sessions: &fakeSessions{
+			CandidatesFunc: func(*storage.Tx, string, string) ([]core.SessionView, error) {
+				return []core.SessionView{away, live}, nil
+			},
+			EffectiveFunc: func(_ *storage.Tx, id string, now time.Time) (core.SessionView, bool, error) {
+				if id != away.ID || !now.Equal(rosterTime) {
+					return live, id == live.ID, nil
+				}
+				view := away
+				view.State, view.Away = "away", &detail
+				return view, true, nil
+			},
+			AgentFunc:     func(_ *storage.Tx, id string) (core.AgentView, error) { return exampleAgent(id), nil },
+			IdleSinceFunc: func(*storage.Tx, string) (*time.Time, error) { return nil, nil },
+		},
+		Standing:   fakeStanding(func(*storage.Tx, string) (bool, error) { return true, nil }),
+		Selections: fakeSelections(func(*storage.Tx, string) ([]WaitingSelection, error) { return nil, nil }),
+		Load:       &fakeLoad{OpenObligationsFunc: func(*storage.Tx, string) (int, error) { return 0, nil }},
+		Readiness: &fakeReadiness{ReadinessFunc: func(*storage.Tx, string, time.Time) (core.ReadinessView, error) {
+			ready, stamp := "not_ready", contract.FormatTime(rosterTime)
+			return core.ReadinessView{Value: &ready, ObservedAt: &stamp, ReceivedAt: &stamp, Fresh: true}, nil
+		}},
+		Holds: seatHoldRead(func(*storage.Tx, string) (string, bool, error) {
+			t.Fatal("a live-only seat check ran on an away candidate")
+			return "", false, nil
+		}),
+	})
+	schema := compileRosterResponse(t)
+	roster := func(c op.Call) map[string]any {
+		t.Helper()
+		var payload map[string]any
+		if err := store.View(func(tx *storage.Tx) error {
+			c.Tx, c.Now, c.Query["role"] = tx, rosterTime, "worker"
+			result, err := service.roster(&c)
+			if err != nil {
+				return err
+			}
+			assertRosterResponse(t, schema, result)
+			payload = result.Data.(map[string]any)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return payload
+	}
+	lead := roster(op.Call{Principal: op.Principal{Kind: op.Session, SessionID: caller.ID}, Renewed: &caller, Query: map[string]string{}})
+	want := []exclusion{
+		{Session: live.ID, Reasons: []string{"wake_not_ready"}},
+		{Session: away.ID, Reasons: []string{"lease_expired", "wake_not_ready"}, Away: &detail},
+	}
+	if excluded := lead["excluded"].([]exclusion); !reflect.DeepEqual(excluded, want) || len(lead["eligible"].([]candidate)) != 0 {
+		t.Fatalf("lead roster = %+v, want excluded %+v", lead, want)
+	}
+	operator := roster(op.Call{Principal: op.Principal{Kind: op.Operator}, Query: map[string]string{"project": caller.Project}})
+	if got, want := operator["away"], []awayEntry{{Session: away.ID, Since: detail.Since, HeldUntil: detail.HeldUntil}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("operator away projection = %+v, want %+v", got, want)
 	}
 }

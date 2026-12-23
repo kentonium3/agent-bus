@@ -534,6 +534,18 @@
           }
         },
         {
+          "harness": {
+            "action": "heartbeat",
+            "args": {
+              "actor": "worker3",
+              "refresh": true,
+              "readiness": null,
+              "every_seconds": 1
+            }
+          },
+          "note": "The third worker stays live on a 1 s heartbeat, as in work-related, so that it does not lapse during the waits below: the lead's alert reads hold only the work alerts, not an away note."
+        },
+        {
           "http": {
             "actor": "worker3",
             "method": "POST",

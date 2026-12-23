@@ -212,7 +212,7 @@ func TestWakeStatusMembershipFailureEndsPoll(t *testing.T) {
 				}
 			}}
 			s := supervisor{client: client, peer: mcpPeer{out: make(chan outputLine)}}
-			failures := make(chan contract.Code, 1)
+			failures := make(chan terminal, 1)
 			ctx, cancel := testContext(t, t.Context())
 			defer cancel()
 			s.poll(ctx, sessionView{ID: sessionID}, intervals{heartbeat: 20 * time.Millisecond}, failures, &preferenceCache{
@@ -220,8 +220,8 @@ func TestWakeStatusMembershipFailureEndsPoll(t *testing.T) {
 			})
 			select {
 			case got := <-failures:
-				if got != code {
-					t.Fatalf("poll ended with %s, want %s", got, code)
+				if got.code != code {
+					t.Fatalf("poll ended with %s, want %s", got.code, code)
 				}
 			default:
 				t.Fatal("poll did not report the membership failure")
@@ -314,6 +314,85 @@ func TestReadinessStatusSeedsOnlyItsBoundCache(t *testing.T) {
 	}
 }
 
+// Risk guarded (WP09 review, Codex 3): the seat read the poll worker makes
+// before a wake is refused because the session ended, and the worker treats it
+// as a held seat and polls on, so attach never stops and never shows the bus's
+// command. The read ends the binding with the reply's command, like the inbox
+// read. Since D107 the reminder comes from the inbox read's warnings, so the
+// poll makes no session.status read.
+func TestPollSideReadSessionFailureEndsPoll(t *testing.T) {
+	for _, operation := range []string{"seat.status"} {
+		t.Run(operation, func(t *testing.T) {
+			local, _, _ := startLocal(t)
+			inbox, err := json.Marshal(object{"items": []object{itemFixture(deliveryID, "pending", 1)}})
+			must(t, err)
+			status, err := json.Marshal(wakeStatusFixture("headlines", "on", true, nil))
+			must(t, err)
+			seat := "seat-example"
+			session := sessionView{ID: sessionID}
+			if operation == "seat.status" {
+				session.Seat = &seat
+			}
+			client := wakeTestClient{call: func(_ context.Context, req cli.Request) (cli.Reply, error) {
+				switch req.Operation {
+				case "message.read":
+					return cli.Reply{Code: contract.CodeOK, Data: inbox, Warnings: []cli.Warning{{Code: contract.WarnAcknowledgementStale}}}, nil
+				case "wake.status":
+					return cli.Reply{Code: contract.CodeOK, Data: status}, nil
+				case operation:
+					return cli.Reply{Code: contract.CodeNotMember, Command: retiredCommand}, nil
+				default:
+					t.Errorf("unexpected call: %s", req.Operation)
+					return cli.Reply{}, nil
+				}
+			}}
+			s := supervisor{local: local, client: client, conversation: conversation, log: &diagnostic{out: io.Discard},
+				peer: mcpPeer{out: make(chan outputLine)}, hinted: make(map[string]bool)}
+			failures := make(chan terminal, 1)
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+			defer cancel()
+			go func() { // a wake that goes out anyway must not block the worker
+				for {
+					select {
+					case line := <-s.peer.out:
+						close(line.written)
+					case <-ctx.Done():
+						return
+					}
+				}
+			}()
+			s.poll(ctx, session, intervals{heartbeat: 20 * time.Millisecond}, failures, &preferenceCache{})
+			select {
+			case got := <-failures:
+				if want := (terminal{contract.CodeNotMember, retiredCommand}); got != want {
+					t.Fatalf("poll ended with %+v, want %+v", got, want)
+				}
+			default:
+				t.Fatal("poll did not report the refused " + operation)
+			}
+		})
+	}
+}
+
+// Risk guarded (WP09 review, deviation 1): the filter that keeps the CLI's own
+// attempt replay command out of the terminal report also drops a genuine bus
+// command that merely contains " --attempt " (a conversation may be named so).
+// Only the replay command of the reply's own attempt is left out.
+func TestStoppedDropsOnlyTheAttemptCommand(t *testing.T) {
+	bus := "agent-bus enroll advance --conversation --attempt --project example --role worker"
+	for _, tc := range []struct{ name, attempt, command, want string }{
+		{"bus command", "", bus, bus},
+		{"bus command kept on a refused replay", `"abcdefghij"`, bus, bus},
+		{"replay command", `"abcdefghij"`, "agent-bus session join --attempt abcdefghij", ""},
+		{"discard command", `"abcdefghij"`, "agent-bus session join --attempt abcdefghij --discard", ""},
+	} {
+		reply := cli.Reply{Code: contract.CodeNotMember, Command: tc.command, Attempt: json.RawMessage(tc.attempt)}
+		if got := stopped(reply, nil); got.code != contract.CodeNotMember || got.command != tc.want {
+			t.Errorf("%s: %+v, want command %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 // D113: the local wait answer belongs to the wake status command. The
 // supervisor's own read keeps credential_missing when no session is saved,
 // also beside a wait file that can't be read.
@@ -323,7 +402,7 @@ func TestReadWakeStatusKeepsCredentialMissingBesideWaitFile(t *testing.T) {
 	must(t, os.MkdirAll(dir, 0700))
 	must(t, os.WriteFile(filepath.Join(dir, conversation+".wait"), []byte(`{"schema_version":1`), 0600))
 	s := supervisor{client: cli.NewClient(bus.local, nil), conversation: conversation, log: &diagnostic{out: io.Discard}}
-	if _, code := s.readWakeStatus(t.Context(), sessionID); code != contract.CodeCredentialMissing {
-		t.Fatalf("readWakeStatus gave %s, want credential_missing", code)
+	if _, end := s.readWakeStatus(t.Context(), sessionID); end.code != contract.CodeCredentialMissing {
+		t.Fatalf("readWakeStatus gave %s, want credential_missing", end.code)
 	}
 }

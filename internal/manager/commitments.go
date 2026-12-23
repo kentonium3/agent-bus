@@ -79,7 +79,7 @@ var (
 		contract.RequiredMember("tracks", tracksShape),
 		contract.RequiredMember("created_by", byShape),
 		contract.RequiredMember("state", enum("active", "kept", "withdrawn")),
-		contract.RequiredMember("pause", nullable(object(contract.RequiredMember("source", enum(operatorActor)),
+		contract.RequiredMember("pause", nullable(object(contract.RequiredMember("source", enum(operatorActor, "away")),
 			contract.RequiredMember("reason", statement), contract.RequiredMember("since", alertTime)))),
 		contract.RequiredMember("last_progress_at", nullable(alertTime)),
 		contract.RequiredMember("ladder", ladderShape),
@@ -287,6 +287,10 @@ func (s *Service) createCommitment(c *op.Call) (contract.Result, error) {
 	if err == nil {
 		err = s.checkOwner(c, project, request)
 	}
+	away := false
+	if err == nil {
+		away, err = s.deps.Members.OwnerAway(c.Tx, project, request.OwnerRole, request.OwnerSeat, c.Now)
+	}
 	if err != nil {
 		return contract.Result{}, err
 	}
@@ -300,6 +304,9 @@ func (s *Service) createCommitment(c *op.Call) (contract.Result, error) {
 		Ladder: commitmentLadder{Stage: "none", ClockStart: contract.FormatTime(c.Now)},
 	}}
 	r.ID = "cm-" + id[2:]
+	if away { // the owner's holder is away: the hook's state, from now (D109)
+		r.Pause = &commitmentPause{Source: awaySource, Reason: awayReason, Since: contract.FormatTime(c.Now)}
+	}
 	if err := s.openAbsence(c.Tx, project, c.Now, false); err != nil {
 		return contract.Result{}, err
 	}

@@ -70,6 +70,7 @@ type Members interface {
 	Session(tx *storage.Tx, id string) (core.SessionView, bool, error)
 	CurrentLead(tx *storage.Tx, sessionID, project string, at time.Time) (bool, error)
 	OwnerSession(tx *storage.Tx, project, role, seat string, at time.Time) (session string, live, known bool, err error)
+	OwnerAway(tx *storage.Tx, project, role, seat string, at time.Time) (bool, error)
 }
 
 // Policy reads published roles (the limit-1 owner check), project existence,

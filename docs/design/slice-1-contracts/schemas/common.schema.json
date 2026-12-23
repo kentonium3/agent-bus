@@ -549,6 +549,43 @@
       ],
       "additionalProperties": false
     },
+    "away_detail": {
+      "type": "object",
+      "description": "Present exactly when the session is away. held_until is since plus the away hold; at held_until the session becomes gone.",
+      "properties": {
+        "since": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        },
+        "held_until": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        }
+      },
+      "required": [
+        "since",
+        "held_until"
+      ],
+      "additionalProperties": false
+    },
+    "session_retirement": {
+      "type": "object",
+      "description": "Present exactly when the session is retired. cause rule is stale-session retirement, where at is the retire_deadline that passed; cause deliberate is session.remove, revocation or restore. Only a rule retirement can resume.",
+      "properties": {
+        "cause": {
+          "enum": [
+            "rule",
+            "deliberate"
+          ]
+        },
+        "at": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        }
+      },
+      "required": [
+        "cause",
+        "at"
+      ],
+      "additionalProperties": false
+    },
     "session_view": {
       "type": "object",
       "properties": {
@@ -571,10 +608,17 @@
           "enum": [
             "idle",
             "working",
+            "away",
             "gone",
             "left",
             "retired"
           ]
+        },
+        "away": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/away_detail"
+        },
+        "retirement": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/session_retirement"
         },
         "presence": {
           "enum": [
@@ -1550,6 +1594,9 @@
           },
           "minItems": 1
         },
+        "away": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/away_detail"
+        },
         "waits": {
           "type": "array",
           "items": {
@@ -1667,11 +1714,16 @@
                 "qualified_role_required",
                 "unknown",
                 "role_not_unique",
+                "session_retired",
                 "deadline_too_far",
                 "renewal_limit",
                 "client_directory",
                 "unfinished_join"
               ]
+            },
+            "fresh_conversation": {
+              "const": true,
+              "description": "Present on not_member with reason session_retired when the old conversation is held by another session: enrol in a new conversation. The envelope schema refuses it with any other code or reason."
             },
             "latest_deadline": {
               "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
@@ -1945,10 +1997,17 @@
           "enum": [
             "idle",
             "working",
+            "away",
             "gone",
             "left",
             "retired"
           ]
+        },
+        "away": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/away_detail"
+        },
+        "retirement": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/session_retirement"
         },
         "presence": {
           "enum": [
@@ -2317,7 +2376,8 @@
               "properties": {
                 "source": {
                   "enum": [
-                    "operator"
+                    "operator",
+                    "away"
                   ]
                 },
                 "reason": {

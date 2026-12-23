@@ -549,6 +549,10 @@ func (run *writeRun) finish(reply Reply, sent, replay bool) (Reply, error) {
 		}
 		// The earlier durable record is still replayable if this publication fails.
 		_ = run.client.record(a, state)
+		if replay && reply.Status != "uncertain" && reply.Command != "" {
+			// The bus's prerequisite command stays the next step; the handle goes in attempt (K-10).
+			return withAttemptHandle(reply, a.Ref), nil
+		}
 		return withAttempt(reply, run.cmd, a.Ref, false), nil
 	}
 	if run.recoveredJoin {
@@ -602,15 +606,29 @@ func localReply(op string, refusal *contract.Refusal) Reply {
 }
 
 func withAttempt(reply Reply, cmd command, ref string, discard bool) Reply {
-	var envelope map[string]json.RawMessage
-	_ = json.Unmarshal(reply.Raw, &envelope)
-	next := map[string]json.RawMessage{"text": jsonValue(contract.NextStepText(reply.Code))}
-	reply.Attempt, reply.Command = jsonValue(ref), "agent-bus "+cmd.path()+" --attempt "+ref
+	reply.Command = "agent-bus " + cmd.path() + " --attempt " + ref
 	if discard {
 		reply.Command += " --discard"
 	}
-	next["command"], envelope["attempt"] = jsonValue(reply.Command), reply.Attempt
-	envelope["next_step"] = jsonValue(next)
+	return withAttemptHandle(reply, ref)
+}
+
+// AttemptCommand reports whether the command is the CLI's own replay or discard command for this reply's attempt.
+func (r Reply) AttemptCommand() bool {
+	var ref string
+	if json.Unmarshal(r.Attempt, &ref) != nil || ref == "" {
+		return false
+	}
+	return strings.HasSuffix(strings.TrimSuffix(r.Command, " --discard"), " --attempt "+ref)
+}
+
+// withAttemptHandle adds the handle and keeps the reply's command as the next step.
+func withAttemptHandle(reply Reply, ref string) Reply {
+	var envelope map[string]json.RawMessage
+	_ = json.Unmarshal(reply.Raw, &envelope)
+	reply.Attempt = jsonValue(ref)
+	envelope["attempt"] = reply.Attempt
+	envelope["next_step"] = jsonValue(map[string]string{"text": contract.NextStepText(reply.Code), "command": reply.Command})
 	reply.Raw = jsonValue(envelope)
 	return reply
 }

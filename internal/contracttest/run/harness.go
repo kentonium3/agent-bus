@@ -99,6 +99,7 @@ func handleGroup(ctx context.Context, x *executor, step model.Step, original []b
 
 type harnessArgs struct {
 	Actor, Path, Content, Mode, Into, Name, Step, Connect string
+	Secondary                                             string `json:"secondary_executable"`
 	Seconds                                               float64
 	OffsetSeconds                                         float64  `json:"offset_seconds"`
 	NotContains                                           []string `json:"not_contains"`
@@ -116,12 +117,26 @@ func withHarnessArgs(handle func(context.Context, *executor, model.Step, harness
 	}
 }
 
-func handleServerStart(ctx context.Context, x *executor, _ model.Step, _ harnessArgs, _ string) error {
-	return x.startServer(ctx)
+func handleServerStart(ctx context.Context, x *executor, _ model.Step, args harnessArgs, _ string) error {
+	if args.Secondary == "" {
+		return x.startServer(ctx)
+	}
+	return x.startHistoricalServer(ctx, args.Secondary)
 }
 
 func handleServerStop(_ context.Context, x *executor, _ model.Step, _ harnessArgs, _ string) error {
-	return x.stopServer()
+	historical := x.historicalServer.Load()
+	if err := x.stopServer(); err != nil || !historical {
+		return err
+	}
+	// Logical time resumes at the wall-time handoff, as for the hosted base fixture.
+	if x.clock.wire != "" {
+		if err := x.resumeHostedClock(); err != nil {
+			return err
+		}
+	}
+	x.historicalServer.Store(false)
+	return nil
 }
 
 func handleServerRestartAfter(ctx context.Context, x *executor, _ model.Step, args harnessArgs, pointer string) error {

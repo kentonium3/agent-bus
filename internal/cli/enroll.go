@@ -143,7 +143,37 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 			// A live session in another scope: no command changes it for the caller.
 			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 		}
-		return c.enrollSession(ctx, conversation, state.Session, 0)
+		st, err := c.local.loadBearers()
+		if err != nil {
+			return contract.Result{}, err
+		}
+		entry, _ := st.sessionFor(conversation)
+		result, err := c.enrollSession(ctx, conversation, state.Session, 0)
+		refusal, refused := errors.AsType[*contract.Refusal](err)
+		if !refused {
+			return result, err
+		}
+		raw, _ := refusal.Data.(json.RawMessage)
+		if !sessionRetired(refusal.Code, raw) {
+			return result, err
+		}
+		// The bus retired this session for good (A-6). Clear exactly the binding
+		// that was refused and enrol fresh, so the printed command cannot loop.
+		if err := c.local.dropSession(st.tuple(), entry); err != nil {
+			return contract.Result{}, err
+		}
+		if state, err = c.local.ReadConversation(conversation); err != nil {
+			return contract.Result{}, err
+		}
+		var held struct {
+			Fresh bool `json:"fresh_conversation"`
+		}
+		_ = json.Unmarshal(raw, &held)
+		// A newer binding is not the one refused, and a held conversation
+		// would refuse the fresh join too: the agent needs a new one.
+		if state.Session != "" || held.Fresh {
+			return contract.Result{}, refusal
+		}
 	}
 	// Requested scope (AD-8): each flag, else what this conversation last asked for.
 	remembered, started, err := c.local.selectEnrollRequest(conversation)

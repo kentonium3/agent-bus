@@ -14,8 +14,12 @@ import (
 )
 
 // Members.LiveInRole returns the live sessions without issuing role refusals.
+// EffectiveSession judges another session as it stands at now and never
+// changes it (D109). ReturnedAt is a holder's last in-place return from away.
 type Members interface {
 	Session(tx *storage.Tx, id string) (core.SessionView, bool, error)
+	EffectiveSession(tx *storage.Tx, id string, now time.Time) (core.SessionView, bool, error)
+	ReturnedAt(tx *storage.Tx, id string) (time.Time, bool, error)
 	CurrentLead(tx *storage.Tx, sessionID, project string, at time.Time) (bool, error)
 	LiveInRole(tx *storage.Tx, project, role string) ([]string, error)
 	LiveInProject(tx *storage.Tx, project string) ([]string, error)
