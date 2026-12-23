@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -72,6 +73,31 @@ func TestRequireNamesTheModeRepair(t *testing.T) {
 		t.Fatalf("failures = %+v", failures)
 	}
 	if want := "chmod 600 " + Path(root); refusal.Command != want {
+		t.Errorf("command = %q, want %q", refusal.Command, want)
+	}
+}
+
+// Risk: a restored file belongs to another account and the refusal names
+// chmod alone. The admin runs it, the owner stays wrong and the start stays
+// refused. The command gives the file to the account that runs the check,
+// then narrows its mode.
+func TestRequireNamesTheOwnerRepair(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX file owner")
+	}
+	root := t.TempDir()
+	if err := Replace(root, Encode(Default("example"))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(Path(root), 0644); err != nil { // Stands for the owner check failing.
+		t.Fatal(err)
+	}
+	prior := ownedByCaller
+	ownedByCaller = func(string) bool { return false }
+	t.Cleanup(func() { ownedByCaller = prior })
+	_, err := Require(root, "example", root)
+	refusal, _ := requireRefusal(t, err, contract.CodeAdminSettingsInvalid)
+	if want := "sudo chown " + strconv.Itoa(os.Getuid()) + " " + Path(root) + " && chmod 600 " + Path(root); refusal.Command != want {
 		t.Errorf("command = %q, want %q", refusal.Command, want)
 	}
 }

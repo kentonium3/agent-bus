@@ -32,6 +32,8 @@ type machineSuite struct {
 
 var probeRootStatus = cli.ProbeRootStatus
 
+var probeRootStamp = cli.ProbeRootStamp
+
 func suiteBusy(bus, reason, instruction string) *contract.Refusal {
 	return installBusy(reason).WithData(map[string]string{
 		"reason": reason, "bus_root": platform.ToContractPath(bus), "instruction": instruction,

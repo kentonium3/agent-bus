@@ -390,3 +390,32 @@ func TestHostedRefusedRequestLog(t *testing.T) {
 		})
 	}
 }
+
+// Risk: a request refused with one of the admin settings codes is logged as
+// "unregistered", or its counter has no name in the status contract, so an
+// operator cannot tell these refusals apart.
+func TestAdminSettingsRefusalsAreLogged(t *testing.T) {
+	pkg, findings := load.Load("../../docs/design/slice-5-contracts")
+	if len(findings) != 0 {
+		t.Fatal(findings)
+	}
+	counters, err := load.NewCompiler(pkg).Compile("urn:agent-bus:contract:op.controller.status.response:1#/$defs/counter_name")
+	if err != nil || counters.Enum == nil {
+		t.Fatalf("controller.status counter_name has no enum: %v", err)
+	}
+	var logs bytes.Buffer
+	logger := serverLogger(&logs, platform.SystemClock{})
+	logger.SetOperations([]string{"commitment.create"})
+	for _, code := range []contract.Code{contract.CodeAdminSettingInExport, contract.CodeRoleOwnerAmbiguous} {
+		logs.Reset()
+		logger.Log("info", "api", "request", platform.Fields{Operation: "commitment.create", Status: "refused", Code: string(code)})
+		var line struct{ Code contract.Code }
+		if err := json.Unmarshal(logs.Bytes(), &line); err != nil || line.Code != code {
+			t.Errorf("logged code = %q, want %s (%v)", line.Code, code, err)
+		}
+		checkControllerSchema(t, "local.log-line:1", logs.Bytes())
+		if !slices.Contains(counters.Enum.Values, any("codes."+string(code))) {
+			t.Errorf("controller.status counter_name enum is missing codes.%s", code)
+		}
+	}
+}

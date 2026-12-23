@@ -3,8 +3,10 @@ package adminsettings
 import (
 	"errors"
 	"io/fs"
+	"os"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -33,10 +35,17 @@ func Require(root, hat, requested string) (*Settings, error) {
 		if failure.Reason == ReasonUnsafeMode {
 			failures[i].Data["expected"] = ownerOnly
 			repair = modeRepair(runtime.GOOS == "windows", Path(root))
+			if !ownedByCaller(Path(root)) {
+				// chmod cannot repair a file another account owns. The owner
+				// must be the account that runs this, by its number.
+				repair = sequence(false, commandLine(false, "sudo", "chown", strconv.Itoa(os.Getuid()), Path(root)), repair)
+			}
 		}
 	}
 	return nil, WithCommand(contract.Refuse(contract.CodeAdminSettingsInvalid).WithData(map[string]any{"failures": failures}), repair)
 }
+
+var ownedByCaller = platform.OwnedByCaller
 
 // modeRepair is the command that makes the file at path owner-only again.
 // On Windows the reset comes first: cutting inheritance alone leaves another

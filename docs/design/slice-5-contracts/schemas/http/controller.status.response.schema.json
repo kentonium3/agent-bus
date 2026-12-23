@@ -439,7 +439,9 @@
         "codes.response_too_large",
         "codes.could_not_check",
         "codes.disabled",
-        "codes.internal_error"
+        "codes.internal_error",
+        "codes.admin_setting_in_export",
+        "codes.role_owner_ambiguous"
       ]
     },
     "counters": {

@@ -308,7 +308,7 @@ func (s *Service) oneOwner(c *op.Call, project, role string, limit int) error {
 		}
 	}
 	if seat != "" {
-		refusal = refusal.WithCommand("agent-bus commitment create --owner-seat " + seat)
+		refusal = refusal.WithCommand("agent-bus commitment create --owner-seat " + seat + " --statement <statement>")
 	}
 	return refusal
 }

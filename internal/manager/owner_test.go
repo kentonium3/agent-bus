@@ -65,10 +65,10 @@ func TestRoleOwnedCommitmentNeedsOneOwner(t *testing.T) {
 		{"one owner", 1, one, op.Principal{Kind: op.Operator}, nil, ""},
 		{"limit only", 3, nil, op.Principal{Kind: op.Operator}, map[string]any{"limit_not_one": map[string]int{"limit": 3}}, ""},
 		{"holders only", 1, two, op.Principal{Kind: op.Operator},
-			map[string]any{"occupancy_above_one": map[string][]string{"holders": {first, second}}}, "agent-bus commitment create --owner-seat " + seatA},
+			map[string]any{"occupancy_above_one": map[string][]string{"holders": {first, second}}}, "agent-bus commitment create --owner-seat " + seatA + " --statement <statement>"},
 		{"both, from a seated holder", 3, two, op.Principal{Kind: op.Session, SessionID: second},
 			map[string]any{"limit_not_one": map[string]int{"limit": 3}, "occupancy_above_one": map[string][]string{"holders": {first, second}}},
-			"agent-bus commitment create --owner-seat " + seatB},
+			"agent-bus commitment create --owner-seat " + seatB + " --statement <statement>"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			now, covered, away := testTime, false, true

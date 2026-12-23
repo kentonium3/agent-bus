@@ -158,7 +158,7 @@ func TestAdminSettingsResultSchemas(t *testing.T) {
 	for _, schema := range []string{"op.commitment.create.response:1", "cli.commitment.create.response:1"} {
 		check(schema,
 			instanceCase{"limit only", reply("commitment.create", "role_owner_ambiguous", `null`, `{"limit_not_one":{"limit":3}}`), true},
-			instanceCase{"both conditions", reply("commitment.create", "role_owner_ambiguous", `"agent-bus commitment create --owner-seat example-seat"`, `{"limit_not_one":{"limit":3},`+holders+`}`), true},
+			instanceCase{"both conditions", reply("commitment.create", "role_owner_ambiguous", `"agent-bus commitment create --owner-seat example-seat --statement <statement>"`, `{"limit_not_one":{"limit":3},`+holders+`}`), true},
 			instanceCase{"neither condition", reply("commitment.create", "role_owner_ambiguous", `null`, `{}`), false},
 			instanceCase{"null data", reply("commitment.create", "role_owner_ambiguous", `null`, `null`), false},
 			instanceCase{"where the setting lives", reply("commitment.create", "role_owner_ambiguous", `null`, `{"limit_not_one":{"limit":3,"pointer":"/projects/example-project/role_limits/worker"}}`), false},
