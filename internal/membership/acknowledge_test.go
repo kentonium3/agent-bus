@@ -109,7 +109,8 @@ func TestAcknowledgeGuards(t *testing.T) {
 						stored.Approval == nil || approval.State != "approved" || len(stored.Choices) != 3 {
 						t.Fatalf("slot refusal stored intent/approval: %#v, %#v", stored, approval)
 					}
-					if !reflect.DeepEqual(r.Data, map[string]any{"intent": stored.view(), "choices": stored.Choices, "full_roles": []fullRole{wantFullRole("lead", 1, 1)}}) {
+					if !reflect.DeepEqual(r.Data, map[string]any{"intent": stored.view(), "choices": stored.Choices, "full_roles": []fullRole{wantFullRole("lead", 1, 1)},
+						"limit": 1, "occupancy": 1, "source": "admin_settings"}) {
 						t.Fatalf("slot refusal data = %#v", r.Data)
 					}
 					return checkDeadline(t, s, tx, core.RuleIntentDeadline, stored.ID, stored.Deadline, true)

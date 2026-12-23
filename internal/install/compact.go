@@ -30,6 +30,10 @@ func ControllerCompact(families []storage.Family) cli.Handler {
 			return contract.Result{}, fault
 		}
 		defer unlock()
+		// An unfinished restore owns the root: checked first, under the lock.
+		if err := pendingRestoreRefusal(storage.PendingRestore(root), commandRoot(options["root"], root)); err != nil {
+			return contract.Result{}, err
+		}
 
 		live := filepath.Join(root, maintenanceDB)
 		next := live + ".next"

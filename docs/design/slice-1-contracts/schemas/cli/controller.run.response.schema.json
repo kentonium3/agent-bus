@@ -20,7 +20,10 @@
             "busy",
             "usage_invalid",
             "internal_error",
-            "unsafe_location"
+            "unsafe_location",
+            "admin_settings_invalid",
+            "admin_settings_missing",
+            "state_conflict"
           ]
         }
       }
@@ -53,11 +56,168 @@
         }
       },
       "else": {
-        "properties": {
-          "data": {
-            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+        "if": {
+          "properties": {
+            "code": {
+              "const": "admin_settings_invalid"
+            }
+          },
+          "required": [
+            "code"
+          ]
+        },
+        "then": {
+          "properties": {
+            "data": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/admin_refusal_data",
+              "required": [
+                "failures"
+              ],
+              "properties": {
+                "pending": false
+              }
+            }
+          }
+        },
+        "else": {
+          "if": {
+            "properties": {
+              "code": {
+                "const": "admin_settings_missing"
+              }
+            },
+            "required": [
+              "code"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  "command": {
+                    "type": "string",
+                    "minLength": 301,
+                    "maxLength": 10000,
+                    "description": "The whole repair command when next_step.command cannot hold it."
+                  }
+                },
+                "required": [
+                  "path"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "else": {
+            "if": {
+              "properties": {
+                "code": {
+                  "const": "state_conflict"
+                }
+              },
+              "required": [
+                "code"
+              ]
+            },
+            "then": {
+              "properties": {
+                "data": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/admin_refusal_data",
+                  "required": [
+                    "pending"
+                  ],
+                  "properties": {
+                    "failures": false
+                  }
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "data": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+                }
+              }
+            }
           }
         }
+      }
+    },
+    {
+      "description": "An unfinished restore is a state_conflict that carries its repair command: in next_step.command, or whole in data.command when it is longer than 300 characters. The vectors pin the exact text.",
+      "if": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "pending": {
+                "const": "restore"
+              }
+            },
+            "required": [
+              "pending"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "state_conflict"
+          }
+        },
+        "oneOf": [
+          {
+            "properties": {
+              "next_step": {
+                "type": "object",
+                "properties": {
+                  "command": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "data": {
+                "properties": {
+                  "command": false
+                }
+              }
+            }
+          },
+          {
+            "properties": {
+              "next_step": {
+                "type": "object",
+                "properties": {
+                  "command": {
+                    "type": "null"
+                  }
+                }
+              },
+              "data": {
+                "required": [
+                  "command"
+                ],
+                "properties": {
+                  "command": {
+                    "type": "string",
+                    "minLength": 301
+                  }
+                }
+              }
+            }
+          }
+        ]
       }
     }
   ]

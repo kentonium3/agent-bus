@@ -50,19 +50,16 @@ func (s *Service) renewHostedSeat(c *op.Call) (contract.Result, error) {
 	if err != nil {
 		return contract.Result{}, err
 	}
-	policy, ok, err := s.deps.Policies.Current(c.Tx, session.Project)
+	expiry, _, err := s.deps.Policies.Expiry(c.Tx, session.Project)
 	if err != nil {
 		return contract.Result{}, err
-	}
-	lease, heartbeat := 90, 30
-	if ok {
-		lease, heartbeat = policy.Expiry.SessionLeaseSeconds, policy.Expiry.HeartbeatSeconds
 	}
 	old, err := contract.ParseTime(session.LeaseDeadline)
 	if err != nil {
 		return contract.Result{}, err
 	}
-	heartbeat = min(heartbeat, max(1, lease/2))
+	lease := expiry.SessionLeaseSeconds
+	heartbeat := min(expiry.HeartbeatSeconds, max(1, lease/2))
 	next := c.Now.Add(time.Duration(lease) * time.Second).Truncate(time.Millisecond)
 	if next.After(old) {
 		if err := s.writeRenewalLease(c.Tx, &session, old, next, readRenewal); err != nil {

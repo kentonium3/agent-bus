@@ -20,9 +20,14 @@ import (
 
 func validateApplyDocument(t *testing.T, id string, raw []byte) {
 	t.Helper()
-	pkg, findings := load.Load("../../docs/design/slice-6-contracts")
+	validateDocument(t, "slice-6-contracts", id, raw)
+}
+
+func validateDocument(t *testing.T, contracts, id string, raw []byte) {
+	t.Helper()
+	pkg, findings := load.Load("../../docs/design/" + contracts)
 	if len(findings) != 0 {
-		t.Fatal("could not load install schemas")
+		t.Fatalf("could not load %s", contracts)
 	}
 	schema, err := load.NewCompiler(pkg).Compile(id)
 	maintenanceOK(t, err)

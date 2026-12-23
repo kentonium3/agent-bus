@@ -59,7 +59,7 @@
     },
     "project_digest": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256",
-      "description": "Scoped digest over the canonical policy form. An unchanged version-1 policy retains its slice-1 digest."
+      "description": "Scoped digest over the canonical policy form, which holds no timer, limit or capacity (D112)."
     },
     "roles": {
       "type": "array",
@@ -68,14 +68,7 @@
       }
     },
     "policy": {
-      "oneOf": [
-        {
-          "$ref": "urn:agent-bus:contract:input.governance-export:1"
-        },
-        {
-          "$ref": "urn:agent-bus:contract:input.governance-export:2"
-        }
-      ]
+      "$ref": "urn:agent-bus:contract:input.governance-export:3"
     }
   },
   "required": [

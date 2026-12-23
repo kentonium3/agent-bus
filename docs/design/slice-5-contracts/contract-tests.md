@@ -49,6 +49,7 @@ File `vectors/operator-refusals.json`, surface `cli`, setup `team`.
 | `stat-busy-rehearsal` | Three counter flushes overtake a status read and exhaust its retries. The HTTP response includes `Retry-After` and `retry_after_seconds` (`ci: false`). | `busy` | [WP13 round 3](../../../kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP13-api-routes-observe-reset/review-cycle-2.md) |
 | `controller-cli-unreachable` | Status and snapshot return exit 3 when the controller is stopped. | `bus_unreachable` | [Slice-1 CLI envelope](../slice-1-contracts/schemas/envelope.schema.json) |
 | `controller-cli-credential-missing` | Status and snapshot return exit 2 when the operator is unprovisioned. | `credential_missing` | [Slice-1 CLI envelope](../slice-1-contracts/schemas/envelope.schema.json) |
+| `settings-check-invalid` | An admin edits the file while the controller runs and learns of a fault only at the next start. `controller settings check` is local, exits 2 and lists every failure by pointer and reason. Expected red until WP08. | `admin_settings_invalid` | D112 in [freeze.md](../slice-1-contracts/freeze.md), FR-004 |
 
 ## Structured logs
 
@@ -144,10 +145,11 @@ rows above.
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
 | `mig-plan-current` | Planning from the current format yields empty pending steps without a write. | `unchanged` | FR-015 |
-| `mig-plan-format-1` | List the five pending steps from format 1, ending with format-6, without writing. | `ok` | CR-S5-7, FR-015 |
-| `mig-plan-format-2` | List the four pending steps from format 2, ending with format-6, without writing. | `ok` | CR-S5-7, FR-015 |
-| `mig-journal-applied` | Require current format for the journal and compare its applied rows, through the 5 to 6 step, with the status projection. | `migration_required`, `ok` | CR-S5-7, FR-015 |
+| `mig-plan-format-1` | List the six pending steps from format 1, ending with format-7, without writing. | `ok` | CR-S5-7, FR-015 |
+| `mig-plan-format-2` | List the five pending steps from format 2, ending with format-7, without writing. | `ok` | CR-S5-7, FR-015 |
+| `mig-journal-applied` | Require current format for the journal and compare its applied rows, through the 6 to 7 step, with the status projection. | `migration_required`, `ok` | CR-S5-7, FR-015 |
 | `mig-journal-empty` | With no applied migration, the journal projection has empty rows. | `ok` | FR-015 |
+| `mig-settings-missing` | Risk: a rerun after the cutover reports success, or writes values nobody chose, while the file the store needs is gone. A `controller migrate` on a store at the current format without its settings file refuses with the file's path and the exact init command. | `admin_settings_missing` | D112 |
 | `mig-report-busy` | Reporting refuses a root held by the running server. | `busy` | FR-015, CR-S5-1 |
 | `mig-root-missing` | Reporting refuses a missing bus root. | `root_not_found` | FR-015 |
 | `mig-usage` | The CLI rejects using both reporting modes together. | `usage_invalid` | FR-015, CS-FLAGS |

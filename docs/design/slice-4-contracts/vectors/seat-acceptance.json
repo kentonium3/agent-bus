@@ -6549,7 +6549,10 @@
                     "command": null,
                     "approver": "agent"
                   }
-                ]
+                ],
+                "limit": 3,
+                "occupancy": 3,
+                "source": "admin_settings"
               },
               "next_step": {
                 "text": "Re-run with one of the commands in data.choices.",

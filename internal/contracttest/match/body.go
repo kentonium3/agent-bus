@@ -43,8 +43,9 @@ type Options struct {
 	ValidateSchema func(schema string, document []byte) error
 	// NotMinted exempts named bindings of echoed inputs from OI-44.
 	NotMinted func(variable string) bool
-	// VarPath supplies an alternate spelling for path variables in vars rules.
-	// It returns native for all other variables.
+	// VarPath supplies an alternate spelling for path variables in vars rules
+	// and at the start of a templates rule. It returns native for all other
+	// variables.
 	VarPath func(variable, native string) string
 }
 
@@ -239,7 +240,7 @@ func applyRule(rule bodyRule, ptr, arg string, actual any, env stepVariables, op
 		if err != nil {
 			return atPointer(ptr, err)
 		}
-		if equal, diff := Equal(value, actual); !equal {
+		if equal, diff := Equal(value, actual); !equal && !contractPathTemplate(arg, actual, env, opt) {
 			diff.Pointer = ptr
 			return diff
 		}
@@ -252,6 +253,27 @@ func applyRule(rule bodyRule, ptr, arg string, actual any, env stepVariables, op
 	}
 	env.bound[arg] = Value{V: actual, Secret: IsSecretName(arg)}
 	return nil
+}
+
+// contractPathTemplate reports whether actual is a template that begins with
+// a path variable, with that variable in its alternate spelling: a reply
+// states a path below a root as a contract path. A template that begins with
+// anything else, such as a command that names the root, has no alternate.
+func contractPathTemplate(template string, actual any, env Env, opt Options) bool {
+	first := templateVariable.FindStringSubmatchIndex(template)
+	got, ok := actual.(string)
+	if opt.VarPath == nil || first == nil || first[0] != 0 || !ok {
+		return false
+	}
+	name := template[first[2]:first[3]]
+	value, err := lookup(env, name)
+	native, ok := value.V.(string)
+	if err != nil || !ok {
+		return false
+	}
+	path := opt.VarPath(name, native)
+	rest, err := ExpandTemplate(template[first[1]:], env)
+	return err == nil && path != native && got == path+rest
 }
 
 func atPointer(ptr string, err error) Mismatch {

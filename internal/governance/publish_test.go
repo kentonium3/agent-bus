@@ -258,7 +258,7 @@ func TestRepublishKeepsRemovedRoleDigest(t *testing.T) {
 		}, contract.CodeOK, true)
 	}
 	publish(0)
-	policy.Roles = slices.DeleteFunc(policy.Roles, func(role core.RoleEntry) bool { return role.Role == "worker" })
+	policy.Roles = slices.DeleteFunc(policy.Roles, func(role PolicyRole) bool { return role.Role == "worker" })
 	publish(1)
 	publish(2)
 	if scans != 2 {
@@ -272,7 +272,7 @@ func TestRepublishRestoredBaseDenyDoesNotNotify(t *testing.T) {
 	if err := json.Unmarshal(fixtureExport(t), &policy); err != nil {
 		t.Fatal(err)
 	}
-	policy.Version = 2
+	policy.Version = 3
 	policy.Exceptions = []policyException{{
 		Name: "example-deny", Scope: "base:" + base,
 		Rule: exceptionRuleData{Grant: "send", Effect: "deny"}, ValidUntil: contract.FormatTime(sampleTime.Add(time.Hour)),
@@ -429,10 +429,11 @@ func TestPlanAndPublishRejectInvalidExceptionExpiry(t *testing.T) {
 	}
 }
 
-// Risk: timer settings incorrectly invalidate instruction acknowledgement
-// (FR-001, SC-001, D95). A timer-only publication must keep every seat current
-// and send no notice, while an instruction change still notifies once.
-func TestTimerOnlyRepublishKeepsStandingAndNotifiesNoOne(t *testing.T) {
+// Risk: a republication notifies a role whose instructions did not change, or
+// an identical program is treated as new. An instruction change notifies the
+// changed role once. Timers left the export with D112, so no publication can
+// change one; settings_test.go covers an admin value staling nobody.
+func TestRepublishNotifiesOnlyTheChangedRole(t *testing.T) {
 	store := storagetest.TempStore(t, slices.Concat(Families(), membership.Families()), nil)
 	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}})
 	owner := store.Owner("membership")
@@ -518,23 +519,15 @@ func TestTimerOnlyRepublishKeepsStandingAndNotifiesNoOne(t *testing.T) {
 		}
 	}
 
-	policy.Expiry.HeartbeatSeconds++
-	policy.Expiry.SessionLeaseSeconds++
-	publish()
-	if len(notices) != 0 {
-		t.Fatalf("timer-only publication notified %v", notices)
-	}
-	assertCurrent(map[string]bool{"lead": true, "worker": true})
-	// Ratchet (T011): resubmitting the identical program after a timer-only
-	// publication must keep the directive digest and notify no program holder.
+	// Ratchet (T011): resubmitting the identical program must keep the
+	// directive digest and notify no program holder.
 	same := invoke(t, store, "program.configure", service.configureProgram, program, contract.CodeUnchanged, false).Data.(map[string]any)["program"].(ProgramView)
 	if same.Digest != configured.Digest || len(notices) != 0 {
-		t.Fatalf("identical program after timer-only publication: digest %s (want %s), notices %v", same.Digest, configured.Digest, notices)
+		t.Fatalf("identical program: digest %s (want %s), notices %v", same.Digest, configured.Digest, notices)
 	}
 
-	// Control: a mixed timer and instruction change notifies the changed role once.
-	policy.Expiry.HeartbeatSeconds++
-	i := slices.IndexFunc(policy.Roles, func(role core.RoleEntry) bool { return role.Role == "worker" })
+	// An instruction change notifies the changed role once.
+	i := slices.IndexFunc(policy.Roles, func(role PolicyRole) bool { return role.Role == "worker" })
 	policy.Roles[i].Instructions += " Example change."
 	publish()
 	if want := []string{sessions["worker"] + " project"}; !slices.Equal(notices, want) {

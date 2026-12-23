@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/kentonium3/agent-bus/internal/governance"
 	"io"
 	"net/http"
 	"slices"
@@ -11,7 +12,6 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
-	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
@@ -28,9 +28,9 @@ func TestStaleProjectStandingKeepsLeadAndWorkerConnected(t *testing.T) {
 	// Republish with changed instructions for both roles; neither re-acknowledges.
 	policy, _ := f.publication(2)
 	export := policy["export"].(map[string]any)
-	roles := export["roles"].([]core.RoleEntry)
+	roles := export["roles"].([]governance.PolicyRole)
 	roles[0].Grants = []string{"send", "wake", "work"}
-	export["roles"] = append(roles, core.RoleEntry{Role: "lead", Limit: 1, Capacity: 1, Instructions: "Assign work, revised.", Grants: []string{"send", "assign"}})
+	export["roles"] = append(roles, governance.PolicyRole{Role: "lead", Instructions: "Assign work, revised.", Grants: []string{"send", "assign"}})
 	var plan struct {
 		ProjectDigest string `json:"project_digest"`
 	}
@@ -88,7 +88,7 @@ func TestStaleProjectStandingKeepsLeadAndWorkerConnected(t *testing.T) {
 func TestStaleCommandsRestoreOnlyTheInspectedScope(t *testing.T) {
 	f := newAttachAcceptance(t)
 	const program, programScope = "example-program", "program:example-program"
-	oldProject := f.publishRole(1, 4, false)
+	oldProject := f.publishRole(1, false)
 	shown := runEnrollAdvance(t, f, attachConversation)
 	requireEnrollBoundary(t, shown, "acknowledgement")
 	joined := runEnrollAdvance(t, f, attachConversation, "--digest", shown.Data.Instructions.Digest)
@@ -128,7 +128,7 @@ func TestStaleCommandsRestoreOnlyTheInspectedScope(t *testing.T) {
 	oldProgram := configureProgram("one")
 	run("agent-bus governance acknowledge --conversation "+attachConversation+" --scope "+programScope+" --digest "+oldProgram,
 		"governance.acknowledge", contract.CodeOK)
-	newProject := f.publishRole(2, 4, false)
+	newProject := f.publishRole(2, false)
 	newProgram := configureProgram("two")
 
 	checkStored := func(projectDigest, programDigest string) {
