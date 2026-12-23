@@ -12,16 +12,20 @@ The **controller host** is the machine that runs a control suite: one bus server
 
 ### Files in the bus root
 
-The **bus root** is the directory a suite lives in. `controller configure` writes it (`internal/install`, `internal/storage`):
+The **bus root** is the directory a suite lives in. `controller configure` writes it (`internal/install`, `internal/storage`, `internal/adminsettings`):
 
 | File | What it is |
 |---|---|
 | `store.db` | The store: an embedded bbolt database. Only the running server writes it; offline maintenance (install apply and rollback, controller migrate, restore and compact) writes it only while the server is stopped, under the same lock. |
 | `store.lock` | The lock that keeps a second process from opening the store. |
 | `endpoint.json` | The suite's hat, origin and listen address, and where its certificates are. |
+| `admin-settings.json` | The bus settings: timers, commitment thresholds, program floors, role limits and role capacities. Only the bus administrator edits it, and the server reads it once, at its start. See [the bus settings file](operator/admin-settings.md). |
 | `trust-root.crt` | The private certificate authority that clients pin. |
 | `tls-server.crt`, `tls-server.private` | The server's TLS certificate and key. |
 | `operator.bearer` | The operator credential. |
+| `snapshots/` | Snapshots of the store, each with its manifest and, from store format 7, the settings it ran with. |
+
+Maintenance can leave three more kinds of file there. `restore.pending.json` records a confirmed restore until it is finished. `store.db.replaced-<generation>-<time>` and `admin-settings.json.replaced-<time>` are the files a restore replaced. `admin-settings.superseded-<12 hex>.json` is a settings file that the migration to format 7 moved aside. The bus never deletes the last three kinds.
 
 See [record ownership](architecture.md#record-ownership) for what the store holds and who writes it.
 
@@ -46,12 +50,12 @@ An update is two commands, so the operator approves exactly what was planned:
 2. `agent-bus install apply --source <release> --approve <digest>` carries the plan out, in this order:
    1. stage and verify the release;
    2. swap the `current` pointer to it;
-   3. if the new release needs a newer store format, migrate the store, with the server stopped and the bus-root lock held;
+   3. if the new release needs a newer store format, migrate the store, with the server stopped and the bus-root lock held; the migration to format 7 also writes the settings file from the values the store held;
    4. if the migrated store is unhealthy, roll back.
 
 Each step is written to the journal before the next one starts, so an interrupted apply resumes where it stopped. `agent-bus install rollback` swaps `current` back to the previous release and may restore the store (`internal/install`).
 
-A server refuses a store whose format differs from its own with `migration_required` (`internal/storage`). That check stops an old binary from running against a migrated store. Releases themselves are not compared: see [versions](architecture.md#one-binary-three-roles) and [issue 214](../../../issues/214).
+A server refuses a store whose format differs from its own with `migration_required` (`internal/storage`). That check stops an old binary from running against a migrated store. A server also refuses to start without a valid settings file (`admin_settings_missing`, `admin_settings_invalid`), and `install apply` and a restart check the file before they stop a running server, so a faulty file never takes a running bus down ([the bus settings file](operator/admin-settings.md#what-a-start-checks)). Releases themselves are not compared: see [versions](architecture.md#one-binary-three-roles) and [issue 214](../../../issues/214).
 
 ## Agent machines
 

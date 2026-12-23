@@ -60,8 +60,9 @@ blockers and wake notifications never close one. Open work never expires.
 A project member with the `send` grant can propose a role's capacity with `capacity request --role R
 --proposed-capacity N --reason T` and read proposals with each role's effective
 capacity with `capacity read`. A proposal is advisory: it replaces your earlier
-proposal for that role and changes no capacity or roster eligibility until the
-project policy is changed.
+proposal for that role and changes no capacity or roster eligibility. A role's
+capacity is a bus setting: it changes only when the bus administrator changes
+it and restarts the controller.
 
 A *commitment* records that a role or seat keeps moving toward a statement:
 `commitment create --owner-role R|--owner-seat S [--tracks REF]... --statement T`,
@@ -96,7 +97,8 @@ These are maintainer notes on the current release, in the project's own shorthan
 - `snapshotMetadata` (`internal/storage/migration.go`) no longer refuses a store missing `messaging/messages` before snapshotting; the final strict check still refuses.
 - This version migrates the store to format 5 (`controller migrate`), adding the away state's session members, and a format-4 binary then refuses it with `migration_required`. To roll back, restore the format-4 snapshot that the migration takes. Every session already retired before the upgrade counts as deliberately retired, so it does not resume. Its next call is refused with `not_member`, `data.reason` `session_retired`, and the exact `agent-bus enroll advance` command for a fresh enrolment; `data.fresh_conversation` is set when its conversation is taken. If the base credential of its agent was revoked, authentication fails first (`unauthenticated`), and the agent needs credential recovery before it can enrol ([concepts](docs/concepts.md#a-sessions-life)).
 - The earlier format-4 migration: an older binary refuses a format-4 store with `migration_required`. A format-4 binary without commitments may refuse a store holding a commitment or a commitment-tagged message (`record_corrupt`) or silently ignore those records. To roll back, restore the format-3 snapshot that the migration takes; take a `controller snapshot` before upgrading as well; a requested rollback does not yet check the older binary against the store first ([#82](../../issues/82)).
-- `inactive` picks up a policy threshold change when it fires; `not_begun` keeps the deadline captured at assign.
+- This version migrates the store to format 7 (`controller migrate`). The migration moves timers, limits, capacities and program floors out of the policies into the bus settings file, changes no value in force, and asks nobody to acknowledge again. A format-6 binary then refuses the store with `migration_required`; to roll back, restore the format-6 snapshot that the migration takes, with the format-6 binary. Governance exports must be version 3 from then on. The bus administrator's guide is [the bus settings file](docs/operator/admin-settings.md), with its own known limitations.
+- `inactive` picks up a changed threshold when it fires; `not_begun` keeps the deadline captured at assign. Both thresholds are bus settings, and a change applies at the next controller restart.
 - Controller downtime counts as commitment silence: a commitment stage that fell due while the controller was stopped is entered at the next start, and the next stage counts from then.
 - A commitment lead alert raised while no lead is live waits for the next lead to join or acknowledge, or for the next start; a lead that returns late gets only the current stage's alert, never a superseded one.
 - A lead already gone before this version starts has no lead-absence record, so its project is raised only after the next lead departure, or the next commitment create while no lead is live.
@@ -109,7 +111,7 @@ These are maintainer notes on the current release, in the project's own shorthan
 - On a request with several assignees, the first assignee to close decides a wait that awaits that request (`--on obligation`): met if it completed, otherwise failed.
 - The operator cannot declare a wait on a request that several assignees have begun (`state_conflict`); each holder declares its own.
 - No wait holds a commitment past the away limit (`commitment_away_limit_seconds`), even one the operator extends: the limit spans the whole held spell, and abandonment wins when a deadline and the limit fall due together.
-- The wait deadline caps and the renewal limit are fixed code defaults until the admin configuration of [#252](../../issues/252) exists.
+- The wait deadline caps and the renewal limit are fixed code defaults, which [#296](../../issues/296) makes bus settings.
 - The copy of a wait-raised `inactive` alert sent to the holder is sent once and not retained; the lead's copy keeps its retention.
 
 ## Windows attended participation

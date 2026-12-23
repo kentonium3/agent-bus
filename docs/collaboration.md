@@ -171,13 +171,13 @@ A **commitment** records that a role or seat keeps moving toward a statement (`a
 
 Without counted progress, the commitment climbs a ladder. Each stage is entered once per episode, and the next counted progress ends the episode:
 
-| Stage | When (policy `expiry`, defaults) | What happens |
+| Stage | When (bus settings, defaults) | What happens |
 |---|---|---|
 | quiet | no progress for the window W (`commitment_window_seconds`, 1 hour) | The owner's live session is prompted and the live lead told. |
 | unresponsive | still quiet N×W after that (`commitment_unresponsive_windows`, 3) | An operator step is recorded and the lead told. |
 | abandoned | still unresponsive A later (`commitment_abandoned_seconds`, 1 day) | The lead gets a reassignment proposal. |
 
-The windows and limits in this section are admin-configurable for each project through its policy's `expiry` ([issue 252](../../../issues/252)); the table shows the defaults. A program's `floors` can raise N and the lead-absence limit for its projects, never lower them. Only the operator pauses a commitment (`commitment pause` and `resume`) while its owner is away; a paused commitment does not go quiet, but is abandoned after the away limit (`commitment_away_limit_seconds`, 3 days). A project with no live lead for `lead_absent_seconds` (600 by default) while it owes work gets one operator step and one alert retained for the next lead. Lead alerts raised with no live lead wait for the next lead. Operator steps are recorded at a named seam (`OperatorChannel`); delivering them to the operator is separate work.
+The windows and limits in this section are bus settings, which the bus administrator sets for every project or for one ([the bus settings file](operator/admin-settings.md)); the table shows the defaults. A program floor, also a bus setting, can raise N and the lead-absence limit for the program's projects, never lower them. Only the operator pauses a commitment (`commitment pause` and `resume`) while its owner is away; a paused commitment does not go quiet, but is abandoned after the away limit (`commitment_away_limit_seconds`, 3 days). A project with no live lead for `lead_absent_seconds` (600 by default) while it owes work gets one operator step and one alert retained for the next lead. Lead alerts raised with no live lead wait for the next lead. Operator steps are recorded at a named seam (`OperatorChannel`); delivering them to the operator is separate work.
 
 The bus records and alerts only. It never assigns, reassigns or changes work because of a commitment. The roster shows each eligible candidate's active commitments as a fact, not a stall.
 
@@ -195,7 +195,7 @@ While a wait is open, its subject is held: a request raises no `inactive` alert,
 
 Refs are opaque. The bus compares a reported ref with a wait's ref for exact equality within the project and never parses one: `pr:x#1` does not meet `pr:x#10`. The bus never polls an outside system, and it never assigns, reassigns, cancels or otherwise changes work because of a wait.
 
-A wait's deadline and its renewals (`agent-bus wait renew`) are limited. The limits are fixed defaults in the code until the admin configuration file of [issue 252](../../../issues/252) exists: no policy member, command or flag sets them. Only the operator can extend a wait past them. A refused declare or renew names the latest deadline or the command to run next.
+A wait's deadline and its renewals (`agent-bus wait renew`) are limited. The limits are fixed defaults in the code, which [issue 296](../../../issues/296) makes bus settings: no setting, policy member, command or flag sets them today. Only the operator can extend a wait past them. A refused declare or renew names the latest deadline or the command to run next.
 
 `agent-bus wait list --conversation C` shows a member its project's open waits, and `--state all` adds the ended ones. `--kind operator` narrows the list to the decisions that agents are waiting for. Without `--conversation` the command uses the operator's credential: `agent-bus wait list --kind operator` is the operator's queue across every project. A commitment's read, a request's `work read` and the roster each show the open waits that concern them, as a fact and never as a stall or an exclusion.
 
