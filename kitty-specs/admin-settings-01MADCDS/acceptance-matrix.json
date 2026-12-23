@@ -136,13 +136,13 @@
     },
     {
       "criterion_id": "FR-015",
-      "description": "Verify FR-015 is satisfied",
+      "description": "Over-limit refusal explains itself",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "vector join-lowered-limit (limit, holders, 'admin setting'); TestAcknowledgeMint slot case; TestSeatEntryAdmission full(limit, occupancy, source).",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-sonnet-5-6:reviewer-renata",
+      "verified_at": "2026-12-23T14:07:22.685909+00:00",
+      "notes": "Checked at f64b2c72 on Linux, 2026-12-23. Windows and macOS: GitHub CI."
     },
     {
       "criterion_id": "FR-016",
