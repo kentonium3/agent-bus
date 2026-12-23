@@ -7,7 +7,7 @@
   "vectors": [
     {
       "id": "st-migrate-slice1",
-      "title": "A pending delivery and open obligation survive migration from format 1 to 6",
+      "title": "A pending delivery and open obligation survive migration from format 1 to 7",
       "cites": [
         "FR-021",
         "R1-3",
@@ -57,7 +57,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 1,
-                "to_version": 4,
+                "to_version": 7,
                 "steps": [
                   {
                     "from": 1,
@@ -93,9 +93,21 @@
                     "name": "format-6",
                     "generation_before": 19,
                     "generation_after": 20
+                  },
+                  {
+                    "from": 6,
+                    "to": 7,
+                    "name": "format-7",
+                    "generation_before": 20,
+                    "generation_after": 21
                   }
                 ],
-                "snapshot": "/example/path"
+                "snapshot": "/example/path",
+                "admin_settings": {
+                  "path": "/example/path/admin-settings.json",
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "superseded": []
+                }
               },
               "next_step": null,
               "warnings": [],
@@ -106,7 +118,11 @@
               "/data/to_version": "current_format"
             },
             "bind": {
-              "/data/snapshot": "migration.snapshot"
+              "/data/snapshot": "migration.snapshot",
+              "/data/admin_settings/sha256": "settings.sha256"
+            },
+            "templates": {
+              "/data/admin_settings/path": "{root}/admin-settings.json"
             }
           }
         },
@@ -130,7 +146,7 @@
               "bucket": "storage",
               "family": "migrations",
               "where": {},
-              "count": 5
+              "count": 6
             }
           }
         },
@@ -319,6 +335,55 @@
           }
         },
         {
+          "store": {
+            "bucket": "storage",
+            "family": "migrations",
+            "where": {},
+            "key_parts": [
+              6
+            ],
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.migrations:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "6",
+                  "revision": 1,
+                  "generation": 21,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "controller.migrate",
+                    "actor": null
+                  },
+                  "from_version": 6,
+                  "to_version": 7,
+                  "snapshot": "/example/path",
+                  "generation_before": 20,
+                  "generation_after": 21,
+                  "started_at": "2000-01-01T00:00:00.000Z",
+                  "finished_at": "2000-01-01T00:00:00.000Z",
+                  "result": "applied",
+                  "admin_settings_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+                },
+                "vars": {
+                  "/snapshot": "migration.snapshot",
+                  "/admin_settings_sha256": "settings.sha256"
+                },
+                "ignore": [
+                  "/created_at",
+                  "/updated_at",
+                  "/started_at",
+                  "/finished_at"
+                ]
+              }
+            ]
+          },
+          "note": "The journal row records the settings file the run published before it converted the store."
+        },
+        {
           "harness": {
             "action": "server_start",
             "args": {}
@@ -350,7 +415,7 @@
                   "effect_key": "84326c258b42731e6628b150256bb32052f3a321a86a7d00054a7d20e6d7f163",
                   "evidence": [],
                   "external_effect": null,
-                  "generation": 21,
+                  "generation": 22,
                   "handover": "not_handed",
                   "handover_epoch": 0,
                   "handover_lease": null,
@@ -472,7 +537,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 2,
-                "to_version": 4,
+                "to_version": 7,
                 "steps": [
                   {
                     "from": 2,
@@ -501,9 +566,21 @@
                     "name": "format-6",
                     "generation_before": 4,
                     "generation_after": 5
+                  },
+                  {
+                    "from": 6,
+                    "to": 7,
+                    "name": "format-7",
+                    "generation_before": 5,
+                    "generation_after": 6
                   }
                 ],
-                "snapshot": "/example/path"
+                "snapshot": "/example/path",
+                "admin_settings": {
+                  "path": "/example/path/admin-settings.json",
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "superseded": []
+                }
               },
               "next_step": null,
               "warnings": [],
@@ -515,7 +592,13 @@
             },
             "bind": {
               "/data/snapshot": "migration.snapshot"
-            }
+            },
+            "templates": {
+              "/data/admin_settings/path": "{root}/admin-settings.json"
+            },
+            "ignore": [
+              "/data/admin_settings/sha256"
+            ]
           }
         },
         {
@@ -538,7 +621,7 @@
               "bucket": "storage",
               "family": "migrations",
               "where": {},
-              "count": 4
+              "count": 5
             }
           }
         },
@@ -735,10 +818,15 @@
               "message": "Already in the requested state; nothing changed.",
               "data": {
                 "root": "/example/path",
-                "from_version": 3,
-                "to_version": 3,
+                "from_version": 7,
+                "to_version": 7,
                 "steps": [],
-                "snapshot": null
+                "snapshot": null,
+                "admin_settings": {
+                  "path": "/example/path/admin-settings.json",
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "superseded": []
+                }
               },
               "next_step": null,
               "warnings": [],
@@ -748,7 +836,13 @@
               "/data/root": "root",
               "/data/to_version": "current_format",
               "/data/from_version": "current_format"
-            }
+            },
+            "templates": {
+              "/data/admin_settings/path": "{root}/admin-settings.json"
+            },
+            "ignore": [
+              "/data/admin_settings/sha256"
+            ]
           }
         },
         {
@@ -785,7 +879,7 @@
     },
     {
       "id": "st-migrate-legacy-approval",
-      "title": "A legacy intent approval survives 2 to 6 byte-for-byte",
+      "title": "A legacy intent approval survives 2 to 7 byte-for-byte",
       "cites": [
         "CR-S5-7"
       ],
@@ -876,7 +970,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 2,
-                "to_version": 4,
+                "to_version": 7,
                 "steps": [
                   {
                     "from": 2,
@@ -905,9 +999,21 @@
                     "name": "format-6",
                     "generation_before": 4,
                     "generation_after": 5
+                  },
+                  {
+                    "from": 6,
+                    "to": 7,
+                    "name": "format-7",
+                    "generation_before": 5,
+                    "generation_after": 6
                   }
                 ],
-                "snapshot": "/example/path"
+                "snapshot": "/example/path",
+                "admin_settings": {
+                  "path": "/example/path/admin-settings.json",
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "superseded": []
+                }
               },
               "next_step": null,
               "warnings": [],
@@ -919,7 +1025,13 @@
             },
             "bind": {
               "/data/snapshot": "migration.snapshot"
-            }
+            },
+            "templates": {
+              "/data/admin_settings/path": "{root}/admin-settings.json"
+            },
+            "ignore": [
+              "/data/admin_settings/sha256"
+            ]
           }
         },
         {
@@ -982,7 +1094,7 @@
     },
     {
       "id": "st-migrate-scoped-approval",
-      "title": "Format-2 legacy and scoped intent approvals survive 2 to 6 byte-for-byte",
+      "title": "Format-2 legacy and scoped intent approvals survive 2 to 7 byte-for-byte",
       "cites": [
         "CR-S5-7"
       ],
@@ -1183,7 +1295,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 2,
-                "to_version": 4,
+                "to_version": 7,
                 "steps": [
                   {
                     "from": 2,
@@ -1212,9 +1324,21 @@
                     "name": "format-6",
                     "generation_before": 4,
                     "generation_after": 5
+                  },
+                  {
+                    "from": 6,
+                    "to": 7,
+                    "name": "format-7",
+                    "generation_before": 5,
+                    "generation_after": 6
                   }
                 ],
-                "snapshot": "/example/path"
+                "snapshot": "/example/path",
+                "admin_settings": {
+                  "path": "/example/path/admin-settings.json",
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "superseded": []
+                }
               },
               "next_step": null,
               "warnings": [],
@@ -1226,7 +1350,13 @@
             },
             "bind": {
               "/data/snapshot": "migration.snapshot"
-            }
+            },
+            "templates": {
+              "/data/admin_settings/path": "{root}/admin-settings.json"
+            },
+            "ignore": [
+              "/data/admin_settings/sha256"
+            ]
           }
         },
         {
@@ -1637,7 +1767,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 2,
-                "to_version": 4,
+                "to_version": 7,
                 "steps": [
                   {
                     "from": 2,
@@ -1666,9 +1796,21 @@
                     "name": "format-6",
                     "generation_before": 4,
                     "generation_after": 5
+                  },
+                  {
+                    "from": 6,
+                    "to": 7,
+                    "name": "format-7",
+                    "generation_before": 5,
+                    "generation_after": 6
                   }
                 ],
-                "snapshot": "/example/path"
+                "snapshot": "/example/path",
+                "admin_settings": {
+                  "path": "/example/path/admin-settings.json",
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "superseded": []
+                }
               },
               "next_step": null,
               "warnings": [],
@@ -1680,7 +1822,13 @@
             },
             "bind": {
               "/data/snapshot": "migration.snapshot"
-            }
+            },
+            "templates": {
+              "/data/admin_settings/path": "{root}/admin-settings.json"
+            },
+            "ignore": [
+              "/data/admin_settings/sha256"
+            ]
           }
         },
         {
@@ -1690,7 +1838,7 @@
               "bucket": "storage",
               "family": "migrations",
               "where": {},
-              "count": 4
+              "count": 5
             }
           }
         },
@@ -1802,7 +1950,7 @@
     {
       "id": "st-migrate-format-4-acknowledgements",
       "setup": "format4-team",
-      "title": "Format 3 to 6 keeps each old project digest, marks it stale, keeps an outstanding delivery, reopens strictly, keeps the stale member eligible and is cleared by one acknowledgement",
+      "title": "Format 3 to 7 keeps each old project digest, marks it stale, keeps an outstanding delivery, reopens strictly, keeps the stale member eligible and is cleared by one acknowledgement",
       "cites": [
         "FR-001",
         "NFR-002",
@@ -2019,7 +2167,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 3,
-                "to_version": 6,
+                "to_version": 7,
                 "steps": [
                   {
                     "from": 3,
@@ -2041,9 +2189,21 @@
                     "name": "format-6",
                     "generation_before": 3,
                     "generation_after": 4
+                  },
+                  {
+                    "from": 6,
+                    "to": 7,
+                    "name": "format-7",
+                    "generation_before": 4,
+                    "generation_after": 5
                   }
                 ],
-                "snapshot": "/example/path"
+                "snapshot": "/example/path",
+                "admin_settings": {
+                  "path": "/example/path/admin-settings.json",
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "superseded": []
+                }
               },
               "next_step": null,
               "warnings": [],
@@ -2062,8 +2222,14 @@
               "/data/steps/1/generation_before",
               "/data/steps/1/generation_after",
               "/data/steps/2/generation_before",
-              "/data/steps/2/generation_after"
-            ]
+              "/data/steps/2/generation_after",
+              "/data/steps/3/generation_before",
+              "/data/steps/3/generation_after",
+              "/data/admin_settings/sha256"
+            ],
+            "templates": {
+              "/data/admin_settings/path": "{root}/admin-settings.json"
+            }
           }
         },
         {
@@ -2400,13 +2566,19 @@
               }
             },
             "vars": {
-              "/scope/session": "worker.session",
+              "/scope/session": "worker.session"
+            },
+            "bind": {
+              "/data/digest": "cut.digest"
+            },
+            "differs": {
               "/data/digest": "worker.digest"
             },
             "templates": {
-              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest {worker.digest}"
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest {cut.digest}"
             }
-          }
+          },
+          "note": "The project digest no longer covers timers and limits (D112), so the one to acknowledge is not the one the format-4 server gave."
         },
         {
           "http": {
@@ -2425,7 +2597,7 @@
           },
           "request_schema": "urn:agent-bus:contract:op.governance.acknowledge.request:1",
           "subst": {
-            "/http/body/digest": "worker.digest"
+            "/http/body/digest": "cut.digest"
           },
           "expect": {
             "status": 200,
@@ -2450,7 +2622,7 @@
               "/data/acknowledged_at"
             ],
             "vars": {
-              "/data/digest": "worker.digest"
+              "/data/digest": "cut.digest"
             }
           }
         },
@@ -3061,7 +3233,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 4,
-                "to_version": 6,
+                "to_version": 7,
                 "steps": [
                   {
                     "from": 4,
@@ -3076,9 +3248,21 @@
                     "name": "format-6",
                     "generation_before": 2,
                     "generation_after": 3
+                  },
+                  {
+                    "from": 6,
+                    "to": 7,
+                    "name": "format-7",
+                    "generation_before": 3,
+                    "generation_after": 4
                   }
                 ],
-                "snapshot": "/example/path"
+                "snapshot": "/example/path",
+                "admin_settings": {
+                  "path": "/example/path/admin-settings.json",
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "superseded": []
+                }
               },
               "next_step": null,
               "warnings": [],
@@ -3095,8 +3279,14 @@
             "ignore": [
               "/data/steps/0/generation_after",
               "/data/steps/1/generation_before",
-              "/data/steps/1/generation_after"
-            ]
+              "/data/steps/1/generation_after",
+              "/data/steps/2/generation_before",
+              "/data/steps/2/generation_after",
+              "/data/admin_settings/sha256"
+            ],
+            "templates": {
+              "/data/admin_settings/path": "{root}/admin-settings.json"
+            }
           }
         },
         {
@@ -3777,7 +3967,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 4,
-                "to_version": 6,
+                "to_version": 7,
                 "steps": [
                   {
                     "from": 4,
@@ -3792,9 +3982,21 @@
                     "name": "format-6",
                     "generation_before": 2,
                     "generation_after": 3
+                  },
+                  {
+                    "from": 6,
+                    "to": 7,
+                    "name": "format-7",
+                    "generation_before": 3,
+                    "generation_after": 4
                   }
                 ],
-                "snapshot": "/example/path"
+                "snapshot": "/example/path",
+                "admin_settings": {
+                  "path": "/example/path/admin-settings.json",
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "superseded": []
+                }
               },
               "next_step": null,
               "warnings": [],
@@ -3811,8 +4013,14 @@
               "/data/steps/0/generation_before",
               "/data/steps/0/generation_after",
               "/data/steps/1/generation_before",
-              "/data/steps/1/generation_after"
-            ]
+              "/data/steps/1/generation_after",
+              "/data/steps/2/generation_before",
+              "/data/steps/2/generation_after",
+              "/data/admin_settings/sha256"
+            ],
+            "templates": {
+              "/data/admin_settings/path": "{root}/admin-settings.json"
+            }
           }
         },
         {

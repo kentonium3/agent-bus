@@ -60,7 +60,7 @@ func TestInvalidApprovalFirstContact(t *testing.T) {
 			s.deps.LeadHook = &fakeLeadHook{LeadArrivedFunc: func(*storage.Tx, string, string, time.Time) error { return nil }}
 			mustView(t, store, func(tx *storage.Tx) error {
 				r := readIntent(t, s, tx, id)
-				occupied, err := s.occupiedSlots(tx)
+				occupied, err := s.occupancies(tx, "", tx.Now())
 				if err == nil && (r.State != intentAck || !r.workspaceMapped() || r.Session != nil ||
 					r.PresentedDigest == nil || *r.PresentedDigest != exampleJoinHash || len(occupied) != 0) {
 					t.Fatalf("fixture must be ready to mint except for approval scope: intent=%+v slots=%v", r, occupied)
@@ -86,7 +86,7 @@ func TestInvalidApprovalFirstContact(t *testing.T) {
 			assertApprovalWait(t, s, store, id, choices)
 			mustView(t, store, func(tx *storage.Tx) error {
 				r := readIntent(t, s, tx, id)
-				occupied, err := s.occupiedSlots(tx)
+				occupied, err := s.occupancies(tx, "", tx.Now())
 				if err == nil && (len(occupied) != 0 || r.Approval == nil || *r.Approval != approval.ID || approval.State != "approved") {
 					t.Fatalf("recovery changed the grant or created a session: approval=%+v intent=%+v slots=%v", approval, r, occupied)
 				}

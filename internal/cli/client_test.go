@@ -18,6 +18,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -460,6 +461,78 @@ func TestPrivateHandoverCommands(t *testing.T) {
 			if cmd.operation == operation {
 				t.Errorf("%s is publicly enumerated", operation)
 			}
+		}
+	}
+}
+
+// Risk: the CLI discards a server refusal it does not know, so the operator
+// sees response_invalid instead of the members to remove or the condition to
+// clear. The two local settings codes are never sent by the server and stay
+// out of the accepted set.
+func TestAcceptReplyKeepsAdminSettingsServerCodes(t *testing.T) {
+	for _, tc := range []struct {
+		operation string
+		status    int
+		refusal   *contract.Refusal
+	}{
+		{"governance.plan", 400, contract.Refuse(contract.CodeAdminSettingInExport).WithData(map[string]any{"members": []string{"/export/expiry"}, "required_version": 3})},
+		{"commitment.create", 409, contract.Refuse(contract.CodeRoleOwnerAmbiguous).WithData(map[string]any{"limit_not_one": map[string]int{"limit": 3}})},
+	} {
+		t.Run(string(tc.refusal.Code), func(t *testing.T) {
+			cmd, ok := commandFor(tc.operation)
+			if !ok {
+				t.Fatal("no such command")
+			}
+			body := contract.RefusalEnvelope(tc.operation, tc.refusal)
+			reply, err := acceptReply(cmd, transportReply{outcome: completeReply, status: tc.status, body: body})
+			if err != nil || reply.Code != tc.refusal.Code || !bytes.Equal(reply.Raw, body) {
+				t.Fatalf("server refusal was not kept: %v", err)
+			}
+		})
+	}
+	for _, local := range []contract.Code{contract.CodeAdminSettingsInvalid, contract.CodeAdminSettingsMissing} {
+		if slices.Contains(responseCodes, string(local)) {
+			t.Errorf("%s is local and must not be an accepted server code", local)
+		}
+	}
+}
+
+// Risk: the admin's `controller snapshot` fails on every cut-over store, or
+// reports success for a reply whose manifest breaks the format rule: settings
+// from format 7 and none below it, a 64-character lowercase digest, a size
+// that is not negative.
+func TestSnapshotReplyBindsSettingsFromFormat7(t *testing.T) {
+	cmd, _ := commandFor("controller.snapshot")
+	digest := strings.Repeat("0a", 32)
+	for _, tc := range []struct {
+		name     string
+		format   int
+		settings any
+		ok       bool
+	}{
+		{"format 7 with settings", 7, map[string]any{"sha256": digest, "size": 0}, true},
+		{"format 6 without settings", 6, nil, true},
+		{"format 7 without settings", 7, nil, false},
+		{"format 6 with settings", 6, map[string]any{"sha256": digest, "size": 2}, false},
+		{"no size", 7, map[string]any{"sha256": digest}, false},
+		{"negative size", 7, map[string]any{"sha256": digest, "size": -1}, false},
+		{"short digest", 7, map[string]any{"sha256": digest[:62], "size": 2}, false},
+		{"uppercase digest", 7, map[string]any{"sha256": strings.ToUpper(digest), "size": 2}, false},
+		{"extra member", 7, map[string]any{"sha256": digest, "size": 2, "path": "x"}, false},
+	} {
+		manifest := map[string]any{"format_version": tc.format, "generation": 1, "last_sequence": 0, "sha256": strings.Repeat("0", 64),
+			"taken_at": "2000-01-01T00:00:00.000Z", "hat": "example-hat", "origin": "https://bus.example.test:8443"}
+		if tc.settings != nil {
+			manifest["admin_settings"] = tc.settings
+		}
+		_, err := acceptReply(cmd, transportReply{status: 200, body: jsonValue(map[string]any{
+			"schema_version": 1, "operation": "controller.snapshot", "status": "ok", "code": "ok", "message": "The operation completed.",
+			"data":      map[string]any{"snapshot": "store-f7-g1-000000000000.db", "manifest": manifest},
+			"next_step": nil, "warnings": []any{}, "exclusions": []any{},
+		})})
+		refusal, refused := errors.AsType[*contract.Refusal](err)
+		if tc.ok && err != nil || !tc.ok && (!refused || refusal.Code != contract.CodeResponseInvalid) {
+			t.Errorf("%s: acceptReply returned %v", tc.name, err)
 		}
 	}
 }

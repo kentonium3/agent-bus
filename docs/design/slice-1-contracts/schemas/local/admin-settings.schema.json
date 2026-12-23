@@ -1,0 +1,188 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:local.admin-settings:1",
+  "title": "Bus root admin settings file <root>/admin-settings.json (owner-only), version 1",
+  "description": "Every setting is optional. A project's value is its own entry, else defaults, else the built-in. hat must also equal the hat in endpoint.json, which a schema cannot check.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "hat": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "defaults": {
+      "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/timers"
+    },
+    "projects": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+      },
+      "additionalProperties": {
+        "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/project"
+      }
+    },
+    "program_floors": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "urn:agent-bus:contract:common:1#/$defs/program_id"
+      },
+      "additionalProperties": {
+        "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/floors"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "hat"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "short_timer": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3600
+    },
+    "long_timer": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 31536000
+    },
+    "windows": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+    },
+    "timers": {
+      "type": "object",
+      "properties": {
+        "session_lease_seconds": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/long_timer"
+        },
+        "heartbeat_seconds": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/short_timer"
+        },
+        "observation_interval_seconds": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/short_timer"
+        },
+        "handover_lease_seconds": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/long_timer"
+        },
+        "join_intent_seconds": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/long_timer"
+        },
+        "launch_join_seconds": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/long_timer"
+        },
+        "retirement_seconds": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/long_timer"
+        },
+        "stall_not_begun_seconds": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/long_timer"
+        },
+        "stall_inactive_seconds": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/long_timer"
+        },
+        "commitment_window_seconds": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/long_timer"
+        },
+        "commitment_unresponsive_windows": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/windows"
+        },
+        "commitment_abandoned_seconds": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/long_timer"
+        },
+        "commitment_away_limit_seconds": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/long_timer"
+        },
+        "lead_absent_seconds": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/long_timer"
+        }
+      },
+      "additionalProperties": false
+    },
+    "project": {
+      "type": "object",
+      "properties": {
+        "session_lease_seconds": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/long_timer"
+        },
+        "heartbeat_seconds": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/short_timer"
+        },
+        "observation_interval_seconds": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/short_timer"
+        },
+        "handover_lease_seconds": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/long_timer"
+        },
+        "join_intent_seconds": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/long_timer"
+        },
+        "launch_join_seconds": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/long_timer"
+        },
+        "retirement_seconds": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/long_timer"
+        },
+        "stall_not_begun_seconds": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/long_timer"
+        },
+        "stall_inactive_seconds": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/long_timer"
+        },
+        "commitment_window_seconds": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/long_timer"
+        },
+        "commitment_unresponsive_windows": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/windows"
+        },
+        "commitment_abandoned_seconds": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/long_timer"
+        },
+        "commitment_away_limit_seconds": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/long_timer"
+        },
+        "lead_absent_seconds": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/long_timer"
+        },
+        "role_limits": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+          },
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64
+          }
+        },
+        "role_capacity": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+          },
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 64
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "floors": {
+      "type": "object",
+      "properties": {
+        "commitment_unresponsive_windows": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/windows"
+        },
+        "lead_absent_seconds": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/long_timer"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

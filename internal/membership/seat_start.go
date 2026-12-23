@@ -92,12 +92,18 @@ func (s *Service) startSeatWithAdmission(c *op.Call, admitted bool) (contract.Re
 		command := fmt.Sprintf("agent-bus session join --conversation %s --project %s --role %s", contract.NewConversationRef(), r.Project, r.Role)
 		return contract.Result{}, seatChoice(r.ID, wait, &command, "Join interactively; this role needs operator approval per conversation", "agent")
 	}
-	open, err := s.seatSlot(c.Tx, r, role.Limit, resume.ID != "")
-	if err != nil {
-		return contract.Result{}, err
-	}
-	if !open {
-		return contract.Result{}, seatChoice(r.ID, wait, nil, "", "")
+	// A resume brings back a session that already holds its slot. A new
+	// conversation adds a holder and is compared.
+	if resume.ID == "" {
+		room, err := s.roleOccupancy(c.Tx, core.IntentScope{Project: r.Project, Role: r.Role}, r.ID, c.Now)
+		if err != nil {
+			return contract.Result{}, err
+		}
+		if !room.open() {
+			data := room.data()
+			data["seat"], data["choices"] = r.ID, []intentChoice{wait}
+			return contract.Result{}, contract.Refuse(contract.CodeChoiceRequired).WithData(data)
+		}
 	}
 	if c.CheckOnly {
 		command := "agent-bus start --seat " + r.ID + " --" + body.Mode
@@ -155,26 +161,6 @@ func seatChoice(id string, wait intentChoice, command *string, label, approver s
 		wait.Number++
 	}
 	return contract.Refuse(contract.CodeChoiceRequired).WithData(map[string]any{"seat": id, "choices": append(choices, wait)})
-}
-
-func (s *Service) seatSlot(tx *storage.Tx, seat seatRecord, limit int, reclaim bool) (bool, error) {
-	occupied, err := s.occupiedSlots(tx)
-	if err != nil {
-		return false, err
-	}
-	count := occupied[core.IntentScope{Project: seat.Project, Role: seat.Role}]
-	if reclaim {
-		count--
-	}
-	err = s.scanSeats(tx, func(other seatRecord) error {
-		if other.ID != seat.ID && other.Project == seat.Project && other.Role == seat.Role && other.BoundSession == nil {
-			if other.Reservation != nil && other.Reservation.Mode == "new" {
-				count++
-			}
-		}
-		return nil
-	})
-	return count < limit, err
 }
 
 func (s *Service) seatLaunchResult(c *op.Call, r seatRecord, launch *seatLaunchView, code contract.Code) (contract.Result, error) {

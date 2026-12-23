@@ -532,6 +532,131 @@ func hostedAgentFixture(t *testing.T, local *Local, handle, proof, challenge, th
 	}
 }
 
+// Risk (FR-020): the instructions change between a hosted attach's join and
+// its acknowledgement, in either order, and the attach exits: its handle is
+// spent, so the seat never starts. Or it acknowledges the replacement without
+// showing it, reads again without end, sends its proof anywhere but the read,
+// or reports readiness on the interval of the instructions it joined with
+// when the confirmation carries the current one.
+func TestHostedAttachReadsChangedInstructionsOnce(t *testing.T) {
+	const thread, status = "example-thread", "agent-bus seat status --seat example-seat"
+	for _, test := range []struct {
+		name   string
+		code   contract.Code
+		twice  bool
+		finish int
+		resume bool
+		unread bool
+	}{
+		{"old digest", contract.CodeChoiceRequired, false, 6, false, false},
+		{"replaced digest", contract.CodeStateConflict, false, 6, false, false},
+		{"second change", contract.CodeStateConflict, true, 4, false, false},
+		// A resume's read goes out with the retained session's bearer. What
+		// the client does with the acknowledgement of a pending resume is
+		// not this test's: it stops at that request.
+		{"pending resume", contract.CodeChoiceRequired, false, 4, true, false},
+		{"read refused", contract.CodeStateConflict, true, 3, false, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			handle, proof, challenge := strings.Repeat("H", 43), strings.Repeat("P", 43), strings.Repeat("C", 43)
+			session := wpSessionView(wpSession, "idle")
+			refused := func() (int, []byte) {
+				refusal := contract.Refuse(test.code).WithCommand(status)
+				if test.code == contract.CodeChoiceRequired {
+					refusal = refusal.WithData(map[string]any{"choices": []any{}, "intent": core.IntentView{ID: wpIntent, State: "awaiting_acknowledgement"}})
+				}
+				return 409, contract.RefusalEnvelope("governance.acknowledge", refusal)
+			}
+			step, ready, hash, bearer := 0, false, "", "Bearer example-base"
+			if test.resume {
+				bearer = "Bearer example-retained"
+			}
+			f := wpFake(t, func(req *http.Request) (int, []byte) {
+				if req.URL.Path == "/v1/seat/status" {
+					return 200, wpOK("seat.status", map[string]any{"seat": map[string]any{"id": "example-seat", "backend": "hosted",
+						"provider": "codex", "state": "starting", "hold_epoch": 3, "reservation": map[string]any{"launch_id": evidenceLaunch,
+							"conversation_ref": wpConversation, "mode": "resume", "dispatch": "outstanding",
+							"join_deadline": contract.FormatTime(time.Now().Add(time.Minute))}}})
+				}
+				step++
+				body := wpBody(t, req)
+				if (body["launch_proof"] != nil) != (step == 3 || step == 5) || step > 1 && body["attach_handle"] != nil {
+					t.Fatalf("step %d sent the proof or the handle where it does not belong", step)
+				}
+				switch step {
+				case 1:
+					hash = fieldString(body, "bearer_sha256")
+					return 200, wpOK("session.join", hostedPendingJoin(proof))
+				case 2:
+					return refused()
+				case 3:
+					if test.unread {
+						return 409, contract.RefusalEnvelope("session.join", contract.Refuse(contract.CodeStateConflict).WithCommand(status))
+					}
+					if req.URL.Path != "/v1/session/join" || req.Header.Get("Authorization") != bearer ||
+						fieldString(body, "launch_proof") != proof || fieldString(body, "launch_id") != evidenceLaunch ||
+						fieldString(body, "from_intent") != wpIntent || fieldString(body, "bearer_sha256") != hash || body["workspace_ref"] != nil {
+						t.Fatal("the second read did not name the pending intent with the saved proof and the same bearer")
+					}
+					data := hostedPendingJoin("")
+					policy := data["policy"].(map[string]any)
+					policy["digest"] = strings.Repeat("b", 64)
+					policy["policy"].(map[string]any)["role"].(map[string]any)["instructions"] = "replacement"
+					return 200, wpOK("session.join", data)
+				case 4:
+					output, err := os.ReadFile(os.Stderr.Name())
+					if req.URL.Path != "/v1/governance/acknowledge" || fieldString(body, "digest") != strings.Repeat("b", 64) ||
+						err != nil || !bytes.Contains(output, []byte("> replacement\n")) {
+						t.Fatal("the replacement was not shown before its digest was acknowledged")
+					}
+					if test.twice {
+						return refused()
+					}
+					return 200, wpOK("governance.acknowledge", wpAckResult(session))
+				case 5:
+					data := wpJoinResult("joined", nil, &session, nil)
+					data["readiness_challenge"] = challenge
+					data["expiry"] = core.Expiry{SessionLeaseSeconds: 90, HeartbeatSeconds: 5, RetirementSeconds: 120,
+						ObservationIntervalSeconds: 25, HandoverLeaseSeconds: 30, JoinIntentSeconds: 60, LaunchJoinSeconds: 30, StallNotBegunSeconds: 60}
+					return 200, wpOK("session.join", data)
+				case 6:
+					if string(body["interval_seconds"]) != "25" {
+						t.Fatalf("readiness reported interval %s, want the confirmation's 25", body["interval_seconds"])
+					}
+					ready = true
+					return 200, wpOK("observation.report", map[string]any{"observation": map[string]any{"id": "o-" + strings.ToLower(rand.Text()), "applied": true}, "readiness": nil})
+				}
+				t.Fatal("attach sent a request after it had finished")
+				return 0, nil
+			})
+			wpSetBase(t, f.local, false)
+			if test.resume {
+				if err := f.local.mutateBearers(func(st *bearerStore) (bool, error) {
+					st.Sessions = []sessionEntry{{wpConversation, wpSession, "project", "worker", "example-retained", "example-seat"}}
+					return true, nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			original := readDial
+			readDial = writeDial
+			t.Cleanup(func() { readDial = original })
+			t.Setenv("T3CODE_THREAD_ID", thread)
+			exit, output := runHostedAttachForAudit(t, handle, nil)
+			if test.resume && step == test.finish {
+				return
+			}
+			if step != test.finish || ready == test.twice || (exit == 0) == test.twice {
+				t.Fatalf("exit %d after %d requests (ready %t): %s", exit, step, ready, output)
+			}
+			if test.twice && !bytes.Contains(output, []byte(`"command":"`+status+`"`)) {
+				t.Fatalf("the refusal of a second change names no command: %s", output)
+			}
+			wpAssertRedacted(t, output, "", proof, handle, challenge)
+		})
+	}
+}
+
 func TestHostedTurnJournalReopen(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "launch.journal")
 	create := &hostedCreate{"create", "thread", "environment", strings.Repeat("a", 64), strings.Repeat("b", 64)}

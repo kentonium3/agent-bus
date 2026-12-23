@@ -104,7 +104,8 @@ type Expiry struct {
 	JoinIntentSeconds          int `json:"join_intent_seconds"`
 	LaunchJoinSeconds          int `json:"launch_join_seconds"`
 	StallNotBegunSeconds       int `json:"stall_not_begun_seconds"`
-	// Commitment thresholds: zero means unset, and manager applies the default.
+	// The optional members are presented only when the admin settings file
+	// sets them. Governance's Expiry read fills every member.
 	CommitmentWindowSeconds       int `json:"commitment_window_seconds,omitempty"`
 	CommitmentUnresponsiveWindows int `json:"commitment_unresponsive_windows,omitempty"`
 	CommitmentAbandonedSeconds    int `json:"commitment_abandoned_seconds,omitempty"`
@@ -116,14 +117,6 @@ type Expiry struct {
 type ProgramFloors struct {
 	UnresponsiveWindows int `json:"commitment_unresponsive_windows,omitempty"`
 	LeadAbsentSeconds   int `json:"lead_absent_seconds,omitempty"`
-}
-
-// ExpirySeconds selects a policy override when the caller may use it.
-func ExpirySeconds(value, fallback int, override bool) int {
-	if override {
-		return value
-	}
-	return fallback
 }
 
 type ApprovalView struct {
@@ -283,14 +276,6 @@ type SeatReport struct {
 	Dispatch  *string `json:"dispatch"`
 	Process   *string `json:"process"`
 	Applied   bool    `json:"applied"`
-}
-
-// InactiveSeconds supplies the default even when an existing policy omits the member.
-func InactiveSeconds(e Expiry, found bool) int {
-	if !found || e.StallInactiveSeconds == 0 {
-		return 3600
-	}
-	return e.StallInactiveSeconds
 }
 
 // conversationOption renders --conversation for a command the bus returns

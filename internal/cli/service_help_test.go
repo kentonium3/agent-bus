@@ -41,13 +41,13 @@ func TestServiceHelp(t *testing.T) {
 		})
 	}
 	var stdout bytes.Buffer
-	if exit := Main([]string{"--help"}, nil, &stdout, io.Discard); exit != 0 {
-		t.Fatalf("top-level help exit = %d", exit)
+	if exit := Main([]string{"--help", "admin"}, nil, &stdout, io.Discard); exit != 0 {
+		t.Fatalf("admin help exit = %d", exit)
 	}
 	lines := strings.Split(stdout.String(), "\n")
 	for _, path := range []string{"  controller start", "  controller stop"} {
 		if !slices.Contains(lines, path) {
-			t.Errorf("top-level help omits %q", path)
+			t.Errorf("admin help omits %q", path)
 		}
 	}
 }

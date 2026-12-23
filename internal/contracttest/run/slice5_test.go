@@ -183,6 +183,76 @@ func TestSlice5SnapshotInspect(t *testing.T) {
 	}
 }
 
+// Risk: the runner accepts a format 7 snapshot named for its store alone, or
+// one whose settings file is missing, shared, or not the declared bytes, so a
+// candidate that drops either still passes every snapshot vector.
+func TestSlice5SnapshotInspectChecksNameAndSettingsFile(t *testing.T) {
+	x := slice5Executor(t)
+	x.schemas = newSchemaCheck(slice5Package(t, "slice-5-contracts"))
+	dir := filepath.Join(x.vars.storedString("root"), "snapshots")
+	if err := platform.CreateOwnerOnlyDir(dir); err != nil {
+		t.Fatal(err)
+	}
+	data, stored := []byte("snapshot contents"), []byte("{}")
+	digest, settings := fmt.Sprintf("%x", sha256.Sum256(data)), fmt.Sprintf("%x", sha256.Sum256(stored))
+	manifest := fmt.Sprintf(`{"format_version":7,"generation":3,"last_sequence":7,"sha256":%q,"taken_at":"2000-01-01T00:00:00.000Z","hat":"example","origin":"https://bus.example.test:8443","admin_settings":{"sha256":%q,"size":2}}`, digest, settings)
+	both := fmt.Sprintf("%x", sha256.Sum256([]byte(digest+"\n"+settings)))[:12]
+	member := filepath.Join(dir, "admin-settings-"+settings+".json")
+	inspect := func(key string) error {
+		t.Helper()
+		name := "store-f7-g3-" + key + ".db"
+		for file, content := range map[string][]byte{name: data, name + ".manifest.json": []byte(manifest)} {
+			if err := platform.WriteAtomic(filepath.Join(dir, file), content, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_ = x.bind("selected", name)
+		return runSlice5Step(t, x, fmt.Sprintf(`{"harness":{"action":"snapshot_inspect","args":{"snapshot":"selected","expect_manifest":%s,"into":"inspected"}}}`, manifest))
+	}
+	// An owner-only file is published as the product does, so that it is
+	// owner-only on every OS. Only the shared case uses a plain write.
+	write := func(content []byte, mode os.FileMode) {
+		t.Helper()
+		_ = os.Remove(member)
+		var err error
+		if mode == 0600 {
+			err = platform.WriteAtomic(member, content, mode)
+		} else {
+			err = os.WriteFile(member, content, mode)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(stored, 0600)
+	if err := inspect(both); err != nil {
+		t.Fatalf("a complete snapshot was refused: %v", err)
+	}
+	if got, _ := x.vars.Lookup("inspected.sha256_12"); got.V != both {
+		t.Fatalf("bound %v, want the 12 characters in the name", got.V)
+	}
+	if err := inspect(digest[:12]); err == nil || !strings.Contains(err.Error(), "basename differs") {
+		t.Fatalf("name for the store alone: %v", err)
+	}
+	for name, damage := range map[string]func(){
+		"other bytes of the same size": func() { write([]byte("[]"), 0600) },
+		"a longer file":                func() { write([]byte("{} "), 0600) },
+		"a shared file":                func() { write(stored, 0644) },
+		"no file":                      func() { _ = os.Remove(member) },
+	} {
+		damage()
+		if err := inspect(both); err == nil || !strings.Contains(err.Error(), "settings") {
+			t.Errorf("%s: snapshot_inspect returned %v, want a settings failure", name, err)
+		}
+	}
+	// Only the declared size differs: the bytes, their digest and the name stay.
+	write(stored, 0600)
+	manifest = strings.Replace(manifest, `"size":2`, `"size":3`, 1)
+	if err := inspect(both); err == nil || !strings.Contains(err.Error(), "settings") {
+		t.Errorf("another declared size: snapshot_inspect returned %v, want a settings failure", err)
+	}
+}
+
 func TestSlice5FileInspect(t *testing.T) {
 	x := slice5Executor(t)
 	dir := x.vars.storedString("root")

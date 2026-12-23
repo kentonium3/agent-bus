@@ -2,6 +2,7 @@ package install
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"encoding/pem"
@@ -13,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -21,6 +23,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
+	"github.com/kentonium3/agent-bus/internal/adminsettings/settingstest"
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
@@ -38,6 +42,7 @@ const (
 
 type controllerFixture struct {
 	root, bus, name, exe, config   string
+	origin                         string
 	state                          service.State
 	registered, enabled            bool
 	unavailable, leaveRun          bool
@@ -63,7 +68,9 @@ func newControllerFixture(t *testing.T, installed bool) *controllerFixture {
 
 func newControllerServiceFixture(t *testing.T, installed bool) *controllerFixture {
 	t.Helper()
-	f := &controllerFixture{root: tempInstallRoot(t), bus: applyStore(t, 3), config: t.TempDir(), state: service.Absent}
+	// A start needs a store at this binary's format and a valid settings file.
+	f := &controllerFixture{root: tempInstallRoot(t), bus: applyStore(t, storage.CurrentFormat), config: t.TempDir(), state: service.Absent}
+	settingstest.Write(t, f.bus, adminsettings.File{})
 	if installed {
 		useApplyChild(t, applyFixtureChild)
 		opts, _ := rollbackApplyOptions(t, f.root, "", "1.0.0", 3)
@@ -77,6 +84,8 @@ func newControllerServiceFixture(t *testing.T, installed bool) *controllerFixtur
 	f.exe = filepath.Join(f.root, currentPointer, installedBinaryName())
 	f.opts = map[string]string{"install-root": f.root, "root": f.bus, "wait-seconds": "1"}
 	f.endpoint(t)
+	// A running controller holds the store and answers for its format.
+	f.live(t, storage.CurrentFormat)
 	return f
 }
 
@@ -751,4 +760,307 @@ func TestControllerStartRefusesWhileApplyOwnsLock(t *testing.T) {
 	if got.Code != contract.CodeOK {
 		t.Fatal("apply did not finish after start refused")
 	}
+}
+
+// Risk: a restart stops a working controller and the new one then refuses its
+// settings file, leaving the bus down (FR-003, SC-005; quickstart step 3).
+// Start validates before any service action: a restart and a changed service
+// definition both leave the running controller untouched, and each refusal
+// carries the exact repair command. A store that needs the migration is
+// refused first.
+func TestControllerStartValidatesSettingsBeforeItStops(t *testing.T) {
+	f := newControllerFixture(t, true)
+	f.start = f.startRun(t, servicePriorRun)
+	_, err := controllerStart(t.Context(), f.opts, nil)
+	maintenanceOK(t, err)
+	valid := snapshot(t, adminsettings.Path(f.bus)).data
+	rec, err := service.ReadRecord(f.root, f.name)
+	maintenanceOK(t, err)
+	changed := *rec
+	changed.ContentSHA256 = strings.Repeat("f", 64)
+
+	refused := func(code contract.Code, command string) *contract.Refusal {
+		t.Helper()
+		for _, path := range []string{"restart", "changed definition"} {
+			delete(f.opts, "restart")
+			maintenanceOK(t, service.WriteRecord(f.root, *rec))
+			if path == "restart" {
+				f.opts["restart"] = "true"
+			} else {
+				maintenanceOK(t, service.WriteRecord(f.root, changed))
+			}
+			f.mutations, f.calls = nil, 0
+			_, err := controllerStart(t.Context(), f.opts, nil)
+			refusal := assertReleaseRefusal(t, err, code)
+			if refusal.Command != command || contract.ExitCode(code) != 2 {
+				t.Fatalf("%s: command %q, want %q", path, refusal.Command, command)
+			}
+			if len(f.mutations) != 0 || f.state != service.Active {
+				t.Fatalf("%s: a refused start changed the service: %v", path, f.mutations)
+			}
+			validateControllerServiceResponse(t, "start", contract.RefusalEnvelope("controller.start", refusal))
+			if path == "changed definition" {
+				return refusal
+			}
+		}
+		return nil
+	}
+
+	maintenanceOK(t, adminsettings.Replace(f.bus, []byte(`{"schema_version":1,"hat":"example","defaults":{"session_lease_seconds":0}}`)))
+	refusal := refused(contract.CodeAdminSettingsInvalid, "agent-bus controller settings check --root "+f.bus)
+	if failures := refusal.Data.(map[string]any)["failures"].([]adminsettings.Failure); len(failures) != 1 || failures[0].Pointer != "/defaults/session_lease_seconds" {
+		t.Errorf("failures = %+v", failures)
+	}
+
+	if runtime.GOOS != "windows" {
+		maintenanceOK(t, adminsettings.Replace(f.bus, valid))
+		maintenanceOK(t, os.Chmod(adminsettings.Path(f.bus), 0644))
+		refused(contract.CodeAdminSettingsInvalid, "chmod 600 "+adminsettings.Path(f.bus))
+	}
+
+	maintenanceOK(t, os.Remove(adminsettings.Path(f.bus)))
+	refused(contract.CodeAdminSettingsMissing, "agent-bus controller settings init --root "+f.bus)
+
+	// With the file back the same restart goes through.
+	maintenanceOK(t, adminsettings.Replace(f.bus, valid))
+	maintenanceOK(t, service.WriteRecord(f.root, *rec))
+	f.opts["restart"] = "true"
+	f.mutations = nil
+	f.start = f.startRun(t, serviceNextRun)
+	got, err := controllerStart(t.Context(), f.opts, nil)
+	maintenanceOK(t, err)
+	if got.Code != contract.CodeOK || !slices.Equal(f.mutations, []string{"disable", "stop", "enable", "start"}) {
+		t.Fatalf("restart on a valid file = %s, %v", got.Code, f.mutations)
+	}
+}
+
+// Risk: start registers a service over a store that still needs the
+// migration, and the refusal reaches only the service log. The store's format
+// is checked before the settings file, so the refusal is not a missing file.
+func TestControllerStartRefusesAStoreThatNeedsTheMigration(t *testing.T) {
+	f := newControllerFixture(t, true)
+	maintenanceOK(t, os.Remove(adminsettings.Path(f.bus)))
+	editApplyStoreMeta(t, f.bus, func(meta *storage.Meta) { meta.FormatVersion = 2 })
+	_, err := controllerStart(t.Context(), f.opts, nil)
+	refusal := assertReleaseRefusal(t, err, contract.CodeMigrationRequired)
+	if refusal.Command != "agent-bus controller migrate --root "+f.bus || !reflect.DeepEqual(refusal.Data, map[string]any{"from_version": 2}) ||
+		len(f.mutations) != 0 {
+		t.Fatalf("start over an old store = %+v, changed %v", refusal, f.mutations)
+	}
+	validateControllerServiceResponse(t, "start", contract.RefusalEnvelope("controller.start", refusal))
+}
+
+// live makes the fixture's running controller answer the format probe with
+// the given store format; format 0 makes the probe fail. No client profile
+// and no credential is read.
+func (f *controllerFixture) live(t *testing.T, format int) {
+	t.Helper()
+	useRootStatus(t, f.bus, format)
+}
+
+func useRootStatus(t *testing.T, bus string, format int) {
+	t.Helper()
+	prior := probeRootStatus
+	probeRootStatus = func(ctx context.Context, root string) (int, string, string, error) {
+		if root != bus {
+			return prior(ctx, root)
+		}
+		if format == 0 {
+			return 0, "", "", contract.Refuse(contract.CodeCredentialMissing)
+		}
+		return format, "example", "", nil
+	}
+	t.Cleanup(func() { probeRootStatus = prior })
+}
+
+// Risk: a restart stops a running controller whose store this binary cannot
+// open, and the replacement then refuses to start: the bus is down until the
+// admin migrates. The store is held, so its format is asked of the running
+// controller before anything is stopped. An older format is refused with the
+// migrate command, and a format that cannot be established is refused busy;
+// either way the controller keeps running.
+func TestControllerRestartEstablishesTheRunningStoreFormat(t *testing.T) {
+	f := newControllerFixture(t, true)
+	f.start = f.startRun(t, servicePriorRun)
+	_, err := controllerStart(t.Context(), f.opts, nil)
+	maintenanceOK(t, err)
+	f.opts["restart"] = "true"
+
+	f.mutations = nil
+	f.live(t, storage.CurrentFormat-1)
+	_, err = controllerStart(t.Context(), f.opts, nil)
+	refusal := assertReleaseRefusal(t, err, contract.CodeMigrationRequired)
+	if refusal.Command != "agent-bus controller migrate --root "+f.bus || len(f.mutations) != 0 || f.state != service.Active {
+		t.Fatalf("restart over an old running store: command %q, mutations %v", refusal.Command, f.mutations)
+	}
+	validateControllerServiceResponse(t, "start", contract.RefusalEnvelope("controller.start", refusal))
+
+	// No answer: busy, with the way out. A stop frees the store, and the
+	// start that follows reads the format from the file.
+	f.live(t, 0)
+	envelopeCommand := func(refusal *contract.Refusal) string {
+		t.Helper()
+		raw := contract.RefusalEnvelope("controller.start", refusal)
+		validateControllerServiceResponse(t, "start", raw)
+		var envelope struct {
+			NextStep struct{ Command *string } `json:"next_step"`
+		}
+		maintenanceOK(t, json.Unmarshal(raw, &envelope))
+		return *cmp.Or(envelope.NextStep.Command, new(string))
+	}
+	_, err = controllerStart(t.Context(), f.opts, nil)
+	refusal = assertReleaseRefusal(t, err, contract.CodeBusy)
+	if len(f.mutations) != 0 || f.state != service.Active {
+		t.Fatalf("restart with no answer about the format stopped the controller: %v", f.mutations)
+	}
+	// The command names the root and the install root as given.
+	if want := formatUnknown(f.bus, f.opts["install-root"], "controller", "start"); !reflect.DeepEqual(refusal, want) {
+		t.Fatalf("busy = %+v, want %+v", refusal, want)
+	}
+	envelopeCommand(refusal)
+
+	// The exact line, at roots short enough for next_step.command.
+	for _, tc := range []struct{ root, install, want string }{
+		{"/srv/bus", "", "agent-bus controller stop --root /srv/bus && agent-bus controller start --root /srv/bus"},
+		{"/srv/my bus", "/opt/agent bus", "agent-bus controller stop --root '/srv/my bus' --install-root '/opt/agent bus' && " +
+			"agent-bus controller start --root '/srv/my bus' --install-root '/opt/agent bus'"},
+	} {
+		refusal := formatUnknown(tc.root, tc.install, "controller", "start")
+		if refusal.Code != contract.CodeBusy || refusal.Command != tc.want || envelopeCommand(refusal) != tc.want {
+			t.Errorf("way out for %q = %q, want %q", tc.root, refusal.Command, tc.want)
+		}
+	}
+	// A line too long for next_step.command is left out.
+	if long := formatUnknown(filepath.Join("/srv", strings.Repeat("a", 150)), "", "controller", "start"); long.Command != "" || envelopeCommand(long) != "" {
+		t.Errorf("long command = %q", long.Command)
+	}
+}
+
+// Risk: an admin's unfinished edit makes a plain start of a healthy
+// controller fail, though that start changes nothing (slice 6 promises
+// unchanged). The file is validated only when the call would start, stop or
+// replace the controller.
+func TestControllerStartOfARunningUnchangedUnitIgnoresTheFileOnDisk(t *testing.T) {
+	f := newControllerFixture(t, true)
+	f.live(t, 0)
+	f.start = f.startRun(t, servicePriorRun)
+	_, err := controllerStart(t.Context(), f.opts, nil)
+	maintenanceOK(t, err)
+	maintenanceOK(t, adminsettings.Replace(f.bus, []byte(`{"schema_version":1,"hat":"example","defaults":{"session_lease_seconds":0}}`)))
+	f.mutations = nil
+	got, err := controllerStart(t.Context(), f.opts, nil)
+	maintenanceOK(t, err)
+	if got.Code != contract.CodeUnchanged || len(f.mutations) != 0 {
+		t.Fatalf("plain start of a running, unchanged unit = %s, %v", got.Code, f.mutations)
+	}
+}
+
+// Risk: the repair command a refusal prints is itself refused. Start accepts
+// a symlink as --root, and the settings commands refuse one, so the command
+// names the resolved root when the given spelling is a link.
+func TestControllerStartRepairCommandNamesARootTheCommandAccepts(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink fixture")
+	}
+	f := newControllerFixture(t, true)
+	maintenanceOK(t, os.Remove(adminsettings.Path(f.bus)))
+	alias := filepath.Join(filepath.Dir(f.bus), "alias")
+	maintenanceOK(t, os.Symlink(f.bus, alias))
+	f.opts["root"] = alias
+	_, err := controllerStart(t.Context(), f.opts, nil)
+	refusal := assertReleaseRefusal(t, err, contract.CodeAdminSettingsMissing)
+	if refusal.Command != "agent-bus controller settings init --root "+f.bus {
+		t.Fatalf("command = %q, want the resolved root", refusal.Command)
+	}
+	if result, err := settingsInit(t.Context(), map[string]string{"root": f.bus}, nil); err != nil || result.Code != contract.CodeOK {
+		t.Fatalf("the printed command failed: %v", err)
+	}
+	if _, err := settingsInit(t.Context(), map[string]string{"root": alias}, nil); err == nil {
+		t.Fatal("the alias is accepted by settings init: the test premise is gone")
+	}
+}
+
+// realProbe undoes the fixture's stand-in for the format probe, so the
+// product's own probe runs against the fixture's status server. The client
+// profile directories are scratch ones: no real credential is ever read.
+func (f *controllerFixture) realProbe(t *testing.T) {
+	t.Helper()
+	prior := probeRootStatus
+	probeRootStatus = cli.ProbeRootStatus
+	t.Cleanup(func() { probeRootStatus = prior })
+}
+
+// Risk: a restart, the path every rollout takes, refuses a healthy
+// controller because the admin's default client profile is not this bus's
+// operator, or stops one it could not ask. The store's format is asked with
+// the root's own credential when no matching profile answers. A controller
+// that answers restarts with exactly a stop and a start; one that does not
+// answer, or answers with an older format, is never stopped.
+func TestControllerRestartProbesWithTheRootsOwnCredential(t *testing.T) {
+	const rootOperator = "fixture-root-operator"
+	for _, tc := range []struct {
+		name    string
+		profile func(t *testing.T)
+		format  int
+		answer  string // The credential the fixture controller accepts.
+		extra   string // More members of the status reply's data.
+		code    contract.Code
+		probed  int32
+	}{
+		{"no default profile", func(*testing.T) {}, storage.CurrentFormat, rootOperator, "", contract.CodeOK, 1},
+		{"default profile of another bus", otherBusProfile, storage.CurrentFormat, rootOperator, "", contract.CodeOK, 1},
+		{"older format", func(*testing.T) {}, storage.CurrentFormat - 1, rootOperator, "", contract.CodeMigrationRequired, 1},
+		{"older format beside a member that differs in case", func(*testing.T) {}, storage.CurrentFormat - 1, rootOperator,
+			fmt.Sprintf(`,"Store":{"format":%d}`, storage.CurrentFormat), contract.CodeMigrationRequired, 1},
+		{"no answer", func(*testing.T) {}, storage.CurrentFormat, "fixture-other-operator", "", contract.CodeBusy, 0},
+		{"no answer, profile of another bus", otherBusProfile, storage.CurrentFormat, "fixture-other-operator", "", contract.CodeBusy, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			t.Setenv("XDG_STATE_HOME", t.TempDir())
+			tc.profile(t)
+			f := newControllerFixture(t, true)
+			f.start = f.startRun(t, servicePriorRun)
+			_, err := controllerStart(t.Context(), f.opts, nil)
+			maintenanceOK(t, err)
+
+			// The running controller: it holds the store and answers status
+			// for one credential. The root's file holds the fixture's.
+			probed := statusServer(t, f, tc.answer, tc.format, tc.extra)
+			maintenanceOK(t, platform.WriteAtomic(filepath.Join(f.bus, operatorBearer), []byte(rootOperator+"\n"), 0600))
+			f.realProbe(t)
+			f.opts["restart"] = "true"
+			f.start = f.startRun(t, serviceNextRun)
+			f.mutations = nil
+			got, err := controllerStart(t.Context(), f.opts, nil)
+			if probed.Load() != tc.probed {
+				t.Errorf("authenticated status calls = %d, want %d", probed.Load(), tc.probed)
+			}
+			if tc.code == contract.CodeOK {
+				maintenanceOK(t, err)
+				if got.Code != contract.CodeOK || !slices.Equal(f.mutations, []string{"disable", "stop", "enable", "start"}) || f.state != service.Active {
+					t.Fatalf("restart = %s, %v", got.Code, f.mutations)
+				}
+				return
+			}
+			refusal := assertReleaseRefusal(t, err, tc.code)
+			if len(f.mutations) != 0 || f.state != service.Active || !f.ready.Load() {
+				t.Fatalf("a refused restart changed the service: %v, state %s", f.mutations, f.state)
+			}
+			run, err := service.ReadRun(f.bus)
+			maintenanceOK(t, err)
+			if run == nil || run.RunID != servicePriorRun {
+				t.Fatalf("the running controller was replaced: %+v", run)
+			}
+			validateControllerServiceResponse(t, "start", contract.RefusalEnvelope("controller.start", refusal))
+		})
+	}
+}
+
+// otherBusProfile gives the caller a default client profile for another bus.
+func otherBusProfile(t *testing.T) {
+	t.Helper()
+	opts, _ := installOptions(t)
+	opts["provider-program"], opts["connect"] = filepath.Join(t.TempDir(), "absent"), "localhost:8080"
+	runConfigure(t, opts, contract.CodeOK)
 }

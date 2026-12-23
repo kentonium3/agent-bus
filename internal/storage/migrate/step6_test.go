@@ -246,13 +246,13 @@ func TestFormat6MigrateReopenRestore(t *testing.T) {
 		var err error
 		result, err = Migrate(root, storage.CurrentFormat, filepath.Join(root, "snapshots"))
 		must(t, err)
-		if result.FromVersion != 5 || result.ToVersion != 6 || len(result.Steps) != 1 || result.Steps[0].Name != "format-6" {
+		if result.FromVersion != 5 || result.ToVersion != storage.CurrentFormat || len(result.Steps) != storage.CurrentFormat-5 || result.Steps[0].Name != "format-6" {
 			t.Fatalf("migration = %+v", result)
 		}
 		if manifest := assertMigrationSnapshot(t, result, 5); manifest.Generation != sourceGeneration {
 			t.Fatalf("rollback snapshot generation = %d, want source %d", manifest.Generation, sourceGeneration)
 		}
-		assertFormat(t, root, 6)
+		assertFormat(t, root, storage.CurrentFormat)
 		// Two strict reopens through the live reader, then the seat as status reads it.
 		for range 2 {
 			seat := liveSeat(t, root, boundSeat)
@@ -276,7 +276,7 @@ func TestFormat6MigrateReopenRestore(t *testing.T) {
 		upgraded := read(t, storePath)
 		rerun, err := Migrate(root, storage.CurrentFormat, filepath.Join(root, "snapshots"))
 		must(t, err)
-		if rerun.FromVersion != 6 || len(rerun.Steps) != 0 || rerun.Snapshot != nil || !bytes.Equal(read(t, storePath), upgraded) {
+		if rerun.FromVersion != storage.CurrentFormat || len(rerun.Steps) != 0 || rerun.Snapshot != nil || !bytes.Equal(read(t, storePath), upgraded) {
 			t.Fatalf("rerun = %+v", rerun)
 		}
 		refusal(t, strictFormat5Reader(root), contract.CodeMigrationRequired)
@@ -386,11 +386,12 @@ func TestFormat6ShapeAgreement(t *testing.T) {
 		raw := exampleRecord(tc.fields)
 		shapes := map[string]*contract.Shape{"frozen": frozenShape(t, 6, tc.family)}
 		for _, family := range Families() {
-			if family.Name == tc.family {
+			// Format 7 changed the policy shape; TestFormat7ShapeAgreement owns the live one.
+			if family.Name == tc.family && tc.family != "governance/policies" {
 				shapes["live"] = family.Shape
 			}
 		}
-		if len(shapes) != 2 {
+		if len(shapes) != 2 && tc.family != "governance/policies" {
 			t.Fatalf("no live %s family", tc.family)
 		}
 		for name, shape := range shapes {

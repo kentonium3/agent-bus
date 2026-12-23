@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -60,6 +61,7 @@ func MainWithClock(args []string, stdin io.Reader, stdout, stderr io.Writer, han
 	}
 
 	reply, err := inv.call(ctx, stdin, stderr, clock)
+	reply = inv.exportRepair(reply, runtime.GOOS == "windows")
 	return render(stdout, inv.operation, reply, err, inv.json)
 }
 
@@ -185,7 +187,15 @@ func render(w io.Writer, operation string, reply Reply, err error, asJSON bool) 
 			human.WriteByte('\n')
 		}
 	}
-	if decoded.NextStep != nil {
+	var confirm struct {
+		Digest string `json:"expected_digest"`
+	}
+	if operation == "controller.restore" && reply.Code == contract.CodeConfirmationRequired &&
+		json.Unmarshal(decoded.Data, &confirm) == nil && confirm.Digest != "" {
+		// Restore has no --dry-run: its preview is this refusal. The JSON
+		// reply keeps the catalogue's sentence, which is frozen.
+		fmt.Fprintf(&human, "Rerun the same restore command with --confirm %s.\n", confirm.Digest)
+	} else if decoded.NextStep != nil {
 		fmt.Fprintln(&human, decoded.NextStep.Text)
 		if decoded.NextStep.Command != "" {
 			fmt.Fprintln(&human, decoded.NextStep.Command)

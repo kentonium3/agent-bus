@@ -21,7 +21,9 @@
             "record_corrupt",
             "state_conflict",
             "usage_invalid",
-            "internal_error"
+            "internal_error",
+            "admin_settings_invalid",
+            "admin_settings_missing"
           ]
         }
       }
@@ -94,6 +96,31 @@
                   "string",
                   "null"
                 ]
+              },
+              "admin_settings": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+                  },
+                  "sha256": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+                  },
+                  "superseded": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+                    },
+                    "description": "Every settings file this or an earlier run moved aside. None is ever deleted."
+                  }
+                },
+                "required": [
+                  "path",
+                  "sha256",
+                  "superseded"
+                ],
+                "additionalProperties": false,
+                "description": "Required on every run or rerun whose to_version is 7 or later, absent below it: the settings file the migration published or adopted."
               }
             },
             "required": [
@@ -103,7 +130,27 @@
               "steps",
               "snapshot"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "if": {
+              "properties": {
+                "to_version": {
+                  "minimum": 7
+                }
+              },
+              "required": [
+                "to_version"
+              ]
+            },
+            "then": {
+              "required": [
+                "admin_settings"
+              ]
+            },
+            "else": {
+              "properties": {
+                "admin_settings": false
+              }
+            }
           }
         }
       },
@@ -121,27 +168,78 @@
         "then": {
           "properties": {
             "data": {
-              "type": "object",
-              "properties": {
-                "from_version": {
-                  "type": "integer",
-                  "minimum": 1
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "from_version": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "to_version": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "step": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "from_version",
+                    "to_version",
+                    "step"
+                  ],
+                  "additionalProperties": false
                 },
-                "to_version": {
-                  "type": "integer",
-                  "minimum": 1
+                {
+                  "type": "object",
+                  "description": "The settings file at path changed while the migration ran, so the store stays at format 6. Running the same command again moves the changed file aside.",
+                  "properties": {
+                    "from_version": {
+                      "const": 6
+                    },
+                    "to_version": {
+                      "const": 7
+                    },
+                    "step": {
+                      "const": "format-7"
+                    },
+                    "path": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+                    },
+                    "command": {
+                      "type": "string",
+                      "minLength": 301,
+                      "maxLength": 10000
+                    }
+                  },
+                  "required": [
+                    "from_version",
+                    "to_version",
+                    "step",
+                    "path"
+                  ],
+                  "additionalProperties": false
                 },
-                "step": {
-                  "type": "string",
-                  "minLength": 1
+                {
+                  "type": "object",
+                  "properties": {
+                    "pending": {
+                      "const": "restore"
+                    },
+                    "command": {
+                      "type": "string",
+                      "minLength": 301,
+                      "maxLength": 10000
+                    }
+                  },
+                  "required": [
+                    "pending"
+                  ],
+                  "additionalProperties": false
                 }
-              },
-              "required": [
-                "from_version",
-                "to_version",
-                "step"
-              ],
-              "additionalProperties": false
+              ]
             }
           }
         },
@@ -182,9 +280,70 @@
             }
           },
           "else": {
-            "properties": {
-              "data": {
-                "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+            "if": {
+              "properties": {
+                "code": {
+                  "const": "admin_settings_invalid"
+                }
+              },
+              "required": [
+                "code"
+              ]
+            },
+            "then": {
+              "properties": {
+                "data": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/admin_refusal_data",
+                  "required": [
+                    "failures"
+                  ],
+                  "properties": {
+                    "pending": false
+                  }
+                }
+              }
+            },
+            "else": {
+              "if": {
+                "properties": {
+                  "code": {
+                    "const": "admin_settings_missing"
+                  }
+                },
+                "required": [
+                  "code"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "data": {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4096
+                      },
+                      "command": {
+                        "type": "string",
+                        "minLength": 301,
+                        "maxLength": 10000,
+                        "description": "The whole repair command when next_step.command cannot hold it."
+                      }
+                    },
+                    "required": [
+                      "path"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "data": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+                  }
+                }
               }
             }
           }
@@ -241,6 +400,87 @@
             }
           }
         }
+      }
+    },
+    {
+      "description": "An unfinished restore, or a settings file changed while the migration ran, is a state_conflict that carries its repair command: in next_step.command, or whole in data.command when it is longer than 300 characters. The vectors pin the exact text for a restore.",
+      "if": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "anyOf": [
+              {
+                "properties": {
+                  "pending": {
+                    "const": "restore"
+                  }
+                },
+                "required": [
+                  "pending"
+                ]
+              },
+              {
+                "required": [
+                  "step",
+                  "path"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "state_conflict"
+          }
+        },
+        "oneOf": [
+          {
+            "properties": {
+              "next_step": {
+                "type": "object",
+                "properties": {
+                  "command": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "data": {
+                "properties": {
+                  "command": false
+                }
+              }
+            }
+          },
+          {
+            "properties": {
+              "next_step": {
+                "type": "object",
+                "properties": {
+                  "command": {
+                    "type": "null"
+                  }
+                }
+              },
+              "data": {
+                "required": [
+                  "command"
+                ],
+                "properties": {
+                  "command": {
+                    "type": "string",
+                    "minLength": 301
+                  }
+                }
+              }
+            }
+          }
+        ]
       }
     }
   ]

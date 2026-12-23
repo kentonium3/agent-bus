@@ -17,6 +17,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
+	"github.com/kentonium3/agent-bus/internal/adminsettings/settingstest"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/platform"
@@ -115,13 +117,24 @@ func noOp(from int) Step {
 	return Step{From: from, To: from + 1, Name: fmt.Sprintf("synthetic-%d", from), Apply: func(*storage.Tx) error { return nil }}
 }
 
+// snapshotName states the naming rule apart from SnapshotFiles: the store
+// digest alone below SettingsFormat, and with the settings digest from it.
+func snapshotName(m Manifest) string {
+	key := m.SHA256
+	if m.FormatVersion >= SettingsFormat {
+		sum := sha256.Sum256([]byte(m.SHA256 + "\n" + m.AdminSettings.SHA256))
+		key = hex.EncodeToString(sum[:])
+	}
+	return fmt.Sprintf("store-f%d-g%d-%s.db", m.FormatVersion, m.Generation, key[:12])
+}
+
 func manifestFor(t *testing.T, db string) Manifest {
 	t.Helper()
 	var manifest Manifest
 	must(t, json.Unmarshal(read(t, db+".manifest.json"), &manifest))
 	digest := sha256.Sum256(read(t, db))
 	if manifest.SHA256 != hex.EncodeToString(digest[:]) ||
-		filepath.Base(db) != fmt.Sprintf("store-f%d-g%d-%x.db", manifest.FormatVersion, manifest.Generation, digest[:6]) {
+		filepath.Base(db) != snapshotName(manifest) {
 		t.Fatal("manifest does not match database bytes")
 	}
 	must(t, platform.CheckOwnerOnly(db))
@@ -219,7 +232,7 @@ func TestExclusiveThroughSnapshotAndReopen(t *testing.T) {
 
 func TestRegistryValidation(t *testing.T) {
 	must(t, Validate())
-	if steps := Steps(); len(steps) != 5 || steps[4].From != 5 || steps[4].To != 6 || steps[4].Name != "format-6" || steps[0].From != 1 || steps[0].To != 2 || steps[0].Name != "format-2" ||
+	if steps := Steps(); len(steps) != 6 || steps[5].From != 6 || steps[5].To != 7 || steps[5].Name != "format-7" || steps[4].From != 5 || steps[4].To != 6 || steps[4].Name != "format-6" || steps[0].From != 1 || steps[0].To != 2 || steps[0].Name != "format-2" ||
 		steps[1].From != 2 || steps[1].To != 3 || steps[1].Name != "format-3" ||
 		steps[2].From != 3 || steps[2].To != 4 || steps[2].Name != "format-4" ||
 		steps[3].From != 4 || steps[3].To != 5 || steps[3].Name != "format-5" {
@@ -405,8 +418,23 @@ func assertAbsent(t *testing.T, path string) {
 	}
 }
 
+// Risk: a step's catalogued refusal, with the data and command that repair it,
+// reaches the admin as a state_conflict that names only the step.
+func TestStepRefusalPassesThrough(t *testing.T) {
+	root := format1Fixture(t, nil)
+	step := noOp(1)
+	want := contract.Refuse(contract.CodeAdminSettingsInvalid).WithData(map[string]any{"failures": "example"}).WithCommand("example command")
+	step.Apply = func(*storage.Tx) error { return fmt.Errorf("wrapped: %w", want) }
+	_, err := migrate(t.Context(), root, 2, filepath.Join(root, "snapshots"), 2, syntheticSteps(t, step), checkpoints{})
+	if got := refusal(t, err, contract.CodeAdminSettingsInvalid); !reflect.DeepEqual(got, want) {
+		t.Fatalf("refusal = %+v, want %+v", got, want)
+	}
+	assertFormat(t, root, 1)
+}
+
 func TestRefusalsAndCurrentDoNotWrite(t *testing.T) {
 	root := fixture(t, nil)
+	settingstest.Write(t, root, adminsettings.Default("example"))
 	path, dest := filepath.Join(root, "store.db"), filepath.Join(root, "snapshots")
 	original := read(t, path)
 	current, err := Migrate(root, storage.CurrentFormat, dest)
@@ -469,13 +497,14 @@ func TestRefusalsAndCurrentDoNotWrite(t *testing.T) {
 	refusal(t, err, contract.CodeMigrationRequired)
 	entries, err := os.ReadDir(filepath.Dir(snapshotPath))
 	must(t, err)
-	if len(entries) != 2 || !bytes.Equal(read(t, snapshotPath), before) {
+	// The database, its manifest and the settings member it carries.
+	if len(entries) != 3 || !bytes.Equal(read(t, snapshotPath), before) {
 		t.Fatal("refusal changed an existing snapshot destination")
 	}
 }
 
 func TestSnapshotsFromSeparateRootsReserveNames(t *testing.T) {
-	a, b := fixture(t, nil), fixture(t, seedPending)
+	a, b := settledFixture(t, nil), settledFixture(t, seedPending)
 	dest := filepath.Join(filepath.Dir(a), "snapshots")
 	start := make(chan struct{})
 	done := make(chan error, 2)
