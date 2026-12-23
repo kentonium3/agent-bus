@@ -167,6 +167,14 @@ func (server *controller) stop(t *testing.T, root string) {
 
 func (server *controller) ready(t *testing.T, trustPath, listen string) {
 	t.Helper()
+	if generation := server.readyAt(t, trustPath, listen); generation != 1 {
+		t.Fatalf("health.ready: expected ready at generation 1, got generation %d", generation)
+	}
+}
+
+// readyAt waits for health.ready and returns the store generation it reports.
+func (server *controller) readyAt(t *testing.T, trustPath, listen string) uint64 {
+	t.Helper()
 	roots := x509.NewCertPool()
 	raw, err := os.ReadFile(trustPath)
 	if err != nil || !roots.AppendCertsFromPEM(raw) {
@@ -203,10 +211,10 @@ func (server *controller) ready(t *testing.T, trustPath, listen string) {
 				Generation uint64
 			}
 			decodeData(t, reply, &data)
-			if data.Store != "ready" || data.Generation != 1 {
-				t.Fatalf("health.ready: expected ready at generation 1, got generation %d", data.Generation)
+			if data.Store != "ready" {
+				t.Fatal("health.ready: the store is not ready")
 			}
-			return
+			return data.Generation
 		}
 		select {
 		case <-server.done:

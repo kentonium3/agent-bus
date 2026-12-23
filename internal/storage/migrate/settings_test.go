@@ -120,12 +120,6 @@ func TestExtractSettingsIsCompleteAndRepeatable(t *testing.T) {
 	}
 }
 
-func storeGeneration(t *testing.T, store *storage.MigrationStore) (generation uint64) {
-	t.Helper()
-	must(t, store.View(func(tx *storage.Tx) error { generation = tx.Generation(); return nil }))
-	return generation
-}
-
 const supersededName = "admin-settings.superseded-%.12s.json"
 
 func sum(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(data)) }
