@@ -252,7 +252,7 @@
     },
     "WP07": {
       "actor": "codex",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -277,6 +277,7 @@
         "Implemented by Claude Fable 5.2 at eebd52ff. All 15 listed vectors pass. Red: TestAcknowledgeGuards/slot (assertion, with the lead), TestVectorNextStepCommandsParse and 5 vectors (mission C), 3 vectors (WP13 retiming)."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/admin-settings-01MADCDS/tasks/WP07-admission-and-role-ownership/review-cycle-1.md",
         "reference": "review-cycle://admin-settings-01MADCDS/WP07-admission-and-role-ownership/review-cycle-1.md",
@@ -284,15 +285,15 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 1480793,
-      "shell_pid_created_at": "1798007532.5",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T032": "done",
-        "T033": "done",
-        "T034": "done",
-        "T035": "done",
-        "T036": "done",
-        "T037": "done"
+        "T032": "planned",
+        "T033": "planned",
+        "T034": "planned",
+        "T035": "planned",
+        "T036": "planned",
+        "T037": "planned"
       }
     },
     "WP08": {
