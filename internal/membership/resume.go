@@ -51,9 +51,17 @@ func (s *Service) resumeDecision(tx *storage.Tx, r sessionRecord, now time.Time)
 			return nil, err
 		}
 		if !now.After(at.Add(ResumeWindow)) {
+			// Only the launch that resumes this session is its own. Its
+			// seat's reservation for another conversation holds its slot.
 			exclude := ""
 			if r.Seat != nil {
-				exclude = *r.Seat
+				seat, err := s.seat(tx, *r.Seat)
+				if err != nil {
+					return nil, err
+				}
+				if seat.Reservation != nil && seat.Reservation.Conversation == r.ConversationRef {
+					exclude = seat.ID
+				}
 			}
 			room, err := s.roleOccupancy(tx, core.IntentScope{Project: r.Project, Role: r.Role}, exclude, now)
 			if err != nil || room.open() {

@@ -330,6 +330,30 @@ func TestPastWindowRestartCountsOnlyTheFreshConversation(t *testing.T) {
 	requireComparison(t, err, contract.CodeChoiceRequired, false, full(1, 1))
 }
 
+// Risk (review round 1, F1): a session retired by rule rejoins inside the
+// resume window and takes the slot its former seat has since reserved for a
+// new conversation, so that launch can never redeem. Only a reservation that
+// resumes this same session is left out of its comparison.
+func TestRetiredRejoinCannotTakeItsSeatsNewReservation(t *testing.T) {
+	s, store, base := admissionStore(t, map[string]int{"worker": 1})
+	retired := seedResumeSession(t, s, store, 1, base.AgentID, "worker", exampleConversation, "retired", "rule", exampleTime)
+	seat := "seat-a"
+	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+		r := readSession(t, s, tx, retired)
+		r.Seat = &seat
+		return s.saveSession(tx, &r)
+	})
+	launch, err := reserve(t, s, store, seat, 1)
+	if err != nil {
+		t.Fatalf("the start with a new conversation: %v", err)
+	}
+	_, err = callMembership(t, store, continuityPrincipal(base, retired), after(2), s.join, continuityJoin(exampleConversation))
+	requireSessionRetired(t, err, "worker", false)
+	if _, err := redeem(t, s, store, base, seat, launch, 3); err != nil {
+		t.Fatalf("the reserved launch after the refused rejoin: %v", err)
+	}
+}
+
 type ownedRoles struct {
 	*fakeLeadHook
 	owns bool
