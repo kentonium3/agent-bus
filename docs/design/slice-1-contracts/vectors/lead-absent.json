@@ -1802,12 +1802,45 @@
         },
         {
           "harness": {
-            "action": "wait",
+            "action": "schedule",
             "args": {
-              "seconds": 18
+              "inline": true,
+              "steps": [
+                {
+                  "harness": {
+                    "action": "set_time",
+                    "args": {
+                      "into": "t.la.lapse",
+                      "offset_seconds": 108
+                    }
+                  }
+                },
+                {
+                  "harness": {
+                    "action": "schedule",
+                    "args": {
+                      "inline": true,
+                      "at": "2000-01-01T00:00:00.000Z",
+                      "steps": [
+                        {
+                          "harness": {
+                            "action": "wait",
+                            "args": {
+                              "seconds": 0
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "subst": {
+                    "/harness/args/at": "t.la.lapse"
+                  }
+                }
+              ]
             }
           },
-          "note": "The lease expires and the absence passes the floor."
+          "note": "The restart gave the live lead at least 90 s of lease from the start (the restart floor). The clock moves 108 s: the lease expires, and 18 s later the absence has passed the floor."
         },
         {
           "http": {

@@ -2482,7 +2482,7 @@
               "seconds": 3
             }
           },
-          "note": "At about R + 3, the lead refresh, operator status and alert read start with about 81 s before the R + 84 floor."
+          "note": "At about R + 3, the lead refresh, operator status and alert read start with about 87 s before the R + 90 floor (the larger of the 84 s lease and 90 s)."
         },
         {
           "http": {
@@ -2692,7 +2692,7 @@
               "seconds": 43
             }
           },
-          "note": "At about R + 46, the second lead refresh has about 38 s before the R + 84 floor."
+          "note": "At about R + 46, the second lead refresh has about 44 s before the R + 90 floor."
         },
         {
           "http": {
@@ -2763,7 +2763,7 @@
               "seconds": 46
             }
           },
-          "note": "At about R + 92, the worker is about 8 s past the R + 84 floor, and the lead has about 38 s left on its renewed lease."
+          "note": "At about R + 92, the worker is about 2 s past the R + 90 floor, and the lead has about 38 s left on its renewed lease."
         },
         {
           "http": {
@@ -3714,12 +3714,45 @@
         },
         {
           "harness": {
-            "action": "wait",
+            "action": "schedule",
             "args": {
-              "seconds": 46
+              "inline": true,
+              "steps": [
+                {
+                  "harness": {
+                    "action": "set_time",
+                    "args": {
+                      "into": "t.lx.floored",
+                      "offset_seconds": 87
+                    }
+                  }
+                },
+                {
+                  "harness": {
+                    "action": "schedule",
+                    "args": {
+                      "inline": true,
+                      "at": "2000-01-01T00:00:00.000Z",
+                      "steps": [
+                        {
+                          "harness": {
+                            "action": "wait",
+                            "args": {
+                              "seconds": 0
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "subst": {
+                    "/harness/args/at": "t.lx.floored"
+                  }
+                }
+              ]
             }
           },
-          "note": "At about R + 46, the worker status and refresh follow the old deadline by at least 8 s and precede the R + 84 floor by about 38 s."
+          "note": "The clock moves 87 s. At about R + 87, the worker status and refresh follow the old deadline by at least 49 s and precede the R + 90 floor by about 3 s. A floor of one 84 s lease would have ended 3 s earlier, so a worker that is still idle shows the 90 s."
         },
         {
           "http": {
@@ -3855,7 +3888,7 @@
               "seconds": 46
             }
           },
-          "note": "At about R + 92, the reviewer is about 8 s past the R + 84 floor, and the worker has about 38 s left on its renewed lease."
+          "note": "At about R + 133, the reviewer is about 43 s past the R + 90 floor, and the worker has about 38 s left on its renewed lease."
         },
         {
           "http": {
@@ -3927,7 +3960,7 @@
               "/data/sessions/0/agent": "reviewer.agent"
             }
           },
-          "note": "About 8 s past the R + 84 floor the unrefreshed reviewer is away, not gone."
+          "note": "About 43 s past the R + 90 floor the unrefreshed reviewer is away, not gone."
         },
         {
           "harness": {

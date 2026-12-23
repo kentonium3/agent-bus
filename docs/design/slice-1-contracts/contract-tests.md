@@ -188,18 +188,21 @@ File `vectors/lease-expiry.json`, surface `http`, setup `team`.
 | `lx-away-restart` | Downtime that crosses the hold and the retirement window applies both at catch-up, dated from the stored lapse, with no second away note (risk: a restart shortens or extends the hold, or repeats the note). | `ok` | SM-session, K-17, D109 |
 | `lx-away-business-refusal` | A refused operation still returns the away session, and the refused write commits nothing (risk: a business refusal drops the return). | `ok`, `recipient_unknown` | SM-session, D109 |
 
-Timing for `lx-restart-floor` (R is the startup transaction time).
+Timing for `lx-restart-floor` (R is the startup transaction time). The team
+lease is 84 s, so the restart floor is R + 90: the larger of one lease and
+90 seconds.
 
-- Ten seconds stopped is at least 3 s past the old 6 s lease plus the 1 s sweep window.
-- At about R + 2, the lead refresh, operator status and alert read are about 4 s before the R + 6 floor.
-- At about R + 4, the second lead refresh is about 2 s before the R + 6 floor.
-- At about R + 8, the late checks have at least 1 s of margin after the R + 6 floor plus the 1 s sweep window, and about 2 s before the lead’s renewed lease ends.
+- Eighty-eight seconds stopped is at least 4 s past the old 84 s leases.
+- At about R + 3, the lead refresh, operator status and alert read are about 87 s before the floor.
+- At about R + 46, the second lead refresh is about 44 s before the floor.
+- At about R + 92, the late checks are about 2 s past the floor, and about 38 s before the lead's renewed lease ends.
 
-Timing for `lx-restart-floor-live` (R is the startup transaction time).
+Timing for `lx-restart-floor-live` (R is the startup transaction time). This
+vector shows that the floor is 90 s and not one lease.
 
-- Three seconds stopped leaves about 3 s on the freshly renewed 6 s worker lease at restart. The status, stop and startup overhead can total up to 2 s while leaving at least 1 s before the old deadline.
-- At about R + 4, the worker status and refresh are at least 1 s after the old lease deadline and about 2 s before the R + 6 floor.
-- At about R + 8, the reviewer check has at least 1 s of margin after the R + 6 floor plus the 1 s sweep window, and is about 2 s before the worker’s renewed lease ends.
+- Forty-six seconds stopped leaves about 38 s on the freshly renewed 84 s worker lease at restart.
+- The clock then moves to about R + 87. The worker status and refresh are at least 49 s after the old lease deadline, 3 s after a floor of one lease would have ended, and about 3 s before the R + 90 floor.
+- At about R + 133, the reviewer check is about 43 s past the floor, and about 38 s before the worker's renewed lease ends.
 
 ## Send, read, acknowledge, reply and kinds
 

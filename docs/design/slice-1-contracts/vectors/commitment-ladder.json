@@ -5439,7 +5439,7 @@
         "projects": {
           "example-project": {
             "commitment_unresponsive_windows": 1,
-            "commitment_window_seconds": 8,
+            "commitment_window_seconds": 100,
             "stall_not_begun_seconds": 600,
             "role_limits": {
               "worker": 1
@@ -5544,7 +5544,7 @@
               "/data/roles/2/digest": "publish.r.worker"
             }
           },
-          "note": "Setup: W = 8 s and N = 1, longer than the 6 s session lease."
+          "note": "Setup: W = 100 s and N = 1, longer than the 6 s session lease and than the 90 s of lease that a restart gives a live session (the restart floor)."
         },
         {
           "http": {
@@ -5836,12 +5836,45 @@
         },
         {
           "harness": {
-            "action": "wait",
+            "action": "schedule",
             "args": {
-              "seconds": 8
+              "inline": true,
+              "steps": [
+                {
+                  "harness": {
+                    "action": "set_time",
+                    "args": {
+                      "into": "t.cr.quiet",
+                      "offset_seconds": 100
+                    }
+                  }
+                },
+                {
+                  "harness": {
+                    "action": "schedule",
+                    "args": {
+                      "inline": true,
+                      "at": "2000-01-01T00:00:00.000Z",
+                      "steps": [
+                        {
+                          "harness": {
+                            "action": "wait",
+                            "args": {
+                              "seconds": 0
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "subst": {
+                    "/harness/args/at": "t.cr.quiet"
+                  }
+                }
+              ]
             }
           },
-          "note": "The lead's lease lapses before quiet: it is away, so no lead is live."
+          "note": "The clock moves 100 s. The lead's lease lapses before quiet: it is away, so no lead is live."
         },
         {
           "http": {
@@ -6239,7 +6272,7 @@
                   "join_intent_seconds": 120,
                   "launch_join_seconds": 4,
                   "stall_not_begun_seconds": 600,
-                  "commitment_window_seconds": 8,
+                  "commitment_window_seconds": 100,
                   "commitment_unresponsive_windows": 1
                 }
               },
@@ -6637,12 +6670,45 @@
         },
         {
           "harness": {
-            "action": "wait",
+            "action": "schedule",
             "args": {
-              "seconds": 8
+              "inline": true,
+              "steps": [
+                {
+                  "harness": {
+                    "action": "set_time",
+                    "args": {
+                      "into": "t.cr.unresponsive",
+                      "offset_seconds": 100
+                    }
+                  }
+                },
+                {
+                  "harness": {
+                    "action": "schedule",
+                    "args": {
+                      "inline": true,
+                      "at": "2000-01-01T00:00:00.000Z",
+                      "steps": [
+                        {
+                          "harness": {
+                            "action": "wait",
+                            "args": {
+                              "seconds": 0
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "subst": {
+                    "/harness/args/at": "t.cr.unresponsive"
+                  }
+                }
+              ]
             }
           },
-          "note": "The returned lead is not heartbeating: its lease lapses again before unresponsive."
+          "note": "The clock moves 100 s. The returned lead is not heartbeating, and the restart gave it 90 s of lease: it lapses again 10 s before unresponsive."
         },
         {
           "harness": {
@@ -6860,7 +6926,7 @@
                   "join_intent_seconds": 120,
                   "launch_join_seconds": 4,
                   "stall_not_begun_seconds": 600,
-                  "commitment_window_seconds": 8,
+                  "commitment_window_seconds": 100,
                   "commitment_unresponsive_windows": 1
                 }
               },
@@ -7372,12 +7438,45 @@
         },
         {
           "harness": {
-            "action": "wait",
+            "action": "schedule",
             "args": {
-              "seconds": 5
+              "inline": true,
+              "steps": [
+                {
+                  "harness": {
+                    "action": "set_time",
+                    "args": {
+                      "into": "t.cr.renewed",
+                      "offset_seconds": 97
+                    }
+                  }
+                },
+                {
+                  "harness": {
+                    "action": "schedule",
+                    "args": {
+                      "inline": true,
+                      "at": "2000-01-01T00:00:00.000Z",
+                      "steps": [
+                        {
+                          "harness": {
+                            "action": "wait",
+                            "args": {
+                              "seconds": 0
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "subst": {
+                    "/harness/args/at": "t.cr.renewed"
+                  }
+                }
+              ]
             }
           },
-          "note": "The worker's heartbeat renews its lease to at least T + 9 s."
+          "note": "The clock moves 97 s. The worker's heartbeat renews its lease to at least T + 101 s, past the 90 s the restart gave it."
         },
         {
           "http": {
@@ -7426,7 +7525,7 @@
                   "join_intent_seconds": 120,
                   "launch_join_seconds": 4,
                   "stall_not_begun_seconds": 600,
-                  "commitment_window_seconds": 8,
+                  "commitment_window_seconds": 100,
                   "commitment_unresponsive_windows": 1
                 }
               },
@@ -7443,7 +7542,7 @@
               "/data/session/agent": "lead.agent"
             }
           },
-          "note": "The lead refreshes once, to about T + 11 s, past the quiet deadline at T + 8 s."
+          "note": "The lead refreshes once, to about T + 103 s, past the quiet deadline at T + 100 s."
         },
         {
           "harness": {
@@ -7460,7 +7559,7 @@
               "seconds": 8
             }
           },
-          "note": "The sweep is delayed to about T + 13 s: quiet is due at T + 8 s while both leases are live, and both have lapsed by the sweep."
+          "note": "The sweep is delayed to about T + 105 s: quiet is due at T + 100 s while both leases are live, and both have lapsed by the sweep."
         },
         {
           "http": {

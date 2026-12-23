@@ -280,8 +280,8 @@ handover lease 4 s, join intent 120 s, launch join deadline 4 s, work not
 begun 8 s. Production defaults are in surfaces.md. The server applies every
 rule within 1 s of its deadline. For every session not yet `gone` when the
 server starts, including one whose lease still has seconds left, both the
-sweep and request-time expiry use max(lease deadline, ready + one session
-lease). Every `wait` leaves at least 1 s of margin over the deadline it waits
+sweep and request-time expiry use max(lease deadline, ready + the larger of
+one session lease and 90 seconds). Every `wait` leaves at least 1 s of margin over the deadline it waits
 for. The harness clock base advances monotonically, and a `set_time` offset
 may produce an earlier value.
 

@@ -260,7 +260,8 @@ func TestReplayedJoinStopsRenewingAfterCredentialRotation(t *testing.T) {
 	if w := respond(f.h, request(http.MethodGet, "/v1/message/read", "", first)); w.Code != http.StatusUnauthorized {
 		t.Fatalf("read past the lease HTTP %d, want the lapse: %s", w.Code, w.Body)
 	}
-	if joined := rejoin(first); joined.Replayed || joined.Data.Session.Incarnation != 2 {
+	joined := rejoin(first)
+	if joined.Replayed || joined.Data.Session.Incarnation != 2 {
 		t.Fatalf("continuity join = %+v", joined)
 	}
 	clock.at = clock.at.Add(10 * time.Second)
@@ -273,6 +274,10 @@ func TestReplayedJoinStopsRenewingAfterCredentialRotation(t *testing.T) {
 	replay := rejoin(wiringBase)
 	if after := stored(); !replay.Replayed || after != before || replay.Data.Session.LeaseDeadline == contract.FormatTime(clock.at.Add(60*time.Second)) {
 		t.Fatalf("replay after rotation moved the deadline %s -> %s (shown %s), want it unchanged", before, after, replay.Data.Session.LeaseDeadline)
+	}
+	// The replay returns what the first join saved, not a newer view of the session.
+	if got, want := replay.Data.Session.LeaseDeadline, joined.Data.Session.LeaseDeadline; got != want {
+		t.Fatalf("replay after rotation shows deadline %s, want the first join's saved %s", got, want)
 	}
 }
 
