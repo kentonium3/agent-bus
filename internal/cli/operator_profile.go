@@ -16,6 +16,9 @@ func OperatorCommand(profile *OperatorProfile, command string) string {
 	return core.OperatorCommand(profile, runtime.GOOS == "windows", command)
 }
 
+// OperatorWord renders one argument of an operator command for this machine's shell.
+func OperatorWord(value string) string { return core.ShellWord(runtime.GOOS == "windows", value) }
+
 // OperatorProfile names this client profile for rendering operator commands.
 // The default profile is nil, so its commands carry no prefix.
 func (l *Local) OperatorProfile() *OperatorProfile {

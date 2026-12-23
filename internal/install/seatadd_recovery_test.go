@@ -166,3 +166,19 @@ func TestSeatAddConcurrentLock(t *testing.T) {
 		t.Fatal("the waiting add never ran")
 	}
 }
+
+// Risk: the terminal program goes missing between an interrupted add and its
+// re-run, and the resumed add approves a seat that cannot start.
+func TestSeatAddResumeNeedsTerminal(t *testing.T) {
+	bus := seatAddFixture(t, "owner/name")
+	remote := filepath.Join(bus.remotes, "owner", "name.git")
+	maintenanceOK(t, os.Rename(remote, remote+".away"))
+	bus.add(contract.CodePrerequisiteMissing, seatDesk...)
+	maintenanceOK(t, os.Rename(remote+".away", remote))
+	maintenanceOK(t, os.Remove(bus.terminal))
+	reply := bus.add(contract.CodePrerequisiteMissing, seatDesk...)
+	if _, approved := bus.writes[len(bus.writes)-1].body["workspace"]; reply.Data["program"] != bus.terminal || len(bus.writes) != 1 || approved {
+		t.Fatalf("data %v after %d seat writes; want the missing terminal program and no further write", reply.Data, len(bus.writes))
+	}
+	requireMissing(t, bus.final("sample", "desk"))
+}

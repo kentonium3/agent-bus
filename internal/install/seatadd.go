@@ -95,6 +95,10 @@ func seatAdd(ctx context.Context, opts map[string]string, _ io.Reader) (contract
 	if p := want.OperatorProfile; p != nil && (launchLineBreak(p.ConfigHome) || launchLineBreak(p.StateHome)) {
 		return contract.Result{}, unsafeLocation("config")
 	}
+	if cfg.LaunchAccount != nil {
+		// Start would run under that account; its credential and terminal are not checked here yet.
+		return contract.Result{}, contract.Refuse(contract.CodeUnsupported).WithData(map[string]string{"reason": "launch_account"})
+	}
 	dir := local.SeatDir(want.Seat)
 	if err := makeParents(dir); err != nil {
 		return contract.Result{}, unsafeLocation("state")
@@ -150,6 +154,9 @@ func provisionSeat(ctx context.Context, local *cli.Local, cfg cli.Config, dir st
 		if err := save("resolved"); err != nil {
 			return contract.Result{}, err
 		}
+	}
+	if err := p.terminalReady(cfg); resumed && err != nil {
+		return contract.Result{}, err
 	}
 	data := seatAddData{Seat: p.Seat, Workspace: final, Backend: p.Backend, Conversation: p.Conversation, Machine: p.Machine,
 		LaunchLine: cli.OperatorCommand(p.OperatorProfile, "agent-bus start --seat "+p.Seat)}
@@ -249,10 +256,6 @@ func resolveSeat(ctx context.Context, local *cli.Local, client *cli.Client, cfg 
 		return contract.Refuse(contract.CodeStateConflict).WithData(map[string]string{"seat": want.Seat}).WithCommand(operator("agent-bus seat status --seat " + want.Seat))
 	}
 	rerun := operator("agent-bus seat add --project " + want.Project + " --role " + want.Role + " --seat " + want.Seat)
-	same := rerun
-	if want.Repo != "" {
-		same += " --repo " + want.Repo
-	}
 	// The project and role are checked before anything is saved under this seat name.
 	reply, err = client.Call(ctx, cli.Request{Operation: "governance.inspect", Query: map[string]string{"project": want.Project, "role": want.Role}})
 	if err != nil {
@@ -265,13 +268,9 @@ func resolveSeat(ctx context.Context, local *cli.Local, client *cli.Client, cfg 
 	listed := func(repo struct{ Repo string }) bool { return repo.Repo == want.Repo }
 	switch {
 	case want.Workspace != "":
-		same += " --workspace " + want.Workspace
 		if !launcher.CheckWorkspace(want.Workspace) {
 			return contract.Refuse(contract.CodeUnsafeLocation).WithData(map[string]string{"role": "workspace", "path": platform.ToContractPath(want.Workspace)})
 		}
-	case cfg.LaunchAccount != nil:
-		// A clone made here belongs to the operator, not to the launch account.
-		return contract.Refuse(contract.CodeUnsupported).WithData(map[string]any{"supported": []string{"workspace"}}).WithCommand(rerun + " --workspace <DIR>")
 	case len(policy.Repos) == 0 || want.Repo != "" && !slices.ContainsFunc(policy.Repos, listed):
 		return contract.Refuse(contract.CodeRepoUnknown)
 	case want.Repo != "":
@@ -292,11 +291,27 @@ func resolveSeat(ctx context.Context, local *cli.Local, client *cli.Client, cfg 
 			WithData(map[string]any{"profile": platform.ToContractPath(filepath.Dir(local.ConfigFile())), "seat_operator_profile": want.OperatorProfile}).
 			WithCommand(operator("agent-bus identity register --registration-secret-file <FILE> --provider claude_code --model <MODEL>"))
 	}
-	// Slice 1 adds terminal seats only: an attended provider would start inside
-	// the operator's profile (agent-bus#328), so there is no fallback to one.
+	return want.terminalReady(cfg)
+}
+
+// recipe is the command that runs this same add again.
+func (p seatProvision) recipe() string {
+	command := "agent-bus seat add --project " + p.Project + " --role " + p.Role + " --seat " + p.Seat
+	if p.Workspace != "" {
+		command += " --workspace " + cli.OperatorWord(p.Workspace)
+	} else {
+		command += " --repo " + p.Repo
+	}
+	return cli.OperatorCommand(p.OperatorProfile, command)
+}
+
+// terminalReady holds for a fresh add and for a resumed one. Slice 1 adds
+// terminal seats only: an attended provider would start inside the operator's
+// profile (agent-bus#328), so there is no fallback to one.
+func (p seatProvision) terminalReady(cfg cli.Config) error {
 	program := cmp.Or(cfg.TerminalProgram, "tmux")
 	if _, err := exec.LookPath(program); err != nil || runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
-		return launcher.MissingProgram(program, "").WithCommand(same)
+		return launcher.MissingProgram(program, "").WithCommand(p.recipe())
 	}
 	return nil
 }
@@ -347,8 +362,7 @@ func (p seatProvision) clone(ctx context.Context, final, staging string) error {
 		return strings.TrimSpace(string(out)), err
 	}
 	// The repo is listed, so what is missing is git access to it: the same recipe is the retry.
-	failed := contract.Refuse(contract.CodePrerequisiteMissing).WithData(map[string]string{"repo": p.Repo}).WithCommand(cli.OperatorCommand(p.OperatorProfile,
-		"agent-bus seat add --project "+p.Project+" --role "+p.Role+" --seat "+p.Seat+" --repo "+p.Repo))
+	failed := contract.Refuse(contract.CodePrerequisiteMissing).WithData(map[string]string{"repo": p.Repo}).WithCommand(p.recipe())
 	verify := func(dir string) error {
 		_, err := git(dir, "rev-parse", "--verify", "HEAD")
 		if origin, originErr := git(dir, "config", "--get", "remote.origin.url"); err != nil || originErr != nil || origin != url {

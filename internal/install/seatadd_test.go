@@ -325,6 +325,13 @@ func TestSeatAddLocalRepoAndRetry(t *testing.T) {
 	}
 }
 
+func withLaunchAccount(b *seatBus) string {
+	account := "example-account"
+	b.cfg.LaunchAccount = &account
+	maintenanceOK(b.t, b.local.WriteConfig(b.cfg, nil))
+	return ""
+}
+
 // Risk (Quickstart 3): a prerequisite refusal leaves a checkpoint or a seat
 // behind, so the prescribed retry with --repo or --workspace is refused as a
 // changed recipe; a foreign directory is adopted or deleted; or an explicit
@@ -350,12 +357,8 @@ func TestSeatAddResolveRefusals(t *testing.T) {
 			maintenanceOK(t, os.MkdirAll(filepath.Join(staging, "keep"), 0700))
 			return staging
 		}},
-		{name: "launch-account", repos: []string{"owner/name"}, want: contract.CodeUnsupported, setup: func(b *seatBus) string {
-			account := "example-account"
-			b.cfg.LaunchAccount = &account
-			maintenanceOK(t, b.local.WriteConfig(b.cfg, nil))
-			return ""
-		}},
+		{name: "launch-account", repos: []string{"owner/name"}, want: contract.CodeUnsupported, setup: withLaunchAccount},
+		{name: "launch-account-workspace", args: []string{"--workspace", t.TempDir()}, want: contract.CodeUnsupported, setup: withLaunchAccount},
 		{name: "joined-seat", repos: []string{"owner/name"}, want: contract.CodeStateConflict, setup: func(b *seatBus) string {
 			b.seat = map[string]any{"id": "desk", "state": "vacant", "hold_epoch": 0, "session_state": "away", "conversation_ref": "00000000-0000-4000-8000-000000000001"}
 			return ""
@@ -399,10 +402,12 @@ func TestSeatAddResolveRefusals(t *testing.T) {
 				if saved, _ := bus.checkpoint("desk"); saved.Repo != "owner/b" {
 					t.Errorf("checkpoint repo %q", saved.Repo)
 				}
-			case "launch-account":
-				if reply.NextStep.Command == nil || !strings.HasSuffix(*reply.NextStep.Command, "--seat desk --workspace <DIR>") {
-					t.Errorf("next step %v, want the command with --workspace", reply.NextStep.Command)
+			case "launch-account", "launch-account-workspace":
+				// Start would run under the other account, whose credential and terminal add cannot check.
+				if reply.Data["reason"] != "launch_account" || reply.NextStep.Command != nil || len(bus.reads) != 0 {
+					t.Errorf("data %v, next step %v, %d bus reads; want a bare refusal before anything is asked", reply.Data, reply.NextStep.Command, len(bus.reads))
 				}
+				requireMissing(t, bus.local.SeatDir("desk"))
 			}
 		})
 	}
@@ -429,11 +434,20 @@ func TestSeatAddTerminalOnly(t *testing.T) {
 	bus := seatAddFixture(t, "owner/name")
 	maintenanceOK(t, os.Remove(bus.terminal))
 	reply := bus.add(contract.CodePrerequisiteMissing, seatDesk...)
-	want := cli.OperatorCommand(bus.local.OperatorProfile(), "agent-bus seat add --project sample --role worker --seat desk")
+	want := cli.OperatorCommand(bus.local.OperatorProfile(), "agent-bus seat add --project sample --role worker --seat desk --repo owner/name")
 	if reply.Data["program"] != bus.terminal || reply.NextStep.Command == nil || *reply.NextStep.Command != want {
 		t.Errorf("data %v, next step %v, want the same command %q", reply.Data, reply.NextStep.Command, want)
 	}
 	requireMissing(t, filepath.Join(bus.local.SeatDir("desk"), "provision.json"))
+	// A workspace path with a space stays one argument of the command to run again.
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	maintenanceOK(t, err)
+	workspace := filepath.Join(home, "My Projects")
+	maintenanceOK(t, os.Mkdir(workspace, 0700))
+	reply = bus.add(contract.CodePrerequisiteMissing, "--project", "sample", "--role", "worker", "--seat", "side", "--workspace", workspace)
+	if reply.NextStep.Command == nil || !strings.HasSuffix(*reply.NextStep.Command, " --seat side --workspace '"+workspace+"'") {
+		t.Errorf("next step %v, want the workspace as one quoted argument", reply.NextStep.Command)
+	}
 	if len(bus.writes) != 0 {
 		t.Errorf("a seat was recorded without the terminal backend: %+v", bus.writes)
 	}
