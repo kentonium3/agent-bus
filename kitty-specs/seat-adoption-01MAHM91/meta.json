@@ -1,0 +1,21 @@
+{
+  "create_return_branch": "feat/seat-adoption",
+  "created_at": "2026-12-23T14:18:27.227773+00:00",
+  "flattened": false,
+  "friendly_name": "Adopt an existing session into a seat",
+  "mid8": "01MAHM91",
+  "mission_base_sha": "0e6b638bfcc3f8b3ccdc9c3191c168a1bd16c531",
+  "mission_branch": "kitty/mission-seat-adoption-01MAHM91",
+  "mission_id": "01MAHM91Z4N0FBPT1SARV36PMZ",
+  "mission_number": null,
+  "mission_slug": "seat-adoption-01MAHM91",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Today some seats were started by hand. Adoption makes such a session a managed seat with the same identity, so it can be restarted like any other seat, while ensuring that afterwards only the seat's own launch profile holds a usable credential for it and no secret is ever returned, stored in a log or replay record, or printed.",
+  "purpose_tldr": "Let the operator turn a hand-started bus session into a managed seat without losing its conversation.",
+  "slug": "seat-adoption-01MAHM91",
+  "target_branch": "feat/seat-adoption",
+  "topology": "single_branch",
+  "topology_settled": false,
+  "topology_source": "default"
+}
