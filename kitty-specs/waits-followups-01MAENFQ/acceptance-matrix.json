@@ -118,10 +118,10 @@
       "criterion_id": "FR-012",
       "description": "Verify FR-012 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "WP01: D108 dated clauses (10) and (11) byte-identical to lead-approved text, merged after main's D109 sentence in lane-d 88456bce per lead ruling m-3ogzm3032xxjqivou60e2e85zi; freeze-rows regenerated; gates green",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-23T05:38:32.648060+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
