@@ -348,7 +348,8 @@
       "shell_pid": 3657951,
       "shell_pid_created_at": "1797988035.08",
       "subtasks": {
-        "T057": "done"
+        "T057": "done",
+        "T058": "done"
       }
     }
   }
