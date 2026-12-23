@@ -1,7 +1,7 @@
 {
-  "event_count": 158,
-  "last_event_id": "01MAGSS32D1XARF2BJATZGT11V",
-  "materialized_at": "2026-12-23T06:35:21.037875+00:00",
+  "event_count": 160,
+  "last_event_id": "01MAGSS78TDFKPBGS7EZV6X5HA",
+  "materialized_at": "2026-12-23T06:35:25.249723+00:00",
   "mission_number": "",
   "mission_slug": "admin-settings-01MADCDS",
   "mission_type": "software-dev",
@@ -13,9 +13,9 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
+    "in_progress": 1,
     "in_review": 0,
-    "planned": 3
+    "planned": 2
   },
   "work_packages": {
     "WP01": {
@@ -251,15 +251,15 @@
       }
     },
     "WP07": {
-      "actor": "codex",
-      "agent": null,
+      "actor": "claude",
+      "agent": "claude:claude-fable-5-2:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
-      "implementer_of_record": "claude",
-      "lane": "planned",
-      "last_event_id": "01MAGSS32D1XARF2BJATZGT11V",
-      "last_transition_at": "2026-12-23T06:35:21.037875+00:00",
+      "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
+      "lane": "in_progress",
+      "last_event_id": "01MAGSS78TDFKPBGS7EZV6X5HA",
+      "last_transition_at": "2026-12-23T06:35:25.249723+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-22T06:18:31Z – lab-worker-g – From mission B (bus m-i7b8i9b19stje97qhvk4yqowz5, its WP04 approved at 3659894e on lane-d; recheck once on main):\n- Slot counting reuses occupiedSlots and seatSlot in internal/membership/choices.go, with no new count. Confirm that our roleOccupancy replacement covers every B caller.\n- New names: membership.Authorize(tx, sessionID, now, kind) with FirstAdmission, JoinAdmission and Recheck; EffectiveSession; conversationFree in acknowledge.go, run in the mint transaction.\n- AwayHold (72 h) and ResumeWindow (7 d) in internal/membership/windows.go stay constants, pinned by a test. Do not make them admin settings.\n- buildgate caps now: membership 5864, api 2225, contract 1416.",
@@ -284,9 +284,9 @@
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
         "verdict": "changes_requested"
       },
-      "role": "reviewer",
-      "shell_pid": null,
-      "shell_pid_created_at": null,
+      "role": "implementer",
+      "shell_pid": 1507852,
+      "shell_pid_created_at": "1798007717.55",
       "subtasks": {
         "T032": "planned",
         "T033": "planned",
