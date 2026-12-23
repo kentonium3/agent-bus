@@ -328,7 +328,12 @@ func TestMigrateCommandNamesARootTheMigratorAccepts(t *testing.T) {
 // another folder, stops and starts some other bus root. The line names the
 // root by its absolute path, without resolving a symlink.
 func TestCommandRootIsAbsolute(t *testing.T) {
-	t.Chdir(tempInstallRoot(t)) // No symlink and no short name in it, so the root is a verified path.
+	// The temp folder is resolved, so the root has no symlink and no short
+	// name and is a verified path. No folder is added below it: the line
+	// holds the root twice and must stay within 300 characters.
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	maintenanceOK(t, err)
+	t.Chdir(dir)
 	root, err := os.Getwd()
 	maintenanceOK(t, err)
 	if got := commandRoot(".", "/resolved"); got != root {
