@@ -384,6 +384,17 @@ func savedSession(conversation []string) bool {
 	return saved
 }
 
+// dropRetired clears, on the session_retired refusal, only the entry that sent
+// the request, so the next command cannot send the retired credential again
+// and a newer binding survives a delayed reply.
+func (run *writeRun) dropRetired(reply Reply) bool {
+	retired := sessionRetired(reply.Code, reply.Data)
+	if retired {
+		_ = run.client.local.dropSession(run.store.tuple(), run.session)
+	}
+	return retired
+}
+
 func probeSession(
 	ctx context.Context,
 	dst target,
@@ -405,17 +416,18 @@ func probeSession(
 
 func (run *writeRun) dispatch(ctx context.Context, replay bool) (Reply, bool) {
 	if run.cmd.operation == "identity.renew" {
+		send := func() (Reply, bool) { return run.transmit(ctx, run.bearer) }
 		if replay {
-			return run.replayRenewal(ctx)
+			send = func() (Reply, bool) { return run.replayRenewal(ctx) }
 		}
-		return run.transmit(ctx, run.bearer)
+		reply, sent := send()
+		run.dropRetired(reply)
+		return reply, sent
 	}
 	reply, sent := run.transmit(ctx, run.bearer)
-	if sessionRetired(reply.Code, reply.Data) {
-		// Before every join fallback: the reply goes back unchanged, nothing is
-		// sent again with the base bearer, and only the entry that sent the
-		// request is cleared, so a newer binding survives a delayed reply.
-		_ = run.client.local.dropSession(run.store.tuple(), run.session)
+	if run.dropRetired(reply) {
+		// Before every join fallback: the reply goes back unchanged and nothing
+		// is sent again with the base bearer.
 		return reply, sent
 	}
 	if run.continuity {

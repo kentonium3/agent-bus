@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -217,6 +218,8 @@ func TestSessionRetiredRefusalClearsOnlyItsBinding(t *testing.T) {
 		{"direct join", "session.join", []string{"session", "join", "--conversation", wpConversation}, false},
 		{"heartbeat", "session.refresh", []string{"session", "refresh", "--conversation", wpConversation}, false},
 		{"newer binding", "session.join", []string{"session", "join", "--conversation", wpConversation}, true},
+		// Fix round 2, finding 2: a session-authenticated renewal skipped the cleanup.
+		{"session renewal", "identity.renew", []string{"identity", "renew", "--conversation", wpConversation}, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var local *Local
@@ -253,6 +256,98 @@ func TestSessionRetiredRefusalClearsOnlyItsBinding(t *testing.T) {
 			if err := json.Unmarshal(raw, &reply); err != nil || exit != 2 || requests != 1 || reply.Code != "not_member" ||
 				reply.Data.Reason != "session_retired" || reply.NextStep.Command != enrol {
 				t.Fatalf("exit %d after %d requests: %s (%v)", exit, requests, raw, err)
+			}
+			st, err := local.loadBearers()
+			if err != nil || st.Base == nil {
+				t.Fatalf("store: base %v, %v", st.Base, err)
+			}
+			if c.changed && (len(st.Sessions) != 1 || st.Sessions[0].Bearer != "example-new") {
+				t.Fatal("a delayed refusal cleared the newer binding")
+			}
+			if !c.changed && len(st.Sessions) != 0 {
+				t.Fatal("the binding that received session_retired was kept")
+			}
+		})
+	}
+}
+
+// Risk (surfaces.md Sessions, D109; fix round 2, finding 2): an unkeyed read
+// that gets session_retired keeps the binding that sent it, so the next
+// command sends the retired credential again. Only that exact entry is
+// cleared: the promoted one after a rotation retry, never a newer binding. The
+// refusal and its command come back unchanged.
+func TestUnkeyedSessionRetiredClearsTheBindingThatSentIt(t *testing.T) {
+	const enrol = "agent-bus enroll advance --conversation " + wpConversation + " --project project --role worker"
+	read := []string{"message", "read", "--conversation", wpConversation}
+	for _, c := range []struct {
+		name, path       string
+		args             []string
+		changed, retried bool
+	}{
+		{"message read", "/v1/message/read", read, false, false},
+		{"wake status", "/v1/wake/status", []string{"wake", "status", "--conversation", wpConversation}, false, false},
+		{"newer binding", "/v1/message/read", read, true, false},
+		{"retried read", "/v1/message/read", read, false, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			var mu sync.Mutex
+			var local *Local
+			var seen []string
+			view := wpSessionView("s-"+strings.Repeat("0", 26), "idle")
+			f := startTLSFixture(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				defer mu.Unlock()
+				bearer := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+				stored := bearer == "example-session" || bearer == "example-base"
+				seen = append(seen, r.URL.Path)
+				switch {
+				case r.URL.Path == "/v1/session/join" && len(seen) == 1:
+					// The rotation's reply is lost: its attempt stays pending.
+					if conn, _, err := w.(http.Hijacker).Hijack(); err == nil {
+						conn.Close()
+					}
+				case r.URL.Path == "/v1/session/join" && bearer == "example-base":
+					w.Write(wpOK("session.join", wpJoinResult("joined", nil, &view, nil)))
+				case c.retried && stored:
+					w.WriteHeader(401)
+					w.Write(wpRefused(strings.ReplaceAll(r.URL.Path[4:], "/", "."), contract.CodeUnauthenticated))
+				case r.URL.Path == c.path && stored != c.retried:
+					if c.changed {
+						if err := local.mutateBearers(func(st *bearerStore) (bool, error) {
+							st.Sessions[0].Bearer = "example-new"
+							return true, nil
+						}); err != nil {
+							t.Error(err)
+						}
+					}
+					w.WriteHeader(403)
+					w.Write(contract.RefusalEnvelope(strings.ReplaceAll(c.path[4:], "/", "."), contract.Refuse(contract.CodeNotMember).
+						WithData(map[string]any{"reason": "session_retired"}).WithCommand(enrol)))
+				default:
+					t.Errorf("unexpected request %s", r.URL.Path)
+				}
+			}))
+			local = f.local
+			wpSetBase(t, local, true)
+			want := []string{c.path}
+			if c.retried {
+				if reply, err := NewClient(local, nil).Join(t.Context(), wpConversation, nil); err != nil || reply.Code != contract.CodeOutcomeUnknown {
+					t.Fatalf("the lost rotation was not retained: %s, %v", reply.Code, err)
+				}
+				want = []string{"/v1/session/join", c.path, "/v1/session/join", "/v1/session/join", c.path}
+			}
+			exit, raw, _ := wpMain(t, "", c.args...)
+			var reply struct {
+				Code     string
+				Data     struct{ Reason string }
+				NextStep struct{ Command string } `json:"next_step"`
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if err := json.Unmarshal(raw, &reply); err != nil || exit != 2 || !slices.Equal(seen, want) || reply.Code != "not_member" ||
+				reply.Data.Reason != "session_retired" || reply.NextStep.Command != enrol {
+				t.Fatalf("exit %d after requests %q: %s (%v)", exit, seen, raw, err)
 			}
 			st, err := local.loadBearers()
 			if err != nil || st.Base == nil {
