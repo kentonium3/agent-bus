@@ -11,8 +11,17 @@ sets them: not the project policy, not a governance export, not
 `program configure`. Only the administrator edits the file. The controller
 reads it once, when it starts.
 
-`agent-bus --help admin` lists the admin commands. They run locally on the
-controller's machine and need no credential. `<R>` below is the bus root.
+`agent-bus --help admin` lists the admin commands. Run them on the
+controller's machine. Most of them work on the files of the bus root and need
+no credential. These are the exceptions:
+
+- `controller snapshot`, `controller status` and the `identity` commands need
+  a running controller and the operator's credential.
+- `controller settings init`, `controller start` and the `install` commands
+  can ask a running controller for its store format. They use your client
+  profile if it is this bus's operator, or else the bus root's own credential.
+
+`<R>` below is the bus root.
 
 ## The file
 
@@ -57,7 +66,7 @@ root, and so its own file.
 | `defaults` | Optional. Any of the 14 timers and thresholds below, for every project. |
 | `projects.<project>` | Optional. Any of the 14 timers and thresholds, for that project, and its `role_limits` and `role_capacity`. |
 | `projects.<project>.role_limits.<role>` | Optional. How many sessions may hold the role: 1 to 64. Built-in default 1. |
-| `projects.<project>.role_capacity.<role>` | Optional. How much open work the role may hold: 0 to 64. Built-in default 0. |
+| `projects.<project>.role_capacity.<role>` | Optional. How much open work each session that holds the role may hold: 0 to 64. Built-in default 0. It is not a limit for the role as a whole: with two holders and capacity 1, the role can hold two open items. |
 | `program_floors.<program>` | Optional. `commitment_unresponsive_windows` and `lead_absent_seconds` only: a lowest value for every project of the program. |
 
 Project and role names match `^[a-z][a-z0-9-]{0,47}$`, and program names
@@ -177,7 +186,14 @@ lists every failure at once, each with the JSON `pointer` of the member and a
 
 Correct each listed member, then run the command the answer gives. For
 `unsafe_mode` that command narrows the file's access: `chmod 600 <file>` on
-Linux and macOS, two `icacls` commands on Windows.
+Linux and macOS, two `icacls` commands on Windows. If another account owns the
+file on Linux or macOS, the command first gives the file to the account that
+ran the check: `sudo chown <account number> <file> && chmod 600 <file>`. Run
+the check as the account that runs the controller. The command names the file
+by its full path, so you can run it from any folder. So do the `settings init`,
+`settings check`, `controller migrate` and `controller restore` commands that
+an answer gives: they name the bus root by its full path, also when you gave
+`--root .`.
 
 ### Warnings
 
@@ -257,8 +273,15 @@ settings file.
 
 With `--root` it also compares the dropped values with what the settings file
 gives that project. `comparison` is then `checked`, and `differs` lists each
-dropped value that is not the one in force. To keep such a value, put it in
-the settings file yourself. Without `--root`, `comparison` is `unchecked`.
+dropped value that is not the file's value for the project. To keep such a
+value, put it in the settings file yourself. Without `--root`, `comparison`
+is `unchecked`.
+
+The comparison does not know program floors. A floor can raise
+`commitment_unresponsive_windows` or `lead_absent_seconds` above the project's
+value, so the value in force can differ even when `differs` is empty.
+`controller settings check` shows the value in force when its `store_checks`
+is `checked`, which needs a stopped controller.
 
 Then plan and publish the converted file as usual, with the digest and the
 revision that the plan returns:
@@ -408,3 +431,7 @@ first that fails, with exit 2 and the command that repairs it:
 - `controller settings check` on a store older than format 7 that has no
   settings file reports `unreadable` and names `settings init`. Run
   `controller migrate` instead.
+- A restore deletes a saved `identity issue` retry before its own record is
+  durable. If publishing that record fails, the retry is lost.
+- A first join that waits for approval polls every 30 seconds, not at a
+  shorter configured heartbeat.

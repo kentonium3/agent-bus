@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -692,4 +693,33 @@ func TestHostedTurnJournalReopen(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Risk: a launch redeemed after its deadline meets a full role, and attach
+// prints only state_conflict, so the agent cannot see why or what to run. Or
+// attach prints the whole refusal, and a proof in it reaches the transcript.
+func TestHostedAttachFullRoleRefusal(t *testing.T) {
+	handle, proof := strings.Repeat("H", 43), strings.Repeat("P", 43)
+	const command = "agent-bus seat status --seat example-seat"
+	f := wpFake(t, func(*http.Request) (int, []byte) {
+		return 409, contract.RefusalEnvelope("session.join", contract.Refuse(contract.CodeStateConflict).WithData(map[string]any{
+			"reason": "role_full", "seat": "example-seat", "limit": 1, "occupancy": 1, "source": "admin_settings",
+			"launch_proof": proof, "attach_handle": handle, "holders": []string{proof},
+		}).WithCommand(command))
+	})
+	wpSetBase(t, f.local, false)
+	t.Setenv("T3CODE_THREAD_ID", "example-thread")
+	var out bytes.Buffer
+	exit := HostedAttachCommand([]string{wpConversation, evidenceLaunch, "--json"}, strings.NewReader(handle), &out)
+	var reply decodedReply
+	var data map[string]any
+	if err := json.Unmarshal(out.Bytes(), &reply); err != nil || json.Unmarshal(reply.Data, &data) != nil {
+		t.Fatalf("attach output is not a reply with data: %s", out.Bytes())
+	}
+	want := map[string]any{"reason": "role_full", "seat": "example-seat", "limit": 1.0, "occupancy": 1.0, "source": "admin_settings"}
+	if exit != contract.ExitCode(contract.CodeStateConflict) || reply.Code != contract.CodeStateConflict ||
+		!reflect.DeepEqual(data, want) || reply.NextStep == nil || reply.NextStep.Command != command {
+		t.Fatalf("full-role refusal lost its explanation or kept more than it: %s", out.Bytes())
+	}
+	wpAssertRedacted(t, out.Bytes(), "", proof, handle)
 }

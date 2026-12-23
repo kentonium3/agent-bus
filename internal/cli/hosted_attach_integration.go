@@ -239,13 +239,27 @@ type hostedJoin struct {
 	}
 }
 
-// hostedChanged keeps a refusal's code and, of its next step, only the seat's
-// status command. Everything else a reply carries is dropped: it can hold a
-// launch proof.
+// hostedFull is what a full-role refusal says, and all of a refusal's data
+// that hosted attach prints.
+type hostedFull struct {
+	Reason    *string `json:"reason,omitempty"`
+	Seat      *string `json:"seat,omitempty"`
+	Limit     *int    `json:"limit,omitempty"`
+	Occupancy *int    `json:"occupancy,omitempty"`
+	Source    *string `json:"source,omitempty"`
+}
+
+// hostedChanged keeps a refusal's code, of its data only the members of a
+// full-role refusal and, of its next step, only the seat's status command.
+// Everything else a reply carries is dropped: it can hold a launch proof.
 func hostedChanged(reply Reply) *contract.Refusal {
 	refusal := &contract.Refusal{Code: reply.Code, RetryAfter: reply.RetryAfter}
 	if strings.HasPrefix(reply.Command, "agent-bus seat status --seat ") {
 		refusal.Command = reply.Command
+	}
+	var full hostedFull
+	if json.Unmarshal(reply.Data, &full) == nil && full != (hostedFull{}) {
+		refusal.Data = full
 	}
 	return refusal
 }
@@ -256,7 +270,7 @@ func (j hostedJoin) pending() bool {
 
 func hostedAttachReply(reply Reply, err error) error {
 	if err == nil && reply.Code != contract.CodeOK {
-		return &contract.Refusal{Code: reply.Code, RetryAfter: reply.RetryAfter}
+		return hostedChanged(reply)
 	}
 	return err
 }

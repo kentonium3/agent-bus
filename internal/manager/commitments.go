@@ -281,6 +281,9 @@ func (s *Service) checkOwner(c *op.Call, project string, request createRequest) 
 // already owns, and have at most one, counting holders and not reservations.
 // The refusal names each failed condition and never where a limit is set. Its
 // command is the seat form for a holder with a seat, the caller's own first.
+// It runs once the statement is filled in: an operator's names the project
+// and a session's its own conversation, which the caller has even when it is
+// no holder. A session whose conversation is not known gets no command.
 func (s *Service) oneOwner(c *op.Call, project, role string, limit int) error {
 	holders, err := s.deps.Members.RoleHolders(c.Tx, project, role, c.Now)
 	if err != nil {
@@ -307,8 +310,19 @@ func (s *Service) oneOwner(c *op.Call, project, role string, limit int) error {
 			seat = *holder.Seat
 		}
 	}
+	scope := " --project " + project
+	if c.Principal.Kind != op.Operator {
+		caller, _, err := s.deps.Members.Session(c.Tx, c.Principal.SessionID)
+		if err != nil {
+			return err
+		}
+		if scope = " --conversation " + caller.ConversationRef; caller.ConversationRef == "" {
+			seat = ""
+		}
+	}
 	if seat != "" {
-		refusal = refusal.WithCommand("agent-bus commitment create --owner-seat " + seat)
+		// Ids and references need no shell quoting; the placeholder does (D111).
+		refusal = refusal.WithCommand("agent-bus commitment create" + scope + " --owner-seat " + seat + " --statement '<statement>'")
 	}
 	return refusal
 }

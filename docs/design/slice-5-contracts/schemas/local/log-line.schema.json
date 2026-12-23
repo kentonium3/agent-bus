@@ -150,7 +150,9 @@
         "operator_stopped",
         "channel_not_ready",
         "admin_settings_missing",
-        "admin_settings_invalid"
+        "admin_settings_invalid",
+        "admin_setting_in_export",
+        "role_owner_ambiguous"
       ]
     },
     "rule": {

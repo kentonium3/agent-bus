@@ -532,3 +532,44 @@ func TestRequestedRollbackBaselineApprovalDigests(t *testing.T) {
 		})
 	}
 }
+
+// Risk: a rollback that the store's generation already rules out stops a
+// running controller first. With a settings edit on disk that controller
+// cannot start again, though the refusal promises to change nothing.
+func TestRequestedRollbackRefusesWrittenStoreBeforeStop(t *testing.T) {
+	f := &controllerFixture{root: tempInstallRoot(t), bus: applyStore(t, 2)}
+	f.endpoint(t)
+	useApplyChild(t, applyFixtureChild)
+	old, _ := rollbackApplyOptions(t, f.root, "", "1.0.0", 2)
+	applyFixture(t, old, contract.CodeOK)
+	options, plan := rollbackApplyOptions(t, f.root, f.bus, "1.1.0", 3)
+	applyFixture(t, options, contract.CodeRestartRequired)
+	record, err := readPointerRecord(f.root)
+	maintenanceOK(t, err)
+	after := *record.Current.Migration.GenerationAfter
+
+	m := fakeUpdateManager(t, "systemd")
+	f.name = recordUpdateUnit(t, m, f.root, f.bus, service.Active)
+	f.holdStore(t)
+	prior := probeRootStamp
+	probeRootStamp = func(context.Context, string) (int, uint64, string, string, error) {
+		return 3, after + 1, "example", "", nil // One message was sent since the migration.
+	}
+	t.Cleanup(func() { probeRootStamp = prior })
+
+	approval, proposal := approveRequestedRollback(t, f.root)
+	if proposal.Controller == nil {
+		t.Fatal("approval did not bind the running controller")
+	}
+	files := map[string]string{"root": f.bus, "install-root": f.root}
+	before, journals := rollbackLiveFiles(t, files), directoryBytes(t, filepath.Join(f.root, journalDir))
+	for range 2 {
+		_, err = rollbackRelease(t.Context(), approval, nil)
+		requireRefusal(t, err, contract.CodeRollbackUnverified, map[string]string{"reason": "store_written"})
+		if len(m.mutations) != 0 || !reflect.DeepEqual(before, rollbackLiveFiles(t, files)) ||
+			!reflect.DeepEqual(journals, directoryBytes(t, filepath.Join(f.root, journalDir))) {
+			t.Fatalf("refusal stopped the controller, changed files or left a journal: %v", m.mutations)
+		}
+	}
+	assertApplyPointer(t, f.root, plan.Release.ID)
+}

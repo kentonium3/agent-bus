@@ -332,7 +332,16 @@ intent and returns `retry_key_reused` (D90, agent-bus#176).
   `replayed: true`, plus the current-state members the operation names
   (`work.begin` `current`; `session.refresh`, and a `session.join` result
   that carries a session, the project's current `expiry`, D103). A replay
-  writes only the reservation's replay count; it renews no lease.
+  writes only the reservation's replay count and renews no lease, with one
+  exception (D112, FR-012). A replayed `session.refresh`, or a replayed
+  `session.join` whose result carries a session, renews that session's lease
+  when the session is the caller's own: it is live, its lease deadline has not
+  passed, it is at the incarnation the saved result names and it belongs to
+  the caller's agent. Under a session bearer the session must be the caller.
+  Under the agent's base bearer, a join renews only the session of the
+  conversation it names, and only while that session's active credential is
+  the bearer the join presented. A replayed launch-channel confirmation never
+  renews. The renewal never moves a deadline earlier.
 - Slice 1 has no in-progress reservations: a reservation is written only
   together with its committed result.
 - `observation.report` uses its `observation_id` as the key, in the same
@@ -361,8 +370,9 @@ Expiry values come from the settings file ([Admin settings](#admin-settings-d112
 never from a governance export. An intent with no project scope uses the
 file's defaults; where the file states no value, the production defaults are session lease 90 s, heartbeat
 30 s, retirement 7 days, join intent 1800 s and work not begun 900 s, with work inactivity 3600 s when its optional key is omitted. The
-handover lease (300 s) and launch join deadline (120 s) remain policy members
-for later slices. Freshness uses the reporter's stated interval. Deadlines are
+handover lease (default 300 s) and the launch join deadline (default 120 s)
+are set in the settings file too; an export that states either is refused
+`admin_setting_in_export`. Freshness uses the reporter's stated interval. Deadlines are
 absolute server times.
 
 | Rule name | Applies when | Effect |
@@ -3737,7 +3747,14 @@ command is in `next_step.command`.
 
 ### New commands
 
-All three are local: no bearer and no HTTP.
+All three run on the controller's machine and take no bearer from the
+caller. `controller settings check` and `governance convert` make no HTTP
+call. `controller settings init` makes one only when the file is absent and a
+running controller holds the store. It then asks that controller for its
+store format with `controller.status`, using the caller's client profile when
+that is this bus's operator, or else the root's own credential. If it gets no
+answer it refuses `busy` and names the command that stops the controller and
+runs `settings init` again.
 
 | Command | Class | Result `data` |
 |---|---|---|
@@ -3808,12 +3825,16 @@ into the settings file, complete, with the hat of the store.
 
 ### Refusals
 
+A returned `controller settings init`, `controller settings check`,
+`controller migrate` or `controller restore` command names the bus root by its
+absolute path, so it runs from any folder. No symlink is resolved for that.
+
 | Code | Sent by | `data` | `next_step.command` |
 |---|---|---|---|
-| `admin_settings_invalid` | `controller run`, `controller start`, a restart, `controller settings check`, `controller migrate` on a cut-over store, `install apply` before it stops a controller | `failures[]`, each `{pointer, reason, data?}`, every failure in one answer, never an empty list | `agent-bus controller settings check --root <R>`, to run after editing the listed members. For `unsafe_mode`, the exact command for the OS that narrows the file's mode. When `controller settings check` finds no file (`unreadable`), `agent-bus controller settings init --root <R>` |
+| `admin_settings_invalid` | `controller run`, `controller start`, a restart, `controller settings check`, `controller migrate` on a cut-over store, `install apply` before it stops a controller | `failures[]`, each `{pointer, reason, data?}`, every failure in one answer, never an empty list | `agent-bus controller settings check --root <R>`, to run after editing the listed members. For `unsafe_mode`, the exact command for the OS that narrows the file's mode; on Linux and macOS, when another account owns the file, that command first gives the file to the account that runs it (`sudo chown <uid> <file> && chmod 600 <file>`). The command names the file by its absolute path, so it works from any folder. When `controller settings check` finds no file (`unreadable`), `agent-bus controller settings init --root <R>` |
 | `admin_settings_missing` | `controller run`, `controller start`, `controller migrate`, `install apply` before it stops a controller, on a cut-over root | `path` | `agent-bus controller settings init --root <R>` |
 | `admin_setting_in_export` | `governance.plan`, `governance.publish`, `program.configure` | `members[]`; `required_version: 3` for an export and never for `program.configure` | For an export the CLI adds the convert command from `--export-file`. An `--attempt` retry has no file name and gets the command without a path |
-| `role_owner_ambiguous` | `commitment.create` | `limit_not_one {limit}` and `occupancy_above_one {holders[]}`: at least one, each present when that condition fails | The `--owner-seat` form when a holder has a known seat, otherwise null |
+| `role_owner_ambiguous` | `commitment.create` | `limit_not_one {limit}` and `occupancy_above_one {holders[]}`: at least one, each present when that condition fails | When a holder has a known seat: `agent-bus commitment create --project <P> --owner-seat <seat> --statement '<statement>'` for an operator, and `agent-bus commitment create --conversation <C> --owner-seat <seat> --statement '<statement>'` for a session, where `<C>` is the caller's own conversation, also when the caller holds another role. The seat is the caller's own when it holds the role on a seat, else that of the first holder with a seat. The command runs once `<statement>` is replaced with the caller's text; the placeholder is in single quotes, as in D111. Null when no holder has a known seat, or when a session's conversation is not known |
 | `state_conflict` | `controller run`, `controller start`, `controller settings init`, `controller migrate` and `controller compact` while a restore is unfinished; `controller restore` when it names another snapshot | `pending: "restore"`, on these operations and this code only | The restore command, snapshot name included |
 
 - `controller migrate` also refuses `state_conflict` when the settings file

@@ -265,7 +265,7 @@ func settingsInPlace(root string, data []byte, path string, step Step) error {
 	}
 	return adminsettings.WithCommand(contract.Refuse(contract.CodeStateConflict).WithData(map[string]any{
 		"from_version": step.From, "to_version": step.To, "step": step.Name, "path": path,
-	}), adminsettings.CommandLine("agent-bus", "controller", "migrate", "--root", root))
+	}), adminsettings.CommandLine("agent-bus", "controller", "migrate", "--root", adminsettings.Absolute(root)))
 }
 
 func digestHex(data []byte) string {

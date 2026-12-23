@@ -182,8 +182,8 @@ a9de42d05b03943dcbe0072c2ab5be5d40cc8c32c04616fd7186bc10e7627a69  docs/design/sl
 44c50a136338730b28c87a32b3c327ae55b9489abdb0645e0aa90519de037d9d  docs/design/slice-4-contracts/vectors/wake-wait.json#wake-status-ack-saving
 e7d6b1effd19e60b199c6439cef2aac397bf70473228ce6f97f2a9c5668b428e  docs/design/slice-4a-contracts/vectors/seat-entry.json
 b88091d10fee7f5bc85a9618dfeaa159bc692842af186ee6071e80f20b4ee5a2  docs/design/slice-5-contracts/schemas/cli/controller.status.response.schema.json
-479ced563c6c661b989526031beb034f0894552bc0c478e6f47b41b5acfa1cd5  docs/design/slice-5-contracts/schemas/http/controller.status.response.schema.json
-3a6259335179200075e4168ff01e5785241e5489b9515b60294b4378193ee75f  docs/design/slice-5-contracts/schemas/local/log-line.schema.json
+268b46bb308ddf62da3a97bbad76a023596484b9daf4986c4910d5c8c2908239  docs/design/slice-5-contracts/schemas/http/controller.status.response.schema.json
+c19f1ee799ba174d74b91a469311361c6eda98ad81d1b3204ccb46ad82e96ece  docs/design/slice-5-contracts/schemas/local/log-line.schema.json
 daaf6dc466f51fefbc37e7d0896267070c95eec5f50324269da126b098158d0a  docs/design/slice-6-contracts/schemas/cli/autostart.disable.response.schema.json
 5118fd2d767a4910737fa65f6fd1e3b208d2e3798a2b4893b33106879f7d2692  docs/design/slice-6-contracts/schemas/cli/autostart.enable.response.schema.json
 65fcbf2eb4d79d97222ab0ea14b27181bf4e17389d7141d394fbd6ab8efa0ff2  docs/design/slice-6-contracts/schemas/cli/autostart.run.response.schema.json
