@@ -249,15 +249,13 @@ func (s *Service) SessionAway(tx *storage.Tx, view core.SessionView, _ uint64, a
 
 // SessionBack clears, at every exit from away, the away pauses of the
 // commitments the session owns. An operator pause is never touched, and only
-// a cleared pause restarts a ladder. The clear keeps its cause: away_hold when
-// the session is gone (the hold's end or a confirmed stop), otherwise the
-// transaction's change, with any actor that is not a session recorded as
+// a cleared pause restarts a ladder. The clear keeps the transaction's change
+// as its cause: the hold's end arrives as rule away_hold, and a confirmed stop
+// as the stop's own command. Any actor that is not a session is recorded as
 // "operator", never a credential id.
 func (s *Service) SessionBack(tx *storage.Tx, view core.SessionView, at time.Time) error {
 	change := tx.CurrentChange()
-	if actor := operatorActor; view.State == "gone" {
-		change = storage.Change{By: "rule", Name: core.RuleAwayHold}
-	} else if change.Actor != nil && !strings.HasPrefix(*change.Actor, "s-") {
+	if actor := operatorActor; change.Actor != nil && !strings.HasPrefix(*change.Actor, "s-") {
 		change.Actor = &actor
 	}
 	return s.awayPauses(tx, view, at, change, nil)

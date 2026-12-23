@@ -228,7 +228,8 @@ func TestLapseAlreadyCoveredByAResumeDoesNotPauseAgain(t *testing.T) {
 }
 
 // Risk (surfaces.md "operator writes record operator"; slice-5 rule_applied):
-// a clear is stamped away_hold although no hold ended, loses the command that
+// a clear is stamped away_hold although no hold ended (a confirmed stop of an
+// away session is the stop's own write), loses the command that
 // caused it, or records an operator's credential id in the commitment.
 func TestSessionBackKeepsTheCauseOfTheClear(t *testing.T) {
 	const id, session, lead, operatorKey = "cm-00000000000000000000000001", "s-00000000000000000000000001", "s-00000000000000000000000020", "c-00000000000000000000000009"
@@ -242,7 +243,7 @@ func TestSessionBackKeepsTheCauseOfTheClear(t *testing.T) {
 	}{
 		{"in-place return", "idle", command("session.refresh", session), command("session.refresh", session)},
 		{"hold end", "gone", hold, hold},
-		{"confirmed stop", "gone", command("seat.report", operatorKey), hold},
+		{"confirmed stop", "gone", command("seat.report", operatorKey), command("seat.report", operatorActor)},
 		{"operator removal", "retired", command("session.remove", operatorKey), command("session.remove", operatorActor)},
 		{"revocation", "retired", command("credential.revoke", operatorKey), command("credential.revoke", operatorActor)},
 		{"lead removal", "retired", command("session.remove", lead), command("session.remove", lead)},
