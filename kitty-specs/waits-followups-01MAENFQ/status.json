@@ -125,7 +125,7 @@
     },
     "WP04": {
       "actor": "codex",
-      "agent": "codex",
+      "agent": null,
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 1,
@@ -138,6 +138,7 @@
         "Ready for review: Holder seat dropped (FR-013); limits 1, 2, 3 documented, limit 8 found not real (FR-015); FR-014 dropped under C-006 (needs a second lead session); WP03's two stale-warning steps updated to D107 so the merged tree validates. Hand-in: ~/agent-bus-work/da71c6be/i301/wp04-out.md"
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/waits-followups-01MAENFQ/tasks/WP04-after-mission-b/review-cycle-1.md",
         "reference": "review-cycle://waits-followups-01MAENFQ/WP04-after-mission-b/review-cycle-1.md",
@@ -145,14 +146,14 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 875325,
-      "shell_pid_created_at": "1798003895.22",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T020": "done",
-        "T021": "done",
-        "T022": "done",
-        "T023": "done",
-        "T024": "done"
+        "T020": "planned",
+        "T021": "planned",
+        "T022": "planned",
+        "T023": "planned",
+        "T024": "planned"
       }
     }
   }
