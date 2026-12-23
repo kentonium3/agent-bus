@@ -1,30 +1,22 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "PR family decision v1",
-  "type": "object", "additionalProperties": false,
-  "required": ["version", "sha", "mode", "families"],
+  "title": "PR selector output",
+  "type": "object",
+  "required": ["sha", "families"],
   "properties": {
-    "version": {"const": 1},
     "sha": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
-    "mode": {"enum": ["full", "go", "prose"]},
     "families": {
-      "type": "object", "minProperties": 7,
-      "propertyNames": {"enum": ["test", "slice1", "slice4", "slice4a", "tmux", "slice5", "slice6"]},
-      "additionalProperties": {"enum": ["0", "1"]}
+      "type": "object",
+      "required": ["test", "slice1", "slice4", "slice4a", "tmux", "slice5", "slice6"],
+      "properties": {
+        "test": {"enum": ["run:test", "omit:test"]},
+        "slice1": {"enum": ["run:slice1", "omit:slice1"]},
+        "slice4": {"enum": ["run:slice4", "omit:slice4"]},
+        "slice4a": {"enum": ["run:slice4a", "omit:slice4a"]},
+        "tmux": {"enum": ["run:tmux", "omit:tmux"]},
+        "slice5": {"enum": ["run:slice5", "omit:slice5"]},
+        "slice6": {"enum": ["run:slice6", "omit:slice6"]}
+      }
     }
-  },
-  "allOf": [
-    {
-      "if": {"properties": {"mode": {"const": "full"}}},
-      "then": {"properties": {"families": {"additionalProperties": {"const": "1"}}}}
-    },
-    {
-      "if": {"properties": {"mode": {"const": "prose"}}},
-      "then": {"properties": {"families": {"additionalProperties": {"const": "0"}}}}
-    },
-    {
-      "if": {"properties": {"mode": {"const": "go"}}},
-      "then": {"properties": {"families": {"properties": {"test": {"const": "1"}}}}}
-    }
-  ]
+  }
 }

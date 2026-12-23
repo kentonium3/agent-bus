@@ -23,9 +23,9 @@
 - [x] Success criteria are measurable through revision counts, actual job timings, per-ID results, check inventories or observed merge conditions.
 - [x] Success criteria are technology-agnostic about implementation. A reviewer can assess them from observed work and results.
 - [x] Acceptance scenarios cover successful execution, deliberate omission, fallback and blocking failures.
-- [x] Edge cases include displaced pending runs, feature targets, renames and deletions, stale results and silently missing work.
+- [x] Edge cases include displaced runs, retargeting, crossed decisions, renames and deletions, partial retries, cancellation and unapproved step skips.
 - [x] Scope is bounded by the existing gate inventory, branch protection and explicit non-goals.
-- [x] Dependencies and assumptions are identified. C-001 requires the external fix on main and three completed overlapping main pushes. WP01 adds nightly/manual full runs in the mission PR. Hosted timing and skipped-matrix behavior remain empirical acceptance checks.
+- [x] Dependencies and assumptions are identified. C-001 requires the external fix on main and three completed overlapping main pushes. The mission lead owns post-landing schedule/dispatch receipts before rollout. Hosted timing, skipped-matrix names and cancellation behavior remain empirical acceptance checks.
 
 ## Mission Readiness
 
@@ -36,4 +36,4 @@
 
 ## Notes
 
-The plan maps all requirements to implementation concerns. The quickstart maps all 25 IDs to acceptance checks, including a same-run shard retry. Research replays all four supplied PRs and identifies the structured data in PR 336. The open item concerns delivery evidence. In particular, “records all nine shard durations” (SC-002) and “records the actual names produced by an executing and a skipped OS matrix” (SC-006) require real hosted runs. The longest native Windows shard must complete in 40 minutes or less including setup, with queue delay reported separately. Neither the model nor a static name table supplies the hosted evidence.
+The plan maps all requirements to implementation concerns. The quickstart maps all 25 IDs to acceptance checks, including a same-run shard retry. Research replays all four supplied PRs. PR 336 qualifies as ordinary mission records. Two independent review reports were supplied and their decisions are reflected in the plan. The cancellation probe judges the 19 CI-owned names, and F remains removable pending the owner's ruling. SC-002 and SC-006 still require hosted evidence. The longest Windows shard must take at most 40 minutes including setup, with queue delay reported separately.

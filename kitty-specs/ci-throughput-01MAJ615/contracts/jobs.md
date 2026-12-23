@@ -25,32 +25,39 @@ These names are case-sensitive. Each has one producer on PRs and pushes to main.
 | Slice-4 vectors (macos-latest) | `vectors-slice4` | macos-latest |
 | all-pending | `all-pending` in the companion | ubuntu-latest |
 
-## Family switches
+## One decision per job
 
-The selection job publishes seven string outputs named `test`, `slice1`, `slice4`, `slice4a`, `tmux`, `slice5`, `slice6`. Only a real PR, a successful `select`, a complete set of seven valid switches and the literal string `0` for this family authorize omission. A missing or malformed switch invalidates the set. Use strict string comparison, e.g. `toJSON(needs.select.outputs.slice4) == '"0"'`, to avoid Actions' numeric coercion. On a selection failure publish no omissions and run everything. Output scope comes from the current run's direct dependency; there is no attempt token. See [selection rules](path-rules.md).
+The only reduction authority is a successful `select` job on a PR to the permitted base. Delivered policy permits `main` only. The inline Bash preflight owns the protected-path list and bypasses PR selection code on a hit. Bash checks the selector exit status; existing `jq -e` checks the tested SHA against `GITHUB_SHA` and each of the seven outputs against its own two case-sensitive strings before publication. Any failure runs everything. [Selection contract](path-rules.md)
 
-A vector-family omission applies to all its OS rows. For `test`, zero omits only Windows and macOS on prose PRs. **Ubuntu always runs the entire original test job**, including its whole-tree and applicable range hygiene scans. Any ordinary Go change runs the full test job on all three OSes. `all-pending` always runs and has no switch.
+For family `f`, only its own validated `omit:f` omits. Its `run:f`, a crossed name or an absent output all run the family. A native row computes its disposition once in the first step (`guard`) using a case-sensitive shell comparison. Force the Ubuntu `test` row to run, including hygiene. Each work step consumes that disposition; no work step reads a selector field. A shard call makes the same choice once at scheduling time using its own `slice1` output from the successful, validated publisher. Actions string equality folds case; its scheduling comparison is safe only on this already case-checked domain. Reducers recompute their own slice-1 disposition once from that same dependency. No required name has a family-level job skip. No workflow path filters.
 
-The 16 fixed native matrix rows and three reducers always instantiate. Override implicit upstream success so a failed selector still starts full work. Keep the existing OS coverage, family commands, pins, build tags, repetitions, service setup, failure probes, summaries and artifact controls. No workflow-level path filters or selection condition on a required name.
+The unchanged companion always emits exactly one `all-pending` on PR/main. Schedule and dispatch run slice-1 validation and `TestFrozenRunMatchesIndex` in the three full test rows through the existing validation step and `go test ./...`. They have no separate companion job.
 
-## Required work evidence
+## Native verdict and cancellation
 
-Each native row finishes with an `always()` verdict using the same event, selector result and family value as its work guard. On selected rows require raw success for every applicable action below. On intentionally omitted rows require the listed work steps to have actually skipped. A missing ID or unexpected skip, failure or cancellation cannot pass. OS-specific substeps remain scoped to their original OS. Checkout, tool installation and fixture-build failures already fail the job. The baseline `go build ./...` below is itself a verification gate. Preserve pipe failures and all existing positive PASS and anti-skip controls. No required work step uses `continue-on-error`.
+Give every step in the 19 CI-owned required rows a unique job-local ID, including the guard and final verdict. On the 16 native rows, the verdict uses `always()` and reads the **preceding** steps from `toJSON(steps)` through an environment variable. Require a successful guard, a known disposition and readable raw outcomes. Fail on cancellation, failure, unknown outcomes or an unexpected skip. For a selected row, every preceding step must have succeeded except the following exact skips when their condition is false:
 
-| Family | Work whose silent omission fails the named row |
+| Row | Permitted skips on selected work |
 |---|---|
-| `test` | `format`, `build`, `vet`, `test_all` (unchanged go test ./...), `hosted_catalogue`, `managed_clock`, `buildgate_named`, `stoppedstore`, `validate_1`, `validate_4`, `validate_4a`, `validate_5`, `validate_6`. Windows also requires `windows_refusals`, `windows_fallback`; Ubuntu requires `hygiene` in every case. |
-| `slice4` | `offline_hosted`, `hosted_integration`, `origin_repeat`, `active_parked`, `gate4` including its pinned and current vector/step probes. |
-| `slice4a` | `gate4a`. |
-| `tmux` | `native_smoke`, including positive PASS on the provisioned tmux executable. |
-| `slice5` | `gate5`, `rehearsals5`. |
-| `slice6` | `gate6`, `service_smoke`, `rollback_timing`; Windows additionally requires `acl_audit`. |
+| `test` | `windows_refusals`, `windows_fallback` outside Windows; `hygiene` outside Ubuntu. |
+| `slice6` | `linux_service_setup` outside Linux; `acl_audit` outside Windows. |
+| Other native families | None. |
 
-Keep full-run diagnostic summaries and the existing uploads `slice4-vectors-<matrix.os>` and `slice4-native-tmux-<matrix.os>` on their original paths, including missing-file handling. Summaries report SHA and family disposition. A diagnostic success cannot repair failed work. The separate unconditional companion validates frozen slice 1 and runs `TestFrozenRunMatchesIndex`. Its single local call from CI supplies the same coverage on nightly/manual. Direct PR/main runs must produce exactly one `all-pending`.
+A failure-only diagnostic may skip only when its triggering failure did not occur. Today the migration diagnostic is in the slice-1 worker. For a deliberate family omission, the guard still runs, all workload steps (including setup and uploads) must be skipped, and the final verdict records the reason and SHA. Keep the disposition summary in that verdict. Selected uploads, run summaries, raw pipe failures, positive PASS checks and existing OS-specific probes retain their behavior. A new step enters the verdict by default. For the three reducers, run both the guard and the reduction check on either disposition, then apply the same prior-outcome check with no allowed skips. On an omission the reduction check verifies every slot was skipped.
+
+**Job condition pending the D1 probe.** All three reducers use `always()`; cancellation fails the reducer even if an omission would otherwise be valid. Start the 16 native rows with `!cancelled()`. In the first workflow package, run the skipped-matrix naming and head-cancellation probes on disposable SHAs. Compare the legacy three-OS display names when expanded and when job-level skipped. On a separate run, hold `select` while the rows wait, cancel the current head run without pushing a replacement, and capture the names, workflow/run IDs and terminal conclusions of all 20 checks. None of the 19 CI-owned names may be missing, green or skipped. Keep `!cancelled()` only if the waiting native rows conclude cancelled. Otherwise switch those rows to `always()`, make the verdict explicitly fail on cancellation even for an authorized omission, and repeat. A failed selector without run cancellation must always start full work. Record the proven choice and run links here before enabling D2.
+
+The twentieth name, `all-pending`, belongs to a separate workflow that this mission leaves untouched. Cancelling CI does not cancel it, and it does its complete work on every PR, so its success is a truthful result and does not fail the probe. Record it, but judge the probe on the 19 CI-owned names.
+
+## Workflow drift test
+
+D1 supplies one ordinary Go test in the full `test` family. Line-scan `.github/workflows/{ci.yml,slice1-shard.yml}` using the supported job/step layout, current working directory, literal tags and command boundaries. Read `internal/buildgate/ciroots.json` as the reviewed roots contract. Match every local `./cmd/…` or `./internal/…` argument of Go builds, tests (including `-c`) and executed Go programs with its family, tags and current/pinned checkout context. Recognize the whole-tree `./...` checks in the test family. The selector job itself has one allowed untagged CI-tool entry point, `./internal/buildgate/ciselect`. It produces decisions and has no family switch. Resolve active seat-entry driver packages from the tested tree. Unreadable input, an unrecognized command expansion, an unassigned family or other ambiguous syntax fails the test.
+
+Check every mission-required row for unique step IDs and an unconditional terminal verdict once D2 wiring is present. Check each family guard's selector property and its exact own-name literal, and require the work steps to consume only its result. A missing guard, a guard that reads another family or an unclassified workload must fail. D1 checks its full-run layout. D2 explicitly changes the test expectations to require the production guards and verdicts on every covered row; never infer that those assertions are optional from their absence in the file. The same test requires identical format-2 SHAs in both workflows and the vectorgate README, and requires format 4 to be pinned only in `slice1-shard.yml`. Reducers verify observed IDs and run identity; pin consistency is verified at the source. Use mutation fixtures for unreadable syntax, a missing ID, an unlisted tagged argument, a crossed or absent guard and a drifted pin.
 
 ## Slice 1
 
-Each non-required slot calls `.github/workflows/slice1-shard.yml` directly, on its own native runner. Each reducer depends on `select` and the literal calls for its OS.
+Each non-required slot calls the reusable workflow directly on its native OS. Each reducer depends on `select` and its own fixed calls.
 
 | Reducer | Direct slot job IDs, in index order |
 |---|---|
@@ -58,6 +65,4 @@ Each non-required slot calls `.github/workflows/slice1-shard.yml` directly, on i
 | `s1_ubuntu` | `s1_ubuntu_1`, `s1_ubuntu_2`, `s1_ubuntu_3` |
 | `s1_macos` | `s1_macos_1`, `s1_macos_2` |
 
-When scheduled, each worker runs the unchanged managed gate on its assigned IDs and exports its own result as `outputs.manifest`. Preserve the targeted migration failure diagnostic on the owning slot. The reducer validates the latest direct slot conclusions and their manifests against the current run ID, SHA, slot, OS and full frozen inventory. An older producing attempt from the same run and SHA is valid when it is that slot's latest successful output. A latest failure, cancellation or missing result fails the reducer. On an authorized omission all the OS's calls must be skipped with no manifests. See [shard verification](shard-cli.md).
-
-Acceptance checks all 20 literal names exactly once on full and reduced PRs. Suppressing a selected gate/test step must make its named row fail. The separate skipped-matrix naming probe is non-authoritative.
+Only the owner of `st-migrate-format-2` emits its targeted trace and its “evidence is incomplete” summary line. For selected work require each slot's latest native success and manifest for the same run ID, SHA, OS and slot, even across attempts. A later failure invalidates an earlier pass. The reducer verifies the complete frozen inventory and approved exclusions. On an authorized omission it requires every call skipped and every manifest empty. [Shard verification](shard-cli.md)
