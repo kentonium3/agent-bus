@@ -1,7 +1,7 @@
 {
-  "event_count": 155,
-  "last_event_id": "01MAGPAGYAJVX9TSK29Z6MRR5X",
-  "materialized_at": "2026-12-23T05:34:57.884947+00:00",
+  "event_count": 157,
+  "last_event_id": "01MAGSKM0S02GT9QYZV1C1XYR4",
+  "materialized_at": "2026-12-23T06:32:21.785263+00:00",
   "mission_number": "",
   "mission_slug": "admin-settings-01MADCDS",
   "mission_type": "software-dev",
@@ -13,8 +13,8 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 1,
-    "in_review": 0,
+    "in_progress": 0,
+    "in_review": 1,
     "planned": 2
   },
   "work_packages": {
@@ -251,15 +251,15 @@
       }
     },
     "WP07": {
-      "actor": "claude",
-      "agent": "claude",
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "claude",
-      "lane": "in_progress",
-      "last_event_id": "01MAGPAGYAJVX9TSK29Z6MRR5X",
-      "last_transition_at": "2026-12-23T05:34:57.884947+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAGSKM0S02GT9QYZV1C1XYR4",
+      "last_transition_at": "2026-12-23T06:32:21.785263+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-22T06:18:31Z – lab-worker-g – From mission B (bus m-i7b8i9b19stje97qhvk4yqowz5, its WP04 approved at 3659894e on lane-d; recheck once on main):\n- Slot counting reuses occupiedSlots and seatSlot in internal/membership/choices.go, with no new count. Confirm that our roleOccupancy replacement covers every B caller.\n- New names: membership.Authorize(tx, sessionID, now, kind) with FirstAdmission, JoinAdmission and Recheck; EffectiveSession; conversationFree in acknowledge.go, run in the mint transaction.\n- AwayHold (72 h) and ResumeWindow (7 d) in internal/membership/windows.go stay constants, pinned by a test. Do not make them admin settings.\n- buildgate caps now: membership 5864, api 2225, contract 1416.",
@@ -273,12 +273,21 @@
         "- 2026-12-22T19:10:39Z – lab-worker-g – Lead's condition (bus m-vbd5ego4klzofd53n6f3p1qw7w), 2026-12-22: fixing test wiring (harness setup, helper binaries, fixtures) is fine. Changing what a test or vector asserts goes to the lead first, with the spec or contract line that makes the old expectation outdated.",
         "- 2026-12-22T19:37:34Z – lab-worker-g – Review bar from Kent, relayed by the lead (bus m-dr5n2uye36d9ayoru5vursqorg), 2026-12-22. Put it in every reviewer brief, in place of the blocker definition used so far:\n\"Fix a finding only if (a) normal operation can reach it, or (b) it loses data, kills a live provider, or overwrites a conversation or credential. Everything else is a one-line known limit, with no new test and no extra review round. Reviewers' rare-sequence findings (double lost replies, overlapping concurrent runs, an exact crash between two writes) are notes unless they meet (b).\"\nThe lead also allows at most two active efforts on enrolment or join code at once. WP07 changes join code, so it needs the lead's go-ahead for that too.",
         "- 2026-12-22T19:52:33Z – lab-worker-g – Lead's ruling (bus m-yxyyi7a8cu9qtjv95a5o8mfey1), 2026-12-22: WP07 is approved in advance. It starts once mission B is on main and PR #314 (issue #273) has merged; the lead says when both are there. First merge main into the mission branch, with no package open, as ruled before.",
-        "- 2026-12-22T20:23:37Z – lab-worker-g – Lead (bus m-0tes7xukqzq7e64855h33gclgy), 2026-12-22: PR #314 (issue #273, kept join recovery, freeze row D117) is on main at eecf6d30. WP07 now waits only for mission B on main and the lead's word. #314 changes join code, so it comes in with the ruled merge of main before WP07 starts; WP07 must build on it. Anything later on main comes with the merge after consolidate."
+        "- 2026-12-22T20:23:37Z – lab-worker-g – Lead (bus m-0tes7xukqzq7e64855h33gclgy), 2026-12-22: PR #314 (issue #273, kept join recovery, freeze row D117) is on main at eecf6d30. WP07 now waits only for mission B on main and the lead's word. #314 changes join code, so it comes in with the ruled merge of main before WP07 starts; WP07 must build on it. Anything later on main comes with the merge after consolidate.",
+        "Implemented by Claude Fable 5.2 at eebd52ff. All 15 listed vectors pass. Red: TestAcknowledgeGuards/slot (assertion, with the lead), TestVectorNextStepCommandsParse and 5 vectors (mission C), 3 vectors (WP13 retiming)."
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 907040,
-      "shell_pid_created_at": "1798004091.59"
+      "role": "reviewer",
+      "shell_pid": 1480793,
+      "shell_pid_created_at": "1798007532.5",
+      "subtasks": {
+        "T032": "done",
+        "T033": "done",
+        "T034": "done",
+        "T035": "done",
+        "T036": "done",
+        "T037": "done"
+      }
     },
     "WP08": {
       "actor": "codex",
@@ -510,7 +519,9 @@
         "- 2026-12-22T21:15:37Z – lab-worker-g – Lead's ruling (bus m-hy6646q9v1pge0u7h7jx2yblpd), 2026-12-22: approved. data.path in admin_settings_missing and in the failures of admin_settings_invalid uses the contract form (abs_path, /C:/...) on every system, as in the other three replies about the same file; commands stay native. The four changed test expectations are fine, with D112 stating it. Cite this ruling in D112 with the next wording correction. The hygiene hit on 19067ef goes to lab-worker-c; take its exception from main or C's branch.",
         "- 2026-12-22T21:57:13Z – lab-worker-g – CI on Windows, macOS and Linux, 2026-12-22. Draft #324 at fd0c5f51: the vector gates show the same 91 known failures on every system that runs them (15 for WP07, 76 from the start) and nothing else; unit tests, slice 6 and native tmux pass. Draft #327 at c514a2ad with a CI file cut to the rehearsals: restore, rollback and compaction rehearsals pass on all three; the two timing rehearsals run on Linux only, by design, and pass. Both drafts are closed. WP06 was in neither. c514a2ad changes wording only (D112, .hygiene-allow header), written by the orchestrator (Claude Opus 5.6), with no separate review; include it in the post-merge review.",
         "- 2026-12-23T03:52:57Z – lab-worker-g – 2026-12-22, from lab-worker-c (bus m-11yvygnrc5ukxn6j7y9xnbenm4): vectorgate alone is not CI. The final gates after the main merge must also run every Go test step extracted from the merged ci.yml (script in ci-faithful-gates.md, section 'The Go test steps are gates too'); my gates-par.sh covers only the hosted suite, closeout, maintain and the slice-5 rehearsals. Windows and macOS count only from a GitHub run, compared per job and per system. In slice 5 a failed vector gate SKIPS the rehearsal step, so a red slice-5 job says nothing about rehearsals. Checked for this branch: in GitHub run 51170424626 (fd0c5f51) the only skipped Go test step that applied was the slice-5 rehearsals, which passed separately on #327. WP06 was in neither run.",
-        "- 2026-12-23T04:27:39Z – lab-worker-g – 2026-12-22, lead ruling (bus sequence 2407): main reached the mission branch while lanes were open, so consolidate would refuse earlier approved lanes as stale (open-kitty/spec-kitty#8480, registry row in kg-automation docs/diagnostics/spec-kitty-issues.md). Land this mission by the registered PR route, NOT consolidate: a landing branch from the fully integrated lane merged with the mission branch, a PR into feat/admin-settings, then backfill-merge-commit and prune. The WP06/WP07 lane becomes the integrated tree (all lanes merged into it). Gates include every CI job's Go test steps; a GitHub run is the Windows gate. A second main merge, when mission C lands, is approved in advance (sequence 2393)."
+        "- 2026-12-23T04:27:39Z – lab-worker-g – 2026-12-22, lead ruling (bus sequence 2407): main reached the mission branch while lanes were open, so consolidate would refuse earlier approved lanes as stale (open-kitty/spec-kitty#8480, registry row in kg-automation docs/diagnostics/spec-kitty-issues.md). Land this mission by the registered PR route, NOT consolidate: a landing branch from the fully integrated lane merged with the mission branch, a PR into feat/admin-settings, then backfill-merge-commit and prune. The WP06/WP07 lane becomes the integrated tree (all lanes merged into it). Gates include every CI job's Go test steps; a GitHub run is the Windows gate. A second main merge, when mission C lands, is approved in advance (sequence 2393).",
+        "- 2026-12-23T05:44:16Z – lab-worker-g – 2026-12-23: merge of main 94058895 (3b671bc5, 5447bbd7, f4218016) and the ruled expectation changes (3006b35b) reviewed by reviewer-renata on Claude Sonnet 5.6 (budget fallback for Codex): APPROVE, no finding at the bar. Conflicts resolved by Claude Opus 5.6; tests converted by Claude Fable 5.2. Not seen by Codex: include in the post-merge brief. Four main tests are absent on purpose, removed by WP05 (daa2df77) and WP11 (5191fd40): TestExportV2RoundTrip, TestRestoreProcessInterruptions, TestTimerOnlyChangeKeepsAcknowledgementDigests, TestTimerOnlyRepublishKeepsStandingAndNotifiesNoOne. git's spec-kitty merge driver refused a plain replay of 3b671bc5 for mission B's status log (concurrent transitions of its WP01); the merge took main's file whole, and mission B's record equals main's.",
+        "- 2026-12-23T06:11:26Z – lab-worker-g – 2026-12-23: CI recipe on 3006b35b (integrated tree before WP07). Slices 4a (38), 5 (81) and 6 (56) pass with no failure; hosted suite, maintain and all five rehearsals pass. Slice 4: 85 pass, 5 fail (4 for mission C, 1 for WP07). Slice 1: 402 pass, 18 fail: 14 for WP07, 1 for mission C (cl-launch-seat-workspace), and 3 for this package: commitment-restart step 26, lead-absent step 25, msg-work-related step 46. Read from the vectors, not yet proven by a retimed run: each restarts the server and then expects a lapse on the short fixture lease, which the 90 s restart floor (AD-4, surfaces.md, D112) now delays. msg-work-related: move the offsets after the restart. lead-absent: lengthen the wait at step 24, and check later waits. commitment-restart: a longer wait alone may not do, because the unresponsive step must still come after the lead lapses and the commitment window is 8 s; if it needs another settings value or anything beyond times, ask the lead first. The four named vectors lx-restart-floor, lx-restart-floor-live, alert-session-away-restart and lx-away-restart did not fail in this run; check that the first two still prove the 90 s floor."
       ]
     }
   }
