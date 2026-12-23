@@ -2161,7 +2161,7 @@ operator's wait needs only the lease):
 |---|---|---|
 | `met` | progress, as related progress from the holder: the end time becomes the last activity, any recorded stall is cleared and a new episode opens; no deadline is armed | the same, and the inactive window restarts at the end time |
 | `cleared` | nothing | the inactive window restarts at the end time in the same episode; nothing is raised then. If that episode's stall was already raised, the window's end raises no second alert and `stall.since` keeps its original value |
-| `expired`, `failed` | nothing | the `inactive` stall and alert are raised at once in a new episode (`since` and the alert time are the wait's deadline for `expired`, the end time for `failed`). The holder is sent its own copy of the alert, once, as well as the lead; a holder that is the live lead gets one. No new deadline is armed until the holder's next activity |
+| `expired`, `failed` | nothing | the `inactive` stall and alert are raised at once in a new episode (`since` and the alert time are the wait's deadline for `expired`, the end time for `failed`). The holder is sent its own copy of the alert, once, as well as the lead; a holder that is the live lead gets one. No new deadline is armed until the holder's next activity. If the holder is away (D109), nothing is raised and no deadline is armed (wording corrected 2026-12-23, lead ruling m-1vnk4tyquot33nf3wbspuf5hvx: `Raise` returns early for an away holder) |
 
 Ordinary `inactive` alerts, raised by the window with no wait involved, still
 go to the lead only.
