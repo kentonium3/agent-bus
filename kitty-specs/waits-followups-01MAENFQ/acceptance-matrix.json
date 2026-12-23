@@ -2,7 +2,7 @@
   "mission_slug": "waits-followups-01MAENFQ",
   "mission_number": "",
   "mission_type": "software-dev",
-  "overall_verdict": "pending",
+  "overall_verdict": "pass",
   "criteria": [
     {
       "criterion_id": "FR-001",
@@ -141,10 +141,12 @@
       "description": "Verify FR-014 is satisfied",
       "proof_type": "automated_test",
       "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "pass_fail": "deferred",
+      "verified_by": "claude",
+      "verified_at": "2026-12-23T05:38:44.851189+00:00",
+      "notes": "TODO: replace with a real acceptance criterion",
+      "deferral_reason": "Dropped under C-006 (if cheap): only the current lead assigns and never to itself (messaging/work.go:58-71), so a live-lead holder needs a second lead session or handover that setup team lacks; Codex medium verified the reason",
+      "deferral_follow_up": "agent-bus#301"
     },
     {
       "criterion_id": "FR-015",
