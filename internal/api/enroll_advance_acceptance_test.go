@@ -272,7 +272,7 @@ func TestEnrollAdvanceBoundaries(t *testing.T) {
 		attachMust(t, f.local.WriteNonce(attachConversation, enrollPlantedNonce))
 		f.publishRole(1, false)
 		runEnrollAdvance(t, f, attachConversation)
-		raw, err := os.ReadFile(filepath.Join(filepath.Dir(f.local.ConfigFile()), "bearers.json"))
+		raw, err := platform.ReadFile(filepath.Join(filepath.Dir(f.local.ConfigFile()), "bearers.json"))
 		attachMust(t, err)
 		if !bytes.Contains(raw, []byte(wiringBase)) {
 			t.Fatal("secret scanner positive control failed")
@@ -454,7 +454,7 @@ func testEnrollIsolation(t *testing.T) {
 
 func assertEnrollSecrets(t *testing.T, f *attachAcceptance, output string, nonces ...string) {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(filepath.Dir(f.local.ConfigFile()), "bearers.json"))
+	raw, err := platform.ReadFile(filepath.Join(filepath.Dir(f.local.ConfigFile()), "bearers.json"))
 	attachMust(t, err)
 	var store struct {
 		Base     struct{ Bearer string }
@@ -478,7 +478,7 @@ func assertEnrollSecrets(t *testing.T, f *attachAcceptance, output string, nonce
 
 func enrollSessionHash(t *testing.T, f *attachAcceptance, conversation string) string {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(filepath.Dir(f.local.ConfigFile()), "bearers.json"))
+	raw, err := platform.ReadFile(filepath.Join(filepath.Dir(f.local.ConfigFile()), "bearers.json"))
 	attachMust(t, err)
 	var store struct {
 		Sessions []struct {

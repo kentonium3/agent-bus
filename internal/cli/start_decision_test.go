@@ -14,6 +14,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/launcher"
 	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
 // detachedChild stands in for the tmux child and records what it was given.
@@ -398,7 +399,7 @@ func TestTerminalRecordedConversation(t *testing.T) {
 		t.Fatalf("dispatched = %+v, journal = %+v, %v", *dispatched, journal, err)
 	}
 	view := seatView{ID: "desk", Backend: "terminal", State: "ready", Launch: &seatLaunch{ID: seatBusLaunch}}
-	if _, process, _ := client.startEvidence(context.Background(), launcher.Child{}, view, "", ProvisioningTuple{}); process != launcher.Alive {
+	if _, process, _, _ := client.startEvidence(context.Background(), launcher.Child{}, view, "", ProvisioningTuple{}); process != launcher.Alive {
 		t.Fatalf("same-boot probe = %s", process)
 	}
 	journal.BootID = "00000000-0000-0000-0000-000000000000"
@@ -412,7 +413,7 @@ func TestTerminalRecordedConversation(t *testing.T) {
 		return launcher.ChildResult{}
 	}
 	defer func() { invokeSeatChild = previous }()
-	if _, process, rebooted := client.startEvidence(context.Background(), launcher.Child{}, view, "", ProvisioningTuple{}); process != launcher.Absent || !rebooted {
+	if _, process, rebooted, _ := client.startEvidence(context.Background(), launcher.Child{}, view, "", ProvisioningTuple{}); process != launcher.Absent || !rebooted {
 		t.Fatalf("probe after a reboot = %s", process)
 	}
 }
@@ -689,5 +690,52 @@ func TestSameKeyRetryKeepsReplacement(t *testing.T) {
 				t.Fatalf("exit %d, starts %v, configures %v, conversation %v, output %s", exit, bus.starts, bus.configures, bus.view["conversation_ref"], stdout)
 			}
 		})
+	}
+}
+
+// Risk guarded (agent-bus#225 post-merge F13): a start on a terminal seat
+// whose provider is running answers already_running with no command, so the
+// operator is told the terminal exists and not how to reach it.
+func TestAlreadyRunningTerminalSeatNamesAttach(t *testing.T) {
+	bus := newSeatBus(t, "terminal")
+	detachedChild(t)
+	bus.run("start", "--seat", "desk", "--new", "--json")
+	bus.reserve("ready")
+	started := len(bus.starts)
+	exit, stdout := bus.run("start", "--seat", "desk", "--json")
+	var reply struct {
+		Data struct {
+			Outcome string
+			Reach   map[string]any
+		}
+	}
+	if err := json.Unmarshal([]byte(stdout), &reply); err != nil {
+		t.Fatalf("output %s: %v", stdout, err)
+	}
+	command, _ := reply.Data.Reach["command"].(string)
+	if exit != 0 || reply.Data.Outcome != "already_running" || !strings.Contains(command, "launch-child --attach desk "+seatBusLaunch+" fake-terminal") ||
+		reply.Data.Reach["runs_on"] != "example" || len(bus.starts) != started || len(bus.stops) != 0 {
+		t.Fatalf("exit %d, starts %d (was %d), stops %d, output %s; want already_running with the attach command", exit, len(bus.starts), started, len(bus.stops), stdout)
+	}
+	// The command is the frozen seat_command form of reach.
+	f, err := os.Open(filepath.Join("..", "..", "docs", "design", "slice-1-contracts", "schemas", "common.schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	common, err := jsonschema.UnmarshalJSON(f)
+	compiler := jsonschema.NewCompiler()
+	if err == nil {
+		err = compiler.AddResource("urn:agent-bus:contract:common:1", common)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema, err := compiler.Compile("urn:agent-bus:contract:common:1#/$defs/seat_view/properties/reach")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := schema.Validate(map[string]any(reply.Data.Reach)); err != nil {
+		t.Fatalf("reach %v: %v", reply.Data.Reach, err)
 	}
 }

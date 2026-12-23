@@ -24,7 +24,12 @@
             "usage_invalid",
             "unsafe_location",
             "prerequisite_missing",
-            "bus_unreachable"
+            "bus_unreachable",
+            "not_found",
+            "unauthenticated",
+            "busy",
+            "internal_error",
+            "insecure_endpoint"
           ]
         }
       }

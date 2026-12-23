@@ -97,20 +97,20 @@ func pinMismatch(w writeCommand, view seatView) error {
 	return nil
 }
 
-// startEvidence probes the current launch from its journal. A launch whose
-// dispatch still holds the lock reads as unknown.
-func (c *Client) startEvidence(ctx context.Context, child launcher.Child, view seatView, root string, bus ProvisioningTuple) (dispatch string, process launcher.Observation, rebooted bool) {
+// startEvidence probes the current launch from its journal, which it returns.
+// A launch whose dispatch still holds the lock reads as unknown.
+func (c *Client) startEvidence(ctx context.Context, child launcher.Child, view seatView, root string, bus ProvisioningTuple) (dispatch string, process launcher.Observation, rebooted bool, journal launchJournal) {
 	if view.Launch == nil || view.State == "vacant" {
-		return "unknown", launcher.Unknown, false
+		return "unknown", launcher.Unknown, false, journal
 	}
 	path, unlock, err := c.lockLaunchWithin(view.Launch.ID, time.Second)
 	if err != nil {
-		return "unknown", launcher.Unknown, false
+		return "unknown", launcher.Unknown, false, journal
 	}
 	defer unlock()
-	journal, _ := readDispatchJournal(path, view.Launch.ID)
+	journal, _ = readDispatchJournal(path, view.Launch.ID)
 	dispatch, process = observeLaunch(ctx, child, "--probe", view, journal, root, bus)
-	return dispatch, process, launcher.Rebooted(journal.BootID)
+	return dispatch, process, launcher.Rebooted(journal.BootID), journal
 }
 
 // planStart runs before any key, proof, attempt or reservation exists. It
@@ -157,9 +157,10 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 		// detached seat keeps the server's frozen answer, built from its own probe.
 		explicit := w.Options["new"] != "" || w.Options["resume"] != ""
 		dispatch, process := "unknown", launcher.Unknown
+		var journal launchJournal
 		if !view.hosted() && (!explicit || view.Backend == "attended") {
 			var rebooted bool
-			dispatch, process, rebooted = c.startEvidence(ctx, child, view, w.Request.Root, bus)
+			dispatch, process, rebooted, journal = c.startEvidence(ctx, child, view, w.Request.Root, bus)
 			decision = decideStart(view, dispatch, process, rebooted)
 		}
 		// An explicit mode is checked against the decision, never instead of it.
@@ -172,12 +173,12 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 			if view.State == "vacant" { // Live adoption: close that provider first.
 				return nil, Reply{}, contract.Refuse(contract.CodeSessionLive).WithCommand(plain)
 			}
-			return nil, alreadyRunning(view), nil
+			return nil, alreadyRunning(view, child, journal), nil
 		case "completed_dispatch_absent":
 			// Probe again, never terminating: the provider may have come back. The
 			// stop carries that absence and the binding decided on, and the server
 			// refuses it if the binding has changed since.
-			if _, again, _ := c.startEvidence(ctx, child, view, w.Request.Root, bus); again != launcher.Absent {
+			if _, again, _, _ := c.startEvidence(ctx, child, view, w.Request.Root, bus); again != launcher.Absent {
 				continue
 			}
 			stop := writeCommand{Request: Request{Operation: "session.stop", Root: w.Request.Root}, Stderr: w.Stderr,
@@ -242,11 +243,14 @@ func attendedMachine(w writeCommand, machine string, view seatView) error {
 	return nil
 }
 
-// alreadyRunning is the exit-0 result for a live provider on the current launch.
-func alreadyRunning(view seatView) Reply {
+// alreadyRunning is the exit-0 result for a live provider on the current launch. A terminal seat's reach attaches to its terminal.
+func alreadyRunning(view seatView, child launcher.Child, journal launchJournal) Reply {
 	reach := view.Reach
 	if len(reach) == 0 || string(reach) == "null" {
 		reach = jsonValue(map[string]any{"runs_on": view.Machine, "command": nil, "label": "The provider is running in a terminal on " + view.Machine + "."})
+		if t := journal.Target; t != nil && !t.attended() && !view.hosted() && t.Endpoint != "" {
+			reach = jsonValue(map[string]any{"runs_on": view.Machine, "shell": "posix", "profile_prefix": "", "command": child.AttachCommand(view.ID, view.Launch.ID, t.Endpoint)})
+		}
 	}
 	return Reply{Operation: "seat.start", Code: contract.CodeOK,
 		Data: jsonValue(map[string]any{"outcome": "already_running", "machine": view.Machine, "reach": reach})}

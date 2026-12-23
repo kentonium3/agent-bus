@@ -126,10 +126,10 @@ What it does, in order (`internal/install`):
 
 1. **Resolve, with no effect.** It checks the seat name on the bus, the project and role, the repo choice, the base credential and the terminal program. A refusal here writes no checkpoint and records nothing on the bus; the seat's state directory and its `provision.lock` already exist.
 2. **Checkpoint.** It creates one conversation reference and saves the resolved inputs in `<state>/agent-bus/seats/<seat>/provision.json`, under a lock, so a second `seat add` for the same seat waits.
-3. **Record the seat** on the bus, with that conversation, a standing role approval and nothing approved for a workspace yet.
+3. **Record the seat** on the bus, with no conversation, role approval, operator profile or workspace yet, so an add that fails later leaves none of them.
 4. **Write the seat's wake config**, `wake.json`, beside the checkpoint. Nothing reads it yet: each `start` writes its own launch config.
 5. **Clone.** With a repo, it clones the default branch from GitHub into a staging directory that carries this seat's marker, checks the clone, puts the seat marker `.agent-bus-seat` in it (ignored through `.git/info/exclude`) and renames it to `<home>/agent-bus-seats/<project>/<seat>`. With `--workspace`, nothing is cloned and that directory is used as it is.
-6. **Approve the workspace** by recording it on the seat, and print the launch line. When the client profile is not the default one, the line starts with the `XDG_CONFIG_HOME` and `XDG_STATE_HOME` settings of the profile that holds the operator credential.
+6. **Approve the workspace** by recording it on the seat in one write with the conversation, the standing role approval and the operator profile, and print the launch line. When the client profile is not the default one, the line starts with the `XDG_CONFIG_HOME` and `XDG_STATE_HOME` settings of the profile that holds the operator credential.
 
 **Running it again.** The same command resumes an interrupted add from its checkpoint: an unfinished clone is deleted and cloned again, and a clone that was already renamed into place is recognized by its marker. Once the add has finished, the same command answers `unchanged` with the same launch line. A rerun that names no repo or workspace repeats the first run's choice.
 
@@ -140,10 +140,11 @@ What it does, in order (`internal/install`):
 | `repo_unknown` | The project lists no repos, or `--repo` is not in its list. | Name a listed repo or use `--workspace`. |
 | `workspace_exists` | The clone's directory, or its staging directory, already exists and does not carry this seat's marker. The reply names the path. Nothing there is deleted or adopted. | Move it away, or pick another seat name. |
 | `unsafe_location` | A `--workspace` that fails the workspace check, or a state or workspace directory that cannot be written safely. The reply names the role. | Fix the directory. |
-| `credential_missing` | The profile holds no base credential. | The printed `agent-bus identity register` command. |
-| `prerequisite_missing` | The terminal program or git is missing (the reply names the program), the machine is not Linux or macOS, or the clone failed (the reply carries git's reason). | Fix it and run the same command, which the reply prints. |
-| `unsupported` | The client is configured with a launch account (reason `launch_account`). | Not supported yet. |
-| `state_conflict` | A rerun with different inputs than the checkpoint; or the seat already exists on the bus with a conversation, a session or a launch, and this machine has no checkpoint for it. | `agent-bus seat status --seat <seat>`; use another seat name for a different recipe. |
+| `credential_missing` | The profile holds no base credential; or it has no client configuration or no operator credential. The reply names the profile searched. | The printed `agent-bus identity register` command; or the printed `agent-bus install configure` command. |
+| `insecure_endpoint` | The pinned trust root is missing or does not match the profile's credentials, or the origin is not HTTPS. | Check the origin and trust root given to `install configure`. |
+| `prerequisite_missing` | The terminal program or git is missing (the reply names the program), the machine is not Linux or macOS, or the clone failed (the reply names git; git's own reason is printed on stderr). | Fix it and run the same command, which the reply prints. |
+| `unsupported` | The client is configured with a launch account (role `launch_account`). | Not supported yet. |
+| `state_conflict` | A rerun with different inputs than the checkpoint (the reply names the checkpoint's path); or the seat already exists on the bus with a conversation, a session, a launch or another workspace, and this machine has no checkpoint for it. | `agent-bus seat status --seat <seat>`; use another seat name for a different recipe. |
 | `bus_unreachable` | The server did not answer. | Run the same command again. |
 
 Refusals from the bus itself, such as an unknown project or role, are passed through unchanged.

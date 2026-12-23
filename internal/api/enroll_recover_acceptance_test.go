@@ -78,7 +78,7 @@ func TestEnrollAdvanceKeepsRecoveryRecord(t *testing.T) {
 	setBase := func(t *testing.T, f *attachAcceptance, base map[string]string) {
 		t.Helper()
 		path := filepath.Join(filepath.Dir(f.local.ConfigFile()), "bearers.json")
-		raw, err := os.ReadFile(path)
+		raw, err := platform.ReadFile(path)
 		attachMust(t, err)
 		var store map[string]json.RawMessage
 		attachMust(t, json.Unmarshal(raw, &store))
