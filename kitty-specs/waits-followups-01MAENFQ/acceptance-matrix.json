@@ -48,10 +48,10 @@
       "criterion_id": "FR-005",
       "description": "Verify FR-005 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "WP02: retry-key line in wait help (internal/cli/help.go) and docs/collaboration.md; agent-instruction tests green; Codex high approve",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-23T05:38:13.217391+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
