@@ -7552,6 +7552,16 @@
           }
         },
         {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "dl.declare",
+              "offset_seconds": 7200
+            }
+          },
+          "note": "Measure the declared deadline against the fixture clock: two hours, well inside the cap."
+        },
+        {
           "cli": {
             "actor": "worker",
             "argv": [
@@ -7615,27 +7625,17 @@
               "/data/wait/declared_at": "wt.req.at"
             },
             "vars": {
-              "/data/wait/deadline": "offered.cli",
+              "/data/wait/deadline": "dl.declare",
               "/data/wait/spell_start": "wt.req.at",
               "/data/wait/subject/request": "m.r",
               "/data/wait/subject/delivery": "d.r"
             }
           },
-          "note": "A fresh declaration with the offered deadline returns the held request and its resolved delivery.",
+          "note": "A fresh declaration with an absolute deadline inside the cap returns the held request and its resolved delivery.",
           "subst": {
             "/cli/argv/6": "m.r",
-            "/cli/argv/14": "offered.cli"
+            "/cli/argv/14": "dl.declare"
           }
-        },
-        {
-          "harness": {
-            "action": "set_time",
-            "args": {
-              "into": "dl.renew",
-              "offset_seconds": 10800
-            }
-          },
-          "note": "Measure the expected deadline against the fixture clock."
         },
         {
           "cli": {
@@ -7691,7 +7691,7 @@
             },
             "exit": 0,
             "vars": {
-              "/data/wait/deadline": "dl.renew",
+              "/data/wait/deadline": "offered.cli",
               "/data/wait/spell_start": "wt.req.at",
               "/data/wait/subject/request": "m.r",
               "/data/wait/subject/delivery": "d.r",
@@ -7699,10 +7699,10 @@
               "/data/wait/declared_at": "wt.req.at"
             }
           },
-          "note": "The session renewal maps --wait to the wait id and keeps an absolute timestamp intact.",
+          "note": "The session renewal maps --wait to the wait id and keeps an absolute timestamp intact. It uses the deadline the refusal offered, which is later than the declared one, so it extends the wait and is charged (D108 point 10).",
           "subst": {
             "/cli/argv/6": "wt.req",
-            "/cli/argv/8": "dl.renew"
+            "/cli/argv/8": "offered.cli"
           }
         },
         {
@@ -7766,7 +7766,7 @@
               "/data/wait/end/at": "wt.req.end"
             },
             "vars": {
-              "/data/wait/deadline": "dl.renew",
+              "/data/wait/deadline": "offered.cli",
               "/data/wait/spell_start": "wt.req.at",
               "/data/wait/subject/request": "m.r",
               "/data/wait/subject/delivery": "d.r",

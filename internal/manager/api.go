@@ -92,7 +92,7 @@ type Work interface {
 
 // Requests is messaging's side of a request-subject wait.
 type Requests interface {
-	Holder(tx *storage.Tx, request, session string) (delivery, seat string, leasedOpen bool, err error)
+	Holder(tx *storage.Tx, request, session string) (delivery string, leasedOpen bool, err error)
 	Leased(tx *storage.Tx, delivery string) (seat, role string, leasedOpen bool, err error)
 	Suspend(tx *storage.Tx, delivery string) error
 	Resume(tx *storage.Tx, delivery string, from time.Time, met bool) error
