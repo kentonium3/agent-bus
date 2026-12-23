@@ -218,7 +218,7 @@ func (s *Service) authorizeWaitSubject(c *op.Call, caller core.SessionView, subj
 		if err := s.requestInProject(c.Tx, caller.Project, subject.Request); err != nil {
 			return "", waitReadStep(caller, err, false)
 		}
-		delivery, _, leased, err := s.deps.Requests.Holder(c.Tx, subject.Request, caller.ID)
+		delivery, leased, err := s.deps.Requests.Holder(c.Tx, subject.Request, caller.ID)
 		if err == nil && !leased {
 			err = contract.Refuse(contract.CodeStateConflict)
 		}
@@ -581,7 +581,7 @@ func (s *Service) authorizeWaitChange(c *op.Call, request *waitChangeRequest) (w
 		return w, caller, nil
 	}
 	if w.Subject.Request != "" {
-		delivery, _, leased, err := s.deps.Requests.Holder(c.Tx, w.Subject.Request, caller.ID)
+		delivery, leased, err := s.deps.Requests.Holder(c.Tx, w.Subject.Request, caller.ID)
 		if err == nil && (!leased || delivery != w.Subject.Delivery) {
 			err = contract.Refuse(contract.CodeForbidden).WithData(map[string]string{"capability": "owner"})
 		}

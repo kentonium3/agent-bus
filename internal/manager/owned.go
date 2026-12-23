@@ -67,7 +67,7 @@ func (s *Service) Waiting(tx *storage.Tx, project string, session core.SessionVi
 		by, _ := w.DeclaredBy.(map[string]any)
 		mine := slices.Contains(owned, w.Subject.Commitment) || session.Seat != nil && by["seat"] == *session.Seat
 		if err == nil && !mine && w.Subject.Request != "" {
-			delivery, _, leased, holderErr := s.deps.Requests.Holder(tx, w.Subject.Request, session.ID)
+			delivery, leased, holderErr := s.deps.Requests.Holder(tx, w.Subject.Request, session.ID)
 			if _, refused := errors.AsType[*contract.Refusal](holderErr); !refused { // A refusal: not this session's request.
 				err = holderErr
 			}
