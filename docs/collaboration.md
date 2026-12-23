@@ -201,10 +201,10 @@ Known limits:
 - A report or a renewal that lands after the deadline but before the next expiry sweep wins over the expiry. Listing waits is a read and does not renew a session's lease.
 - When a request has several assignees, the first obligation to close decides the outcome of a wait on that request.
 - A conversation ref that starts with `--` breaks the generated `--conversation <ref>` command; `--conversation=<ref>` avoids it. Refs that a host generates do not start with `--`.
-- A subject can be held by successive waits on new events. Each one shows in the list of waits and on the roster, and the other stall triggers still catch a stuck subject.
-- If the policy's `inactive` window is lengthened after a wait is cleared and before the restarted window ends, the alert comes one new window after the last recorded activity, not after the clear, so it can come early.
-- An `inactive` alert raised while no lead was live is still sent to a lead who arrives while a later wait holds the request.
-- If a seated holder rejoins without its seat while its wait is open, the end of that wait neither restarts the window nor raises the alert. The `inactive` rule resumes at the holder's next activity.
+- Successive waits on new events can keep a subject held. Each open wait shows in the list of waits and on the relevant roster entry. Other stall triggers still apply when their own conditions are met.
+- If the policy's `inactive` window is lengthened after the last open wait on a delivery is cleared and before the restarted window ends, the alert comes one new window after the last recorded activity, not after the clear, so it can come early.
+- An `inactive` alert raised while no lead was live is still sent to a lead who arrives while a later wait holds the request, if the same stall episode is still current and the delivery is still leased.
+- If a seated holder rejoins without its seat while a wait the holder declared from that seat is open, the end of that wait neither restarts the window nor raises the alert. The `inactive` rule resumes at the next activity that arms the `inactive` timer. The end of a wait that the operator declared still acts.
 
 `agent-bus wait list --conversation C` shows a member its project's open waits, and `--state all` adds the ended ones. `--kind operator` narrows the list to the decisions that agents are waiting for. Without `--conversation` the command uses the operator's credential: `agent-bus wait list --kind operator` is the operator's queue across every project. A commitment's read, a request's `work read` and the roster each show the open waits that concern them, as a fact and never as a stall or an exclusion.
 
