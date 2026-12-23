@@ -38,7 +38,12 @@ Citations are to main at 0e6b638b, with paths under `internal/` unless they star
 
 **In one line:** adoption reuses renewal's staging and reconciliation. The client generates the replacement, writes it durably into the seat's launch profile before the call, and sends only its digest. The server swaps the session's credential in one transaction and returns nothing secret. The session's current bearer proves possession through a new request header, which no journal records.
 
-**Steps.** These run under the seat's `provision.lock`. Lock order: provision → attempt → source store (read, then released) → seat-profile store (released) → … → source store. Two bearer stores are never locked at once.
+**Steps.** These run under the seat's `provision.lock`. One lock order for `seat add`, `start --seat` and `attempt replay`: provision lock → attempt lock → one profile store lock at a time (taken and released per step). Two bearer stores are never locked at once. (revised 2026-12-23 after post-plan round 1, finding 2)
+
+0. **Pin the attempt, then reconcile first.** (added 2026-12-23 after post-plan round 1, finding 2)
+   - The generic writer allocates a fresh attempt reference even when a retry key is supplied (`cli/attempts.go:453`), and `finish` records `pending_reconciliation` against that reference (`attempts.go:546`). A rerun would not find its own record. Adoption therefore derives its reference before staging, as `seat.start` already does: `sha256(operation \0 origin \0 seat \0 key)[:16]` (`cli/seat_attempt.go:98-104`).
+   - Keys: `retry_keys[0]` is `seat add`'s `seat.adopt`; `retry_keys[1]` is the deferred move's `seat.adopt` at `start --seat S --provider-exited`. Each has its own pinned attempt. Adoption sends no `seat.configure` (finding 5), so both existing slots are free.
+   - Every entry point takes the provision lock, then the attempt lock, and if a staged `adoption` candidate exists for a pinned reference, reconciles it (lost reply, below) **before** it reads the source entry or interprets `--provider-exited`. So a committed `seat` mark from a lost reply is promoted, never refused as "flag on a moved seat" or "no source entry". `attempt replay` of a `seat.adopt` hands off to the seat flow, as hosted `seat.start` does (`cli/recovery.go:113-118`), so it too takes the provision lock first.
 
 1. **Read the source entry.**
    - The CLI locks the default profile's `bearers.json` and reads the session entry for C (`cli/bearers.go:160`). It copies the entry and the base into memory, then unlocks.
@@ -47,15 +52,25 @@ Citations are to main at 0e6b638b, with paths under `internal/` unless they star
 2. **Save the source proof.** SHA-256 of the canonical entry JSON (the same value as `renewalPredecessor`, `cli/renew.go:21-30`) goes to `<seat dir>/adoption-source.sha256`, with mode 0600 and an atomic write. It is neither the bearer nor SHA-256(bearer), so it isn't a lookup key.
 3. **Generate and stage.**
    - `GenerateSecret` makes the replacement.
-   - Under the seat profile's lock: if the profile has no base, write the tuple and the base copied from the default profile, never an operator. Then insert a pending entry `{kind: "adoption", attempt, conversation_ref: C, replaces_session: S, scope: {P, R}, intent: null, bearer}` and publish it with fsync.
+   - Under the seat profile's lock, validate the destination first (revised 2026-12-23 after post-plan round 1, finding 6). Refuse `state_conflict`, staging nothing, unless:
+     - its tuple is empty or equals the source's (`checkProvisioning`, `cli/bearers.go:200`);
+     - it holds no operator (`checkLaunchProfile`, `cli/launch_child.go:143`);
+     - its base is absent, or its `Base.Agent` equals the source base's agent (resume requires that, `launch_child.go:146`);
+     - it has no session entry for C (`sessionFor`, `bearers.go:160`).
+   - Then write the tuple if absent and insert a pending entry `{kind: "adoption", attempt, conversation_ref: C, replaces_session: S, scope: {P, R}, intent: null, bearer}`, published with fsync. A missing base is **not** written here: it is installed in the promotion write (step 6), never before acceptance. Unrelated entries are never touched.
    - Only after that is the intent recorded, with `bearer_sha256` as the body's digest. This is the same order as `prepareSecret` (`cli/secrets.go:327-340`).
-   - The sweep exempts kind `adoption`, because its attempt lives in the default profile.
+   - The sweep exempts kind `adoption`, because its attempt lives in the default profile. New-mode `initializeProfile` also keeps it: today it clears `Pending` when the base is absent or differs (`launch_child.go:168-170`).
 4. **Send `seat.adopt`.** It is operator only:
    - `Authorization: Bearer <operator>`;
    - `Agent-Bus-Session-Authorization: Bearer <current session bearer>`;
-   - body: `{seat, conversation_ref, session, agent, bearer_sha256, provider_exited}`. From `seat add` the body also carries `workspace, workspace_ref, operator_profile, role_approval: true`.
+   - body: `{seat, conversation_ref, session, agent, bearer_sha256, provider_exited}`. From `seat add` the body also carries the whole seat configuration `{project, role, machine, backend: "terminal", provider, autostart, workspace, workspace_ref, operator_profile, role_approval: true}`, because `seat.adopt` creates the seat (revised 2026-12-23 after post-plan round 1, finding 5).
 5. **The server, in one transaction:**
-   - It resolves the second header with `Authenticator.Lookup` into a session subject. It doesn't call `SessionGate.Authorize`, which would bring an away session back in place (`api/pipeline.go:336`). A missing or wrong subject gives `unauthenticated` and counts toward lockout, as today.
+   - **Authentication order** (revised 2026-12-23 after post-plan round 1, finding 8). In the pipeline, before `findRetry` can serve a saved receipt (`api/pipeline.go:445-450`):
+     - exactly one `Agent-Bus-Session-Authorization` value with the `Bearer` scheme and bearer syntax, else `unauthenticated`;
+     - the operator authenticates as today; the second bearer goes through `Authenticator.Lookup` (`identity/issuer.go:35`), which also returns operator, base and registration kinds (`issuer.go:75-80`). Anything but an `op.Session` principal whose agent and session equal the body's is `unauthenticated`;
+     - it doesn't call `SessionGate.Authorize`, which would bring an away session back in place (`api/pipeline.go:336`);
+     - lockout failure counters are cleared (`clearFailures`, `pipeline.go:325-329`) only after both credentials pass. A failure of either counts toward lockout, as today.
+   - **The seat** (revised 2026-12-23 after post-plan round 1, finding 5): `seat.adopt` creates the requested seat record, or validates an existing vacant one with the same configuration, and approves its workspace and role in this transaction, reusing `seat.configure`'s checks (`membership/seats.go:302-357`). No `seat.configure` precedes it on the adoption path.
    - It applies due transitions (`membership/expiry.go:120`) and checks:
      - the subject's session and agent match the body;
      - the conversation is C, with the seat's project and role;
@@ -63,23 +78,40 @@ Citations are to main at 0e6b638b, with paths under `internal/` unless they star
      - the session is unseated, not left, and resumable by slice 2's rule.
    - It checks the seat is terminal and vacant, with no reservation and no bound session, its conversation null or C, and its pending mark null or naming S (`conversationUnowned`, `membership/seats.go:221-231`).
    - It checks the workspace (R-5).
-   - It writes the seat, with the pending-adoption mark `{session: S, credential: "source"}` (R-3).
+   - It writes the seat, with the pending-adoption mark `{session: S, credential: "source"}` (R-3). The mark is monotonic (revised 2026-12-23 after post-plan round 1, finding 4): an existing `seat` mark is never written back to `source`.
    - If the exit proof holds (R-4), it calls `ReplaceSession(subject credential, bearer_sha256)`. That function is already on the membership interface (`identity/credentials.go:224-243`). The old credential is revoked, while presence, state, lease, incarnation and claims are unchanged. The mark becomes `credential: "seat"`.
-   - It replies `{seat, adoption: {session, credential: "moved" | "unchanged", reason}}`. No secret is in the data, so the receipt replays metadata only. A replay hook refuses unless the replaying subject is the same session.
-6. **Promote.** On `moved`, under the seat profile's lock, the CLI checks that the pending entry is unchanged and moves it to `sessions[]` with `seat: S`. Before that, the reply goes through the generalized `renewalReplyExposesSecret` check; a reply that fails gives `response_invalid`, and nothing is printed. On `unchanged` or a definite refusal, the staged entry is compared and deleted, since the server holds nothing for it.
-7. **Delete the source.** Only after step 6 is on disk: under the source profile's lock, delete C's entry only if its digest still equals `adoption-source.sha256`. Otherwise keep it and report `source_entry: "kept_changed"`. The server already refuses that copy.
+   - **Repeats** (finding 4): if the mark already names S with `seat` and the subject credential is the one indexed by the body's `bearer_sha256`, it answers `moved` again without writing. That also covers a rerun whose receipt has expired. A `seat` mark with any other candidate refuses `state_conflict`: nothing re-rotates.
+   - It replies `{seat, adoption: {session, credential: "moved" | "unchanged", reason, candidate}}` (revised 2026-12-23 after post-plan round 1, finding 1). `candidate` is `SHA-256("agent-bus seat.adopt candidate\0" + bearer_sha256)`, a tag the CLI recomputes from its intent. The raw `bearer_sha256` is not echoed: it is the server's lookup key, and the reply screen refuses it (`cli/renew.go:76-124`). No secret is in the data, so the receipt replays metadata only. A replay hook refuses unless the replaying subject is the same session.
+6. **Promote** (revised 2026-12-23 after post-plan round 1, findings 1 and 8).
+   - **Screen first.** Every raw `seat.adopt` reply, fresh, replayed or refused, goes through the generalized `renewalReplyExposesSecret` check before any fallback, refusal forwarding (`install/seatadd.go:332-342`), diagnostic or rendering (`cli/render.go:170-195`). Today only `identity.renew` is screened (`cli/attempts.go:506-510`). The screen covers the operator, base, source bearer, candidate, and every session and pending entry of both profiles, with their hashes. A suspect reply after transmission is `response_invalid`, prints nothing, and leaves the candidate and attempt recoverable.
+   - **Promote only on a verified `moved`:** `seat`, `adoption.session` and `adoption.candidate` must equal the pinned seat, S and the intent's tag. Under the seat profile's lock, the CLI checks that the pending entry is unchanged, installs the base if absent (finding 6), and moves the entry to `sessions[]` with `seat: S`.
+   - **Drop only the candidate** on a verified `unchanged`, fresh or replayed, or a definite refusal. The source entry is never touched on these paths.
+   - **Keep the candidate** on anything inconclusive: `outcome_unknown`, `response_invalid`, `busy`, `bus_unreachable`, an operator-credential `unauthenticated`, or neither session bearer authenticating. The attempt stays `pending_reconciliation`. A candidate that authenticated as the subject is never dropped.
+7. **Delete the source.** Only after a verified `moved` is promoted on disk: under the source profile's lock, delete C's entry only if its digest still equals `adoption-source.sha256`. Otherwise keep it and report `source_entry: "kept_changed"`. The server already refuses that copy. The attempt is settled only after this, so a crash between promotion and deletion reruns into `replayRenewal`'s promoted branch (`cli/renew.go:39-44`) and finishes.
 
-**Lost reply.** The rerun loads the attempt and its staged `adoption` entry and resends the same body and key, presenting the staged bearer first.
-- If the outcome is a replay or `moved`, the CLI promotes.
-- On `unauthenticated`, it presents the source bearer instead.
+**Lost reply.** The rerun loads the pinned attempt and its staged `adoption` entry and resends the same body and key, presenting the staged bearer first. (revised 2026-12-23 after post-plan round 1, findings 1 and 2)
+- A verified `moved`, fresh or replayed, promotes (step 6).
+- On `unauthenticated` for the session header, it reads the current source entry under its lock and presents the source bearer instead.
+- **A lost `unchanged` is confirmed by that fallback.** The receipt is served only after the second header authenticates as session S (step 5), through `Lookup` with no session-gate side effect. So a replayed `unchanged` under the source bearer proves the hand provider's bearer still works, and only then is the candidate dropped.
 - The server never mints or returns anything, and the body is identical, so `retry_key_reused` can't happen.
-- If neither bearer authenticates and the source entry is gone, the CLI reports `credential_missing` with the identity-recovery step.
+- If neither bearer authenticates, the candidate is kept and the CLI reports `credential_missing` with the identity-recovery step.
 
-This is `replayRenewal`'s order (`cli/renew.go:32-59`), applied to the second header.
+This is `replayRenewal`'s order (`cli/renew.go:32-59`, fallback at `:54-56`), applied to the second header.
+
+**Initial refusal** (added 2026-12-23 after post-plan round 1, finding 5). When the first `seat.adopt` of an add gets a definite refusal (for example `workspace_mismatch`, or `session_live` with the flag), no seat was written, so under the provision lock the CLI removes the candidate, `adoption-source.sha256`, the attempt and `provision.json`. A corrected command then starts a new checkpoint with new keys, instead of failing `sameRecipe` against the refused one (`install/seatadd.go:135`). Wake configuration is published only after acceptance.
 
 **Round-2 findings it answers.**
 - **Finding 4:** possession is proven by the real bearer, and its digest is never accepted.
 - **Finding 5:** nothing secret is returned, so no receipt or renderer can replay or print one. A lost reply leaves the staged copy durable, so the session is never left without a usable copy.
+
+### Scope decision for Kent: what C-003 and NFR-001 cover (added 2026-12-23 after post-plan round 1, finding 3)
+
+C-003 and NFR-001 as written cover every secret on the adoption and first-start path. R keeps every **bearer** out of all outputs, but the first start runs slice 1's launch protocol unchanged, and that protocol carries two other secrets by design:
+- the launch-bound join puts its private `launch_proof` in the request body (`cli/join.go:146-147`). The intent digest hashes that field specially (`contract/intent.go:56`), but the attempt file stores the original body (`cli/attempts.go:489`);
+- authenticated attach receives the secret readiness challenge in its join reply (`membership/seat_join.go:316`; `docs/design/slice-4-contracts/surfaces.md:374-390`).
+
+- **Recommended:** C-003 covers the adopted session's bearers: the source bearer, the staged replacement, and the bearer after the first launch-bound join rotates it again (`membership/join.go:621`). The launch-protocol secrets stay as they are: they are slice-1 contract, not adoption's, and every seat start already carries them. NFR-001's scan covers all three bearers (plan IC-06, quickstart step 6).
+- **Alternative:** literal C-003. The launch proof leaves the journaled body (a separate owner-only file keyed by attempt) and the readiness challenge leaves the reply (a new exchange). That is a slice-1 and slice-4 contract change with its own freeze row, roughly 150 non-test and 250 test lines on top of R-7.
 
 **Reuse.** Line counts are non-test Go lines.
 
@@ -117,6 +149,14 @@ FR-006 as confirmed runs the step without `--provider-exited` for a session that
 - **Writes:**
   - Only `seat.adopt` sets or advances the mark.
   - `bindSeat` (`membership/seat_join.go:229-233`) clears it when it names the joined session. That happens at the seat's first launch-bound join, through slice 2's rejoin.
+- **Monotonic and pinned** (added 2026-12-23 after post-plan round 1, finding 4). While a mark exists and its session is not departed:
+  - `seat` never goes back to `source`. A repeat for the same session is idempotent, and a different candidate cannot rotate again once `seat` (R-2 step 5);
+  - the seat's C, project, role and session are pinned. `seat.configure` refuses `state_conflict` for any change to them, where today a vacant seat's conversation can be replaced (`membership/seats.go:324-326, 349`);
+  - slice 2's `fresh` disposition is never returned for the seat: `seat.start` refuses `state_conflict` naming `seat status --seat S`;
+  - a competing fresh join on C, in any scope, is refused: `conversationHeld` (`membership/resume.go:89`) treats the marked session as holding C, where today a gone holder blocks only its own scope;
+  - the hand provider's ordinary continuity rejoin keeps working while `source` (`membership/join.go:598-621`); after `seat` its revoked bearer is refused;
+  - **removal** (`seat.configure` with `remove`, `seats.go:338-342`): while `source` it retires the seat and clears the mark, leaving the hand provider as it was. While `seat` it refuses `state_conflict` with the next step `agent-bus start --seat S`, because the seat profile holds the session's only usable credential.
+  - Once the marked session has left or been removed, its credential protects nothing: removal and `fresh` then clear the mark.
 - **The hand provider isn't disturbed**, because nothing it reads changes:
   - wake reads the seat only through `session.seat` (`wake/poller.go:44-47`);
   - hold and readiness use `session.seat` and `bound_session` (`membership/seat_evidence.go:224-236`);
@@ -143,17 +183,22 @@ The server decides inside the transaction, after applying due transitions. The t
   - a live session refuses `session_live` (the existing branch, `start_decision.go:172-174`);
   - an away session without the flag refuses `could_not_check`, naming the flag;
   - otherwise the CLI runs R-2 without the workspace members, re-reads the seat, and continues into slice 2's disposition and launch-bound join.
+  - (revised 2026-12-23 after post-plan round 1, finding 2) The deferred move uses `retry_keys[1]` and its own pinned attempt, never `seat add`'s. Before any of the checks above, `start` takes the provision lock and reconciles a staged candidate for either pinned attempt (R-2 step 0). So a deferred move whose reply was lost promotes on rerun instead of refusing its own committed `seat` mark. Reconciliation also runs before `initializeProfile`.
 
 ## R-5 Refusals and the workspace check (FR-002, FR-003)
 
-Every code already exists (`contract/codes.go`). None is new.
+Every code already exists (`contract/codes.go`). None is new. `workspace_mismatch` is today an install-only code with no HTTP status (`docs/design/slice-1-contracts/catalogue.json:740-747`), so the server would send 500 (`contract/envelope.go:83-91`), and the client's response code set omits it (`cli/client.go:189-194`), turning the refusal into `outcome_unknown` (revised 2026-12-23 after post-plan round 1, finding 9). D122 gives it HTTP 409, admits it in that set, and gives it a `seat.adopt` context.
 
 | Case | Code | Next step |
 |---|---|---|
 | `--conversation` without `--workspace` | `choice_required` | the exact rerun with `--workspace <path>` |
 | `--conversation` with `--repo` | `usage_invalid` | `seat add --help` |
 | W is not an existing directory | `workspace_missing` (`flag: "--workspace"`) | rerun with a corrected `--workspace` |
-| W's reference differs from the session's newest joined intent | `workspace_mismatch` | rerun with the session's workspace |
+| W's reference differs from the session's newest joined intent | `workspace_mismatch` (HTTP 409, `data.workspace_ref`) | the exact `seat add … --conversation C --workspace <session workspace>` command with every other argument filled. The bus stores only the reference, a hash of the root (`cli/join.go:152-166`), so the CLI fills the path when the current directory's workspace root matches it, and otherwise leaves that one placeholder (revised 2026-12-23, finding 9) |
+| Destination seat profile has another tuple, an operator, another base agent, or an entry for C | `state_conflict` (`path`) | `seat status --seat S` (added 2026-12-23, finding 6) |
+| Configure changing a marked seat's conversation, project or role; `fresh` on a marked seat | `state_conflict` | `seat status --seat S` (added 2026-12-23, finding 4) |
+| Seat removal while the mark is `seat` | `state_conflict` | `agent-bus start --seat S` (added 2026-12-23, finding 4) |
+| Not exactly one session header, or a non-session credential in it | `unauthenticated` | credential recovery (added 2026-12-23, finding 8) |
 | No source entry for C in the default profile | `credential_missing` | run from the profile that joined C |
 | C unknown to the bus | `not_found` | `session list` |
 | Wrong project or role; already seated or pending, including attended | `state_conflict` | `seat status --seat <other>` |
@@ -170,39 +215,50 @@ A hand join with no workspace reference is accepted, with the existing `workspac
 ## R-6 Checkpoint and reruns (FR-008, FR-009)
 
 - **`provision.json` gains:**
-  - `mode: "adopt"`, `adopt_session` and `provider_exited`. `sameRecipe` compares them (`install/seatadd.go:203-208`), and they are never overwritten.
+  - `mode: "adopt"`, `adopt_session` and `provider_exited`. `sameRecipe` compares them (`install/seatadd.go:204-210`), and they are never overwritten.
   - The conversation is the requested C, not a generated one.
   - So adopting C2 over a C1 checkpoint refuses `state_conflict`, and C1's result is never returned.
-- **Steps:** `resolved → requested` (configure, key 0) `→ workspace_ready → adopted` (`seat.adopt`, key 1, in place of the second configure) `→ promoted → approved`.
-- **Never stored there:** a bearer, SHA-256(bearer), or the source proof.
+  - A legacy checkpoint without `mode` reads as `mode: "new"`, so a part-way slice-1 add resumes unchanged (added 2026-12-23 after post-plan round 1, finding 10). The local schema and the runtime read both accept the new members and steps (contract-deltas CD-12).
+- **Steps** (revised 2026-12-23 after post-plan round 1, finding 5): `resolved` (checkpoint, keys) `→ adopted` (`seat.adopt` accepted with `retry_keys[0]`; the wake configuration is published only now, `install/wakeconfig.go:99`) `→ promoted` (moved only) `→ approved`. The adoption path sends no `seat.configure` and has no `workspace_ready` step: W is an existing directory checked before `resolved`, and `seat.adopt` creates the seat with its workspace and approval (R-2 step 5). A new-seat add keeps today's steps.
+- **Never stored there:** a bearer, SHA-256(bearer), or the source proof. The two attempt references are derived from the keys (R-2 step 0), not stored.
 - **Resume, by step:**
-  - `requested` or `workspace_ready`: run again;
+  - `resolved`: reconcile a staged candidate for the pinned attempt first, then send again;
   - `adopted` with no reply: reconcile (R-2);
   - `promoted`: compare-delete the source;
   - `approved`: return the same answer.
   
-  A pending-only adoption ends at `approved` with `adoption.credential: "pending"`, and start finishes it.
-- **FR-009, for every `seat add`.** A resumed run reads `seat.status` before its final write. It refuses `state_conflict` if the seat's conversation is set and differs from the checkpoint's. `seat.adopt` also rechecks this in its transaction.
-  - If slice 2's `expected_conversation` lands with "unset or equal" semantics, the final write sends it too, which closes the remaining window.
+  A pending-only adoption ends at `approved` with `adoption.credential: "pending"`, and start finishes it with `retry_keys[1]`.
+- **Initial refusal:** a definite refusal of the first `seat.adopt` removes the checkpoint and the adoption-owned staging (R-2, "Initial refusal"), so the corrected command is not refused by `sameRecipe`.
+- **FR-009, for every `seat add`** (revised 2026-12-23 after post-plan round 1, finding 7). Separate operator profiles hold separate provision locks, because each keeps its seat directory under its own state home (`cli/operator_profile.go:36`), so a status read alone leaves a window before the final write.
+  - The final write itself checks, in its transaction, that the seat's conversation is unset or equal to the checkpoint's, else `state_conflict`. For a new-seat add, the final `seat.configure` (`install/seatadd.go:349-361`, key 1) carries a new member `if_conversation: C` with exactly those semantics; today a vacant seat's conversation is replaced (`membership/seats.go:324-326, 349`). For adoption, `seat.adopt` makes the same check (R-2 step 5).
+  - Slice 2's planned `expected_conversation` is different: it requires the seat to record exactly the old conversation, so that `fresh` may replace it. The two are never sent together (`request_invalid`).
+  - The `seat.status` read before the final write stays, as the earlier and friendlier refusal.
 
 ## R-7 Size and test budget
 
-- **Non-test Go, about 540 lines:**
-  - api header and pipeline subject: 40
-  - membership `seat.adopt` and the mark: 150
+Re-estimated 2026-12-23 after post-plan round 1, finding 12, assuming the recommended C-003 scope. The first estimate's test rows summed to 1,300, not 1,200. Tests follow one owning test per failure mode and reuse the existing recovery fixtures (`install/seatadd_recovery_test.go`).
+
+- **Non-test Go, about 780 lines (was 540):**
+  - api header, pipeline subject and authentication order: 55 (was 40)
+  - membership `seat.adopt` creating the seat, and the mark with its pinning across configure, removal, `fresh` and `conversationHeld`: 200 (was 150)
+  - transactional configure, `if_conversation` (membership shape and check, `seat add` sending it): 25 (new)
   - store format 8: 35
-  - CLI adoption flow, staging, reconciliation, promotion and deletion: 165
-  - `seat add`, including FR-009 for every run: 90
+  - CLI adoption flow: staging, destination validation, verified promotion, reply screen, cross-profile settlement and source compare-delete: 230 (was 165)
+  - durable deferred-start recovery: pinned references, the second key, reconcile-first in start and replay, and the `initializeProfile` exemption: 60 (new)
+  - `seat add`: the adopt recipe, legacy `mode`, initial-refusal release, wake after acceptance: 105 (was 90)
   - start: 45
-  - help: 15
-- **Tests, about 1,200 lines:**
-  - pipeline subject: 120
-  - membership adopt: 350
+  - help, and the `workspace_mismatch` next step: 25 (was 15)
+- **Tests, about 1,700 lines (was stated as 1,200; its rows summed to 1,300):**
+  - pipeline subject and order: 150 (was 120)
+  - membership adopt, mark monotonicity and pinning: 420 (was 350)
+  - transactional configure: 60 (new)
   - format 8: 150
-  - CLI fault injection at each step, including the lost reply: 330
-  - `seat add`: 150
+  - CLI fault injection at each step, including the lost reply and cross-profile settlement: 400 (was 330)
+  - durable deferred-start recovery: 120 (new)
+  - `seat add`, including the legacy checkpoint, initial refusal and the CLI `workspace_mismatch` vector: 180 (was 150)
   - start: 100
-  - the NFR-001 scan: 100. It covers responses, receipts, CLI attempts, `provision.json`, logs and both renderers, for the old and the new bearer.
+  - the NFR-001 scan: 120 (was 100). It covers responses, receipts, CLI attempts at publication, `provision.json`, logs and both renderers, for the source bearer, the replacement and the post-join bearer.
+- **Literal C-003** (R-2 scope decision) would add roughly 150 non-test and 250 test lines.
 - **Comparison:** round 2 called R-10's 335 lines not credible. This estimate is measured against the chosen protocol, and it is re-estimated after Kent's decision (NFR-004).
 
 ## R-8 Dependencies and risks
