@@ -61,7 +61,7 @@
       "wp": null
     },
     "#232": {
-      "evidence_ref": "FR-012; contracted in WP01 (C-9), built in WP03",
+      "evidence_ref": "FR-012 pass (acceptance-verdict); WP03 approved; Stage A step 7",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -69,7 +69,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "Structured repo list decision (FR-012)",
-      "verdict": "in-mission",
+      "verdict": "fixed",
       "wp": "WP03"
     },
     "#233": {
