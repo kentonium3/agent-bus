@@ -343,6 +343,9 @@
       "last_event_id": "01MAG94GV61KJ16BMDB3CWM69S",
       "last_transition_at": "2026-12-23T01:44:29.798564+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "19c8c6c3 docs (Fable 5.2); ledger, rows, audit and hand-in draft in the hand-back; live acceptance pending"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 3657951,
