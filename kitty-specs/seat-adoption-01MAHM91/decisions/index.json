@@ -1,0 +1,26 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-23T14:22:45.285955Z",
+      "decision_id": "01MAHMGY152JR1WZPHDY2K6M20",
+      "final_answer": "Confirmed as drafted by the lead (m-0d3xlko14z159qsld7jmn83sn3, 2026-12-23); single_branch topology fine; freeze row D122; FR-002 bearer read is a secret path under NFR-001; plan shows renewal-staging reuse vs new as one option plus alternatives.",
+      "input_key": "requirement_set",
+      "mission_id": "01MAHM91Z4N0FBPT1SARV36PMZ",
+      "mission_slug": "seat-adoption-01MAHM91",
+      "opened_by": "cli",
+      "options": [],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Is the extracted requirement set (FR-001..010, NFR-001..002, C-001..006, SC-001..003, --provider-exited on seat add and start) right for slice 3 adoption?",
+      "rationale": null,
+      "resolved_at": "2026-12-23T14:22:46.560530Z",
+      "resolved_by": null,
+      "slot_key": "specify.scope.requirement-set",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MAHM91Z4N0FBPT1SARV36PMZ",
+  "version": 1
+}
