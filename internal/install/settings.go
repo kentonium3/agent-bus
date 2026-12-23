@@ -60,10 +60,10 @@ func endpointHat(root string) (string, error) {
 // refuse it. Start and settings init follow a symlink in the path and the
 // migrator follows none, so such a spelling is named by the root it resolves to.
 func commandRoot(given, resolved string) string {
-	if path, err := platform.VerifiedPath(given); err == nil {
-		return path // The spelling as given, absolute: no symlink was in it.
+	if _, err := platform.VerifiedPath(given); err != nil {
+		return resolved
 	}
-	return resolved
+	return adminsettings.Absolute(given)
 }
 
 // formatUnknown is the refusal when a running controller holds the store and
