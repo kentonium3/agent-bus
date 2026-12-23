@@ -70,6 +70,7 @@ type Members interface {
 	Session(tx *storage.Tx, id string) (core.SessionView, bool, error)
 	CurrentLead(tx *storage.Tx, sessionID, project string, at time.Time) (bool, error)
 	OwnerSession(tx *storage.Tx, project, role, seat string, at time.Time) (session string, live, known bool, err error)
+	OwnerAway(tx *storage.Tx, project, role, seat string, at time.Time) (bool, error)
 }
 
 // Policy reads published roles (the limit-1 owner check), project existence,
@@ -90,7 +91,7 @@ type Work interface {
 
 // Requests is messaging's side of a request-subject wait.
 type Requests interface {
-	Holder(tx *storage.Tx, request, session string) (delivery, seat string, leasedOpen bool, err error)
+	Holder(tx *storage.Tx, request, session string) (delivery string, leasedOpen bool, err error)
 	Leased(tx *storage.Tx, delivery string) (seat, role string, leasedOpen bool, err error)
 	Suspend(tx *storage.Tx, delivery string) error
 	Resume(tx *storage.Tx, delivery string, from time.Time, met bool) error
@@ -104,7 +105,7 @@ type Deps struct {
 	Policy               Policy
 	Work                 Work
 	Requests             Requests
-	AcknowledgementStale func(tx *storage.Tx, session string) (bool, error)
+	AcknowledgementStale func(tx *storage.Tx, session string) ([]string, error)
 	Operator             OperatorChannel // Optional; nil is the default no-op.
 }
 

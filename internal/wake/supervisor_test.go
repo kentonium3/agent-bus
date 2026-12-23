@@ -105,8 +105,29 @@ func TestRestartedAttachRecoversCancelledJoin(t *testing.T) {
 	}
 }
 
+// Risk guarded (K-11, Directive 6): a cancelled join ends attach with wake's
+// own "Run session join" prose, which is not a runnable command. The bus's
+// command leaves join unchanged for the terminal report, and wake adds none.
+func TestCancelledJoinKeepsBusCommand(t *testing.T) {
+	local, _, _ := startLocal(t)
+	const command = "agent-bus session join --conversation " + conversation
+	var stderr bytes.Buffer
+	s := supervisor{local: local, conversation: conversation, second: time.Millisecond,
+		log: &diagnostic{out: &stderr}, client: wakeTestClient{
+			call: func(context.Context, cli.Request) (cli.Reply, error) {
+				reply, err := fakeJoinReply(contract.CodeStateConflict, object{"intent": intentFixture(intentID, "cancelled", nil)})
+				reply.Command = command
+				return reply, err
+			},
+		}}
+	_, reply, _, _ := s.join(t.Context(), cli.Conversation{Intent: intentID})
+	if reply.Code != contract.CodeStateConflict || reply.Command != command || strings.Contains(stderr.String(), "session join") {
+		t.Fatalf("cancelled join = %s, command %q, stderr %q", reply.Code, reply.Command, &stderr)
+	}
+}
+
 func TestAttachPollsOffer(t *testing.T) {
-	const answer = "agent-bus session join --conversation " + conversation + " --from-intent " + intentID + " --choice "
+	const answer = choiceCommand + " --choice "
 	const accept, decline = answer + "accept_offer", answer + "decline_offer"
 	for _, outcome := range []string{"accepted", "declined", "cancelled", "context cancelled"} {
 		t.Run(outcome, func(t *testing.T) {
@@ -209,11 +230,12 @@ func TestAttachPollsOffer(t *testing.T) {
 			if outcome == "accepted" && !strings.HasPrefix(next(), fixtureInstructionsPrompt+"\n") {
 				t.Fatal("did not show the original policy before slot loss")
 			}
-			if _, commands, _ := strings.Cut(next(), "\n"); commands != choiceCommand {
-				t.Fatal("waiting menu changed its command")
+			const waitingMenu = "1. Join example as worker (agent)\n" + choiceCommand + "\n2. Wait to be assigned (agent)"
+			if _, choices, _ := strings.Cut(next(), "\n"); choices != waitingMenu {
+				t.Fatal("waiting menu changed its choices")
 			}
-			if _, commands, _ := strings.Cut(next(), "\n"); commands != accept+"\n"+decline {
-				t.Fatalf("offer changed its commands: %q", commands)
+			if _, choices, _ := strings.Cut(next(), "\n"); choices != "1. Accept the offer (agent)\n"+accept+"\n2. Decline the offer (agent)\n"+decline {
+				t.Fatalf("offer changed its choices: %q", choices)
 			}
 			switch outcome {
 			case "accepted":
@@ -223,7 +245,7 @@ func TestAttachPollsOffer(t *testing.T) {
 				awaitEvent(t, ctx, polled, "attach pinned poll")
 				cancel()
 			case "declined":
-				if _, commands, _ := strings.Cut(next(), "\n"); commands != choiceCommand {
+				if _, choices, _ := strings.Cut(next(), "\n"); choices != waitingMenu {
 					t.Fatal("declining the offer did not restore the menu")
 				}
 				fallthrough
@@ -441,7 +463,8 @@ func TestFirstJoinAndResume(t *testing.T) {
 	p := f.startPeer(t, 125*time.Millisecond)
 	p.handshake()
 	menu := p.next()
-	_, choices, _ := strings.Cut(menu.Params.Content, "\n")
+	// The command is the line after the first choice's label.
+	choices := strings.Split(menu.Params.Content, "\n")[2]
 	if menu.Method != "notifications/claude/channel" || choices != choiceCommand ||
 		!reflect.DeepEqual(menu.Params.Meta, object{"intent": intentID}) {
 		t.Fatal("menu omitted the scoped command or changed its shape")
@@ -624,8 +647,10 @@ func TestRotationReplayOnRestart(t *testing.T) {
 				}
 				p.input.Close()
 				p.finish(0, f)
+				// The refused replay carries only the CLI's attempt command, which
+				// is not the bus's: the report keeps the catalogue next step (K-11).
 			} else if got := p.finish(2, f); !strings.Contains(got, terminalLine(contract.CodeUnauthenticated)+"\n") {
-				t.Fatal("refused replay did not report its code")
+				t.Fatalf("refused replay did not report its code: %q", got)
 			}
 			got := f.snapshot()
 			if len(got) < 3 {
@@ -734,7 +759,7 @@ func TestHandoverRecoveryOnStartup(t *testing.T) {
 				peer: mcpPeer{out: make(chan outputLine)}, log: &diagnostic{out: &log}}
 			done := make(chan contract.Code, 1)
 			go func() {
-				done <- s.live(ctx, sessionView{ID: sessionID, launch: testLaunch}, intervals{heartbeat: time.Hour}, "")
+				done <- s.live(ctx, sessionView{ID: sessionID, launch: testLaunch}, intervals{heartbeat: time.Hour}, "").code
 			}()
 			if tc.startupCode == contract.CodeOK {
 				close(awaitEvent(t, wait, s.peer.out, "confirmation notice").written)
@@ -847,6 +872,8 @@ func TestApprovalPollingBeforeIntentDeadline(t *testing.T) {
 					_, reply, _, _ := s.join(ctx, cli.Conversation{Pending: true, Intent: intentID})
 					done <- reply
 				}()
+				shown := <-s.peer.out // The approval state, sent on the first poll.
+				close(shown.written)
 				select {
 				case line := <-s.peer.out:
 					meta := line.message.Params.(object)["meta"].(map[string]string)
@@ -880,8 +907,15 @@ func TestApprovalFinalPollStopsAtIntentDeadline(t *testing.T) {
 				var polls []time.Time
 				ctx, cancel := context.WithDeadline(t.Context(), deadline.Add(clock.second))
 				defer cancel()
+				out := make(chan outputLine)
+				go func() {
+					for line := range out { // The approval state is shown once.
+						close(line.written)
+					}
+				}()
+				defer close(out)
 				s := supervisor{local: local, conversation: conversation, second: time.Second, now: clock.Now,
-					log: &diagnostic{out: io.Discard}, client: wakeTestClient{
+					peer: mcpPeer{out: out}, log: &diagnostic{out: io.Discard}, client: wakeTestClient{
 						call: func(ctx context.Context, _ cli.Request) (cli.Reply, error) {
 							polls = append(polls, clock.Now())
 							if hold && len(polls) == 2 {
@@ -913,6 +947,9 @@ func joinedWithExpiry(heartbeat, observation int) object {
 // operator's answer to the first one no longer confirms (FR-008, NFR-001,
 // SC-005, AD-9). A stale continuity rejoin must also resume without an
 // acknowledgement wait or an implicit acknowledgement (FR-002, AD-4, D97).
+// This is also the resume half of FR-011 (D-6, analyze F5): a heartbeat
+// answered session_expired, for a gone or a resumable rule-retired session,
+// drives the continuity join and carries on with no new prompt.
 func TestAttendedRejoinsKeepOnePrompt(t *testing.T) {
 	const cycles = 10
 	f := startBus(t, true)
@@ -922,7 +959,9 @@ func TestAttendedRejoinsKeepOnePrompt(t *testing.T) {
 		switch req.Operation {
 		case "session.refresh":
 			if refreshes.Add(1) > 1 && joins.Load() < cycles {
-				f.reply(w, req, contract.CodeSessionExpired, nil)
+				// The bus's join command (D109) is followed, not reported:
+				// the command passes through only when attach stops.
+				f.refuse(w, req, contract.Refuse(contract.CodeSessionExpired).WithCommand("agent-bus session join --conversation "+conversation))
 				return
 			}
 			f.reply(w, req, contract.CodeOK, object{"session": sessionFixture(), "expiry": policyFixture(1, 1)})
@@ -959,7 +998,9 @@ func TestAttendedRejoinsKeepOnePrompt(t *testing.T) {
 	f.await("observation.report", "wake_readiness", 1)
 	p.quiet(window)
 	p.input.Close()
-	p.finish(0, f)
+	if stderr := p.finish(0, f); strings.Contains(stderr, " Next: ") || strings.Contains(p.stdout.String(), `"next_step"`) {
+		t.Fatal("a recovered session_expired took the terminal path")
+	}
 	if len(f.requestsFor("governance.acknowledge", "")) != 0 {
 		t.Fatal("a stale continuity rejoin sent an acknowledgement")
 	}
@@ -1276,5 +1317,170 @@ func TestExpiryChangeKeepsDeliveryState(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// menuRun is what attach sent and when it polled during one pinned join.
+type menuRun struct {
+	sent  []string
+	polls []time.Time
+}
+
+// runMenuPolls answers a pinned join's polls with replies in order, each with
+// code, and returns once attach asks for one more.
+func runMenuPolls(t *testing.T, ctx context.Context, local *cli.Local, second time.Duration, code contract.Code, replies ...object) menuRun {
+	t.Helper()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var run menuRun
+	drained := make(chan struct{})
+	s := supervisor{local: local, conversation: conversation, second: second,
+		peer: mcpPeer{out: make(chan outputLine)}, log: &diagnostic{out: io.Discard},
+		client: wakeTestClient{call: func(ctx context.Context, _ cli.Request) (cli.Reply, error) {
+			if len(run.polls) == len(replies) {
+				close(drained)
+				<-ctx.Done()
+				return cli.Reply{}, ctx.Err()
+			}
+			run.polls = append(run.polls, time.Now())
+			return fakeJoinReply(code, replies[len(run.polls)-1])
+		}}}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.join(ctx, cli.Conversation{Intent: intentID, Pending: true})
+	}()
+	for {
+		select {
+		case line := <-s.peer.out:
+			params := line.message.Params.(object)
+			if meta := params["meta"].(map[string]string); len(meta) != 1 || meta["intent"] != intentID {
+				t.Errorf("menu meta is %v, want only the intent", meta)
+			}
+			run.sent = append(run.sent, params["content"].(string))
+			close(line.written)
+		case <-drained:
+			cancel()
+			<-done
+			return run
+		case <-ctx.Done():
+			t.Fatalf("attach stopped polling after %d of %d replies", len(run.polls), len(replies))
+		}
+	}
+}
+
+func fullRoleFixture(role string, holders, limit int) object {
+	return object{"project": "example", "role": role, "limit": limit, "holders": holders, "approver": "operator",
+		"message": fmt.Sprintf("All slots for %s in example are held (%d of %d). The limit is an admin setting.", role, holders, limit),
+		"command": "agent-bus session status --project example"}
+}
+
+// allFullFixture is a menu on which every published role is full.
+func allFullFixture(workerHolders, workerLimit int) object {
+	data := joinFixture(intentID, "available", nil,
+		[]object{{"number": 1, "label": "Wait to be assigned", "command": nil, "approver": "agent"}}, nil, nil)
+	data["full_roles"] = []object{fullRoleFixture("lead", 1, 1), fullRoleFixture("worker", workerHolders, workerLimit)}
+	return data
+}
+
+// Risk (FR-010, SC-005): a seat joining through the wake channel sees fewer
+// choices, approvers or reasons than the raw session join reply holds.
+func TestWakeMenuMatchesRawJoinReply(t *testing.T) {
+	const answer = choiceCommand + " --choice "
+	open := joinFixture(intentID, "available", nil, menuFixture(), nil, nil)
+	open["full_roles"] = []object{}
+	states := []struct {
+		name, title string
+		code        contract.Code
+		data        object
+	}{
+		{"open", "agent-bus: choose a role by running one of these commands.", contract.CodeOK, open},
+		{"all full", "agent-bus: join choices.", contract.CodeOK, allFullFixture(1, 1)},
+		// The states below carry no full_roles list: a missing list is empty.
+		// A pinned poll of an offer or a workspace choice is refused with
+		// choice_required, and its data holds only the intent and the choices.
+		{"offered", "agent-bus: accept or decline the offer of worker in example.", contract.CodeChoiceRequired,
+			object{"intent": intentFixture(intentID, "offered", scopeFixture), "choices": []object{
+				{"number": 1, "label": "Accept the offer", "command": answer + "accept_offer", "approver": "agent"},
+				{"number": 2, "label": "Decline the offer", "command": answer + "decline_offer", "approver": "agent"},
+			}}},
+		{"workspace", "agent-bus: choose a workspace.", contract.CodeChoiceRequired,
+			object{"intent": intentFixture(intentID, "choosing_workspace", scopeFixture), "choices": []object{
+				{"number": 1, "label": "Map this clone", "approver": "operator",
+					"command": "agent-bus project configure --project example --approve-workspace " + intentID},
+				{"number": 2, "label": "Use the approved clone", "command": scopedJoinCommand, "approver": "agent"},
+				{"number": 3, "label": "Cancel", "command": "agent-bus session cancel --intent " + intentID, "approver": "agent"},
+			}}},
+		{"approval", "agent-bus: this join is waiting for operator approval.", contract.CodeOK,
+			joinFixture(intentID, "awaiting_approval", scopeFixture, approvalFixture(intentID), nil, nil)},
+	}
+	for _, state := range states {
+		t.Run(state.name, func(t *testing.T) {
+			local, _, _ := startLocal(t)
+			raw, err := json.Marshal(state.data)
+			must(t, err)
+			var reply struct {
+				Choices   []object
+				FullRoles []object `json:"full_roles"`
+			}
+			must(t, json.Unmarshal(raw, &reply))
+			want := []string{state.title}
+			for _, choice := range reply.Choices {
+				want = append(want, fmt.Sprintf("%v. %v (%v)", choice["number"], choice["label"], choice["approver"]))
+				if command, ok := choice["command"].(string); ok {
+					want = append(want, command)
+				}
+			}
+			for _, role := range reply.FullRoles {
+				want = append(want, fmt.Sprintf("%v (%v)", role["message"], role["approver"]), role["command"].(string))
+			}
+			ctx, cancel := testContext(t, t.Context())
+			defer cancel()
+			sent := runMenuPolls(t, ctx, local, 5*time.Millisecond, state.code, state.data).sent
+			if len(sent) != 1 || sent[0] != strings.Join(want, "\n") {
+				t.Fatalf("attach sent %q, want one notification:\n%s", sent, strings.Join(want, "\n"))
+			}
+		})
+	}
+}
+
+// Risk (R2-9, review B7): a seat waiting for approval is never told, or is
+// told on every poll, or showing the state changes how often attach polls.
+func TestApprovalMenuSentOncePerEntry(t *testing.T) {
+	local, _, _ := startLocal(t)
+	synctest.Test(t, func(t *testing.T) {
+		const second = 20 * time.Millisecond
+		approval := joinFixture(intentID, "awaiting_approval", scopeFixture, approvalFixture(intentID), nil, nil)
+		menu := joinFixture(intentID, "available", nil, menuFixture(), nil, nil)
+		run := runMenuPolls(t, t.Context(), local, second, contract.CodeOK, approval, approval, approval, menu, approval)
+		if len(run.sent) != 3 || !strings.Contains(run.sent[0], "--approve-intent "+intentID) ||
+			run.sent[1] == run.sent[0] || run.sent[2] != run.sent[0] {
+			t.Fatalf("attach sent %q, want the approval state once per entry around one menu", run.sent)
+		}
+		var gaps []time.Duration
+		for i := 1; i < len(run.polls); i++ {
+			gaps = append(gaps, run.polls[i].Sub(run.polls[i-1]))
+		}
+		heartbeat := defaultSeconds * second
+		if want := []time.Duration{heartbeat, heartbeat, heartbeat, second}; !reflect.DeepEqual(gaps, want) {
+			t.Fatalf("polls were %v apart, want %v: approval keeps the heartbeat interval", gaps, want)
+		}
+	})
+}
+
+// Risk (FR-011): another session taking or leaving a slot of a role that
+// stays full wakes a waiting seat, or a slot that opens does not.
+func TestMenuRepeatsOnlyWhenChoicesChange(t *testing.T) {
+	local, _, _ := startLocal(t)
+	opened := joinFixture(intentID, "available", nil, []object{
+		{"number": 1, "label": "Join example as worker", "command": choiceCommand, "approver": "agent"},
+		{"number": 2, "label": "Wait to be assigned", "command": nil, "approver": "agent"},
+	}, nil, nil)
+	opened["full_roles"] = []object{fullRoleFixture("lead", 1, 1)}
+	ctx, cancel := testContext(t, t.Context())
+	defer cancel()
+	sent := runMenuPolls(t, ctx, local, 5*time.Millisecond, contract.CodeOK, allFullFixture(2, 2), allFullFixture(3, 2), allFullFixture(3, 2), opened).sent
+	if len(sent) != 2 || !strings.Contains(sent[0], "(2 of 2)") || !strings.Contains(sent[1], "1. Join example as worker (agent)\n"+choiceCommand) {
+		t.Fatalf("attach sent %d notifications, want the full menu once and the opened slot once:\n%s", len(sent), strings.Join(sent, "\n---\n"))
 	}
 }

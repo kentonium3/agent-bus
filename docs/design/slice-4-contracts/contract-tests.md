@@ -1,12 +1,12 @@
 # Slice 4 contract tests
 
 Run `go run ./cmd/contract-test validate docs/design/slice-4-contracts` from
-the repository root. There are 84 active cases on Linux and macOS. The 66
+the repository root. There are 85 active cases on Linux and macOS. The 66
 Slice 4c cases include 60 inherited cases. D74 adds five hosted transport cases.
 D75 activates the five `ho-*` cases, `st-i` and `sr-claim-paused`.
 WP03 added `hc-hosted-re-pair-required` (80). WP05 adds
 `hc-hosted-create-open-control` (81), superseding the enabled-policy tails
-under their existing IDs. D84 adds `ho-program-excluded` (82). Commitments WP02 adds `commitment-create-seat` (83). Commitments WP07 adds `roster-commitments` (84). `ho-guards` owns literal coverage of
+under their existing IDs. D84 adds `ho-program-excluded` (82). Commitments WP02 adds `commitment-create-seat` (83). Commitments WP07 adds `roster-commitments` (84). D113 adds `wake-status-ack-saving` (85). `ho-guards` owns literal coverage of
 `lease_not_held`. See the
 [freeze decisions D69–D75](../slice-1-contracts/freeze.md#phase-5-contract-changes-slice-2).
 
@@ -52,7 +52,8 @@ controller request logs.
 | `sr-stale-wake` | Readiness that cannot be read fresh is could_not_check | `could_not_check` | rule-9, SM-seat |
 | `sr-hold-epoch` | Every fresh pause or release advances the epoch; a late report of an older epoch is refused (V-h) | `ok`, `operator_stopped`, `state_conflict` | V-h, rule-6, hold-epoch, SM-seat |
 | `sr-case-g` | Pause between the roster read and the assignment (case G) | `ok`, `state_conflict` | G, SEM-5, O1 |
-| `sr-release-uncertain` | Releasing a hold while the seat is uncertain clears the hold only | `ok` | rule-6, SM-seat, release-while-uncertain |
+| `sr-release-uncertain` | A seat stays bound and paused while its session is away and becomes uncertain at the hold's end; releasing the hold then clears the hold only. | `ok` | rule-6, SM-seat, release-while-uncertain, D109 |
+| `roster-away-seated` | A seated away worker is misclassified: beside a live same-role peer, an overdue, unswept seated worker is refused as a direct assignee, excluded for the lead with `lease_expired` first and its away detail while the peer stays eligible, and shown to the operator CLI as the only away projection. | `ok`, `state_conflict` | D109, D40, SM-session, SM-seat |
 | `sr-launch-taken` | A second conversation presenting the same launch id | `ok`, `state_conflict` | launch-binding |
 | `sr-remove-busy-seat` | A seat that is not vacant cannot be removed | `state_conflict` | SM-seat |
 | `sr-claim-paused` | No handover is claimed for a paused seat | `ok`, `operator_stopped` | H1, SM-seat |
@@ -92,6 +93,19 @@ File `vectors/cli-start.json`, surface `cli`, setup `team_cli`.
 | `start-consent-pending` | A provider waiting at its channel consent prompt makes start return a typed operator choice, not a silent wait | `ok`, `choice_required` | SM-seat, channel, D6-L-13 |
 | `start-hint-held` | An operator hold suppresses the wake hint; the delivery stays pending and is hinted after release | `ok` | TD-wake, SM-seat, E5, s3 |
 | `start-attempt-competing` | A competing start whose reply was lost never dispatches the other start's launch | `ok`, `outcome_unknown`, `busy` | CS-RV6, SM-seat, rule-c, s4 |
+
+## Attach waits on an unfinished acknowledgement
+
+File `vectors/wake-wait.json`, surface `cli`, setup `team_cli`. The wait and
+the `wake status` answer are defined in [slice 1](../slice-1-contracts/surfaces.md#the-wake-channel-agent-bus-attach)
+and [slice 4a](../slice-4a-contracts/surfaces.md#wake-status) under D113. The
+vector is here because it holds the replay at the relay's request barrier, and
+only this package's vector schema allows `relay_wait_request` and
+`relay_release_request`.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `wake-status-ack-saving` | After a lost acknowledgement reply, `attach` waits and reports needs action. While the replay holds the record's lock at the relay barrier, the status read reports `saving` with the command for the same read, and the relay counts no bus request across the read. Once released, the replay ends `ok`. The vector does not show `attach` picking the session up. | `acknowledgement_unsettled`, `outcome_unknown`, `ok` | D113 |
 
 ## Persisted seat vectors
 
@@ -155,7 +169,7 @@ File `vectors/seat-pipeline.json`.
 | `seat-cli-interrupt-control` | The shared CLI cancellation path emits interrupted before any request |
 | `seat-http-retry-key-conflict` | The same key with a different intent is refused |
 | `seat-status-not-member` | Seat status refuses a session without current membership |
-| `seat-status-session-expired` | Seat status refuses an expired bearer |
+| `seat-status-session-expired` | Past the away hold, seat status refuses a gone session's bearer with the join command naming its conversation. |
 | `seat-cli-probe-unknown` | Seat status preserves could_not_check as an uncertain result |
 
 ## Fixtures
@@ -594,11 +608,11 @@ Keep the seat workspace free of project permission rules in `.claude/settings*.j
 Before starting T3 for hosted seats, check that `command -v agent-bus` in the agent's login shell (the environment T3 will run with) names the intended install, as in r8 and r9.
 The operator's default Claude Code configuration is pending live check (item 5 B).
 
-1. If the keeper fails, the next status read after lease expiry releases the seat when T3 supplies release evidence. Resume onto the same thread recovers the seat if the thread is available.
+1. If the keeper fails, the session goes `away` and the seat stays bound and unchanged for the away hold (72 hours; slice-1 D109). The next status read after the hold ends releases the seat when T3 supplies release evidence. `agent-bus seat stop` releases it sooner. Resume onto the same thread recovers the seat if the thread is available.
 2. The attach handle is visible in the T3 thread history (kentonium3/agent-bus#161).
 3. `agent-bus hosted maintain` runs as a separate command and has no service integration yet (kentonium3/agent-bus#162).
 4. Account-level plugin MCP servers appear in the seat despite a private `CLAUDE_CONFIG_DIR` (kentonium3/agent-bus#163).
-5. A T3 outage longer than one lease leaves the seat uncertain and bound until stop and resume.
+5. A T3 outage longer than one lease leaves the session `away` and the seat unchanged; one that outlasts the away hold (slice-1 D109) leaves the seat uncertain and bound until stop and resume.
 6. A stopped seat can resume only within the project's retirement window. The test fixture uses 120 s; the live Codex suite uses 600 s (test-only).
 7. The Claude pre-allow trusts the seat's PATH: a bare agent-bus runs whatever T3's environment finds first; start T3 with the intended agent-bus first on PATH. Follow-up: kentonium3/agent-bus#164 (absolute-path pre-allow).
 

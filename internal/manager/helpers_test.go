@@ -96,6 +96,7 @@ func (f *fakeScheduler) Ticks(ctx context.Context) <-chan time.Time {
 type fakeMembers struct {
 	Members
 	OwnerSessionFunc func(tx *storage.Tx, project, role, seat string, at time.Time) (string, bool, bool, error)
+	OwnerAwayFunc    func(tx *storage.Tx, project, role, seat string, at time.Time) (bool, error)
 }
 
 var _ Members = (*fakeMembers)(nil)
@@ -117,6 +118,7 @@ func (f *fakeMembers) Session(tx *storage.Tx, id string) (core.SessionView, bool
 
 type fakePolicy struct {
 	Policy
+	ProjectFunc       func(tx *storage.Tx, project string) (bool, error)
 	ExpiryFunc        func(tx *storage.Tx, project string) (core.Expiry, bool, error)
 	ProgramFloorsFunc func(tx *storage.Tx, project string) (int, int, error)
 }
@@ -134,4 +136,16 @@ func (f *fakePolicy) ProgramFloors(tx *storage.Tx, project string) (int, int, er
 		return f.ProgramFloorsFunc(tx, project)
 	}
 	return f.Policy.ProgramFloors(tx, project)
+}
+func (f *fakePolicy) Project(tx *storage.Tx, project string) (bool, error) {
+	if f.ProjectFunc != nil {
+		return f.ProjectFunc(tx, project)
+	}
+	return f.Policy.Project(tx, project)
+}
+func (f *fakeMembers) OwnerAway(tx *storage.Tx, project, role, seat string, at time.Time) (bool, error) {
+	if f.OwnerAwayFunc != nil {
+		return f.OwnerAwayFunc(tx, project, role, seat, at)
+	}
+	return f.Members.OwnerAway(tx, project, role, seat, at)
 }

@@ -25,12 +25,21 @@ type reply struct {
 	pollUntil      time.Time
 	hostedSeat     string
 	hostedProvider string
+	away           bool // a refused recheck found the caller away, not gone
 }
 
-func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestInput, scanning, admitted bool) (reply, error) {
+// snapshot runs one request against the store. scanning marks a held poll's
+// intermediate rescan, which does not renew a live caller. recheck marks every
+// snapshot after the first of a held poll: an internal re-authorization that
+// never returns an away session (D109).
+func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestInput, scanning, admitted, recheck bool) (reply, error) {
 	var out reply
 	var outside *op.Call
-	var lockoutWrite func(*storage.Tx) error
+	var lockoutWrite, admissionWrite func(*storage.Tx) error
+	kind := membership.FirstAdmission
+	if recheck {
+		kind = membership.Recheck
+	}
 	get := operation.Method == http.MethodGet
 	finish := func(result contract.Result, status int) {
 		if get && operation.Outside == nil && (!operation.PureRead || result.Scope != nil) {
@@ -50,8 +59,11 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 	if !writable {
 		run = status.CounterView(h.store)
 	}
-	err := run(func(tx *storage.Tx) (err error) {
-		lockoutWrite = nil
+	// admit marks the writable rerun of a read-only request's authorization: it
+	// commits the due transitions and any in-place return, and nothing else.
+	admit := false
+	pass := func(tx *storage.Tx) (err error) {
+		lockoutWrite, admissionWrite = nil, nil
 		if writable {
 			if err := h.app.beforeWrite(tx); err != nil {
 				return err
@@ -67,17 +79,22 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 				return
 			}
 			fallback, replace := err.(storage.RollbackThen)
-			if !replace && lockoutWrite != nil && refused && !refusal.Commit {
+			if !replace && (lockoutWrite != nil || admissionWrite != nil) && refused && !refusal.Commit {
 				fallback = func(*storage.Tx) error { return refusal.Committing() }
 			}
 			if fallback != nil {
+				// The rejected work is rolled back and never replayed. Admission
+				// is: a refused operation still returns the away session.
+				lockout, admission := lockoutWrite, admissionWrite
 				err = storage.RollbackThen(func(fresh *storage.Tx) error {
 					if err := h.app.beforeWrite(fresh); err != nil {
 						return err
 					}
-					if lockoutWrite != nil {
-						if err := lockoutWrite(fresh); err != nil {
-							return err
+					for _, write := range []func(*storage.Tx) error{lockout, admission} {
+						if write != nil {
+							if err := write(fresh); err != nil {
+								return err
+							}
 						}
 					}
 					return fallback(fresh)
@@ -91,9 +108,18 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 		started := input.poll.Now()
 		call := &op.Call{Tx: tx, Now: tx.Now(), Body: input.body, CheckOnly: input.checkOnly, HostedAdmitted: admitted, Held: input.held}
 		if operation.Bearers != 0 {
-			if err := h.authorize(operation, call, input, get && !scanning && !operation.PureRead, writable, &lockoutWrite); err != nil {
+			renewRead := get && !scanning && !operation.PureRead && !admit
+			if err := h.authorize(operation, call, input, renewRead, writable, kind, &lockoutWrite, &admissionWrite); err != nil {
+				if recheck && call.Principal.Kind == op.Session {
+					// Authorization applied what was due, so the stored state is current.
+					state, _, _ := h.app.SessionGate.State(tx, call.Principal.SessionID)
+					out.away = state == "away"
+				}
 				return err
 			}
+		}
+		if admit {
+			return nil
 		}
 		queryShape := operation.WriteQuery
 		if get {
@@ -142,13 +168,13 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 			}
 		}
 		if get && call.Principal.Kind == op.Session && h.app.Membership != nil {
-			// D99: a successful read by a stale session carries the fixed reminder.
+			// StaleAcknowledgements orders the project before the admitted programs.
 			stale, err := h.app.Membership.StaleAcknowledgements(call.Tx, call.Principal.SessionID)
 			if err != nil {
 				return err
 			}
-			if len(stale) > 0 {
-				result.Warnings = append(result.Warnings, contract.WarnAcknowledgementStale)
+			for _, scope := range stale {
+				result.Warnings = append(result.Warnings, contract.Warning{Code: contract.WarnAcknowledgementStale, Command: scope.NextStep})
 			}
 		}
 		if wait > 0 {
@@ -166,7 +192,18 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 		}
 		finish(result, status)
 		return err
-	})
+	}
+	err := run(pass)
+	if !writable && errors.Is(err, membership.ErrAdmissionWrite) {
+		writable, admit = true, true
+		err = h.store.Update(pass)
+		writable, admit = false, false
+		if lockoutWrite = nil; err == nil {
+			if err = run(pass); errors.Is(err, membership.ErrAdmissionWrite) {
+				err = errors.New("admission did not settle in its write transaction")
+			}
+		}
+	}
 	if !writable && lockoutWrite != nil {
 		if writeErr := h.store.Update(func(tx *storage.Tx) error {
 			if err := h.app.beforeWrite(tx); err != nil {
@@ -195,7 +232,7 @@ var noRetry = op.Policy{Header: op.HeaderForbidden, Key: op.KeyNone, Renew: op.R
 
 var bearerSyntax = regexp.MustCompile(`^[A-Za-z0-9._~+/-]+=*$`)
 
-func (h *handler) authorize(operation op.Op, call *op.Call, input requestInput, renewRead, writable bool, lockoutWrite *func(*storage.Tx) error) error {
+func (h *handler) authorize(operation op.Op, call *op.Call, input requestInput, renewRead, writable bool, kind membership.Admission, lockoutWrite, admissionWrite *func(*storage.Tx) error) error {
 	service := h.app.Identity
 	key := identity.LockoutKey(input.peer, operation.Bearers)
 	updateLockout := func(update func(*storage.Tx, string) error) error {
@@ -269,7 +306,7 @@ func (h *handler) authorize(operation op.Op, call *op.Call, input requestInput, 
 		p.SessionState = state
 	}
 	join := operation.Name == "session.join" && !membership.IsLaunchChannelConfirmation(call.Body)
-	if p.Kind&operation.Bearers == 0 || join && p.Kind == op.Session && p.SessionState != "gone" {
+	wrongKind := func() *contract.Refusal {
 		switch {
 		case operation.Bearers&op.Base != 0:
 			return forbidden("base")
@@ -278,6 +315,11 @@ func (h *handler) authorize(operation op.Op, call *op.Call, input requestInput, 
 		default:
 			return forbidden("operator")
 		}
+	}
+	// A continuity join admits an away, gone or retired session, never a left
+	// one. A stored live row is judged after admission applies what is due.
+	if p.Kind&operation.Bearers == 0 || join && p.Kind == op.Session && p.SessionState == "left" {
+		return wrongKind()
 	}
 	call.Principal = p
 	if !join || p.Kind != op.Session {
@@ -288,19 +330,40 @@ func (h *handler) authorize(operation op.Op, call *op.Call, input requestInput, 
 	if p.Kind != op.Session {
 		return nil
 	}
-	view, err := h.app.SessionGate.Authorize(call.Tx, p.SessionID, call.Now)
 	if join {
-		// Only gone sessions reach this check. Authorization applies due retirement.
+		kind = membership.JoinAdmission
+	}
+	view, wrote, err := h.app.SessionGate.Authorize(call.Tx, p.SessionID, call.Now, kind)
+	if wrote && writable {
+		now := call.Now
+		*admissionWrite = func(tx *storage.Tx) error {
+			tx.SetNow(now)
+			tx.Change(change)
+			// Only the admission state is replayed; its answer was already given.
+			_, _, err := h.app.SessionGate.Authorize(tx, p.SessionID, now, kind)
+			if _, refused := errors.AsType[*contract.Refusal](err); refused {
+				return nil
+			}
+			return err
+		}
+	}
+	if join {
+		// Authorization applies every due transition first. An away or gone
+		// session answers session_expired, and the join handler decides the
+		// continuity. A caller that is still live is refused as before.
 		if refusal, ok := errors.AsType[*contract.Refusal](err); ok {
 			switch refusal.Code {
 			case contract.CodeSessionExpired:
 				return clearFailures()
 			case contract.CodeNotMember:
+				if sessionRetired(refusal) {
+					return refusal.Committing()
+				}
 				return forbidden("base").Committing()
 			}
 		}
 		if err == nil {
-			return clearFailures()
+			return wrongKind()
 		}
 		return err
 	}
@@ -321,6 +384,18 @@ func (h *handler) authorize(operation op.Op, call *op.Call, input requestInput, 
 		err = h.renewRead(call)
 	}
 	return err
+}
+
+// sessionRetired reports the tagged refusal of a session that cannot resume
+// (A-6). It reaches the client unchanged; a plain not_member does not.
+func sessionRetired(refusal *contract.Refusal) bool {
+	switch data := refusal.Data.(type) {
+	case map[string]any:
+		return data["reason"] == "session_retired"
+	case map[string]string:
+		return data["reason"] == "session_retired"
+	}
+	return false
 }
 
 func commandChange(name string, p op.Principal) storage.Change {

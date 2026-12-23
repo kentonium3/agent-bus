@@ -1,0 +1,163 @@
+{
+  "mission_slug": "waits-followups-01MAENFQ",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01 2115c004/a08ff8f1/73b4f68f: wait-end.json non-extending renew step (200, no charge), wait-cli in cli.json; 12/12 mutants killed; Codex gpt-6.2-astra high approve (cycle 2); integrated lane-d gates green",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-23T05:38:01.563564+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01: replay keeps authority recheck (lease on request subjects, lead option A) and skips commitment state/awaited end; operator replay step example-key-wait-end-pm-09 kills waitCaller mutant; Codex high approve",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-23T05:38:04.481474+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01: renew refusal command chosen by reason==deadline_too_far; vector step + mutant killed; Codex high approve",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-23T05:38:07.241258+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP02 2108ab8f: membership.Service.Current removed, test moved to EffectiveStanding; go test ./... green; Codex high approve",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-23T05:38:09.994777+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP02: retry-key line in wait help (internal/cli/help.go) and docs/collaboration.md; agent-instruction tests green; Codex high approve",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-23T05:38:13.217391+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP02: event report example carries --conversation C; scoping test green; Codex high approve",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-23T05:38:16.592436+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP02: three known-limit lines in docs/collaboration.md; Codex high approve",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-23T05:38:20.043960+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP03 ce5f4ea0: waits.json steps 55-57 (assignee arm), mutant m1 killed at step 57; Codex high approve",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-23T05:38:23.223522+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": null,
+      "pass_fail": "deferred",
+      "verified_by": "claude",
+      "verified_at": "2026-12-23T05:38:41.946537+00:00",
+      "notes": "TODO: replace with a real acceptance criterion",
+      "deferral_reason": "Dropped under C-006 (if cheap): cross-project roster step needs two projects with the same seat name and seated-lead step needs a new setup; mutants m5/m6 survive every existing setup (WP03 hand-in)",
+      "deferral_follow_up": "agent-bus#301"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP03: stale renew/clear steps 68-69 (mutants m2,m3 killed); updated to D107 warning shape in WP04 132428ea. Departed not_member step dropped under C-006 (no mutant fails; owned by departures/session/http-common vectors)",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-23T05:38:26.293081+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Verify FR-011 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP02: session-scoping test reads shared.md, claude.md, codex.md and the session guide (4 files); green; Codex high approve",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-23T05:38:29.328774+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Verify FR-012 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01: D108 dated clauses (10) and (11) byte-identical to lead-approved text, merged after main's D109 sentence in lane-d 88456bce per lead ruling m-3ogzm3032xxjqivou60e2e85zi; freeze-rows regenerated; gates green",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-23T05:38:32.648060+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "Verify FR-013 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP04 132428ea: Requests.Holder drops seat; 3 callers updated; go test ./... and CI Go steps green; Codex gpt-6.2-astra medium verified",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-23T05:38:35.901377+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "Verify FR-014 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": null,
+      "pass_fail": "deferred",
+      "verified_by": "claude",
+      "verified_at": "2026-12-23T05:38:44.851189+00:00",
+      "notes": "TODO: replace with a real acceptance criterion",
+      "deferral_reason": "Dropped under C-006 (if cheap): only the current lead assigns and never to itself (messaging/work.go:58-71), so a live-lead holder needs a second lead session or handover that setup team lacks; Codex medium verified the reason",
+      "deferral_follow_up": "agent-bus#301"
+    },
+    {
+      "criterion_id": "FR-015",
+      "description": "Verify FR-015 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP04 132428ea+2a9ad96c: limits 1-3 rechecked after B with file:line evidence, one doc line each; limit 8 not real (budget carries across re-lease; probe wp04/limit8-probe.txt), no line; #295 line added; Codex medium + Sonnet renata cycle-2 approve",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-23T05:38:38.934348+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    }
+  ],
+  "negative_invariants": []
+}

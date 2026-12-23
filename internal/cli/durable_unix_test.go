@@ -535,7 +535,46 @@ func TestDiscardConfirmsRenewedCredentialFirst(t *testing.T) {
 	})
 }
 
+// Whole-diff review of agent-bus#260, finding 3. Risk: a discard marks the
+// record and the flush of the journal folder fails. attach sees the marker
+// and removes the wait file. A power loss can then bring the unfinished
+// record back without its deadline. The file stays until the flush passes.
+func TestAttachWaitStaysUntilJournalIsFlushed(t *testing.T) {
+	l := localFixture(t)
+	a := ackRecord("match00001")
+	a.State = "discarded"
+	ackPut(t, l, a)
+	if err := l.WriteAttachWait(waitFile()); err != nil {
+		t.Fatal(err)
+	}
+	armed := true
+	failFlush(t, filepath.Dir(l.attemptFile(a.Ref)), &armed)
+	if _, found := ackFind(t, l); found {
+		t.Fatal("the marked record is unfinished")
+	}
+	wantRefusal(t, l.DeleteAttachWait(wpConversation), contract.CodeUnsafeLocation, "attempts")
+	if _, found, err := l.ReadAttachWait(wpConversation); err != nil || !found {
+		t.Fatalf("the wait file went before the journal was flushed: found=%t, %v", found, err)
+	}
+	armed = false
+	if err := l.DeleteAttachWait(wpConversation); err != nil {
+		t.Fatal(err)
+	}
+	if _, found, err := l.ReadAttachWait(wpConversation); err != nil || found {
+		t.Fatalf("the wait file stayed after the flush: found=%t, %v", found, err)
+	}
+}
+
 func init() {
+	failRecordSync = func(t *testing.T, record string) {
+		syncAttemptDirectory = func(path string) error {
+			if _, err := os.Lstat(record); err == nil || path != filepath.Dir(record) {
+				return syncDirectory(path)
+			}
+			return errors.New("injected directory flush failure")
+		}
+		t.Cleanup(func() { syncAttemptDirectory = syncDirectory })
+	}
 	failAttemptSync = func(t *testing.T) {
 		// Only the flush that confirms a deleted record fails: the flushes before
 		// the send (the unchanged store, the saved record) must pass to reach it.

@@ -361,7 +361,7 @@ func BenchmarkIdenticalRepublication(b *testing.B) {
 					if err := bucket.PutRecord("sessions", []any{id}, map[string]any{
 						"id": id, "agent": agent, "project": project, "role": "worker", "conversation_ref": id,
 						"state": state, "presence": "idle", "restriction": "none", "incarnation": 1,
-						"lease_deadline": contract.FormatTime(sampleTime.Add(time.Minute)), "retire_deadline": nil, "seat": nil,
+						"lease_deadline": contract.FormatTime(sampleTime.Add(time.Minute)), "away_since": nil, "away_episode": 0, "retirement": nil, "returned_at": nil, "retire_deadline": nil, "seat": nil,
 					}); err != nil {
 						return err
 					}
@@ -504,7 +504,7 @@ func TestTimerOnlyRepublishKeepsStandingAndNotifiesNoOne(t *testing.T) {
 		t.Helper()
 		if err := store.View(func(tx *storage.Tx) error {
 			for role, session := range sessions {
-				current, err := members.Current(tx, session)
+				current, _, err := members.EffectiveStanding(tx, session)
 				if err != nil {
 					return err
 				}

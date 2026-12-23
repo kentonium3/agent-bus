@@ -168,12 +168,90 @@ func checkFrozenPinnedReadTwins(root string) []string {
 				parent[key] = field.old
 			}
 		}
+		if twin.site.id == "prj-approve-stale-role-http" {
+			revertFrozenTwinMenu(vector, &failures)
+		}
 		canonical, err := json.Marshal(vector)
 		if err != nil || fmt.Sprintf("%x", sha256.Sum256(canonical)) != twin.baseline {
 			failures = append(failures, fmt.Sprintf("frozen vector %s: content differs from S2 outside the D38 response changes", twin.site.id))
 		}
 	}
 	return failures
+}
+
+// D6 foundations (contract deltas K-6 to K-8 and K-16): each frozen join menu
+// gains exactly this full_roles list. Every role named here has limit 1.
+var frozenFullRoleSteps = map[frozenVectorStep][]string{
+	{"attach-wake-hint", 6}: {"lead", "reviewer"}, {"cli-join-menu-verbatim", 0}: {"lead", "reviewer"},
+	{"id-hash-taken", 2}: {}, {"id-hash-taken", 3}: {}, {"join-approval-kept-on-slot-failure", 6}: {"lead"},
+	{"join-bad-params", 0}: {}, {"join-hash-taken", 1}: {}, {"join-menu", 0}: {}, {"join-slot-full", 4}: {"reviewer"},
+	{"join-stale-awaiting-ack", 0}: {}, {"join-stale-choice", 0}: {},
+	{"roster-available", 1}: {"lead", "reviewer"}, {"roster-available", 11}: {"lead", "reviewer"},
+}
+
+const frozenFullRolesPath = "/expect/body/data/full_roles"
+
+func frozenFullRoles(roles []string) []any {
+	list := []any{}
+	for _, role := range roles {
+		list = append(list, map[string]any{
+			"project": "example-project", "role": role, "limit": json.Number("1"), "holders": json.Number("1"),
+			"message":  "All slots for " + role + " in example-project are held (1 of 1). The limit is an admin setting.",
+			"command":  "agent-bus session status --project example-project",
+			"approver": "operator",
+		})
+	}
+	return list
+}
+
+func applyFrozenFullRoles(id string, vector map[string]any) {
+	for site, roles := range frozenFullRoleSteps {
+		if site.id == id {
+			addFrozenField(vector, site.index, frozenFullRolesPath, frozenFullRoles(roles))
+		}
+	}
+}
+
+// revertFrozenTwinMenu removes the D6 foundations changes from the stale-role
+// twin so its whole-vector pin still holds: two full_roles lists, and the
+// offered project and role in the answers of its two offers and in the
+// requests that accept them (K-16).
+func revertFrozenTwinMenu(vector map[string]any, failures *[]string) {
+	const label = "frozen vector prj-approve-stale-role-http step %d %s: missing D6 foundations value"
+	for _, menu := range []struct {
+		index int
+		roles []string
+	}{{8, []string{"lead"}}, {19, []string{"lead", "reviewer"}}} {
+		data, key := frozenStepField(vector, menu.index, frozenFullRolesPath)
+		if data == nil || !reflect.DeepEqual(data[key], frozenFullRoles(menu.roles)) {
+			*failures = append(*failures, fmt.Sprintf(label, menu.index, frozenFullRolesPath))
+			continue
+		}
+		delete(data, key)
+	}
+	for index, role := range map[int]string{10: "reviewer", 22: "lead"} {
+		scope := " --project example-project --role " + role
+		for _, path := range []string{
+			"/expect/body/data/choices/0/command", "/expect/body/data/choices/1/command",
+			"/expect/templates/~1data~1choices~10~1command", "/expect/templates/~1data~1choices~11~1command",
+		} {
+			fields, key := frozenStepField(vector, index, path)
+			command, _ := fields[key].(string)
+			if !strings.Contains(command, scope+" --from-intent ") {
+				*failures = append(*failures, fmt.Sprintf(label, index, path))
+				continue
+			}
+			fields[key] = strings.Replace(command, scope, "", 1)
+		}
+		// The accept that follows each offer names the same scope.
+		body, _ := frozenStepField(vector, index+1, "/http/body/role")
+		if body["project"] != "example-project" || body["role"] != role {
+			*failures = append(*failures, fmt.Sprintf(label, index+1, "/http/body/role"))
+			continue
+		}
+		delete(body, "project")
+		delete(body, "role")
+	}
 }
 
 func TestFrozenMigrateCurrentRejectsOtherChanges(t *testing.T) {
@@ -310,7 +388,9 @@ func checkFrozenSliceFive(root string) []string {
 		}
 		label := "frozen vector " + id
 		if current := after[id]; current != nil {
-			compareFrozenSliceFiveVector(id, old, current, &failures)
+			if !checkSupersededD109(id, current, &failures) {
+				compareFrozenSliceFiveVector(id, old, current, &failures)
+			}
 		} else {
 			failures = append(failures, label+": missing")
 		}
@@ -1174,6 +1254,7 @@ func compareFrozenPackages(before, after string, afterIsSnapshot bool) []string 
 			}
 		case current == nil:
 			failures = append(failures, label+": missing")
+		case !afterIsSnapshot && checkSupersededD109(id, current, &failures):
 		default:
 			workspace := slices.Contains(frozenWorkspaceIDs, id) || slices.Contains(frozenFirstUseWorkspaceIDs, id)
 			compareFrozenDocument(label, old, current, slices.Contains(frozenReadinessIDs, id),
@@ -1218,6 +1299,8 @@ func compareFrozenDocument(label string, old, current map[string]any, readiness,
 		applyFrozenLeaseExpiryChanges(id, old)
 		applyFrozenLaunchProofChanges(id, old)
 		applyFrozenSeatLifecycle(id, old)
+		applyFrozenAwayResume(id, old)
+		applyFrozenFullRoles(id, old)
 		applyFrozenNextStepCommands(id, old)
 	}
 	applyFrozenApprovalChanges(label, old)
@@ -1762,11 +1845,62 @@ func applyFrozenSeatLifecycle(id string, vector map[string]any) {
 		warnings, key := frozenStepField(vector, index, "/expect/body/warnings")
 		if warnings != nil && reflect.DeepEqual(warnings[key], []any{}) {
 			warnings[key] = []any{map[string]any{"code": "acknowledgement_stale",
-				"message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."}}
+				"message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+				"command": "agent-bus governance inspect --conversation example-conv-worker"}}
 		}
 	}
 	if cites := frozenArray(vector["cites"]); !slices.Contains(cites, any("D99")) {
 		vector["cites"] = append(cites, "D99")
+	}
+}
+
+// D109 rewords the not_member next step. Every other frozen field stays compared.
+func applyFrozenAwayResume(id string, vector map[string]any) {
+	const oldText = "Ask the project lead to add this session, then send again."
+	const newText = "Run next_step.command when one is given; otherwise stop and report it to the project lead."
+	for _, index := range map[string][]int{
+		"cli-replay-not-ok": {11, 17}, "dep-leave": {3}, "dep-revoke": {6}, "hc-bearer-kind-left": {2},
+		"lx-retired": {6}, "msg-not-member": {2}, "msg-send-membership-switch": {11, 12}, "ret-protected": {26},
+		"ses-remove": {3}, "ses-status-other": {1},
+	}[id] {
+		replaceFrozenField(vector, index, "/expect/body/next_step/text", oldText, newText)
+	}
+	// Store format 5 adds four members to every stored session.
+	for _, index := range map[string][]int{"st-e": {7}, "st-c1": {10}}[id] {
+		for member, value := range map[string]any{"away_since": nil, "away_episode": json.Number("0"), "retirement": nil, "returned_at": nil} {
+			addFrozenField(vector, index, "/store/records/0/body/"+member, value)
+		}
+	}
+	applyFrozenAwayCounter(vector)
+	// D109: the reviewer's lapse after the 7 s wait makes it away, not gone
+	// (seat-lifecycle-resume WP04, 2026-12-21). The rule_applied log line the
+	// vector guards is unchanged.
+	if id == "log-rule-applied" {
+		replaceFrozenField(vector, 2, "/expect/body/data/sessions/away", json.Number("0"), json.Number("1"))
+		replaceFrozenField(vector, 2, "/expect/body/data/sessions/gone", json.Number("1"), json.Number("0"))
+	}
+}
+
+// D109 (K-12) adds the away count to every session counter object. The count
+// must be present, and stays compared like any other field.
+func applyFrozenAwayCounter(value any) {
+	switch node := value.(type) {
+	case map[string]any:
+		counter := len(node) == 5
+		for _, state := range []string{"idle", "working", "gone", "left", "retired"} {
+			_, present := node[state]
+			counter = counter && present
+		}
+		if counter {
+			node["away"] = json.Number("0")
+		}
+		for _, child := range node {
+			applyFrozenAwayCounter(child)
+		}
+	case []any:
+		for _, child := range node {
+			applyFrozenAwayCounter(child)
+		}
 	}
 }
 

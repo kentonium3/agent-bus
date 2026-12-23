@@ -34,10 +34,6 @@ var agentPlaceholderValues = map[string]string{
 	"<message>":  "m-example0000000000000000001",
 }
 
-// bareSessionJoin is the one exemption, and only under session_expired:
-// mission B (seat-lifecycle-resume) owns that next step.
-const bareSessionJoin = "agent-bus session join"
-
 var (
 	anglePlaceholder = regexp.MustCompile(`<[^<>]*>`)
 	templateVariable = regexp.MustCompile(`\{[A-Za-z0-9_.]+\}`)
@@ -205,8 +201,8 @@ func TestHostedPairUsageCommandParses(t *testing.T) {
 // vectorNextStepCommands collects every next_step.command under value. A
 // vector body's templates and ignore are pointers relative to that body.
 type vectorCommands struct {
-	commands                      []string
-	fromTemplate, ignored, exempt int
+	commands              []string
+	fromTemplate, ignored int
 }
 
 func (v *vectorCommands) walk(value any, owner map[string]any, pointer string) {
@@ -242,10 +238,6 @@ func (v *vectorCommands) walk(value any, owner map[string]any, pointer string) {
 		if templated {
 			command = templateVariable.ReplaceAllString(template, "example")
 			v.fromTemplate++
-		}
-		if command == bareSessionJoin && value["code"] == string(contract.CodeSessionExpired) {
-			v.exempt++
-			return
 		}
 		v.commands = append(v.commands, command)
 	}
@@ -293,7 +285,7 @@ func TestVectorNextStepCommandsParse(t *testing.T) {
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no vector files: %v", err)
 	}
-	var parsed, fromTemplate, ignored, exempt int
+	var parsed, fromTemplate, ignored int
 	for _, file := range files {
 		raw, err := os.ReadFile(file)
 		if err != nil {
@@ -305,7 +297,7 @@ func TestVectorNextStepCommandsParse(t *testing.T) {
 		}
 		var found vectorCommands
 		found.walk(vector, nil, "")
-		fromTemplate, ignored, exempt = fromTemplate+found.fromTemplate, ignored+found.ignored, exempt+found.exempt
+		fromTemplate, ignored = fromTemplate+found.fromTemplate, ignored+found.ignored
 		for _, command := range found.commands {
 			parsed++
 			if strings.Contains(command, "--discard") {
@@ -316,13 +308,10 @@ func TestVectorNextStepCommandsParse(t *testing.T) {
 			}
 		}
 	}
-	t.Logf("parsed %d commands (%d from templates), skipped %d ignored and %d exempt", parsed, fromTemplate, ignored, exempt)
+	t.Logf("parsed %d commands (%d from templates), skipped %d ignored", parsed, fromTemplate, ignored)
 	// The walk must not pass by finding nothing: 101 commands were parsed, 45
 	// of them from templates, and 28 ignored on 2026-12-21.
 	if parsed < 80 || fromTemplate < 20 || ignored < 10 {
 		t.Errorf("walk parsed %d commands (%d from templates) and skipped %d ignored ones; want at least 80, 20 and 10", parsed, fromTemplate, ignored)
-	}
-	if exempt == 0 {
-		t.Errorf("no vector returns the bare %q any more: delete the exemption", bareSessionJoin)
 	}
 }

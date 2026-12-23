@@ -1,0 +1,41 @@
+{
+  "rows": {
+    "#16": {
+      "evidence_ref": "Not a GitHub issue: a review-finding number, research.md R-14 item 16, cited in WP03 as 'R-14 #16'.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#231": {
+      "evidence_ref": "Mission scope: agent-bus#231 d1, resume instead of rejoin (spec FR-001..FR-007; WP04 admission, WP08 resume). The bare form appears only in the prompts' own no-bare-reference instruction.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Seat lifecycle: resume instead of rejoin (d1)",
+      "verdict": "in-mission",
+      "wp": "WP04"
+    },
+    "#243": {
+      "evidence_ref": "Context only: agent-bus PR 243 (commitments and the absence ladder) is already merged on this mission's base 218db550. The bare form appears only in WP07's no-bare-reference instruction.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    }
+  },
+  "schema_version": 1
+}

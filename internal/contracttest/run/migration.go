@@ -24,6 +24,7 @@ func init() {
 	register(registration{"store_record_replace_member", withProviderArgs(handleStoreRecordReplaceMember), managedOnly})
 	register(registration{"store_record_digest", withProviderArgs(handleStoreRecordDigest), managedOnly})
 	register(registration{"migration_snapshot_inspect", withProviderArgs(handleMigrationSnapshotInspect), managedOnly})
+	register(registration{"migration_snapshot_restore", withProviderArgs(handleMigrationSnapshotRestore), managedOnly})
 }
 
 type recordFamily struct {
@@ -332,6 +333,30 @@ func handleMigrationSnapshotInspect(_ context.Context, x *executor, args migrati
 		}
 	}
 	return nil
+}
+
+// handleMigrationSnapshotRestore is the operator's rollback: with the server
+// stopped, the single migration snapshot replaces store.db.
+func handleMigrationSnapshotRestore(_ context.Context, x *executor, _ struct{}) error {
+	x.serverMu.Lock()
+	defer x.serverMu.Unlock()
+	if x.serverRunningLocked() {
+		return errors.New("server is running")
+	}
+	root, err := x.openBusRoot()
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	name, err := findMigrationSnapshot(root, 1)
+	if err != nil {
+		return err
+	}
+	data, err := x.workspaceRead(filepath.Join(root.Name(), "snapshots", name))
+	if err != nil {
+		return errors.New("cannot read migration snapshot")
+	}
+	return replaceStoreFixture(root, data)
 }
 
 func findMigrationSnapshot(root *os.Root, count int) (string, error) {

@@ -21,7 +21,7 @@ func TestSlice4bCrossBuildReopen(t *testing.T) {
 	if !filepath.IsAbs(base) {
 		t.Fatal("the integration-base binary must be an absolute path")
 	}
-	testSeatLifecycleReopensAndFences(t, "session/stop", "completed", false, base)
+	testSeatLifecycleReopensAndFences(t, "session/stop", "completed", false, base, false)
 }
 
 func configureSlice4bBase(t *testing.T, base string) string {

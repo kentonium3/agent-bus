@@ -47,7 +47,11 @@ Every CLI result under `--json` and every HTTP response body uses
 - `data` holds the operation's result on `ok` and `unchanged`. On a refusal or
   an uncertain result it is null unless this file names members.
 - `warnings` carries warning codes from `catalogue.json` with their fixed
-  messages. A warning never changes the status.
+  messages. A warning never changes the status. A warning may also carry
+  `command` (D107): one complete `agent-bus` command line of at most 300
+  characters with no placeholder. It is present only when exactly one next
+  command exists, and is never null or empty. Only `acknowledgement_stale`
+  carries one. The same code may repeat in one reply, once per subject.
 - `exclusions` is always empty in slice 1.
 - `scope` is present on **every `ok` or `unchanged` result of a GET**,
   including the health reads: `origin` always; `project` and `session` as
@@ -91,7 +95,7 @@ Every CLI result under `--json` and every HTTP response body uses
 | `governance.plan` | `POST /v1/governance/plan` | operator | no | 200 |
 | `governance.publish` | `POST /v1/governance/publish` | operator | yes | 200 |
 | `project.configure` | `POST /v1/project/configure` | operator | yes | 200 |
-| `session.join` | `POST /v1/session/join` | base (or a `gone` session's own bearer, [Join flow](#join-flow)) | yes | 200 |
+| `session.join` | `POST /v1/session/join` | base (or the own bearer of an `away`, `gone` or rule-retired session, [Join flow](#join-flow)) | yes | 200 |
 | `governance.acknowledge` | `POST /v1/governance/acknowledge` | base (join intent) or session (own scope) | yes | 200 |
 | `session.refresh` | `POST /v1/session/refresh` | session | yes | 200 |
 | `session.leave` | `POST /v1/session/leave` | session | yes | 200 |
@@ -141,8 +145,8 @@ Every CLI result under `--json` and every HTTP response body uses
   with `identity.issue`), a **base** bearer (one per agent, registered with
   `identity.register`) and a **session** bearer (one per session incarnation,
   registered with `session.join`). A **session route** is one whose bearer
-  kind includes `session`; `session.join` is not one (it takes a `gone`
-  session's bearer only as proof of continuity).
+  kind includes `session`; `session.join` is not one (it takes the bearer
+  of an `away`, `gone` or rule-retired session only as proof of continuity).
 - **Grants** come from the session's role in the published policy: `send`,
   `respond`, `assign`, `roster`, `remove`, `work`, `observe`, `wake`,
   `reconcile`. The operator bearer holds the operator capability and no
@@ -173,8 +177,8 @@ Missing, malformed and unknown credentials count. A known but unusable
 credential is refused with the same opaque `unauthenticated` response and
 does not count. Successful authentication with a bearer of an accepted kind
 clears the class's counter even if a later check refuses the request. For
-`session.join` with a session bearer, the gone session must first be
-accepted as continuity proof. A bearer rejected by that check, including
+`session.join` with a session bearer, the `away`, `gone` or rule-retired
+session must first be accepted as continuity proof. A bearer rejected by that check, including
 one whose session is retired during the request, clears nothing. A valid
 bearer that fails the kind check clears nothing. `session_expired` and
 other refusals do not count.
@@ -217,9 +221,14 @@ Every request passes these checks in order; the first failure answers.
      `governance.acknowledge` accepts a base bearer for a join intent or a
      live session bearer for its own scope. A session bearer on an
      operator-only route is `forbidden` in every session state.
-     `session.join` accepts a session bearer only as a `gone` session's proof
-     of continuity ([Join flow](#join-flow)); the bearer of a live, `left`
-     or `retired` session there is `forbidden`, with `data.capability` `base`.
+     `session.join` accepts a session bearer only as proof of continuity
+     from an `away` or `gone` session, or from a `retired` one
+     ([Join flow](#join-flow), D109); the bearer of a live or `left`
+     session there is `forbidden`, with `data.capability` `base`. A `retired`
+     session's join is decided by the resume rule in [Sessions](#sessions):
+     it either proceeds as a continuity join or is refused `not_member` with
+     `data.reason` `session_retired`, before the join flow's conversation
+     checks.
      This check runs before decoding, so a wrong kind with an invalid body
      is `forbidden`.
    - **3c. Session state, on session routes only.** A session route is one
@@ -227,8 +236,13 @@ Every request passes these checks in order; the first failure answers.
      or operator` and live-session acknowledgement included). There, a
      session bearer of a `gone` session is
      `session_expired` (401, `WWW-Authenticate: Bearer`, command
-     `agent-bus session join`), and of a `left` or `retired` session is
-     `not_member` (403).
+     `agent-bus session join --conversation <C>`, with the session's own
+     conversation reference), and of a `left` session is `not_member` (403).
+     An `away` session's first request before `held_until` returns it in
+     place and proceeds ([Sessions](#sessions), D109). A `retired` session
+     whose `session join` would resume answers `session_expired` with the
+     same command. One whose resume would be refused answers `not_member`
+     with `data.reason` `session_retired`, the answer its join gets too.
 4. **Decoding** (POST bodies), strictly:
    - not JSON, or more than one document: `request_invalid`, pointer `""`,
      reason `not_json`;
@@ -285,7 +299,7 @@ One registry serves every keyed write. A reservation is keyed by the caller's
 | Caller | Scope array |
 |---|---|
 | Session bearer | `["session", <session id>]`: one membership. A rejoin with continuity keeps the session id, so its retries share the scope; any later session of the conversation, in this project or another, is a new scope and never sees an earlier session's reservation |
-| Base bearer, or a gone session's bearer on `session.join` | `["base", <agent id>, <conversation ref of the request or of the intent>]` |
+| Base bearer, or the bearer of an `away`, `gone` or rule-retired session on `session.join` (every continuity join) | `["base", <agent id>, <conversation ref of the request or of the intent>]` |
 | Operator bearer | `["operator", <operator credential id>]` |
 | Base or session bearer on `identity.renew` | `["credential", <credential id>]` |
 | Registration secret | `["registration", <registration key id>]` |
@@ -353,9 +367,10 @@ absolute server times.
 
 | Rule name | Applies when | Effect |
 |---|---|---|
-| `session_lease` | an `idle` or `working` session's `lease_deadline` passes | the session becomes `gone`, `retire_deadline` = `lease_deadline` + retirement, its lease deadline entry is replaced by its retirement entry, and every delivery it holds `leased` becomes `stalled` with its claim kept, all in the same transaction |
+| `session_lease` | an `idle` or `working` session's `lease_deadline` passes and no stop is confirmed | the session becomes `away` with `away_since` = `lease_deadline` and `away_episode` incremented, its lease deadline entry is replaced by its `away_hold` entry at `held_until` (`away_since` + the away hold), its `session_away` alert record is created, and every delivery it holds stays `leased`, all in the same transaction (D109) |
+| `away_hold` | an `away` session's `held_until` passes | the session becomes `gone` at `held_until`, `retire_deadline` = `held_until` + retirement, its `away_hold` entry is replaced by its retirement entry, and every delivery it holds `leased` becomes `stalled` with its claim kept, all in the same transaction |
 | `holder_gone` | (the name recorded on each delivery a departure stalls) | consumption `leased` to `stalled` |
-| `retirement` | a `gone` session's `retire_deadline` passes | the session becomes `retired`; its bearer then answers `not_member` |
+| `retirement` | a `gone` session's `retire_deadline` passes | the session becomes `retired` with `retirement` = `{cause: "rule", at: retire_deadline}`; its bearer then answers `session_expired` while a resume would succeed and `not_member` otherwise ([Sessions](#sessions)) |
 | `intent_deadline` | a non-terminal join intent's deadline passes | the intent becomes `expired` |
 | Authentication lockout | 5 counted authentication failures in 15 minutes per server-observed peer and route class | lock that peer out of that class for 15 minutes. Successful authentication of an accepted kind resets the class's counter |
 
@@ -376,21 +391,30 @@ registration counter even if a fresh registration is refused.
 
 - **Application.** The server applies each rule within 1 s after its deadline.
   Rules due at the same instant apply in the order `session_lease`,
-  `retirement`, `not_begun`, `delivery_stalled`, then `handover_uncertain`
-  under D75. Within each rule, order by subject ID.
+  `away_hold`, `retirement`, `not_begun`, `delivery_stalled`, then
+  `handover_uncertain` under D75; `away_hold` also sorts before
+  `commitment_abandoned` (D109). Within each rule, order by subject ID.
   The order is independent of the deadline keys' byte order, which sorts rule
   names alphabetically. At authorization, including a held read's final check
   and a write's renewal, the server compares its time with the session's
-  `lease_deadline` and `retire_deadline`. When authorization finds a passed
-  lease, the request is refused with `session_expired` and its transaction
-  stores the same whole `session_lease` transition as the sweep (R-38,
-  XV-15). The session becomes `gone` with `retire_deadline` equal to
-  `lease_deadline` plus retirement and `last_change` by rule `session_lease`.
-  Its `session_lease` entry is replaced by its `retirement` entry, and every
-  delivery it holds `leased` becomes `stalled` with `last_change` by rule
-  `holder_gone` and its claim kept. Stall alerts follow the Stall alerts
-  rules. A passed retirement deadline is also applied in the request's
-  transaction. Vectors leave at least 1 s of margin around the sweep window.
+  `lease_deadline`, `held_until` and `retire_deadline`. Authorization
+  applies every due transition at its own effective time, through the same
+  transition function as the sweep, before it judges the request (D109,
+  superseding R-38 and N1). A passed lease makes the session `away` at
+  `lease_deadline` with `last_change` by rule `session_lease`; nothing
+  stalls and no stall alert is raised. A passed `held_until` makes it
+  `gone` at `held_until` with `retire_deadline` equal to `held_until` plus
+  retirement and `last_change` by rule `away_hold`. Its `away_hold` entry
+  is replaced by its `retirement` entry, and every delivery it holds
+  `leased` becomes `stalled` with `last_change` by rule `holder_gone` and
+  its claim kept; stall alerts follow the Stall alerts rules. A passed
+  retirement deadline is applied the same way. Then an `away` caller's
+  first request returns it in place, a `gone` caller is refused with
+  `session_expired`, and a `retired` caller gets the answer in
+  [Sessions](#sessions). A held read's rescan or final check and a write's
+  rollback re-authorization are internal rechecks: they never return an
+  `away` session, and a held read that meets one ends with an empty page.
+  Vectors leave at least 1 s of margin around the sweep window.
   The fault rehearsals `lx-expired-before-sweep` and `st-request-expiry`
   hold the sweep to test request-time expiry.
 - **Catch-up and the restart floor.** Let R be the time of the server's startup
@@ -398,8 +422,11 @@ registration counter even if a fresh registration is refused.
   commits. The transaction first applies rules other than `session_lease`
   whose deadlines passed while the server was stopped, in deadline order
   with the equal-deadline order above, using the missed deadline as the
-  transition time. A session already `gone` at shutdown retires at catch-up
-  if its retirement deadline passed. For every session still `idle` or
+  transition time. A session already `away` at shutdown keeps `away_since`:
+  catch-up applies its `away_hold` and then its `retirement` when they came
+  due while the server was stopped, in that order, before readiness, and
+  raises no second `session_away` note. A session already `gone` at shutdown
+  retires at catch-up if its retirement deadline passed. For every session still `idle` or
   `working` at startup, including one whose lease still has seconds left,
   the transaction sets `lease_deadline` to max(lease deadline, R + one
   session lease) and replaces its `membership/deadlines` entry. Each
@@ -407,8 +434,9 @@ registration counter even if a fresh registration is refused.
   `{"by": "rule", "name": "session_lease_floor", "actor": null}` as its
   `last_change`. The stored deadline is the one effective deadline for the
   sweep, request-time expiry and `session.status`. No `session_lease`
-  transition runs at catch-up, so no session goes `gone` by expiry and no
-  departure stall alert is raised before R + one session lease. A refresh
+  transition runs at catch-up, so no stored live session goes `away` before
+  R + one session lease. Only stored live rows get this floor; an `away` row
+  keeps its `held_until` (D109, amending OI-61). A refresh
   during that window renews the lease (K-17, FR-005).
 - **Lease renewal.** Every successful write authenticated by a session bearer
   (any keyed write except a replay, `observation.report` or `identity.renew`) sets
@@ -425,8 +453,10 @@ registration counter even if a fresh registration is refused.
   is refused renews nothing, and a read under the operator bearer or a base
   bearer renews no session. `observation.report` never renews: a status
   report is evidence about a session, not the session acting. `wake.self` is a
-  pure read: it renews no session and changes no session or lease record
-  (D94).
+  pure read: it renews no live session and changes no live session's
+  session or lease record (D94). As a session-authenticated request it is
+  still an away session's first request, so it applies the away return and
+  the lease that starts with it (D109).
 - **Freshness.** A wake readiness observation is fresh while the server time
   is before its `received_at` plus three times its `interval_seconds`. No
   fresh observation reads as stale or unknown, never as `not_ready`.
@@ -468,11 +498,17 @@ land with `identity configure` in slice 2; until then the OS account is the boun
   revoked key is `unchanged` with `effects` `[]`.
 - **`agent`** (an unknown agent is `not_found`). Revokes the
 agent's base credential and, in one transaction, retires every session of the
-agent that is `idle`, `working` or `gone`, revokes their bearers and stalls
-every delivery they hold. `effects`: `credential` (target the base credential
+agent that is `idle`, `working`, `away` or `gone` with `retirement` =
+`{cause: "deliberate", at: now}`, revokes their bearers and stalls
+every delivery they hold; an `away` session's claims stall at once, its
+`away_hold` entry is removed and its `away` commitment pause clears. A
+session already retired by rule has its `retirement.cause` set to
+`deliberate`, so it can no longer resume (D109). `effects`: `credential`
+(target the base credential
 id, `applied`), then per session in session-id order `session_record`
 (`applied`), `access` (`applied`), `addressed_mail` (`kept`), then that
-session's `work_claim` entries. An already revoked agent is `unchanged` with
+session's `work_claim` entries. A rule-retired session whose cause changes
+contributes its `session_record` (`applied`) entry only. An already revoked agent is `unchanged` with
 `effects` `[]`.
 
 **Hash uniqueness (OI-48).** `identity.issue`, `identity.register` and `session.join` each propose the
@@ -631,6 +667,16 @@ base subject. For `scope=program:<id>`, the result carries the program digest
 and directives alongside the base-effective role grants. The CLI accepts
 `--base` for the operator read.
 
+For a session caller, `data.acknowledge_command` (D107) is the finished
+acknowledgement of what the reply just showed:
+`agent-bus governance acknowledge --conversation <C> --scope <scope> --digest <digest>`,
+at most 400 characters. `<scope>` is always written, `project` included, and
+is the scope that was read. `<digest>` equals `data.digest`. The member is
+present for every session caller, whether its standing is current or stale,
+and absent from the operator's reply. The command grants nothing:
+acknowledgement still refuses a digest that is no longer current and then
+records nothing.
+
 **`governance.status`** (project member or operator read). Returns the
 published revision, the project digest and each session's project
 acknowledgement standing. Sessions are ordered by role, then session id.
@@ -696,20 +742,28 @@ The message is fixed catalogue text and holds for send, reply and history
 alike; the stale party is named only in `data.stale` (K-5 ruling,
 2026-12-20).
 
-**Reminder (D99).** Every successful session-authenticated read by a session
-with a stale project or program acknowledgement carries the warning
-`acknowledgement_stale` with its fixed catalogue text. A successful write
-carries it only where its operation's contract says so: `capacity.request`,
-the wait writes (`wait.declare`, `wait.renew`, `wait.clear`, `event.report`)
-and the commitment writes (`commitment.create`, `commitment.keep`,
-`commitment.withdraw`), fresh or replayed. After any other write the reminder
-arrives on the next read. `session.status` names each
-stale scope in `data.stale_acknowledgements`, each with the exact
-`next_step` inspect command for the caller's conversation:
-`agent-bus governance inspect --conversation <C>` for the project, and
+**Reminder (D99, amended by D107).** Every successful session-authenticated
+read by a session with a stale project or program acknowledgement carries one
+`acknowledgement_stale` warning per stale scope: the project first, then
+programs by ID. Each has the fixed catalogue text
+
+> Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.
+
+and a `command`, the exact inspect command for that scope and the caller's
+conversation: `agent-bus governance inspect --conversation <C>` for the
+project, and
 `agent-bus governance inspect --conversation <C> --scope program:<P>` for a
-program. The member is omitted when nothing is stale. A program scope the
-session never acknowledged has standing `none` and is not listed.
+program. No warning carries an acknowledge command. The inspect reply
+supplies it (`governance.inspect`, above), so instructions are read before
+they are acknowledged. A successful write carries the warnings only where its
+operation's contract says so: `capacity.request`, the wait writes
+(`wait.declare`, `wait.renew`, `wait.clear`, `event.report`) and the
+commitment writes (`commitment.create`, `commitment.keep`,
+`commitment.withdraw`), fresh or replayed. After any other write the reminder
+arrives on the next read. `session.status` still names each stale scope in
+`data.stale_acknowledgements`, each with the same command as its `next_step`.
+The member is omitted when nothing is stale. A program scope the session never
+acknowledged has standing `none`; it is not listed and gets no warning.
 Reads, governance inspection and acknowledgement of the new digest remain
 available. Assignment does not exclude a stale assignee: the roster lists it
 as eligible with the informational note `acknowledgement_not_current`,
@@ -719,12 +773,13 @@ including when the wake-readiness override is set.
 
 A join intent belongs to one agent (its base bearer) and one
 `conversation_ref`. **Open slot**: a role whose `limit` exceeds the number of
-its sessions that are `idle`, `working` or `gone`. A **conversation** is the
+its sessions that are `idle`, `working`, `away` or `gone`. A **conversation** is the
 pair (agent, `conversation_ref`); its reference is minted locally by
 `install configure` into the per-conversation configuration, or chosen by
 the operator, and the server never mints one for an interactive join (F4).
 **A conversation holds at most one live session** (`idle` or `working`), in
-any scope. Two agents that use the same `conversation_ref` are two conversations.
+any scope. An `away` or `gone` session still holds its conversation, across
+every project and role, until it leaves or is retired (D109). Two agents that use the same `conversation_ref` are two conversations.
 
 **Choices.** Every join result lists numbered choices (`number` from 1), each
 with a fixed `label`, a `command` (or null) and its `approver`. **A command is
@@ -735,10 +790,44 @@ left to the caller (WP17 D6-L-01).
 
 | Situation | Choices |
 |---|---|
-| Menu | One per open slot, projects by id then roles by name: label `Join <project> as <role>`, command `agent-bus session join --conversation <C> --project <project> --role <role> --from-intent <intent id>`, approver `agent`; then label `Wait to be assigned`, command null, approver `agent`. |
+| Menu | One choice per role with a free slot, projects by id then roles by name: label `Join <project> as <role>`, command `agent-bus session join --conversation <C> --project <project> --role <role> --from-intent <intent id>`, approver `agent`; then label `Wait to be assigned`, command null, approver `agent`. |
 | Awaiting approval | 1: label `Operator approves this join`, command `agent-bus project configure --project <project> --approve-intent <intent id> --role <role>`, approver `operator`; 2: label `Wait for approval`, command null, approver `agent`. |
 | Awaiting acknowledgement | 1: label `Acknowledge the presented instructions`, command `agent-bus governance acknowledge --conversation <C> --intent <intent id> --digest <role digest>`, approver `agent`. |
 | Stale answer, newest awaiting acknowledgement | 1: label `Read the presented instructions`, command `agent-bus session join --conversation <C> --project <project> --role <role>`, approver `agent`; 2: label `Acknowledge the presented instructions`, command `agent-bus governance acknowledge --conversation <C> --intent <intent id> --digest <role digest>`, approver `agent`. |
+| Offered | 1: label `Accept the offer`, command `agent-bus session join --conversation <C> --project <project> --role <role> --from-intent <intent id> --choice accept_offer`, approver `agent`; 2: label `Decline the offer`, the same command with `--choice decline_offer`, approver `agent`. Both name the offered project and role (D107). |
+
+**The menu is computed on every return (D107).** Whenever a result or a
+refusal returns a menu (the choices of an intent in state `available`), the
+server works it out again in that transaction. A refusal that carries only
+`data.intent`, such as the bearer-mismatch refusal in step 5, returns no
+menu. The menu is computed on a new join, the pinned read (step 2), a refused
+or outdated answer, a declined offer and a slot lost at acknowledgement (mint
+guard 6). The choices saved on the intent are never shown. A slot that opens
+appears on the next read of the same waiting intent, so the conversation can
+take it without starting over, and a slot that closes is gone from the next
+reply. The one exception is an identical keyed retry, which replays its
+recorded reply as every write does. The next read uses a fresh key and is
+current.
+
+**Full roles (D107).** Beside every menu, `data.full_roles` lists each
+published role whose holders (its `idle`, `working` or `gone` sessions) are
+at or above its limit, ordered like the menu. Each entry is
+`{project, role, limit, holders, message, command, approver}`:
+
+- `message` is the fixed sentence
+  `All slots for <role> in <project> are held (<holders> of <limit>). The limit is an admin setting.`
+- `command` is `agent-bus session status --project <project>` and `approver`
+  is `operator`. It lists every session of the project that has not left or
+  retired, with its role. The holders are the entries with that role.
+- No command that changes a limit is offered.
+
+Every published role appears exactly once, as a choice or as a full role.
+The list is present, possibly empty, on
+every menu, in results and in refusal data alike, and absent in every other
+state. It is optional on the wire: a client reads a missing list as empty, so
+a new client accepts an older server's menu. Any registered agent sees every
+full role, including in a project with no open role: names, limits and holder
+counts only, and no session, message or instruction (lead ruling, 2026-12-21).
 
 **`session.join`.** Checks and results, in order:
 
@@ -765,7 +854,9 @@ left to the caller (WP17 D6-L-01).
    reference to an older intent returns `choice_required` with
    `data` `{"choices": <the newest intent's choices>, "intent": <its view>}`,
    and nothing is created or superseded, so an old menu never displaces a
-   newer choice. An unknown intent, another conversation's intent, or another
+   newer choice. The choices are the newest intent's as they are now. When it
+   is a menu they come with `full_roles`, and when it is an offer they are
+   built from its current project and role (D107). An unknown intent, another conversation's intent, or another
    base's intent read with a base bearer returns `not_found` with null data.
    When the newest intent is `awaiting_acknowledgement`, `data.choices` lists
    first the read choice: label `Read the presented instructions`, command
@@ -775,14 +866,27 @@ left to the caller (WP17 D6-L-01).
    never asked to acknowledge a policy it was not shown.
 3. The conversation already has a live session (any scope): `state_conflict`,
    with `next_step.command` set to `agent-bus session leave --conversation <C>`,
-   using the request’s conversation reference.
-4. The conversation has a `gone` session for that scope: **rejoin with
-   continuity** is allowed only when the request is authenticated by that gone
-   session's own bearer, which proves continuity. Every slice-1 session is
+   using the request’s conversation reference. A request that carries a
+   `retired` session's bearer is decided before this step, by the resume
+   rule in [Sessions](#sessions): refused `not_member` with `data.reason`
+   `session_retired`, or continued in step 4.
+4. The conversation has an `away` or `gone` session of this agent, in any
+   project or role, or the request carries a rule-retired session's bearer
+   that may resume: **rejoin with continuity** is allowed only when the
+   request is authenticated by that session's own bearer, which proves
+   continuity. Omitted `project`, `role` and workspace are taken from the
+   session. Every continuity join rotates the credential, increments
+   `incarnation` and carries the project's current `expiry` in `data`
+   (D103, D109). Every slice-1 session is
    native. A later migration may define its own rule for sessions imported
    without credential hashes. With the base bearer, the result is
-   `state_conflict` because the gone session still holds that scope and the
-   bearer does not prove continuity.
+   `state_conflict` because the session still holds the conversation and
+   the bearer does not prove continuity. The holder rule (D109), judged by
+   each session's effective state at the request time: a live or away
+   session holds the agent's conversation in every project and role, so any
+   other session's fresh join, continuity join and continuity
+   acknowledgement there are refused, while a gone session blocks only a
+   fresh join into its own project and role.
    - If the role was removed from the published policy, the result is
      `state_conflict` before the digest comparison.
    - If the role still exists, the session rejoins immediately whether or
@@ -870,8 +974,9 @@ The mint guards, in order:
    changing the intent or the existing mapping.
 6. The role still has an open slot. Otherwise no session is minted, the
    intent returns to `available` with scope null, the result is
-   `choice_required` with `data` `{"choices": <menu>, "intent": <intent>}`,
-   and the approval stays `approved`.
+   `choice_required` with `data`
+   `{"choices": <menu>, "intent": <intent>, "full_roles": <full roles>}`
+   as they are now (D107), and the approval stays `approved`.
 
 On success the session is minted: `state` and `presence` `idle`, incarnation
 1, `lease_deadline` now plus the lease, `retire_deadline` null, `seat` null,
@@ -900,8 +1005,11 @@ label is never the binding.
 
 When no reference is supplied, a scoped join continuing a pending unscoped
 intent from the same authenticated base reuses that intent's recorded reference.
-The CLI sends a `workspace_ref` on every join, including new pinned attach
-polls. By default, it sends the unpadded base64url encoding of the SHA-256 of
+The CLI sends a `workspace_ref` on every first join, including new pinned
+attach polls, and on an attach continuity join outside a seat. A launch or
+seated join sends none, and `agent-bus session join` from a saved session
+omits it unless `--workspace-ref` names one; if that session proves stale,
+the first join that replaces it sends the default. By default, the CLI sends the unpadded base64url encoding of the SHA-256 of
 the workspace root's real path. Use `--workspace-ref` to supply a reference
 explicitly. The nearest ancestor containing `.git`
 (including the current directory) is the workspace root by default. A linked
@@ -936,13 +1044,17 @@ target project's roster. A selection handle authorizes nothing by itself;
 project or the operator.
 The intent becomes `offered` and the
 waiting agent's join displays choice 1 accept and choice 2 decline with
-their commands. The CLI uses the pending bearer for the specified
+their commands. Each command names the offered project and role (the
+`Offered` row under [Choices](#join-flow), D107), so a command kept from an
+earlier offer cannot answer an offer for a different project or role: the server refuses an answer
+whose project and role differ from the offer's. The CLI uses the pending bearer for the specified
 conversation and intent when running either command. Acceptance continues
 the join and reuses the intent's recorded workspace reference when the
 request omits it. The recipient can accept an already-issued offer after its
 issuer loses the lead role, provided the target role still exists and has an
 open slot. Acceptance does not reauthorize the issuer. Declining returns the
-same intent to `available` and keeps the workspace reference for resolution
+same intent to `available`, with the menu and `full_roles` as they are now,
+and keeps the workspace reference for resolution
 against the next offered project. Offering or declining a different scope
 keeps the earlier approval. A same-scope re-offer can use that approval
 when the full approval match still holds. A lead of another project or any
@@ -959,6 +1071,16 @@ The CLI drops the matching pending bearer and tells the agent to run the
 join again. The next join starts a fresh intent. If attach hits this
 conflict on its first join and drops the pending bearer, it starts a fresh
 join once.
+After a verified `session cancel` (D107), the CLI also clears the pending
+entries that name the cancelled intent, under the bearer-store lock, and that
+join's unfinished acknowledgements in the order below (D117). Newer entries,
+another candidate's entries and another join's unfinished acknowledgement are
+left alone. The menu entry that the join answered is normally gone by then
+(agent-bus#291). If a lost reply left it, it stays: the next join with its
+credential gets the cancelled conflict above once, which clears it. The
+next enrolment is therefore not blocked by the cancelled scope. The
+remembered enrolment request is handled as
+[Requested scope](#requested-scope-d107) states.
 
 An `expired` intent doesn't end its credential (D116). A later join may
 reuse the bearer hash, and the bus creates a new intent for it. The bus
@@ -971,13 +1093,74 @@ intent when this command read the bearer store, before it sent the request.
 A cleared entry keeps its credential and scope, so the next join reuses the
 credential and gets a new intent; a cleared entry whose attempt record is
 gone is removed at once. An entry that got its intent after that read, and
-an acknowledgement's entry, stay as they are. So a late reply about an
+an acknowledgement's entry whose record remains (D117, below), stay as they are. So a late reply about an
 expired join doesn't remove the credential of a newer join. This relies on
 the order of the intents' creation times: if the bus's clock moves back to
 before the expired intent was created, the CLI can still drop the newer
 join's credential (agent-bus#170). Cancel that join, join
 again and acknowledge the new join directly; until the clock catches up,
 `enroll advance` keeps answering `restart`.
+
+**When a join is over (D117).** The CLI treats a join as over only when the
+bus says so in a complete reply: `data.intent` names the join as `cancelled`,
+`expired` or `superseded`, or a reply that the bus didn't mark as `replayed`
+names a different intent of the conversation in one of the five open states
+(`offered`, `available`, `choosing_workspace`, `awaiting_approval`,
+`awaiting_acknowledgement`). An agent never has two open joins in one
+conversation, so an open join means that every other first join of the
+conversation is over. A `joined` intent isn't over, a state that the CLI
+doesn't know says nothing, and a reply marked as `replayed` never says which
+join is open now. The CLI never concludes from its own clock that a join
+expired. It reads these facts from the replies to `session.join`,
+`session.cancel` and a base-bearer `governance.acknowledge`, and applies them
+only to the attempt records and pending entries that were in the bearer store
+when the command read it, before it sent the request.
+
+An **unfinished acknowledgement** is the attempt record of a
+`governance.acknowledge` that names a join intent, isn't settled or
+`discarded`, has its own pending entry (the credential copy) and has no mark
+of an earlier session. The marks are those of D111: the record's journal
+scope names a session; the record has a continuity predecessor file; or a
+pending join entry for its intent replaces a session, or the attempt record
+of that entry's join names one. A file or a bearer store that can't be read
+counts as a mark. The join's own pending entry may be gone. A record with a
+mark stays the operator's: nothing below removes it, and the discard refusal
+under [CLI](#cli) doesn't apply to it.
+
+**Clean-up order (D117).** When a reply shows that a join is over, for a
+cancelled and an expired join alike, the CLI works in this order:
+
+1. Remove the join's unfinished acknowledgements, each with its copy: the
+   record first, then the copy. For a record of another command, take that
+   attempt's lock, tried once and never waited for. Under the lock, read the
+   record again and check again that it is still an unfinished
+   acknowledgement of that join, marks included. If the lock is busy or the
+   check fails, the record and its copy stay.
+2. After all of these records, update the conversation's other pending
+   entries in one change of the bearer store, by the rules for `cancelled` and `expired` above. Every copy whose
+   record remains stays.
+
+**A dead credential (D117).** A refused `session.join` whose `data.intent` is
+`cancelled` and whose `data` has no `choices` is the cancelled conflict above:
+the bus refuses the credential that this join sent. An unfinished
+acknowledgement whose copy holds that credential can then recover nothing, and
+the next join would send the credential again. It goes in step 1 as well,
+whatever join it names, if its copy was in the bearer store before the request
+was sent. A refusal with `choices` names only the newest join and says nothing
+about the credential. A session's credential never gets this refusal: the bus
+answers it with a bare `state_conflict`.
+
+A successful `session cancel` runs the same order for the join it names. It
+finds the conversation and the credential from the entry or
+the record that names the intent. If neither does, nothing is cleaned up here;
+the next join with that credential gets the cancelled conflict above, which
+cleans up. The bus gives the same bare `state_conflict` for an intent that has
+joined, expired or been superseded. When this client has an entry or a record
+for that intent, a first send that is refused in this way carries the command
+`agent-bus enroll advance --conversation <C>`, which settles all three.
+Otherwise it returns the refusal unchanged. A replayed cancel (`--attempt`)
+that is refused names its own attempt, as every refused replay does: discard
+that attempt and send the cancel again to get this command.
 
 ## Enrollment: agent-bus enroll advance
 
@@ -990,24 +1173,48 @@ agent-bus enroll advance --conversation C [--project P] [--role R] [--digest D] 
 - Operation id `enroll.advance`. Local orchestration over existing operations: `session.join` (through `Client.EnrollJoin`, the shared first-join writer), the pinned read, `governance.acknowledge` and `wake.status`. Its retry keys are internal and fresh per write. `--retry-key-file` and `--attempt` are not offered; resumption comes from the pending-join entry.
 - `--wait S`: integer 0–30, default 0. Any other value → `usage_invalid`.
 - `--role lead` is the only way to take the lead role (FR-011).
+- `--digest` may be combined with `--project` and `--role` (D107): the acknowledgement command the bus hands back carries the requested project and role beside the digest.
+
+### Requested scope (D107)
+
+- **Requested scope.** Each of project and role is taken from its flag, else from the **remembered request** for `C`.
+- **Remembered request.** One owner-only file per conversation, `$XDG_STATE_HOME/agent-bus/enroll-request/<C>.json` (`urn:agent-bus:contract:local.enroll-request:1`), holds the project and role the caller last named, or the worker default a first call chose. It holds no credential and is not part of `bearers.json`. It is read, written and removed under the bearer-store lock, and it survives a lost slot, a killed run, an expiry and a new process. Step 0 specifies when the requested scope is saved. Naming a different scope while no join is pending replaces it. Looking at an offer, or at a join in another scope, never replaces it. It is removed once a session exists for `C`, and on `session leave`.
+- **Named default.** Only a first call for `C`, with no pending intent known and no remembered-request file, defaults a missing role to `worker` (agent-bus#186; kept by Kent's decision on agent-bus#292, relayed by the lead on 2026-12-22). The first join on the wire stays unscoped. The default is saved as the remembered request before the scoped menu answer that selects an open worker slot, so every command handed back for that join says `--role worker`. When no worker slot is open no worker default is saved: a project the caller named is still saved, the result's `next_command` repeats only what the caller named (the bare command when it named nothing), and a later call falls under the fallback below and asks for the role.
+- **Fallback.** Once a join has started for `C` (an intent is known, as after attach's first join, or the file exists) and on any `--digest` run, a missing role is never defaulted. At an unscoped menu the run stops at `role` (or at `project` when no project was named and none or several are open) with `data.next_command` null, and the caller picks the `data.choices` entry for its authorized project, then the one for its authorized role. If no entry matches, the caller stops and asks the operator. A lost request costs one question.
+- **Every enrol command handed back keeps the requested scope:** `next_command`, the `project` and `role` choices, the acknowledgement command (the requested or remembered scope, then the digest: `agent-bus enroll advance --conversation C --project P --role R --digest D` after a selected first-call default, which saves both fields; otherwise only what the caller requested or the file remembered, so a project the run worked out as the only open one is not added to a role-only request), `restart` (which keeps `--wait` and drops the used digest) and the `outcome_unknown` rerun. At `project` and `role`, only choices for the requested project and role are listed; another role's command is never offered in place of the request.
+- **Last named scope (project and role).** The file also records `named_project` and `named_role`, the project last given with `--project` and the role last given with `--role`, also when that call was refused for a pending join in another scope. A call that names only one of the two keeps the other. The cancel marker keeps both. A project or role that was never named matches any; a file written by an older client has only `named_role`. While either is set, the four paths below neither send nor complete a join in another project or role unless the command run names it; the paths the guard does not cover are listed under [Known limitations](#known-limitations-d107). The guard runs in four places: in `enroll advance`, after the scope this run names is recorded and before any kept acknowledgement is replayed, and again on the project and role a menu answer would select, before that answer is sent; where every acknowledgement of a pending join is prepared (`governance acknowledge --intent`, whichever surface printed the command, including attach's instructions notification and its acknowledge tool); at every replay of a kept acknowledgement, including its `--attempt` command and step 2 of `enroll advance`; and at attach's first join in a saved scope. The refusal is `state_conflict` with `next_step.command` null and two `data.choices`, both with approver `agent`:
+  1. label `Enrol in <named project> as <named role>, the scope last named`, command `agent-bus enroll advance --conversation C --project <named project> --role <named role>`; a project or role that was never named is left out of both (`Enrol as <named role>, …` with `--role` alone, `Enrol in <named project>, …` with `--project` alone);
+  2. label `Continue in <P> as <pending role>, the pending scope`, command `agent-bus enroll advance --conversation C --project <P> --role <pending role>`.
+
+  Attach writes the two commands to stderr and its join is refused with `state_conflict`. A caller runs a choice only when both its project and its role are the ones it was authorized for, and otherwise asks the operator.
+- **Cancel.** When a join that had a project and role is cancelled, by a verified `session cancel` or as seen in a reply, and the remembered request names no other project or role, a **marker** takes the request's place, also when no file existed: the same file with `project` and `role` null and `named_project` and `named_role` kept. A cancelled menu has no scope and changes nothing. A call that then names only a project saves that project in the marker's place; the file still exists, so the next call that names no role asks for one. To restart after a cancel, name the same `--role`.
 
 ### Algorithm (one run)
 
 Every join uses the shared first-join writer `Client.EnrollJoin(ctx, C, scope, fromIntent)`, preserving attach's launch binding.
 
-0. **Scope check (F-05).** Read `ReadConversation(C)`. If `--project` or `--role` is given and differs from the session's scope or from a pending entry's scope (a scoped intent), refuse with `state_conflict`. `next_step.command` is `agent-bus enroll advance --conversation C` without the scope flags. Nothing is sent. A pending unscoped (menu) entry matches any requested scope.
-1. **Session present:** no join write. Read `wake.status --conversation C` and return `channel` or `ready`.
-2. **Retained acknowledgement (F-01):** with no session entry, look in the attempt journal for an unsettled `governance.acknowledge` attempt whose `scope.conversation_ref` is `C`. Only a first-join acknowledgement qualifies (D111). One that belongs to an earlier session is skipped before the newest is chosen, and is left for the operator: its journal scope names a session, it has a continuity predecessor file (one that can't be read counts), or the pending join candidate for its intent replaces a session. One with no candidate left for its intent is skipped too, and so is a `discarded` record. If one exists, replay it with `ReplayAttempt` before sending any join or new acknowledgement. Replay is the only path that can recover a committed acknowledgement, because the minted bearer hash refuses every later join (`checkJoinHash`). On `ok`, the replay settles the attempt, as in the attempt row "Re-run with `--attempt` and the server returns `ok`" of [`state-machines.md`](../state-machines.md); go to step 1. Only a `choice_required` or `state_conflict` refusal settles the attempt (D114): the server's handler sends these after it found no saved receipt, so the original request minted no session (it may have committed a `choice_required`). The attempt is kept if it has gained one of those marks since it was chosen. Either way the run continues at step 3. Every other reply to the replay that isn't `ok` keeps the attempt, ends the run with that reply and sends no join. For `busy`, `interrupted` and `outcome_unknown`, `next_step.command` is the same `enroll advance` command; any other such reply, including `bus_unreachable` and `internal_error`, carries the replay's `--attempt` command. A code this client doesn't know is reported as `outcome_unknown`, and the attempt is kept. Only a check that fails before the replay is dispatched, for example `credential_missing`, carries its own command, if any; it keeps the attempt too. The attempt lock is held from the replay until the attempt is settled, so no other process replays it in between. A settlement that fails ends the run with that caller's error, even if the record was already unlinked. A caller that waited for that lock and finds that another caller has settled or discarded the attempt sends nothing: it stops with `busy`, and `next_step.command` is the same `enroll advance` command. One case stays open. The server can still run the original request after the client has gone, so a session minted after such a refusal is lost (agent-bus#272).
+0. **Scope check (F-05, changed by D107).** Read `ReadConversation(C)` and work out the requested scope. No refusal below names a single command, and none sends or completes a join in another scope. The live-session check, the check against the locally recorded pending scope and the last-named-scope guard are local: they run before the pinned read and before any join. The scope check is then repeated on the reply.
+   - **A live session in another scope:** `state_conflict` with `next_step.command` null and null `data`. No command changes a live session's role for the caller.
+   - **A pending join in another scope** than the requested one: `state_conflict` with `next_step.command` null and `data.choices`, both with approver `agent`: 1, label `Continue the pending join of <P> as <R>`, command `agent-bus enroll advance --conversation C --project <P> --role <R>`; 2, only when the intent ID is known and the join is this client's (step 4), label `Cancel the pending join of <P> as <R>`, command `agent-bus session cancel --intent <J>`. Neither is done for the caller.
+   - The same check runs on the scope of every non-terminal intent a reply returns, before that reply is passed on, so no success or refusal for a join in another scope reaches the caller. A `cancelled`, `expired` or `superseded` intent is not scope-checked: it reaches `restart`.
+   - **Saving the request.** The requested scope is saved before the first request when no intent is known, or when nothing was remembered and the request does not conflict with the recorded scope. A request that would replace a remembered one while an intent is known is saved only after the pinned read, and only when the reply is not an offer, a scope conflict or a refusal that is passed on.
+   - **An offer** (`offered`) is never accepted or declined for the caller, and never replaces the remembered request. The run refuses with `state_conflict` when the offered scope differs from the requested one, which takes precedence over the server's code; otherwise with the server's own code when its reply was a refusal; otherwise with `choice_required`. In each case it carries `next_step.command` null, and `data` `{"intent": <the intent as received>, "choices": [...]}`: 1, label `Accept the offer of <P> as <R>`; 2, label `Decline the offer of <P> as <R>`; each with the `session join … --choice` command built from the offered project and role. A first request is saved before this refusal, so declining keeps it.
+   - A pending unscoped (menu) entry matches any requested scope.
+   - The last-named-scope guard ([Requested scope](#requested-scope-d107)) runs before the read, after the local pending-scope check. It compares the named project and role with the recorded pending scope, or with the requested scope when none is recorded or the recorded one may be an offer. At a menu (step 5) it runs again on the selected project and role, so a project the run worked out as the only open one is refused when another was last named, and no menu answer is sent.
+   - **After the replays (D117).** A replay of step 2 can change the saved state, so the pending-scope check and the guard run again on the state that is read after it, before anything else is sent. A session that the replays saved in another scope is refused like a live session.
+   - **A lost join in the requested scope (D117).** If the store holds an unanswered first `session.join` in the requested scope (no intent yet), that join can be the current one on the bus. Then neither the pending-scope check nor the guard refuses for the saved scope: the pinned read of step 4 decides, and the run follows the lost join or refuses with the choices for the join the bus returned. If no join has a saved intent, there is nothing to read, and the run sends the lost join in the requested scope again, never one in the saved scope. The guard then compares the lost join's own project and role. If several match, the newest counts. Without this, each of the two "continue" choices would be refused in favour of the other.
+1. **Session present:** no join write. Read `wake.status --conversation C` and return `channel` or `ready`. When that read returns `ok` with a row for the saved session, the session is live, so no first join of the conversation is open (D117): the CLI removes every record left from first joins of the conversation, both unfinished acknowledgements and unanswered `session.join` records, with their pending entries. It removes only what was in the bearer store before the read was sent, and only if the same session is still saved. Both kinds of record go under their attempt lock, tried once, and only as the record is read under that lock ([Join flow](#join-flow)). A refusal removes nothing.
+2. **Retained acknowledgement (F-01):** with no session entry, look in the attempt journal for an unsettled `governance.acknowledge` attempt whose `scope.conversation_ref` is `C`. Only a first-join acknowledgement qualifies (D111). One that belongs to an earlier session is skipped before the newest is chosen, and is left for the operator: its journal scope names a session, it has a continuity predecessor file (one that can't be read counts), or the pending join candidate for its intent replaces a session. One whose own pending entry (its credential copy) is gone is skipped too, and so is a `discarded` record; the pending join candidate for its intent may be gone (D117). If any exist, take the join that this client acknowledged last, which is the join of the newest record, and replay that join's records, newest first, before sending any join or new acknowledgement. A record of an older join is never replayed while a record of a newer join exists. Replay is the only path that can recover a committed acknowledgement, because the minted bearer hash refuses every later join (`checkJoinHash`). On `ok`, the replay settles the attempt, as in the attempt row "Re-run with `--attempt` and the server returns `ok`" of [`state-machines.md`](../state-machines.md), and the join's other records go with their copies; go to step 1. For a reply that isn't `ok`, first the facts in the reply decide what happens to the record, then its code decides whether the run goes on. The record goes, with its copy, only if the reply shows that the record's own join is over ([Join flow](#join-flow)): it names that join as over, or it isn't marked as `replayed` and names another open join. No refusal code removes the record (D117, which amends D114): the server can still run the original request later, so a refusal doesn't prove that it minted no session (agent-bus#272). After `choice_required` or `state_conflict` the run goes on to the join's next record, and reads the list again first, because the reply may have removed other records. After the last one, the run reads the conversation again and continues at step 3. There is one exception (D117): if one of these replies named the chosen join as over (`cancelled`, `expired` or `superseded`) and no pending entry of the conversation names a join at that read, the run ends at that reply, as it does after the pinned read of step 4: `restart` with that join in `data.intent` and the same `next_command`. It sends no join, because the first join of step 3 names no intent and could replace a join that another client has opened since. If a pending entry names a join, the run continues at step 4 with the pinned read. An entry of a lost join, which names none, doesn't change this: only a later run sends that join again. Every other reply to the replay that isn't `ok` keeps the attempt unless D117 settled the record, ends the run with that reply and sends no join. A reply carries an `--attempt` command only while the record exists. For `busy`, `interrupted` and `outcome_unknown`, `next_step.command` is the same `enroll advance` command; any other such reply, including `bus_unreachable` and `internal_error`, carries the replay's `--attempt` command. A code this client doesn't know is reported as `outcome_unknown`, and the attempt is kept. Only a check that fails before the replay is dispatched, for example `credential_missing`, carries its own command, if any; it keeps the attempt too. The attempt lock is held from the replay until the attempt is settled, so no other process replays it in between. A settlement that fails ends the run with that caller's error, even if the record was already unlinked. A caller that waited for that lock and finds that another caller has settled or discarded the attempt sends nothing: it stops with `busy`, and `next_step.command` is the same `enroll advance` command. A record that this run itself removed doesn't count. If the list, when it is read again, starts with a record that is newer than the chosen join's and names another join, the client went on to a newer join during the run: the run sends nothing more and stops with `busy` and the same `enroll advance` command. Older records that remain after the chosen join's are gone are passed over. **Scope (D107):** the replays run after step 0. When the pending join's scope conflicts with the request, step 0 refuses first, or, if the saved scope may be an offer or a lost join in the requested scope exists, no record is replayed and the read of step 4 decides; every record stays. Each replay also passes the last-named-scope guard itself: a record of a pending join in another project or role than the last named one is not replayed, the run ends with the guard's refusal and the attempt is kept for the "continue" choice. A record whose join has no pending entry left, and whose scope differs from the requested or the last named one, is passed over: there is no join to continue, the record stays, and a run that names its scope replays it.
 3. **No pending entry:** send the **unscoped** first join `EnrollJoin(C, nil, "")`. This is the same request attach's first join sends. It is never scoped, even when `--project` and `--role` are both given (F-04). Under the bearer-store lock, `prepareSecret` reuses an existing unscoped entry's prospective bearer for `C`. So whichever of attach and `enroll advance` prepares second carries the same bearer hash, and the server returns the existing pending menu intent for that hash.
-4. **Pending entry and its intent:** send the pinned read. **Pending entry with no intent** (lost reply): re-send `EnrollJoin` with the entry's scope, which reuses its bearer.
+4. **Pending entry and its intent:** send the pinned read. **Pending entry with no intent** (lost reply): re-send `EnrollJoin` with the entry's scope, which reuses its bearer. **The pinned read is refused and names another open join `J`** of the conversation (D117, agent-bus#298): read the bearer store again and check once that `J` is ours, with a read that is pinned to `J`. It carries `choice: use_approved_clone` if `J` is `choosing_workspace`, and the credential of the first of these entries that exists: (i) an entry that names `J`; (ii) the entry of the newest unanswered first `session.join` of the conversation, which has no intent and no `replaces_session`, with the same scope as `J` (both without a scope counts as the same), because a lost join can have a new credential; an acknowledgement's copy is never used; (iii) the refused entry. For (ii) and (iii) the entry is found again by its attempt reference under the store lock; if it is gone by then, nothing is sent and the first refusal is returned. If no matching entry remains for (i) by then, the request goes out with a new credential, and the bus refuses it because it is pinned. The same check is sent when the refused read names the polled join itself in `choosing_workspace`. Every such request is pinned to `J` through `from_intent`, so it never starts a first join and never replaces another client's join. From a different clone, the workspace choice can replace this client's own join with a new intent, as the workspace step does. On `ok`, the entry takes the intent id that the reply returns and the run goes on with it. If the check is refused with `choice_required` or `state_conflict`, return the first refusal. Any other reply to the check that isn't `ok`, for example `busy` or `outcome_unknown`, ends the run as that reply. This happens once per run and counts towards the 5 requests of step 5, as do the automatic steps that follow it. The replays of step 2 don't count towards them. **Scope (D107):** a join `J` in another scope than the requested one is neither checked nor followed: the run refuses with the choices of step 0 for `J`, without the cancel choice unless the reply was `ok` or `J` is the join that was read, because `J` can be another client's. If it differs only from the last named scope, the guard's refusal is returned. If the read is refused with a `state_conflict` that names no join, and the saved join is in another scope than the requested one, the run refuses with the choices of step 0 for the saved join, because its acknowledgement was not replayed and it can have a session (D117).
 5. Loop while the boundary is automatic (at most 5 requests per run):
-   - **Menu (`available`):** choose the project: `--project`, else the only project offering an open role, else stop at `project`. Choose the role: `--role`, else `worker` if offered, else stop at `role`. Then answer the menu with `EnrollJoin(C, {P, R}, menuIntent)`. That answer reuses the menu entry's bearer through `from_intent`, and attach adopts the scoped candidate through its existing pinned-resume path.
-   - **`choosing_workspace`:** send one scoped re-send with the current `workspace_ref`. If the state is unchanged, stop at `workspace`.
+   - **Menu (`available`):** choose the project: the requested project, else the only project offering an open role, else stop at `project`. Choose the role: the requested role, else `worker` on a first call only ([Requested scope](#requested-scope-d107)), else stop at `role` with `next_command` null. If that project and role is an open choice, answer the menu with `EnrollJoin(C, {P, R}, menuIntent)`. That answer reuses the menu entry's bearer through `from_intent`, and attach adopts the scoped candidate through its existing pinned-resume path. If it is not open, stop at `role` (or `project`) with the server's `full_roles`: no other role is joined. `next_command` repeats the requested scope; when a role was requested, running it again continues the join in the same conversation once a slot opens (D107). After a first call that named no role and found no open worker slot, a retry asks for the role. When the server sent `full_roles` and a named project or role is neither an open choice nor a full role, the result carries the warning `scope_not_found`. A menu of another join than this run's own can be another client's: the run never answers it (D117). When such a menu refuses this run's own menu answer, it is shown like any other menu, for the requested role only (D107); in every other case the refusal is returned as it is.
+   - **`choosing_workspace`:** send one request with the current `workspace_ref`, `choice: use_approved_clone` and the join of the last `ok` reply in `from_intent`, with that join's credential (D117). It doesn't name the scope, so it can't start a join if another client's join has become current. If the state is unchanged, stop at `workspace`. If the bus refuses this request, the `workspace` poll of step 6 or the check of step 4 with `choice_required` and names the same join as `awaiting_approval` or `awaiting_acknowledgement`, the clone was approved in the meantime: send the pinned read of that join once more without the choice, and go on with its reply. This is one extra request, beyond the 5, in this case only. A refusal that names another join doesn't trigger this reread. A run that followed a join in step 4 doesn't send it, because the check carried the `workspace_ref`.
    - **`awaiting_acknowledgement` with `--digest D`:**
      - if D equals the presented digest, acknowledge (`intent`, `digest`; no nonce). On `ok`, go to step 1 (session).
-     - if D differs, refuse with `acknowledgement_required` and show the current instructions. Nothing is sent.
-     - **if the server refuses the acknowledgement with its committing `choice_required` (the policy changed after this run's read; F-06):** send one pinned reread and return `acknowledgement_required` with the new instructions and digest. Do not acknowledge again in this run.
-6. If `--wait S` is above 0 and the boundary is `approval` or `workspace`: poll the request in R-01 at least 1 s apart until the deadline. Stop at the first change, refusal or `outcome_unknown`.
+     - if D never matched the digest this run's read presented, refuse with `acknowledgement_required` and show the current instructions. Nothing is sent.
+     - **if the server refuses the acknowledgement with its committing `choice_required` (D matched the presentation, but the policy changed or the slot was lost after this run's read; F-06):** send one pinned reread. If it presents replacement instructions, return `acknowledgement_required` with the new instructions and digest, and do not acknowledge again in this run. If an unreserved join lost its slot, the reread returns the current menu and `full_roles`, and the run continues at the menu rule above. If the workspace is no longer mapped the reread returns `choosing_workspace`, and if approval is now required it returns `awaiting_approval`; the run continues from that state. A launch-bound join whose reserved seat has no slot is refused with `state_conflict` directly, with no reread, and that refusal is passed on.
+6. If `--wait S` is above 0 and the boundary is `approval` or `workspace`: poll the request in R-01 at least 1 s apart until the deadline. Stop at the first change, refusal or `outcome_unknown`. Each poll names the join of the last `ok` reply in `from_intent`; at `workspace` it is the request of step 5 (D117).
 
 **Convergence rule (D1, F-04).** Attach and `enroll advance` converge because the first join is always the same unscoped request, prepared under one lock with one reused bearer. Scope is chosen only by answering that one menu intent. Two scoped and unscoped first joins can therefore never mint different secrets. Both processes derive `workspace_ref` the same way from the workspace. A different workspace is the existing `choice_conflict`, not a second intent.
 
@@ -1018,9 +1225,10 @@ Every join uses the shared first-join writer `Client.EnrollJoin(ctx, C, scope, f
 | Code | When |
 |---|---|
 | `ok` | any boundary reached, including `ready` |
-| `usage_invalid` | bad `C`, slug or digest form; `--wait` outside 0–30; `--digest` together with `--project` or `--role` |
-| `acknowledgement_required` | `--digest` differs from the presented digest, or the server refused the acknowledgement because the policy changed after the read (one pinned reread follows). `data` carries the new boundary, nothing is acknowledged |
-| `state_conflict` | `--project`/`--role` differ from the conversation's session or pending scope (local, step 0, with the unscoped rerun command); or the server refuses for a live session in another scope (passed through with its command) |
+| `usage_invalid` | bad `C`, slug or digest form; `--wait` outside 0–30 |
+| `acknowledgement_required` | `--digest` never matched the presented digest (local, nothing sent); or it matched, and the server refused the acknowledgement with `choice_required` because the policy changed after the read, and the one pinned reread presented replacement instructions. `data` carries the new boundary, nothing is acknowledged. A slot lost at acknowledgement is not this code. For an unreserved join the reread returns the current menu and `full_roles`, and the run follows the menu rule, normally `ok` at `role`; a workspace no longer mapped normally gives `ok` at `workspace`; a launch-bound join whose reserved seat has no slot gets the server's `state_conflict`, passed on |
+| `state_conflict` | the requested scope differs from the conversation's session (no command and null `data`) or from its pending join (`data.choices`: continue, and cancel when the intent ID is known; no single command); the pending join is in another project or role than the last named one (`data.choices`: the two enrol commands; no single command); an offer for another scope than the requested one (`data.choices`: accept or decline). All are step 0 (D107), except that the guard's refusal also comes from step 2 when the kept acknowledgement it would replay is in another project or role, and from step 5 when the project and role a menu answer would select differ from the last named ones. Or the server refuses under the holder rule ([Join flow](#join-flow), step 4): a live or away session of the agent holds the conversation in any scope, a gone one only in the requested scope (passed through with its command), or the acknowledgement of a launch-bound join whose reserved seat has no slot (passed on; the intent stays `awaiting_acknowledgement`) |
+| `choice_required` | the newest intent is an offer: `data` `{intent, choices}` with the accept and decline commands and no single command (step 0) |
 | `outcome_unknown` | an inner write's outcome is unknown. `next_step.command` is the same `enroll advance` command (a rerun converges by I-1) |
 | other bus or local refusals | passed through unchanged (`credential_missing`, `bus_unreachable`, `insecure_endpoint`, …) |
 
@@ -1034,6 +1242,7 @@ Success `data`:
   "intent": {"id": "j-…", "state": "…", "scope": {"project": "…", "role": "…"} },
   "session": "<session id> | null",
   "choices": [{"label": "…", "command": "<exact command or null>", "approver": "agent | operator"}],
+  "full_roles": [{"project": "…", "role": "…", "limit": 0, "holders": 0, "message": "…", "command": "…", "approver": "operator"}],
   "instructions": {"project": "…", "role": "…", "digest": "<64 hex>", "quoted": "<instructions.Quote text>"},
   "next_command": "<exact next enroll advance command or null>",
   "waited_seconds": 0
@@ -1041,11 +1250,36 @@ Success `data`:
 ```
 
 - `instructions` appears only at `acknowledgement`. `quoted` uses `internal/wake/instructions.Quote`, the same rendering attach uses.
-- At `project` and `role`, `choices[].command` holds `enroll advance` commands. Lead appears only as an explicit `--role lead` command.
+- At `project` and `role`, `choices[].command` holds `enroll advance` commands for the requested scope. Lead appears only as an explicit `--role lead` command. The server's `Wait to be assigned` choice follows them, with a null command (D107).
+- `full_roles` appears only at `project` and `role` (D107): the server's [full roles](#join-flow), limited to the requested project and role when they were given, and possibly empty. It is absent at every other boundary.
+- `warnings` may carry `scope_not_found` at a menu, and at `channel` or `ready` the `acknowledgement_stale` warnings of the session's own status read, each passed on as received with its `command` (D107).
 - At `approval` and `workspace`, `choices` repeats the server's operator commands verbatim, with `approver` `operator`.
 - At `channel`, `choices` names the confirmation command the attach channel prompt carries (`agent-bus attach --conversation C --channel-nonce <from the prompt>`); the nonce itself is never in the output.
 - For `ok`, `next_step` is null and `data.next_command` is the agent's next `enroll advance` command, or null when none exists. Refusals, `outcome_unknown` and other envelope-allowed boundary codes retain `next_step.command`.
-- Human output: one status line, the quoted instructions when present, and the next command.
+- Human output: one status line; each warning as `agent-bus: <code>: <message>` with its command, when present, on the next line; the quoted instructions when present; each choice as `<label> (<approver>)`, followed by `: <command>` when it has one; each full role as `<message> (<approver>): <command>`; and the next command.
+
+### Known limitations (D107)
+
+Recorded under the lean rule after the WP03 and WP04 reviews (freeze row D107). G-1, an `--attempt` replay of a kept acknowledgement that skipped the guard of the last named scope, was fixed in the post-merge fix pass (2026-12-22): the replay now passes the guard. The whole-diff fix round (2026-12-22) made the guard compare the project as well as the role (D6-01) and made a project named alone after a cancel replace the marker (D6-02).
+
+- **G-2.** A remembered-request file that is malformed, or written for another conversation, is refused by `enroll advance` but read as "no named scope" by attach's first-join check and by the acknowledgement check.
+- **G-2r.** After a cancel marker, `session join --role` for another role is not recorded; an interrupted acknowledgement of that join is replayed by a later `enroll advance` without `--role`.
+- **G-3.** Attach prints the two guard commands unnumbered. Choice 1's label reads as one step, but while a join in the other role is pending its command first returns the continue-or-cancel choices.
+- **G-4.** The guard compares the last named scope with the locally recorded pending scope, not with the server's.
+- **Lost file (A-3).** The guard reads the remembered-request file, so it does not act when the file is lost after the scope was named.
+- **`session join`.** `session join --role` neither checks nor records the last named scope. Accepting an offer through `session join --choice accept_offer` does not update it, which costs one extra refusal, cleared by the continue command.
+- **R3-3.** A cancel the agent did not run, once seen in a reply, clears a matching remembered request. **R3-4.** A request that names only a role is cleared by a cancelled join in that role in another project. In both, the marker is left and the next call that names no role asks.
+- **Same-owner rewrite.** A rewrite of the file by its owning OS account is not detected; that account already controls the bearer store.
+- **Failed marker write.** If writing the marker after a cancel fails, the cancelled scope stays readable and a later bare enrolment can select it.
+- **Remaining guard bypasses (whole-diff review, agent-bus#307).**
+  - **D6-03.** A first-join replay by `session join --attempt`, or by attach's retry, resends the saved selection without checking the last named scope.
+  - **D6-04.** Two enrolment runs at once: a run that is already polling for its remembered scope can send its selection after another run has named a different scope.
+  - **D6-05.** At attach's launch-bound first join the request is unscoped and the server fills in the reserved scope, so the guard has nothing to compare before the join starts.
+  - **D6-06.** A late `session leave` or promotion reply clears the request file by conversation, so it can remove the file of a newer enrolment.
+- **Cancel after a lost selection reply (D6-08).** When the reply to a menu selection is lost and the join it created is then cancelled, the restart command can keep polling the old menu.
+- **Request file name (D6-11, agent-bus#307).** The file is named after the conversation reference. On Windows a reserved name or a colon (`CON`, `team:one`) fails, and on a volume that ignores case, references that differ only in case share one file.
+- **Long retry command (D6-12).** With identifiers of the maximum length, a scoped retry command can exceed the envelope's 300-character limit for `next_step.command`.
+- **Wake menu (W04-1).** A provider that stops reading stalls approval polling, as it already stalled menus: an approval can be missed before the intent expires.
 
 ### Secrets (FR-005, I-7)
 
@@ -1055,12 +1289,83 @@ No bearer, prospective secret, registration secret, launch proof or channel nonc
 ## Sessions
 
 A session's `state` is `idle` or `working` while live (equal to its
-`presence`), then `gone`, `left` or `retired`. `presence` keeps its last value
-afterwards. `last_notified_at` is the time of the session's latest wake
+`presence`), then `away`, `gone`, `left` or `retired`. `presence` keeps its
+last value afterwards. `last_notified_at` is the time of the session's latest wake
 notification observation, or null. A session belongs to one assignee identity:
 a later session of the same conversation (after it left or was retired) is a
 different session and cannot act on the earlier session's claims or
 obligations.
+
+**Away** (D109). A session whose lease lapses without a confirmed stop is
+`away`, not `gone`. It is neither live nor departed: it keeps its role's
+slot, its conversation, its seat and every claim it holds `leased`, and the
+roster excludes it. Its views carry `away: {since, held_until}`. `since` is
+the lease deadline that lapsed. `held_until` is `since` plus the away hold, a
+constant of 72 hours, which agent-bus#296 makes an admin setting. No flag,
+policy member or tool changes it.
+`held_until` is derived and never stored. The bus decides away, the hold's
+end and the way back; a client only runs the command a reply gives it.
+
+- **Return in place.** Before `held_until`, the session's first request with
+  its own bearer on any session route returns it: `state` and `presence`
+  become `idle`, then take any presence the request supplies; a lease starts;
+  `returned_at` is set; the credential and `incarnation` are unchanged. This
+  includes the reads `message.read`, `session.status` and `wake.self`, so a
+  status-line request returns an away session. The return commits in its own
+  step: a business refusal of the request rolls back only the request, and
+  the session stays returned. An internal recheck never returns a session
+  ([Expiry, rules and timing](#expiry-rules-and-timing)).
+- **Return through `session join`.** A continuity join from an `away` session
+  returns it too, rotates the credential and increments `incarnation`, as
+  every continuity join does. Omitted `project`, `role` and workspace are
+  taken from the session.
+- **The hold's end.** At `held_until` the session becomes `gone` with the
+  effects `gone` has always had: held claims stall, pending work raises
+  `assignee_gone`, a bound seat becomes `uncertain`, and
+  `retire_deadline` is `held_until` plus `retirement_seconds`. A request at
+  exactly `held_until` gets the `gone` answer. A retirement window shorter
+  than the hold changes nothing here: retirement still counts from
+  `held_until`.
+- **Other exits.** A confirmed stop, `session.remove`, revocation of the base
+  credential and restore act on an `away` session at once, dated from that
+  event and not from the old lease deadline.
+- **Another session's request** never returns an away session. The roster,
+  `work.assign` and a forced `work.cancel` judge the target's effective state
+  at the request time without changing it.
+
+**Resume** (D109). A `retired` session records `retirement: {cause, at}`.
+`cause` is `rule` for stale-session retirement, where `at` is the
+`retire_deadline` that passed, and `deliberate` for `session.remove`,
+revocation and restore. A rule-retired session resumes through
+`agent-bus session join --conversation <C>` with its own bearer when all of
+these hold: the request time is at most `at` plus the resume window (a
+constant of 7 days, inclusive, which agent-bus#296 makes an admin setting); its role's slot is free; and its conversation
+is held by no other session of the same agent in any project or role. The
+resume is a continuity join: the same session id, a rotated credential, an
+incremented `incarnation`, `retirement` cleared, and the result carries the
+project's current `expiry` (D103). Retirement releases no work, so the
+resumed session keeps its stalled claims and pending assignments, and
+continues a stalled claim through `work begin` with evidence. There is no
+resume past the window and no operator approval that grants one.
+
+| Caller's session | A session-route request | `session.join` with the session's own bearer |
+|---|---|---|
+| `gone`, or `retired` by rule and a resume would succeed | `session_expired`, `next_step.command` `agent-bus session join --conversation <C>` | the continuity join proceeds and rotates the credential |
+| `retired` by rule and past the window, or its slot or conversation taken; or `retired` deliberately | `not_member`, `data.reason` `session_retired`, `next_step.command` `agent-bus enroll advance --conversation <C> --project <P> --role <R>` | the same refusal |
+| `left` | `not_member`, `data` null, `next_step.command` null | `forbidden`, `data.capability` `base` (pipeline step 3b) |
+
+The resume decision is one rule: a session-route request and a join by the
+same session at the same time agree on whether the resume would succeed.
+
+`<C>`, `<P>` and `<R>` are the session's own conversation reference, project
+and role. When the old conversation is held by another live or away session,
+`data` also
+carries `fresh_conversation: true`: enrol in a new conversation. The command
+text is the same; the member is the only signal. A revoked base credential
+or a stale identity epoch fails authentication first, so those callers get
+`unauthenticated` and the credential-recovery path, never `session_retired`.
+On `not_member` with `session_retired`, the CLI removes exactly the stored
+entry that received it ([CLI](#cli)), so the printed command enrols fresh.
 
 **`session.refresh`.** Renews the lease; `presence`, when given, sets it.
 The result carries the `session` and the project's current `expiry` (D103),
@@ -1096,8 +1401,12 @@ preview plus `effects_sha256`, the SHA-256 of the RFC 8785 form of its
 carries `expected_effects_sha256` when `dry_run` is false (required). A dry run
 that carries it is `request_invalid`, reason `not_allowed`. After request
 validation, the grant check and target lookup precede the digest comparison.
-An already retired session returns `unchanged` with `effects` `[]` before
-the comparison. Otherwise, inside the removal transaction the server
+A session already retired with cause `deliberate` returns `unchanged` with
+`effects` `[]` before the comparison. Removing a rule-retired session is an
+effect, not `unchanged`: its `retirement.cause` becomes `deliberate`, so it
+can no longer resume (D109). `session.status` with `include_departed=true`
+shows `retirement` on a retired session's item to a reader allowed to list
+it. An `away` session is removed at once, as a live one is. Otherwise, inside the removal transaction the server
 recomputes the preview. A different digest returns `approval_stale` with
 command `agent-bus session remove --session <id> --dry-run` and changes
 nothing. For a session caller the command names its own conversation, so the
@@ -1206,8 +1515,8 @@ resolve each `to` entry in order:
   than the sender is `role_vacant`; otherwise it resolves to those sessions;
 - a session id: the caller's own is `request_invalid` (pointer `/to/<i>`,
   reason `self_address`); one that does not exist, is in another project, or
-  is `left` or `retired` is `recipient_unknown`; a `gone` session still
-  receives.
+  is `left` or `retired` is `recipient_unknown`; an `away` or `gone` session
+  still receives.
 
 One transaction commits the message (next store-wide sequence) and one
 `pending`, `not_handed` delivery per resolved recipient, in `to` order with
@@ -1243,7 +1552,11 @@ page token only: nothing is consumed or acknowledged, so a later delivery is
 reachable while earlier ones stay pending. With `wait_seconds` (0 to 60) and nothing
 matching, the read waits and answers as soon as a match arrives; an idle wait
 ends with `ok` and empty `items`. **A held read is authorized again
-immediately before it answers**: if the session is no longer live it answers
+immediately before it answers**, after a notification and on a quiet
+timeout alike. That check is an internal recheck and never returns an
+`away` session: if the caller is `away` the read answers `ok` with empty
+`items` and `more` false, renews nothing, and the caller's next request
+returns it. If the session is `gone`, `left` or `retired` the read answers
 with the current refusal (`session_expired` or `not_member`) and releases
 nothing. `cursor` is the caller's cursor (0 until set). Reading changes no
 delivery, cursor or message; it renews the reader's lease ([Lease
@@ -1568,9 +1881,13 @@ obligation stays `open`; the existing result adds
 returns `unchanged` without changing the first request or sending another
 notice; replay with the same key returns the original result without effects.
 
-**With `force: true`:** the existing guard is unchanged: allowed when the
-delivery is pending and never begun, the assignee session is `gone`, `left`
-or `retired`, or the delivery is `stalled`; otherwise `state_conflict`.
+**With `force: true`:** allowed when the
+delivery is pending and never begun, the assignee session is `away`, `gone`,
+`left` or `retired` in its effective state at the request time, or the
+delivery is `stalled`; otherwise `state_conflict`. A delivery still `leased`
+by an away assignee is withdrawn like a stalled one (D10, O6, D109). The
+cancel withdraws the named delivery only: it never returns, advances or
+otherwise changes the assignee's session, whose lease record is unchanged.
 One transaction closes the obligation as `cancelled` and withdraws the
 delivery. `external_effect` is `unknown` if force closes ever-begun work,
 otherwise null. Closing cancellation returns `effects`: `obligation`
@@ -1698,13 +2015,23 @@ Both end an `active` commitment from any stage, paused or not: `state` becomes
 (`by` the session id, or `"operator"`), `pause` is null, and the ladder is never
 evaluated again. A commitment that is not `active` is `state_conflict`.
 `commitment.pause` (operator only; `reason`, 1–2000 characters) holds the
-clock: `pause` becomes `{source: "operator", reason, since}`; a paused
-commitment answers `unchanged`. `since` is the pause time, or the start of the
-held spell when an open wait already holds the commitment, so a pause never
-moves the away limit. `commitment.resume` (operator only) clears
+clock: `pause` becomes `{source: "operator", reason, since}`; a commitment
+already paused by the operator answers `unchanged`, and one paused with
+source `away` takes the operator's source and reason. `since` is the pause time, or the start of the
+held spell when an open wait or an away pause already holds the commitment, so a pause never
+moves the away limit. The bus itself sets
+`{source: "away", reason, since}`, with a fixed `reason`, on an unpaused active commitment when its
+owner's session goes away, and on a commitment created while its owner's
+session is away; a vacant owner keeps the owner-unreachable ladder. The
+owner's return clears only a pause whose source is `away` and then restarts
+the ladder as `commitment.resume` does; an operator pause is left alone. At
+`held_until` the `away` pause clears and the ladder proceeds as for a gone
+owner (D109). `commitment.resume` (operator only) clears
 `pause`, sets `ladder.clock_start` to the resume time and returns the ladder to
 `stage: none` with every stage member cleared and `episode` kept; a commitment
-that is not paused answers `unchanged`. While an open wait still holds the
+that is not paused answers `unchanged`. It clears an `away` pause too, and
+the bus does not pause that commitment again until the owner's next lapse.
+While an open wait still holds the
 commitment, resume clears `pause` and leaves the ladder as it is: resume never
 ends a wait's hold. A session bearer on pause or resume is
 `forbidden` with `capability: operator`. No commitment operation assigns,
@@ -1718,6 +2045,11 @@ delivery and checks any supplied delivery against it. An operator declaration on
 a request requires exactly one leased, open obligation. A subject or awaited
 record in another project, or a project outside the caller's membership,
 returns `not_found`. A retry rechecks the same authority.
+For a saved declaration that is membership, the subject in the caller's
+project, the owner or current lead for a commitment subject and the caller's
+lease for a request subject, not the commitment's state or the awaited event:
+an authorized retry after keep, withdraw or the awaited event's end returns
+the saved receipt.
 
 A new declaration that awaits a commitment that is no longer active, or a
 request with no open obligation left, is `state_conflict`: the bus has already
@@ -1762,6 +2094,9 @@ cap. That command names the operator's credential by design: it is a handoff.
 While the budget remains, a session renewal to a future deadline past the cap,
 refused with `deadline_too_far`, carries the complete command `agent-bus wait renew --conversation C --wait ID
 --deadline D`, where D is `data.latest_deadline`.
+A session renewal of an open wait to a future deadline at or before its
+current one returns the wait unchanged and charges nothing: a renewal cannot
+shorten a wait, and `wait.clear` ends one early.
 The budget also binds `wait.declare`. A session's new declaration for the
 same project, subject and awaited event with a deadline later than the latest
 deadline already given to any of those waits, open or ended, is a renewal.
@@ -1826,7 +2161,7 @@ operator's wait needs only the lease):
 |---|---|---|
 | `met` | progress, as related progress from the holder: the end time becomes the last activity, any recorded stall is cleared and a new episode opens; no deadline is armed | the same, and the inactive window restarts at the end time |
 | `cleared` | nothing | the inactive window restarts at the end time in the same episode; nothing is raised then. If that episode's stall was already raised, the window's end raises no second alert and `stall.since` keeps its original value |
-| `expired`, `failed` | nothing | the `inactive` stall and alert are raised at once in a new episode (`since` and the alert time are the wait's deadline for `expired`, the end time for `failed`). The holder is sent its own copy of the alert, once, as well as the lead; a holder that is the live lead gets one. No new deadline is armed until the holder's next activity |
+| `expired`, `failed` | nothing | the `inactive` stall and alert are raised at once in a new episode (`since` and the alert time are the wait's deadline for `expired`, the end time for `failed`). The holder is sent its own copy of the alert, once, as well as the lead; a holder that is the live lead gets one. No new deadline is armed until the holder's next activity. If the holder is away (D109), nothing is raised and no deadline is armed (wording corrected 2026-12-23, lead ruling m-1vnk4tyquot33nf3wbspuf5hvx: `Raise` returns early for an away holder) |
 
 Ordinary `inactive` alerts, raised by the window with no wait involved, still
 go to the lead only.
@@ -1863,7 +2198,7 @@ order:
 
 | Reason | When |
 |---|---|
-| `lease_expired` | the session is `gone` |
+| `lease_expired` | the session is `away` or `gone`. It is checked first, before any check that needs a live session |
 | `wake_not_ready` | its readiness is fresh and `not_ready` |
 | `wake_stale` | it has a readiness observation that is not fresh |
 | `wake_unknown` | it has never reported readiness |
@@ -1880,7 +2215,9 @@ require `role` and return `not_found` when the project policy has no such role.
 A session reads its own project. Supplying `project`, including its own
 project, returns 400 `request_invalid` at `/project` with reason `not_allowed`.
 A session's candidates are the project's sessions in that role that are
-`idle`, `working` or `gone`. `eligible` lists those with no reason, ordered by
+`idle`, `working`, `away` or `gone`, each judged in its effective state at
+`observed_at`. An away candidate's `excluded` row also carries
+`away: {since, held_until}`. `eligible` lists those with no reason, ordered by
 open obligations (fewest first), then `idle_since` (earliest first; working
 sessions after idle ones), then session id; `excluded` lists the others with
 their reasons, by session id. `idle_since` is set when the presence becomes
@@ -1911,7 +2248,9 @@ member with no capacity left is the one most likely to be waiting. Its
 
 The operator supplies `project`. Omitting it returns 400 `request_invalid`
 at `/project` with reason `missing`. The operator response data contains
-`observed_at`, `revision`, `role` and `available`. Each waiting entry
+`observed_at`, `revision`, `role` and `available`, plus `away` when the role
+has away sessions: `[{session, since, held_until}]` by session id, and
+omitted when there are none. Each waiting entry
 includes `agent`, `waiting_since` and `selection`. The waiting list can be
 empty, and the envelope's `warnings` and `exclusions` are always empty.
 `scope` carries the origin and project.
@@ -1923,7 +2262,8 @@ empty, and the envelope's `warnings` and `exclusions` are always empty.
 The manager raises an alert as one message of kind `alert` from the system
 sender (`{"kind": "system", "component": "manager"}`), `to` the project's
 first [current lead](#transport) in storage-key order, with one delivery
-and the `alert` event (`rule`, `delivery`, `request`, `episode`). With no
+and the `alert` event (`rule`, `delivery`, `request`, `episode`; a
+`session_away` event has `session` and `away` in place of `delivery`). With no
 current lead, the record is held undelivered (`manager/alerts` with
 `message` null).
 
@@ -1938,7 +2278,8 @@ There is one alert per rule, delivery and episode. An episode ends when
 the delivery leaves the condition. For `inactive` and `assignee_gone`, the
 persisted positive `episode_seq` starts at 1 on assign or migration and is
 never reset. Begin, defer, related progress from the assignee and assignee
-return each increment it. Existing rules keep their episode values:
+return each increment it, and so does a lapse to `away` that ends an active
+`inactive` stall on the holder's leased claim. Existing rules keep their episode values:
 `not_begun = claim_epoch + 1`, `delivery_stalled = claim_epoch`.
 Retained alerts publish only while their rule-specific episode remains open:
 not-begun requires pending and a current assignee; delivery-stalled requires
@@ -1953,6 +2294,27 @@ not-begun detection and increments episode_seq.
 | `delivery_stalled` | a work delivery becomes `stalled` | `Stalled delivery` / `A work delivery stalled because its holder lost live authority. Let the assignee resume or finish it, reconcile it, or cancel the work.` |
 | `inactive` | leased work with no assignee-related progress for `stall_inactive_seconds` (optional, default 3600; range 1–31536000) | `Work inactive` / `Begun work has had no related activity within the stall window.` |
 | `assignee_gone` | pending work with an open obligation whose assignee becomes gone, left or retired | `Assignee gone` / `Assigned work has not been begun and its assignee is no longer current.` |
+| `session_away` | a session's lease lapses and it becomes `away` | `Session away` / `Session <S> (<role>, seat <seat or none>) went away at <T>; its claims are held until <T+hold>.`, then a line break and the inspection command |
+
+`session_away` (D109) is informational and needs no action. Its record is
+keyed by the session and its `away_episode`, so each lapse raises one note
+and a restart raises no second one. The record stores its own subject
+(`away`: project, role, seat, `since`, `held_until`). `<S>` is the session
+id, `<T>` is `since` and `<T+hold>` is `held_until`. The text is past tense
+because the note can be read after the session has returned. It is published
+to the live lead at the lapse. With no live lead it is retained and published
+on lead arrival, even when the session has already returned or the away
+session was the lead itself; it closes only when its message commits. A
+message has no `next_step`, so the inspection command is the last line of
+the alert body, after one line break. It is rendered at publication, not at
+the lapse, with the receiving lead's own conversation reference:
+`agent-bus session status --project <P> --conversation <lead's C> --session <S> --include-departed`.
+While a session is `away` no stall alert is raised for its work: at the
+lapse its `not_begun` and `inactive` clocks stop, an active `inactive` stall
+ends and open unpublished episodes close. A return re-arms both clocks from
+the return time (`returned_at`) with a new episode. `delivery_stalled` and
+`assignee_gone` follow at `held_until`. Lead absence opens once, at the
+lapse, and is not reopened at `held_until`.
 
 The policy `expiry` also accepts five optional commitment thresholds. Omitting
 any of them keeps every existing policy digest; the default applies at use.
@@ -2139,10 +2501,16 @@ At most one option may read stdin: two `-` values are `usage_invalid`.
 stored for C (a conversation has at most one live session).
 `governance acknowledge --intent J` uses the base bearer.
 **`session join`** uses the session
-bearer stored for C when the store holds one (the gone session's own bearer is
+bearer stored for C when the store holds one (the session's own bearer is
 the conversation's proof of continuity, [Join flow](#join-flow)), else the
 base bearer. On `unauthenticated`, first apply the rotation recovery rule
-in [Sessions](#sessions). A join that answers `not_member`, or
+in [Sessions](#sessions). A join that answers `not_member` with
+`data.reason` `session_retired` is handled before the rules below (D109):
+the CLI removes the stored entry only if it still matches the one that
+received the refusal, keeps a newer entry, sends nothing with the base
+bearer and returns that refusal with its `next_step.command`. A non-OK
+attempt replay keeps the bus's command in the same way. A join that answers
+any other `not_member`, or
 `unauthenticated` after rotation recovery was ruled out or refused, uses the
 stale-entry rule. For `forbidden` with `data.capability` `base`, first send
 `GET /v1/session/status` with the same session bearer and its stored
@@ -2179,8 +2547,19 @@ The successful join settles its attempt record. When acknowledgement mints
 the session, promotion removes the pending entry in the same publication.
 When a verified newer join supersedes an intent, remove that intent's
 pending entry for the conversation, including an unscoped menu entry
-superseded by its scoped choice. Only attach does this today
-(agent-bus#291). On a `joined` result that carries a session
+superseded by its scoped choice. Every command does this (D117): when a
+join returns `ok` with an open intent and the bus didn't mark the reply as
+`replayed`, the conversation's pending entries of other first joins go:
+those with another intent and no `replaces_session`, if they named that
+intent in the store before the request was sent and their attempt record
+is gone. An entry whose record remains stays, because that record needs it.
+An entry with `replaces_session` stays too: it is a mark of an earlier
+session (D111). A
+saved reply or a refusal never removes an entry this way. Attach's adoption
+of a newer intent that a refused read names is a separate rule and is
+unchanged ([wake step 2](#the-wake-channel-agent-bus-attach), "Resume a
+join"). On a `joined`
+result that carries a session
 (a continuity rejoin), the CLI replaces the conversation's stored session
 bearer in one publication.
 A later join of the same conversation and scope reuses its pending secret,
@@ -2203,7 +2582,15 @@ envelope is the server's, unchanged, including a 401 or 403 envelope (never
 rewrapped), except the `attempt` rules below. The CLI accepts a reply as an
 envelope when it validates against `urn:agent-bus:contract:envelope:1` and
 names the operation sent; the per-operation code lists bind the server, not
-the CLI's acceptance. **A success settles only when it is usable** (WP17
+the CLI's acceptance. Warning text binds the server in the same way (D107):
+the CLI checks each warning's `code` against the known list and accepts an
+optional `command` (a non-empty string of at most 300 characters), but does
+not compare a warning's `message` with its own catalogue. It prints and
+passes on the message it received, so a new client accepts an older server's
+wording and clients can be updated first. The envelope schema no longer fixes
+the `acknowledgement_stale` text; the catalogue and the vectors still pin
+what the server sends. In text output a warning is
+`agent-bus: <code>: <message>`, with its command on the next line. **A success settles only when it is usable** (WP17
 XV-17): an `ok` or `unchanged` reply must also carry the HTTP status the
 route table states and every member the operation's result schema requires,
 with the stated types (members it does not know are allowed, so a later
@@ -2301,9 +2688,17 @@ return `credential_missing` (exit 2), retain the attempt, and send nothing
 
 `--attempt` with `--retry-key-file` is `usage_invalid`. A result that is `ok`
 settles the attempt. Any other result keeps it (`pending_reconciliation`):
-the envelope gets `attempt` and command `agent-bus <command path> --attempt
-<attempt>`, with the code's catalogue text unchanged. The membership-binding
-refusal above is the one exception: its command is null.
+the envelope gets `attempt`, with the code's catalogue text unchanged. When
+the bus's reply carries a `next_step.command` (a prerequisite such as
+`agent-bus session join --conversation <C>` or the enrol command), the
+envelope keeps that command and the handle is in `attempt` (D109).
+Otherwise the command is `agent-bus <command path> --attempt <attempt>`. The membership-binding
+refusal above is one exception: its command is null. The other is an
+unfinished acknowledgement ([Join flow](#join-flow), D117): if the reply
+shows that the record's own join is over, the record is settled and goes
+with its credential copy, and the reply is that refusal with no `attempt`. When an
+acknowledgement of a first join returns `ok` and its session is saved, the
+join's other unfinished acknowledgements go too.
 
 **Discard.** `--attempt A --discard` gives up the attempt and returns `ok`
 with `data` `{"attempt": A, "effects": [{"kind": "attempt", "target": A,
@@ -2323,6 +2718,35 @@ the result is still `ok`: a record that reappears is already `discarded`. A
 record in that state is never sent. `--attempt` on it finishes the clean-up
 and answers as for an unknown reference.
 
+**A discard that could lose a session is refused (D117).** `governance
+acknowledge --attempt A --discard` is refused when `A` is an unfinished
+acknowledgement ([Join flow](#join-flow)) and no session is saved for its
+conversation `C`: the bus may have created the session, or may still create
+it, and this record is the way back to it. The refusal is `state_conflict`
+(exit 2). Nothing is sent and nothing changes. The CLI checks this under the
+attempt lock, on the record as it reads it there, before step 1 of the
+discard. `J` is the record's join intent:
+
+```json
+{
+  "code": "state_conflict",
+  "data": {
+    "reason": "unfinished_join",
+    "choices": [
+      {"number": 1, "label": "Recover the session or continue the join", "command": "agent-bus enroll advance --conversation C", "approver": "agent"},
+      {"number": 2, "label": "Give up the join", "command": "agent-bus session cancel --intent J", "approver": "agent"}
+    ]
+  },
+  "attempt": "A",
+  "next_step": {"command": "agent-bus enroll advance --conversation C"}
+}
+```
+
+A record that is already `discarded` is cleaned up as before. Every other
+discard is unchanged, including one for an acknowledgement that belongs to
+an earlier session, one for a `session join` record, and one for an
+acknowledgement whose session is saved.
+
 **A discard can give up a credential.** If the bus already accepted the
 request and the reply was lost, a discard can give up the only copy of the new
 credential. The help of each command that creates a credential says so:
@@ -2341,11 +2765,14 @@ set to the digest of the preview it wrote to stderr. A changed effect set
 returns `approval_stale` without removing anything. `--attempt` resends the
 retained removal body with that digest (R-30). When the keyed removal's reply
 is lost, the CLI reads `session status` for the target with
-`include_departed=true` to verify what it can: when the session is `retired`,
+`include_departed=true` to verify what it can: when the session is `retired`
+with `retirement.cause` `deliberate`,
 `session_record` is `applied` and `addressed_mail` `kept` (the record that owns
 the mail exists); `access` and every `work_claim` stay `unknown`, because one
-session cannot test another's bearer or claims; when the read fails or shows
-the session live, every entry is `unknown`. The result is `outcome_unknown`,
+session cannot test another's bearer or claims; when the read fails, or shows
+the session live, away, gone or retired with cause `rule` (a rule-retired
+session can still resume, so the removal is not verified), every entry is
+`unknown`. The result is `outcome_unknown`,
 exit 3, with `data.effects` in preview order.
 
 **Reads after a transport failure** keep their own code: a redirect is
@@ -2361,9 +2788,16 @@ response deadline is `bus_unreachable` (3).
 `urn:agent-bus:contract:local.bearer-store:1`) live in a directory of mode
 0700 with files of mode 0600; any other mode is `unsafe_location` with
 `data.role` `config` or `bearer_store`. The attempts directory has the same
-rule (`attempts`). `install configure` creates a missing wake-config parent
+rule (`attempts`), and so do the `attach` directory and its files (`attach`,
+D113). A malformed attach wait file is `record_corrupt` with `data.role`
+`attach`. `install configure` creates a missing wake-config parent
 with owner-only access. `install configure` defaults `provider_program` to
 `claude`. A bare program name is looked up on `PATH` when used.
+The remembered enrolment request (D107,
+`$XDG_STATE_HOME/agent-bus/enroll-request/<C>.json`,
+`urn:agent-bus:contract:local.enroll-request:1`) is an owner-only state file
+that holds no credential
+([Requested scope](#requested-scope-d107)).
 
 **The `--secret-out` file.** `identity issue --secret-out F` refuses an `F`
 inside the client's config or state folder. It checks both the path as given
@@ -2536,7 +2970,7 @@ covers only one machine and one client profile; it does not stop other CLI comma
    - **Reconnect:** With a session entry for `C`, attach sends
      `session.refresh` with that session's own bearer and without presence.
      On `ok`, the session is live. On `session_expired`, attach rejoins with
-     continuity by the CLI's `session join` rule, using the gone session's
+     continuity by the CLI's `session join` rule, using the session's
      own bearer and installing the pending replacement secret on the verified
      `joined` result. On `unauthenticated`, attach first applies the recovery
      rule in [Sessions](#sessions) and CLI attempts (R-05). A remaining
@@ -2567,19 +3001,48 @@ covers only one machine and one client profile; it does not stop other CLI comma
      while that candidate is unavailable. Join step 2 returns the
      re-evaluated waiting result for an eligible pin. Attach sends the
      instructions when the intent awaits acknowledgement, shows menu
-     changes, and polls at the heartbeat interval while waiting for approval
-     or acknowledgement. The pending entry remains subject to the CLI's
+     changes and the approval state (the wake menu, below), and polls at
+     the heartbeat interval while waiting for approval or acknowledgement. The pending entry remains subject to the CLI's
      settlement rules. At startup only, after a pinned read confirms
      cancellation and the CLI removes the candidate, attach may start one
      fresh join.
    - **First join:** With neither entry, attach sends `session.join` for `C`
      with the base bearer and no scope, storing the prospective session
      secret in the pending entry. It sends the menu result in one
-     `notifications/claude/channel` notification listing the choice commands
-     verbatim, with `params.meta` equal to `{"intent": <intent id>}`. Attach
-     then uses the resume path. If the conversation runs a choice command
+     `notifications/claude/channel` notification in the wake menu format
+     below, with `params.meta` equal to `{"intent": <intent id>}`. Attach
+     then uses the resume path. With a saved scope, the first join passes
+     the last-named-scope guard first
+     ([Requested scope](#requested-scope-d107)). If the conversation runs a choice command
      that creates a new intent, the CLI records the candidate for that
      intent and attach follows it through the pinned resume path.
+
+   **Wake menu (D107).** For an intent in `available`, `offered`,
+   `choosing_workspace` or `awaiting_approval`, the notification's content
+   shows everything the command line shows. Its lines, joined with LF, are:
+
+   - a title: `agent-bus: choose a role by running one of these commands.`
+     (`available`), `agent-bus: join choices.` (`available` with no open
+     role, where the only choice is to wait),
+     `agent-bus: accept or decline the offer of <role> in <project>.`
+     (`offered`), `agent-bus: choose a workspace.` (`choosing_workspace`) or
+     `agent-bus: this join is waiting for operator approval.`
+     (`awaiting_approval`);
+   - for each choice, `<number>. <label> (<approver>)`, then its command
+     verbatim on the next line when it has one. A choice without a command
+     (`Wait to be assigned`, `Wait for approval`) keeps its line;
+   - for each full role beside a menu, `<message> (<approver>)`, then its
+     command on the next line.
+
+   Attach sends the notification again only when the intent ID, its state,
+   its project and role, or the ordered choice lines change. A changed
+   holder count alone sends nothing. Another session's activity wakes a
+   waiting seat only when it changes the ordered choices, as when a holder
+   leaves and a role becomes selectable. The approval state is
+   thus shown once each time the join enters it, with the operator's
+   approval command and the choice to wait. It keeps the heartbeat polling
+   interval, which is separate from this resend rule. The acknowledgement
+   state keeps its own instructions notification (step 3).
 3. **Instructions and confirmation.** The menu notification carries only
    the intent in `params.meta`. The separate instructions notification
    carries the acknowledgement command, digest and nonce. For an intent
@@ -2700,11 +3163,10 @@ covers only one machine and one client profile; it does not stop other CLI comma
    `received_at` (OI-1, OI-38). A hint changes no delivery state. A restarted
    process may hint the delivery again. When a read returns only deliveries
    already hinted, the next read waits `heartbeat_seconds` first.
-   When an inbox read carries `acknowledgement_stale`, attach reads
-   `session status` and appends one reminder line per stale scope, naming
-   its `next_step`, to the wake notification it emits (D99). Each line
-   follows a newline and reads exactly
-   `agent-bus: instructions for <scope> changed; inspect them with <next_step>, then acknowledge.`
+   Attach uses the last inbox page read in the poll for its acknowledgement
+   reminder. On the first notification it sends, attach appends each
+   `acknowledgement_stale` warning's message on a new line, followed by the
+   warning's command on the next line when present.
 6. **Exit.** Attach exits 0 when stdin closes and 2 after a refused join or
    an ended session (D100). The provider handshake bound is 60 seconds from
    when attach holds the conversation lock. If `notifications/initialized`
@@ -2712,13 +3174,183 @@ covers only one machine and one client profile; it does not stop other CLI comma
    `agent-bus: handshake_timeout: <catalogue message> Next: <catalogue next_step>`.
    It writes nothing more to stdout, sends no channel notification, makes no
    bus request and exits 2, releasing the conversation lock. A stdin close
-   before the bound still exits 0.
+   before the bound still exits 0. This bound (D106) ends when the handshake
+   completes. It does not limit the wait in
+   [the next section](#waiting-on-an-unfinished-acknowledgement-d113), which
+   starts later and has its own deadline.
 
    After the handshake completes, a refused join or an ended session gets
    the D100 terminal report. Attach sends one final channel notification whose `params.meta` is
    `{"code": <catalogue code>, "message": <catalogue message>, "next_step":
    <next step text>}`, all strings like every channel meta value, and
    writes one stderr line `agent-bus: <code>: <message> Next: <next_step>`.
+   2026-12-22, seat-lifecycle-resume WP09 (K-11): `next_step` is the bus's
+   `next_step.command`, unchanged, when the refusal that ended attach gave
+   one, and the catalogue next step text otherwise.
+
+### Waiting on an unfinished acknowledgement (D113)
+
+An acknowledgement can be committed on the bus before the client has saved
+the new session on this machine. A join read in that gap gets a conflict.
+Attach then decides from a stored fact, never from elapsed time alone.
+
+**What makes attach wait.** A first join gets one of the three conflict
+replies: `state_conflict`, except the cancelled current intent described
+below; `choice_required` naming a `joined` intent with no session; or
+`forbidden` with `data.capability` `base`. Attach waits only if
+this machine holds an **unfinished acknowledgement** for the same conversation
+and the same join intent. That is a record in the attempt journal
+(`attempts/<ref>.json`, `local.attempt`) with operation
+`governance.acknowledge`, a state other than `settled` or `discarded`, this
+conversation and this profile's bus origin in its scope, and the join intent
+in its stored request. If several match, the newest by `created_at` is used.
+With no such record attach behaves as before: it allows 1 second for a
+session to be saved, then adopts a newer intent the reply names or ends with
+the reply's code. A record for another conversation or another intent never
+makes it wait. Only the first join is covered, because a reconnecting session
+already has a saved session.
+
+One conflict is handled before all of this and keeps its behaviour: a
+`state_conflict` that names the current intent as `cancelled`. Attach picks up
+a saved session if there is one. It may start one fresh join only under the
+startup rule in step 2 (resume a join): the first pinned read at startup
+confirms the cancellation. A cancellation seen on a later poll ends with the
+reply's code. It never waits on a cancelled intent, even when a record for
+that intent remains. Two more outcomes come
+before any conflict is handled and also keep their behaviour: a session found
+saved before the read, and a join that expires while attach polls.
+
+**Which intent.** Attach first finds the intent the conflict is about:
+
+- The reply names a different intent that is already `joined`. Attach waits
+  on that intent only when this machine holds both a pending join and an
+  unfinished acknowledgement for exactly that intent.
+- The reply names any other different intent. There is no long wait. The
+  1-second allowance and the adoption of the named intent run as before.
+- The reply names the current intent, or no intent. Attach reads the
+  conversation's local state. If that now holds a newer pending intent,
+  attach adopts it as it does before a read, and waits on that one.
+
+In every case attach waits only while this profile holds the pending join of
+that intent, and that join replaces no earlier session. It checks this
+without writing anything.
+
+**While it waits.** Attach sends no bus request. It never sends or replays an
+acknowledgement, and it never uses another conversation's session or
+credential. Every quarter second it reads the local state:
+
+1. If a session is saved, attach picks it up in the same process and keeps
+   the nonce it displayed. The normal confirmation of the live session then
+   applies, as in step 3: the candidate nonce is compared with the one this
+   process displayed, and a process that displayed none, such as one that
+   restarted during the wait, sends a new challenge. Steps 4 and 5 follow as
+   for any live session. A saved session always wins over the record.
+2. If no unfinished acknowledgement remains for the intent, or this profile
+   no longer holds the intent's pending join, attach reads the conversation
+   once more and picks up a session saved meanwhile. Otherwise the wait ends
+   as "no session" and the original reply is handled as before.
+3. If the deadline has passed, the wait ends as expired (below).
+
+**Deadline.** Attach takes the first of these that is available:
+
+1. the intent deadline in the conflict reply, if the reply names the intent
+   it waits on;
+2. the deadline attach already holds for that intent from an earlier reply;
+3. the deadline saved in the wait file by an earlier attach for the same join
+   intent, even if it has passed;
+4. the record's `created_at` plus 1800 seconds.
+
+The saved deadline belongs to the join intent and only moves earlier. If the
+wait file already holds a deadline for the same join intent, attach uses the
+earlier of that one and the source chosen above, even when a restart learns a
+later real deadline. The wait file is kept until no unfinished
+acknowledgement remains for that intent. So a restart during the wait finds
+the same deadline, and a restart after the deadline expires at once and never
+starts a second wait. The wait belongs to the join intent and not to one
+record: if record B replaces record A for the same intent and B then finishes
+without a session, the wait on A keeps the deadline already saved.
+
+Exception, accepted by the lead: there is one wait file per conversation, so
+a wait for a different intent replaces it. If attach later goes back to the
+first intent, the wait ends at that join's real expiry when attach knows it,
+otherwise 1800 seconds after its acknowledgement was recorded. Restarts
+can't extend it past that.
+
+**Saving or needs action.** Every process that works on an acknowledgement
+record holds that record's OS lock from before it sends the request until it
+has saved the result, and the OS releases the lock if the process dies.
+Attach probes the lock without blocking the holder. The state is computed
+each time and never stored:
+
+| State | Condition |
+|---|---|
+| `saving` | The record is unfinished, and its lock is held or has been seen free only once. |
+| `needs_action` | The record is unfinished, and its lock was free on two checks of the same record at least 1 second apart, with no held lock between them. |
+
+A held lock or a different record restarts the count. Two checks are needed
+because the lock is free for a moment between two holders, such as a command
+that ends and its replay that starts. The second check keeps that short gap
+from being reported as `needs_action`. Attach reads the record again before
+it notifies.
+
+**One notification.** In the `needs_action` state attach sends one
+`notifications/claude/channel` notification per record, at most once in one
+attach process. A notification the provider did not accept is sent again; an
+accepted one never is. A provider that stops reading does not delay the
+pick-up of a saved session. `params.content` is one line:
+
+```text
+agent-bus: the acknowledgement for this conversation is not finished on this machine. Run: agent-bus governance acknowledge --attempt <ref>
+```
+
+`params.meta` is `{"code": "acknowledgement_unsettled", "conversation": <C>,
+"deadline": <deadline>, "command": "agent-bus governance acknowledge
+--attempt <ref>"}`, all strings. Attach writes the same line to stderr once.
+A committed acknowledgement whose process died is recovered only by
+replaying that record. The command does that, and so does
+`agent-bus enroll advance` for the conversation. Attach then picks up the
+session without a restart. If
+the replay is slow or ends with an unknown outcome, the state moves between
+`saving` and `needs_action`, and the notification is not repeated for the
+same record.
+
+**Exit at the deadline.** Attach ends as an expired join does:
+`state_conflict`, exit 2, with the D100 terminal report. In the final
+notification's `next_step` and in the stderr line, the replay command
+`agent-bus governance acknowledge --attempt <ref>` takes the place of the
+catalogue next step, because the acknowledgement may already be committed.
+Every other `state_conflict` exit keeps its report.
+
+**The wait file.** Attach records the wait in
+`$XDG_STATE_HOME/agent-bus/attach/<C>.wait`
+(`urn:agent-bus:contract:local.attach-wait:1`). The file is owner-only, is
+replaced atomically, and has exactly `schema_version`, `conversation_ref`,
+`intent`, `attempt`, `deadline` and `waiting`. Attach is its only writer. It
+holds no bearer, nonce or proof.
+
+- Attach writes the file when it starts to wait, and again when the intent,
+  the record, the deadline or `waiting` changes.
+- `waiting` is true while an attach process waits. Attach sets it to false
+  right after it takes the conversation lock, and when a wait ends. A reader
+  trusts `waiting` only while the conversation lock is held.
+- At the deadline attach saves the deadline with `waiting` false, if the file
+  does not hold it yet, and then exits.
+- If one record finishes and another remains for the same intent, the file
+  names the remaining record and keeps its deadline.
+- Attach deletes the file when no unfinished acknowledgement remains for its
+  intent. It first confirms that the journal change is on disk. If that
+  fails, the file stays, with `waiting` false and its deadline.
+
+A record or wait file that is unsafe or cannot be read gets the existing
+local-state refusal (`unsafe_location` or `record_corrupt`, with `data.role`
+`attach` for the wait file), and attach ends with that code. It does not
+guess. If the provider closes attach during the wait, attach exits 0 as in
+step 6 and leaves the file with its deadline.
+
+`agent-bus wake status --conversation C` shows the wait on the same machine
+and client profile; see the
+[slice-4a wake status](../slice-4a-contracts/surfaces.md#a-wait-on-an-unfinished-acknowledgement-d113).
+Nothing reports the wait to the bus (agent-bus#269).
 
 ## Local operations
 
@@ -2936,7 +3568,9 @@ writes only its reservation, in a transaction of its own.
 8-byte big-endian unsigned. The first part of a `membership/deadlines` or
 `messaging/deadlines` key is the subject record's deadline at capture, as
 integer Unix milliseconds. For `session_lease` this is the session's
-`lease_deadline`. For `retirement` this is its `retire_deadline`. Vectors
+`lease_deadline`. For `away_hold` this is its `held_until`, written at the
+lapse and removed on any exit from `away`. For `retirement` this is its
+`retire_deadline`. Vectors
 assert the exact key part with `unix_ms:` (OI-5).
 
 | Family | Key parts | Record `id` |
@@ -2968,7 +3602,7 @@ assert the exact key part with `unix_ms:` (OI-5).
 | `messaging/cursors` | session id | same |
 | `messaging/obligations` | request id, assignee session id | `<request>/<assignee>` |
 | `messaging/deadlines` | deadline, rule name, subject id | (index) |
-| `manager/alerts` | rule, delivery id, episode | `<rule>/<delivery>/<episode>` |
+| `manager/alerts` | rule, delivery id, episode; for `session_away`: rule, session id, `away_episode` | `<rule>/<delivery>/<episode>`; `session_away/<session>/<away_episode>` |
 | `manager/commitments` | project, commitment id | commitment id (`cm-`) |
 | `manager/operator_steps` | project, step id | step id (`os-`) |
 | `manager/lead_absence` | project | project |
@@ -2994,7 +3628,8 @@ cancel. The `membership/seats` family, `seat_report` observations and
 the sessions' `seat` member are the named seam for slice 4. Slice 1 writes
 no seat record and `seat` stays null. Every lease renewal and restart floor
 replaces the session's `membership/deadlines` entry in the same transaction,
-so exactly one `session_lease` entry exists per live session.
+so exactly one `session_lease` entry exists per live session, and exactly
+one `away_hold` entry per `away` session.
 
 **Message intent.** A message's `intent_sha256` is the digest of the keyed
 write that created it, equal to the digest in its retry-key reservation. A

@@ -324,6 +324,35 @@ func TestPublishAlert(t *testing.T) {
 	}
 }
 
+// Risk (FR-002, FR-013): the away note reads as a present-tense alarm, names
+// the wrong seat, or gives a command the receiving lead cannot run as printed
+// (another conversation, or not alone on the last line).
+func TestPublishAwayNote(t *testing.T) {
+	f := newMessagingTest(t)
+	lead := f.sessions[leadID]
+	lead.ConversationRef = "example-conv-lead"
+	f.sessions[leadID] = lead
+	seat := "example-seat"
+	for name, seat := range map[string]*string{"none": nil, seat: &seat} {
+		f.update(func(tx *storage.Tx) error {
+			event := core.AlertEvent{Rule: "session_away", Episode: 1, Session: workerID, Away: &core.AwayNote{Project: exampleProject, Role: "worker",
+				Seat: seat, Since: "2026-01-02T03:04:05.000Z", HeldUntil: "2026-01-05T03:04:05.000Z"}}
+			id, err := f.service.PublishAlert(tx, exampleProject, leadID, event, exampleTime)
+			if err != nil {
+				return err
+			}
+			message, _, err := f.service.loadMessageByID(tx, id)
+			want := "Session " + workerID + " (worker, seat " + name + ") went away at 2026-01-02T03:04:05.000Z; its claims are held until 2026-01-05T03:04:05.000Z.\n" +
+				"agent-bus session status --project " + exampleProject + " --conversation example-conv-lead --session " + workerID + " --include-departed"
+			if err != nil || message.Subject == nil || *message.Subject != "Session away" || message.Body != want ||
+				!reflect.DeepEqual(message.Alert, &event) || message.LastChange != (storage.Change{By: "rule", Name: "session_away"}) {
+				t.Fatalf("away note = %+v, %v\nwant body %q", message, err, want)
+			}
+			return nil
+		})
+	}
+}
+
 const replyCommand = "agent-bus message reply --conversation example-conv-lead --reply-to '<message>' --body-file -"
 
 func assignCommand(assignee string) string {
@@ -387,7 +416,7 @@ func TestSendRoleSynonymAndIntent(t *testing.T) {
 	result := f.ok("message.send", principal(leadID, "send"), body, nil)
 	message := result.Data.(data)["message"].(messageProjection)
 	deliveries := result.Data.(data)["deliveries"].([]map[string]string)
-	warnings := []contract.Code{contract.WarnKindSynonym}
+	warnings := []contract.Warning{{Code: contract.WarnKindSynonym}}
 	if message.Kind != "blocker" || !slices.Equal(message.To, []string{"role:worker", workerID}) ||
 		len(deliveries) != 2 || deliveries[0]["recipient"] != workerID || deliveries[1]["recipient"] != otherID ||
 		!slices.Equal(result.Warnings, warnings) {

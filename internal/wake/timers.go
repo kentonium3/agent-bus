@@ -129,7 +129,7 @@ func replyExpiry(reply cli.Reply) *expiry {
 // heartbeat refreshes the session. When a refresh carries timers that differ
 // from the ones it runs on, it hands them to live and stops, so live can
 // replace every timed worker (AD-10).
-func (s *supervisor) heartbeat(ctx context.Context, timing intervals, failures chan<- contract.Code, changes chan<- expiry) {
+func (s *supervisor) heartbeat(ctx context.Context, timing intervals, failures chan<- terminal, changes chan<- expiry) {
 	refresh := s.refreshWrite()
 	var episode bool
 	for wait(ctx, timing.heartbeat) {
@@ -140,7 +140,7 @@ func (s *supervisor) heartbeat(ctx context.Context, timing intervals, failures c
 		reply, err := refresh(ctx)
 		code := codeOf(reply, err)
 		if sessionFailure(code) {
-			reportFailure(ctx, failures, code)
+			reportFailure(ctx, failures, stopped(reply, err))
 			return
 		}
 		if code != contract.CodeOK && ctx.Err() == nil {

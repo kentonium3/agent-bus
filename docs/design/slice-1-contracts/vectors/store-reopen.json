@@ -265,7 +265,7 @@
     },
     {
       "id": "st-newer-format-3",
-      "title": "Server start and controller migrate refuse a format-5 store",
+      "title": "Server start and controller migrate refuse a format-6 store",
       "cites": [
         "D3",
         "R1-19"
@@ -284,7 +284,7 @@
             "key": [
               "meta"
             ],
-            "raw_text": "{\"bus_origin\":\"https://bus.example.test:8443\",\"created_at\":\"2000-01-01T00:00:00Z\",\"format_version\":5,\"generation\":1,\"hat\":\"example-hat\",\"id\":\"meta\",\"last_change\":{\"actor\":null,\"by\":\"command\",\"name\":\"controller.configure\"},\"revision\":1,\"schema_version\":1,\"updated_at\":\"2000-01-01T00:00:00Z\"}"
+            "raw_text": "{\"bus_origin\":\"https://bus.example.test:8443\",\"created_at\":\"2000-01-01T00:00:00Z\",\"format_version\":6,\"generation\":1,\"hat\":\"example-hat\",\"id\":\"meta\",\"last_change\":{\"actor\":null,\"by\":\"command\",\"name\":\"controller.configure\"},\"revision\":1,\"schema_version\":1,\"updated_at\":\"2000-01-01T00:00:00Z\"}"
           }
         },
         {
@@ -347,7 +347,7 @@
               "code": "migration_required",
               "message": "Stored records are at another version.",
               "data": {
-                "from_version": 5
+                "from_version": 6
               },
               "next_step": {
                 "text": "Run the migration for data.from_version.",
@@ -383,7 +383,7 @@
               "code": "migration_required",
               "message": "Stored records are at another version.",
               "data": {
-                "from_version": 5
+                "from_version": 6
               },
               "next_step": {
                 "text": "Run the migration for data.from_version.",
@@ -416,7 +416,7 @@
         }
       ],
       "ci": true,
-      "note": "Historical ID retained. Format 5 is the future format for the format-4 binary."
+      "note": "Historical ID: the future-format fixture is one step past the format the contract names, now 6 (D109)."
     },
     {
       "id": "st-format-2-binary-refuses-format-3",
@@ -424,7 +424,7 @@
       "cites": [
         "CR-S5-7"
       ],
-      "note": "Run the refusal using the independently probed secondary binary pinned at ae3866ecdebcf26fc7d7a916b2cb4c81c591e7a6. The normal binary supplies the current-format store and the final strict reopen. The store is restamped to the historical format 3 for the refusal and back to the current format before the reopen; formats 3 and 4 share every stored shape.",
+      "note": "Run the refusal using the independently probed secondary binary pinned at ae3866ecdebcf26fc7d7a916b2cb4c81c591e7a6. The normal binary supplies the current-format store and the final strict reopen. The store is restamped to the historical format 3 for the refusal and back to the current format before the reopen; the format-2 binary reads only the format stamp before it refuses, so the later stored shapes do not matter.",
       "steps": [
         {
           "harness": {
@@ -490,6 +490,9 @@
               "expect": 4,
               "value": 3
             }
+          },
+          "subst": {
+            "/harness/args/expect": "current_format"
           }
         },
         {
@@ -587,6 +590,137 @@
               "member": "format_version",
               "expect": 3,
               "value": 4
+            }
+          },
+          "subst": {
+            "/harness/args/value": "current_format"
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": "st-format-4-binary-refuses-format-5",
+      "title": "The pinned format-4 binary refuses a format-5 store with migration_required, without writing",
+      "cites": [
+        "D109",
+        "NFR-004",
+        "CS-VER"
+      ],
+      "note": "Risk: after the upgrade an older binary opens the store. Run the refusal using the independently probed format-4 binary pinned at 218db5506eb0c79b94e8ec4179a0628713f6fe15. The first assertion keeps the vector from starting that binary on a store it can serve.",
+      "steps": [
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_members",
+            "args": {
+              "bucket": "storage",
+              "family": "meta",
+              "key": [
+                "meta"
+              ],
+              "expect": {
+                "format_version": 5
+              }
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "/example/root/store-path.fixture",
+              "content": "store.db"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}/store-path.fixture"
+          }
+        },
+        {
+          "harness": {
+            "action": "read_file",
+            "args": {
+              "path": "/example/root/store-path.fixture",
+              "into": "store.path"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}/store-path.fixture"
+          }
+        },
+        {
+          "harness": {
+            "action": "file_inspect",
+            "args": {
+              "path_var": "store.path",
+              "expect": {
+                "sha256_var": "live.sha256"
+              }
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "run",
+              "--root",
+              "/example/path",
+              "--json"
+            ],
+            "secondary_executable": "format_4"
+          },
+          "subst": {
+            "/cli/argv/4": "root"
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.run.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.run",
+              "status": "refused",
+              "code": "migration_required",
+              "message": "Stored records are at another version.",
+              "data": {
+                "from_version": 5
+              },
+              "next_step": {
+                "text": "Run the migration for data.from_version.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "file_inspect",
+            "args": {
+              "path_var": "store.path",
+              "expect": {
+                "sha256_var": "live.sha256"
+              }
             }
           }
         },

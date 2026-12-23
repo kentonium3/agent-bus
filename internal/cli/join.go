@@ -40,7 +40,7 @@ func (c *Client) join(ctx context.Context, conversation string, scope *JoinScope
 
 // AttachPollRequest builds a fresh join pinned to the waiting intent.
 func AttachPollRequest(conversation, intent string) (Request, error) {
-	return joinRequest(conversation, nil, intent, "", "", true)
+	return joinRequest(conversation, nil, intent, "", "", true, "")
 }
 
 type launchBindingKey struct{}
@@ -66,13 +66,13 @@ func (c *Client) AttachLaunchPollRequest(ctx context.Context, conversation, inte
 func (c *Client) boundJoinRequest(ctx context.Context, conversation string, scope *JoinScope, intent string, includeWorkspace bool) (Request, error) {
 	id, _ := ctx.Value(launchBindingKey{}).(string)
 	if id == "" {
-		return joinRequest(conversation, scope, intent, "", "", includeWorkspace)
+		return joinRequest(conversation, scope, intent, "", "", includeWorkspace, "")
 	}
 	proof, err := c.local.launchProof(id)
 	if err != nil {
 		return Request{}, err
 	}
-	return joinRequest(conversation, scope, intent, id, string(proof), false)
+	return joinRequest(conversation, scope, intent, id, string(proof), false, "")
 }
 
 func (l *Local) launchProof(id string) ([]byte, error) {
@@ -125,7 +125,7 @@ func (c *Client) LaunchChannelConfirmation(ctx context.Context, conversation, la
 	return acceptReply(cmd, raw)
 }
 
-func joinRequest(conversation string, scope *JoinScope, fromIntent, launchID, proof string, includeWorkspace bool) (Request, error) {
+func joinRequest(conversation string, scope *JoinScope, fromIntent, launchID, proof string, includeWorkspace bool, choice string) (Request, error) {
 	body := map[string]any{"schema_version": 1, "conversation_ref": conversation}
 	if includeWorkspace {
 		ref, err := workspaceReference()
@@ -139,6 +139,9 @@ func joinRequest(conversation string, scope *JoinScope, fromIntent, launchID, pr
 	}
 	if fromIntent != "" {
 		body["from_intent"] = fromIntent
+	}
+	if choice != "" {
+		body["choice"] = choice
 	}
 	if launchID != "" {
 		body["launch_id"], body["launch_proof"] = launchID, proof
@@ -348,7 +351,49 @@ func (c *Client) Acknowledge(
 	return c.executeWrite(ctx, w)
 }
 
-type statusSession struct{ ID, State string }
+type statusSession struct {
+	ID, State  string
+	Retirement *struct{ Cause string }
+}
+
+// sessionRetired reports the bus's tagged refusal of a session that cannot
+// resume: not_member with reason session_retired (A-6). Its next step is the
+// enrol command, so it is never treated as a stale join.
+func sessionRetired(code contract.Code, data json.RawMessage) bool {
+	var tagged struct{ Reason string }
+	return code == contract.CodeNotMember && json.Unmarshal(data, &tagged) == nil && tagged.Reason == "session_retired"
+}
+
+// savedSession reports whether the default profile holds a session for the
+// conversation. A join from one is a continuity join: the bus takes project,
+// role and workspace from the session, so the printed join command works from
+// any directory.
+func savedSession(conversation []string) bool {
+	if len(conversation) == 0 {
+		return false
+	}
+	local, err := DefaultLocal()
+	if err != nil {
+		return false
+	}
+	st, err := local.loadBearers()
+	if err != nil {
+		return false
+	}
+	_, saved := st.sessionFor(conversation[0])
+	return saved
+}
+
+// dropRetired clears, on the session_retired refusal, only the entry that sent
+// the request, so the next command cannot send the retired credential again
+// and a newer binding survives a delayed reply.
+func (run *writeRun) dropRetired(reply Reply) bool {
+	retired := sessionRetired(reply.Code, reply.Data)
+	if retired {
+		_ = run.client.local.dropSession(run.store.tuple(), run.session)
+	}
+	return retired
+}
 
 func probeSession(
 	ctx context.Context,
@@ -371,12 +416,20 @@ func probeSession(
 
 func (run *writeRun) dispatch(ctx context.Context, replay bool) (Reply, bool) {
 	if run.cmd.operation == "identity.renew" {
+		send := func() (Reply, bool) { return run.transmit(ctx, run.bearer) }
 		if replay {
-			return run.replayRenewal(ctx)
+			send = func() (Reply, bool) { return run.replayRenewal(ctx) }
 		}
-		return run.transmit(ctx, run.bearer)
+		reply, sent := send()
+		run.dropRetired(reply)
+		return reply, sent
 	}
 	reply, sent := run.transmit(ctx, run.bearer)
+	if run.dropRetired(reply) {
+		// Before every join fallback: the reply goes back unchanged and nothing
+		// is sent again with the base bearer.
+		return reply, sent
+	}
 	if run.continuity {
 		return run.verifiedRotation(run.verifyAttachIntent(ctx, reply)), sent
 	}
@@ -423,7 +476,26 @@ func (run *writeRun) dispatch(ctx context.Context, replay bool) (Reply, bool) {
 		return reply, sent
 	}
 	run.session = sessionEntry{}
+	if err := run.firstJoinBody(); err != nil {
+		return reply, sent
+	}
 	return run.transmit(ctx, run.bearer)
+}
+
+// firstJoinBody turns the saved session's join, which omits the workspace,
+// into the first join the fallback sends: it restores the workspace default
+// and journals the new body, so a replay sends what was sent.
+func (run *writeRun) firstJoinBody() error {
+	var body map[string]json.RawMessage
+	if err := json.Unmarshal(run.attempt.Intent.Body, &body); err != nil || body["workspace_ref"] != nil || body["launch_id"] != nil {
+		return err
+	}
+	ref, err := workspaceReference()
+	if err != nil {
+		return err
+	}
+	body["workspace_ref"] = jsonValue(ref)
+	return run.recordIntent(body)
 }
 
 func (run *writeRun) staleJoin(ctx context.Context, reply Reply) bool {

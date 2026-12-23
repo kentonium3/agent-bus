@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -74,25 +75,86 @@ func TestAgentInstructionClaudeAnswersOnlyNewestConfirmPrompt(t *testing.T) {
 	}
 }
 
-// Risk guarded: a wait command without --conversation selects the operator's
-// credential and lists every project. Every wait or report command the skill
-// names, fenced or inline, must carry the session's conversation.
-func TestAgentInstructionWaitCommandsAreSessionScoped(t *testing.T) {
-	doc, err := os.ReadFile("../install/skills/agent-bus/shared.md")
-	if err != nil {
-		t.Fatal(err)
+// Risk guarded: the skill text states a rule the bus decides, such as the
+// away hold (72 hours), the resume window (7 days) or a condition for resuming
+// with no duration ("only if the role slot is free"), so an agent acts on its
+// own copy of the rule instead of the command the bus returns (C-004, NFR-001;
+// seat-lifecycle-resume D-6).
+func TestAgentInstructionsNameNoAwayRule(t *testing.T) {
+	rule := regexp.MustCompile(`(?i)\b\d+\s*-?\s*(h|hrs?|hours?|d|days?)\b|\b(seventy-two|seven)\s+(hours?|days?)\b|AwayHold|ResumeWindow|away[ _]hold|resume[ _]window|held_until|retire_deadline|returned_at` +
+		// A condition on resuming or enrolling, or the facts the bus judges it by.
+		`|\b(resum|rejoin|enrol)\w*\b[^.]*\b(only (if|when|while)|unless|provided|as long as)\b|\b(role'?s? slot|slot (is|are) (free|taken)|conversation (is|are) (free|taken))\b`)
+	// The check itself must catch a decision stated without a duration
+	// (WP10 review round 1, Codex 5).
+	for _, line := range []string{"Resume only if the role slot and conversation are free.", "You can rejoin unless the window has passed."} {
+		if !rule.MatchString(line) {
+			t.Errorf("the rule check accepts %q", line)
+		}
 	}
-	text, checked := string(doc), 0
-	for _, verb := range []string{"wait list", "wait declare", "wait renew", "wait clear", "event report"} {
-		for _, after := range strings.Split(text, verb)[1:] {
-			checked++
-			if !strings.HasPrefix(after, " --conversation <C>") {
-				t.Errorf("shared.md names %q without --conversation <C>: %q", verb, verb+after[:min(len(after), 40)])
+	callerDeadline := regexp.MustCompile("\\+[0-9]+[mh]\\b")
+	paths, err := filepath.Glob("../install/skills/agent-bus/*.md")
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no skill sources: %v", err)
+	}
+	for _, path := range paths {
+		doc, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, line := range strings.Split(string(doc), "\n") {
+			// A wait's relative deadline (+2h) is the caller's own choice, not a rule the bus decides (D108).
+			line = callerDeadline.ReplaceAllString(line, "")
+			if match := rule.FindString(line); match != "" {
+				t.Errorf("%s:%d names a rule the bus decides (%q); point to the returned command instead", path, i+1, match)
 			}
 		}
 	}
-	if checked < 10 || !strings.Contains(text, "\nagent-bus wait list --conversation <C> --state all\n") {
-		t.Errorf("shared.md names %d wait commands, want at least 10, one of them the ended-wait list", checked)
+}
+
+// Risk guarded: a wait command without --conversation selects the operator's
+// credential and lists every project. Every wait or report command that a
+// skill file or the collaboration guide names, fenced or inline and in any
+// letter case or spacing, must carry the session's conversation. Only the
+// operator forms listed here are exempt, and each must still be in the guide.
+func TestAgentInstructionWaitCommandsAreSessionScoped(t *testing.T) {
+	const guide = "../../docs/collaboration.md"
+	operatorForms := []string{
+		"clears it (`agent-bus wait clear`)",                            // names the command for five actors, the operator among them; no arguments
+		"its renewals (`agent-bus wait renew`)",                         // names the command only; it cannot run without --wait
+		"`agent-bus wait list --kind operator` is the operator's queue", // the documented operator form
+	}
+	verbs := regexp.MustCompile(`(?i)\b(?:wait\s+(?:list|declare|renew|clear)|event\s+report)`)
+	for path, scope := range map[string]string{
+		"../install/skills/agent-bus/shared.md": " --conversation <C>",
+		"../install/skills/agent-bus/claude.md": " --conversation <C>",
+		"../install/skills/agent-bus/codex.md":  " --conversation <C>",
+		guide:                                   " --conversation C",
+	} {
+		doc, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text, name := string(doc), filepath.Base(path)
+		if path == guide {
+			for _, form := range operatorForms {
+				if strings.Count(text, form) != 1 {
+					t.Errorf("%s: want exactly one exempt operator form %q", name, form)
+				}
+				text = strings.Replace(text, form, "", 1)
+			}
+		}
+		found := verbs.FindAllStringIndex(text, -1)
+		for _, at := range found {
+			if after := text[at[1]:]; !strings.HasPrefix(after, scope) {
+				t.Errorf("%s names %q without%s: %q", name, text[at[0]:at[1]], scope, text[at[0]:at[1]]+after[:min(len(after), 40)])
+			}
+		}
+		if name == "shared.md" && (len(found) < 10 || !strings.Contains(text, "\nagent-bus wait list --conversation <C> --state all\n")) {
+			t.Errorf("shared.md names %d wait commands, want at least 10, one of them the ended-wait list", len(found))
+		}
+		if path == guide && len(found) < 2 {
+			t.Errorf("%s names %d session wait commands, want at least 2", name, len(found))
+		}
 	}
 }
 

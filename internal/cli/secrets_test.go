@@ -744,6 +744,151 @@ func TestAttachContinuityVerifiesBeforePromotion(t *testing.T) {
 	}
 }
 
+func TestCancelClearsOnlyTheCancelledCandidate(t *testing.T) {
+	// Risk (R2-4): a cancelled join's entries stay and block the next
+	// enrolment, or the cancel removes another candidate's entry, another
+	// conversation's, or an acknowledgement that has not finished. Risk
+	// (review 5): a delayed cancel erases a request made since for another
+	// role, or leaves the cancelled join's own request behind.
+	l := localFixture(t)
+	t.Setenv("HOME", t.TempDir())
+	conversation, other := wpConversation, "example-other"
+	menu, cancelled, newer := "j-"+strings.Repeat("0", 26), wpIntent, "j-"+strings.Repeat("9", 26)
+	entry := func(attempt, bearer string, ref, intent *string) pendingEntry {
+		return pendingEntry{Attempt: attempt, Kind: "session", ConversationRef: ref, Intent: intent, Bearer: bearer}
+	}
+	if err := l.updateBearers(func(st *bearerStore) error {
+		st.Origin, st.Hat, st.TrustRootSHA256 = "https://bus.example.test", "example", strings.Repeat("0", 64)
+		st.Pending = []pendingEntry{
+			entry("menu000", "example-first", &conversation, &menu),
+			entry("chosen0", "example-first", &conversation, &cancelled),
+			{Attempt: "ackkept", Kind: "session", ConversationRef: &conversation, Bearer: "example-first", Scope: &JoinScope{Project: "example-project", Role: "worker"}},
+			entry("newer00", "example-second", &conversation, &newer),
+			entry("other00", "example-third", &other, &newer),
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// The kept acknowledgement's attempt is unresolved, so no sweep removes it.
+	// Made owner-only as the client makes it: on Windows an os.MkdirAll
+	// directory inherits its parent's access list and is refused as unsafe.
+	if err := createDirectories(filepath.Dir(l.attemptFile("ackkept"))); err != nil {
+		t.Fatal(err)
+	}
+	if err := platform.WriteAtomic(l.attemptFile("ackkept"), []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []string{conversation, other} {
+		if err := l.writeEnrollRequest(ref, JoinScope{Role: "lead"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reply := func(id, state string) Reply {
+		return Reply{Data: jsonValue(map[string]any{"intent": map[string]any{"id": id, "state": state, "scope": JoinScope{Project: "example-project", Role: "worker"}}})}
+	}
+	remaining := func() []string {
+		st, err := l.loadBearers()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var attempts []string
+		for _, p := range st.Pending {
+			attempts = append(attempts, p.Attempt)
+		}
+		return attempts
+	}
+	cancel := func(r Reply) error {
+		st, err := l.loadBearers()
+		if err != nil {
+			return err
+		}
+		run := writeRun{client: NewClient(l, nil), attempt: attemptRecord{Ref: "cancel0", Operation: "session.cancel"}, store: st}
+		run.attempt.Intent.Body = jsonValue(map[string]string{"intent": cancelled})
+		over, _ := joinFacts(r)
+		_, err = run.dropCancelledJoin(r, over, "")
+		return err
+	}
+	// Not verified: a result that is not cancelled, or that names another intent.
+	for _, r := range []Reply{reply(cancelled, "available"), reply(newer, "cancelled")} {
+		if err := cancel(r); err != nil || len(remaining()) != 5 {
+			t.Fatal("an unverified cancel result changed the local store")
+		}
+	}
+	// An enrolment asked for lead after the worker join whose cancel is now verified.
+	if err := cancel(reply(cancelled, "cancelled")); err != nil {
+		t.Fatal(err)
+	}
+	if got := remaining(); !slices.Equal(got, []string{"menu000", "ackkept", "newer00", "other00"}) {
+		t.Fatalf("cancel must drop the cancelled intent's entry only, left %v", got)
+	}
+	for _, ref := range []string{conversation, other} {
+		if got, err := l.readEnrollRequest(ref); err != nil || got != (JoinScope{Role: "lead"}) {
+			t.Fatalf("a cancel of a worker join removed the lead request remembered for %s", ref)
+		}
+	}
+	// The request is still the cancelled join's own: the verified cancel removes it.
+	if err := l.updateBearers(func(st *bearerStore) error {
+		st.Pending = append(st.Pending, entry("chosen0", "example-first", &conversation, &cancelled))
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.writeEnrollRequest(conversation, JoinScope{Role: "worker"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cancel(reply(cancelled, "cancelled")); err != nil {
+		t.Fatal(err)
+	}
+	// Its place is taken by a marker with no scope, so a later call that names no role asks.
+	if got, marked, err := l.loadEnrollRequest(conversation); err != nil || got != (JoinScope{}) || !marked {
+		t.Fatal("a verified cancel must replace its own remembered request with the marker")
+	}
+	if got, err := l.readEnrollRequest(other); err != nil || got != (JoinScope{Role: "lead"}) {
+		t.Fatal("cancel removed another conversation's remembered request")
+	}
+}
+
+func TestRememberedRequestWaitsForTheBearerStoreLock(t *testing.T) {
+	// Risk (review 5b): cancel cleanup has read the remembered request and
+	// is about to remove it when an enrolment replaces it; the newer request
+	// is deleted. Both must take the bearer-store lock.
+	l := localFixture(t)
+	t.Setenv("HOME", t.TempDir())
+	if err := l.updateBearers(func(st *bearerStore) error {
+		st.Origin, st.Hat, st.TrustRootSHA256 = "https://bus.example.test", "example", strings.Repeat("0", 64)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	held, release, done := make(chan struct{}), make(chan struct{}), make(chan error, 2)
+	go func() {
+		done <- l.withBearersLocked(func(*bearerStore) (bool, error) {
+			close(held)
+			<-release
+			return false, nil
+		})
+	}()
+	<-held
+	saved := make(chan error, 1)
+	go func() {
+		_, err := l.saveEnrollRequest(wpConversation, JoinScope{}, JoinScope{Role: "lead"}, JoinScope{Role: "lead"})
+		saved <- err
+	}()
+	select {
+	case <-saved:
+		t.Fatal("the remembered request was replaced while the bearer store was locked")
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(release)
+	if err := errors.Join(<-done, <-saved); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, err := l.selectEnrollRequest(wpConversation); err != nil || got != (JoinScope{Role: "lead"}) {
+		t.Fatalf("the request was not saved once the lock was free: %v, %v", got, err)
+	}
+}
+
 // Risk (agent-bus#285): a late reply about an expired join deletes the
 // credential that a newer join of the same conversation uses, so the newer
 // join can't be acknowledged from this client.
@@ -935,5 +1080,73 @@ func TestEnrollAdvanceRestartsAfterLostChoiceExpires(t *testing.T) {
 	data := advance(map[string]string{"project": "project", "role": "worker"})
 	if data.Boundary != "approval" || data.Intent == nil || data.Intent.ID != restarted || polls != 1 || !reused {
 		t.Fatalf("the restart did not start a new join with the kept credential: boundary %s after %d polls, credential reused %t", data.Boundary, polls, reused)
+	}
+}
+
+// Risk (agent-bus#273, D117): once the join's own pending entry is gone,
+// enrolment no longer recognizes the only record that recovers a first join's
+// session. A record with a mark of an earlier session stays the operator's (D111).
+func TestFirstJoinRecordIsRecognizedWithoutItsJoinEntry(t *testing.T) {
+	scope := &JoinScope{Project: "project", Role: "worker"}
+	for _, tc := range []struct {
+		name   string
+		change func(*Local, attemptRecord) error
+		replay bool
+	}{
+		{"the join's entry is gone", func(l *Local, _ attemptRecord) error {
+			return l.mutateBearers(func(st *bearerStore) (bool, error) {
+				st.Pending = slices.DeleteFunc(st.Pending, func(p pendingEntry) bool { return p.Intent != nil })
+				return true, nil
+			})
+		}, true},
+		{"proof file of an earlier session", func(l *Local, a attemptRecord) error {
+			return l.savePredecessor(a.Ref, wpSession)
+		}, false},
+		{"entry that replaces a session", func(l *Local, _ attemptRecord) error {
+			return l.mutateBearers(func(st *bearerStore) (bool, error) {
+				for i := range st.Pending {
+					if st.Pending[i].Intent != nil {
+						st.Pending[i].ReplacesSession = &wpSession
+					}
+				}
+				return true, nil
+			})
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			acks := 0
+			f := wpFake(t, func(r *http.Request) (int, []byte) {
+				switch r.URL.Path {
+				case "/v1/wake/status":
+					return 200, wpOK("wake.status", map[string]any{"sessions": []any{}})
+				case "/v1/governance/acknowledge":
+					if acks++; acks == 1 {
+						return 0, nil
+					}
+					return 200, wpOK("governance.acknowledge", wpAckResult(wpSessionView(wpSession, "idle")))
+				}
+				return 200, wpOK("session.join", wpJoinResult("awaiting_approval", scope, nil, nil))
+			})
+			previous := readDial
+			readDial = writeDial
+			t.Cleanup(func() { readDial = previous })
+			wpSetBase(t, f.local, false)
+			if exit, _, _ := wpMain(t, "", "session", "join", "--conversation", wpConversation, "--project", "project", "--role", "worker"); exit != 0 {
+				t.Fatalf("join returned exit %d", exit)
+			}
+			exit, raw, _ := wpMain(t, "", "governance", "acknowledge", "--conversation", wpConversation, "--intent", wpIntent, "--digest", strings.Repeat("a", 64))
+			if exit != 3 {
+				t.Fatalf("the acknowledgement was not left uncertain: exit %d", exit)
+			}
+			if err := tc.change(f.local, wpAttempt(t, f.local, raw)); err != nil {
+				t.Fatal(err)
+			}
+			_, err := NewClient(f.local, nil).EnrollAdvance(t.Context(), map[string]string{"conversation": wpConversation}, nil)
+			state, readErr := f.local.ReadConversation(wpConversation)
+			if replayed := acks == 2; err != nil || readErr != nil || replayed != tc.replay || (state.Session == wpSession) != tc.replay {
+				t.Fatalf("enrolment replayed the record: %t, want %t; session saved: %t; errors %v, %v",
+					replayed, tc.replay, state.Session != "", err, readErr)
+			}
+		})
 	}
 }

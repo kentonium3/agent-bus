@@ -14,8 +14,12 @@ import (
 )
 
 // Members.LiveInRole returns the live sessions without issuing role refusals.
+// EffectiveSession judges another session as it stands at now and never
+// changes it (D109). ReturnedAt is a holder's last in-place return from away.
 type Members interface {
 	Session(tx *storage.Tx, id string) (core.SessionView, bool, error)
+	EffectiveSession(tx *storage.Tx, id string, now time.Time) (core.SessionView, bool, error)
+	ReturnedAt(tx *storage.Tx, id string) (time.Time, bool, error)
 	CurrentLead(tx *storage.Tx, sessionID, project string, at time.Time) (bool, error)
 	LiveInRole(tx *storage.Tx, project, role string) ([]string, error)
 	LiveInProject(tx *storage.Tx, project string) ([]string, error)
@@ -74,8 +78,9 @@ type Deps struct {
 	Commitments   Commitments
 	Waits         Waits
 	Notifier      *Notifier
-	// AcknowledgementStale reports a stale acknowledgement (D99 warning on capacity.request).
-	AcknowledgementStale func(tx *storage.Tx, session string) (bool, error)
+	// AcknowledgementStale returns the inspect command of each stale scope, project
+	// first (D99 warning on capacity.request, one per scope by D107).
+	AcknowledgementStale func(tx *storage.Tx, session string) ([]string, error)
 }
 
 type Service struct {
@@ -132,13 +137,13 @@ func (s *Service) RequestEnded(tx *storage.Tx, request, session string) (ended b
 }
 
 // Holder resolves a session's obligation or, for an operator, the single leased open obligation.
-func (s *Service) Holder(tx *storage.Tx, request, session string) (delivery, seat string, leasedOpen bool, err error) {
+func (s *Service) Holder(tx *storage.Tx, request, session string) (delivery string, leasedOpen bool, err error) {
 	m, found, err := s.loadMessageByID(tx, request)
 	if err != nil {
-		return "", "", false, err
+		return "", false, err
 	}
 	if !found || m.Kind != "request" {
-		return "", "", false, contract.Refuse(contract.CodeNotFound)
+		return "", false, contract.Refuse(contract.CodeNotFound)
 	}
 	if session == "" {
 		err := s.scanObligations(tx, []any{request}, func(o obligationRecord) error {
@@ -156,31 +161,31 @@ func (s *Service) Holder(tx *storage.Tx, request, session string) (delivery, sea
 			return nil
 		})
 		if err != nil {
-			return "", "", false, err
+			return "", false, err
 		}
 		if delivery == "" {
-			return "", "", false, contract.Refuse(contract.CodeStateConflict)
+			return "", false, contract.Refuse(contract.CodeStateConflict)
 		}
 	}
 	member, found, err := s.deps.Members.Session(tx, session)
 	if err != nil {
-		return "", "", false, err
+		return "", false, err
 	}
 	if !found || m.Conversation != member.Project {
-		return "", "", false, contract.Refuse(contract.CodeNotFound)
+		return "", false, contract.Refuse(contract.CodeNotFound)
 	}
 	if delivery != "" {
-		return delivery, waitSeat(member), true, nil
+		return delivery, true, nil
 	}
 	o, found, err := s.loadObligation(tx, request, session)
 	if err != nil {
-		return "", "", false, err
+		return "", false, err
 	}
 	if !found {
-		return "", "", false, contract.Refuse(contract.CodeForbidden).WithData(data{"capability": "owner"})
+		return "", false, contract.Refuse(contract.CodeForbidden).WithData(data{"capability": "owner"})
 	}
 	d, err := s.obligationDelivery(tx, o)
-	return o.Delivery, waitSeat(member), o.State == "open" && d.Consumption == "leased" && heldBy(d, session), err
+	return o.Delivery, o.State == "open" && d.Consumption == "leased" && heldBy(d, session), err
 }
 
 func waitSeat(member core.SessionView) string {

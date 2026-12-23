@@ -67,3 +67,11 @@ func TestFormat2ProbeRejectsCurrentBinary(t *testing.T) {
 		t.Fatalf("unexpected secondary probe result: %v", err)
 	}
 }
+
+// Risk: a format_4 step runs against a binary that is not the pinned format-4 reader.
+func TestFormat4ProbeRejectsOtherFormat(t *testing.T) {
+	if _, err := probeHistorical(t.Context(), fakeCLI, format4Selector, 4); err == nil ||
+		!strings.Contains(err.Error(), "format_4 probe: expected store format 4, observed 3") {
+		t.Fatalf("unexpected format-4 probe result: %v", err)
+	}
+}

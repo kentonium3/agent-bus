@@ -226,6 +226,15 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 		if body["intent"] == nil {
 			return false, nil
 		}
+		// Every acknowledgement of a join passes the guard of the last named
+		// scope (D107), whichever surface printed its command.
+		for _, p := range run.store.Pending {
+			if intent := fieldString(body, "intent"); p.Scope != nil && sameString(p.Intent, &intent) && sameString(p.ConversationRef, &w.Request.Conversation) {
+				if _, err := run.client.local.NamedRoleConflict(w.Request.Conversation, *p.Scope); err != nil {
+					return false, err
+				}
+			}
+		}
 		if nonce, ok := w.Options["channel-nonce"]; ok {
 			if !retryKey.Pattern.MatchString(nonce) {
 				return false, usage(run.cmd)
@@ -260,6 +269,12 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 				return false, contract.Refuse(contract.CodeNotMember)
 			}
 			fromIntent := optionalString(fieldString(body, "from_intent"))
+			// join-entry is enrolment's check that the join the bus named is ours
+			// (D117): the request names that join, and takes the credential of the
+			// entry with this attempt reference. That entry stays until the reply.
+			// The new one goes last, so that the next run starts from it, and
+			// learns its intent from the reply.
+			source := w.Options["join-entry"]
 			installed, _ := st.sessionFor(w.Request.Conversation)
 			for i, old := range st.Pending {
 				// The bus refuses the hash of a credential that is already the
@@ -272,6 +287,9 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 				if fromIntent != nil {
 					matchesJoin = old.matchesJoin(p.ConversationRef, fromIntent, p.ReplacesSession)
 				}
+				if source != "" {
+					matchesJoin = old.Attempt == source && old.matchesJoin(p.ConversationRef, old.Intent, p.ReplacesSession)
+				}
 				if matchesJoin && (attachIntent == "" || sameString(old.Intent, &attachIntent)) {
 					p.Bearer, p.Intent = old.Bearer, old.Intent
 					newScope := p.Scope != nil && !sameScope(old.Scope, p.Scope)
@@ -280,7 +298,9 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 					}
 					// A scoped selection starts a new candidate. Keep the old
 					// menu entry available until the selection has committed.
-					if !newScope {
+					if source != "" {
+						p.Intent = nil
+					} else if !newScope {
 						position = i + 1
 						// An unresolved attempt still needs its own reference.
 						if l.attemptGone(old.Attempt) {
@@ -290,6 +310,10 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 					}
 					break
 				}
+			}
+			if source != "" && p.Bearer == bearer {
+				// The entry went after enrolment chose it. A new credential is never sent for the check.
+				return false, errAttemptGone
 			}
 			if attachIntent != "" && !sameString(p.Intent, &attachIntent) {
 				return false, contract.Refuse(contract.CodeNotMember)
@@ -343,6 +367,15 @@ func (run *writeRun) retainAcknowledgement() error {
 		return nil
 	}
 	intent := fieldString(body, "intent")
+	// A replay passes the guard of the last named scope too (D107): it can
+	// have been named after the acknowledgement was saved.
+	for _, p := range run.store.Pending {
+		if p.Scope != nil && a.Scope.Conversation != nil && sameString(p.ConversationRef, a.Scope.Conversation) && (p.Attempt == a.Ref || sameString(p.Intent, &intent)) {
+			if _, err := run.client.local.NamedRoleConflict(*a.Scope.Conversation, *p.Scope); err != nil {
+				return err
+			}
+		}
+	}
 	return run.client.local.withBearersLocked(func(st *bearerStore) (bool, error) {
 		if st.pending(a.Ref) != nil {
 			return false, nil
@@ -377,57 +410,153 @@ type membershipView struct {
 	Session *core.SessionView
 }
 
-func (run *writeRun) dropCancelledJoin(reply Reply) error {
-	a := &run.attempt
-	if (reply.Code != contract.CodeStateConflict && reply.Code != contract.CodeChoiceRequired) || a.Scope.Conversation == nil ||
-		(a.Operation != "session.join" && (a.Operation != "governance.acknowledge" || a.Scope.Session != nil)) {
-		return nil
+// dropCancelledJoin cleans up after a reply that says which joins are over
+// (D117): first the unfinished acknowledgements of those joins, each with its
+// copy, then the conversation's other pending entries in one store change. It
+// reports whether the caller's own record went, as an unfinished
+// acknowledgement of a join that is over. settle takes the store lock itself,
+// so no record is removed inside the store change.
+func (run *writeRun) dropCancelledJoin(reply Reply, over core.IntentView, open string) (settled bool, err error) {
+	a, l := &run.attempt, run.client.local
+	if over.ID == "" && open == "" || a.Operation == "session.cancel" && over.ID != ackIntent(*a) {
+		return false, nil
 	}
-	var result membershipView
-	if json.Unmarshal(reply.Data, &result) != nil || (result.Intent.State != "cancelled" && result.Intent.State != "expired") {
-		return nil
+	st, err := l.loadBearers()
+	if err != nil {
+		return false, err
 	}
-	dropped := false
-	err := run.client.local.mutateBearers(func(st *bearerStore) (bool, error) {
-		p := st.pending(a.Ref)
-		if p == nil {
-			return false, nil
+	// The join's credential is the one in the caller's own entry. session.cancel
+	// has neither an entry nor a conversation, so both come from the entry or
+	// the record that named the intent before the request was sent.
+	conversation, own := a.Scope.Conversation, st.pending(a.Ref)
+	if a.Operation == "session.cancel" {
+		if own = l.joinEntry(&run.store, over.ID); own != nil {
+			conversation = own.ConversationRef
 		}
-		bearer := p.Bearer
+	}
+	if conversation == nil {
+		return false, nil
+	}
+	gone := func(intent string) bool { return over.ID != "" && intent == over.ID || open != "" && intent != open }
+	run.client.dropAcknowledgements(&run.store, *conversation, a.Ref, gone)
+	if a.Operation == "governance.acknowledge" && a.Scope.Session == nil && gone(ackIntent(*a)) {
+		if _, firstJoin := run.client.acknowledgementOwner(*a); firstJoin {
+			if err := l.settle(a.Ref, true); err != nil {
+				return false, err
+			}
+			settled = true
+		}
+	}
+	if own == nil || over.State != "cancelled" && over.State != "expired" {
+		return settled, nil
+	}
+	bearer, dropped := own.Bearer, false
+	// The bus refuses the credential that a join sent by naming a cancelled
+	// join without choices. With choices it names only the newest join, which
+	// says nothing about that credential. A session's credential never gets
+	// this refusal, so an unfinished acknowledgement whose copy holds the dead
+	// credential recovers nothing, and goes too: the record first (D117).
+	var data map[string]json.RawMessage
+	_ = json.Unmarshal(reply.Data, &data)
+	dead := over.State == "cancelled" && a.Operation == "session.join" && data["choices"] == nil
+	if dead {
+		held := bearerStore{Pending: slices.DeleteFunc(slices.Clone(run.store.Pending), func(p pendingEntry) bool { return p.Bearer != bearer })}
+		run.client.dropAcknowledgements(&held, *conversation, a.Ref, func(string) bool { return true })
+	}
+	err = l.mutateBearers(func(st *bearerStore) (bool, error) {
 		sameCandidate := func(old pendingEntry) bool {
-			return old.Kind == "session" && old.Bearer == bearer && sameString(old.ConversationRef, a.Scope.Conversation)
+			return old.Kind == "session" && old.Bearer == bearer && sameString(old.ConversationRef, conversation)
 		}
-		if result.Intent.State == "expired" {
+		if over.State == "expired" {
+			if a.Operation == "session.join" {
+				st.dropPending(a.Ref)
+			}
 			// Cancelled ends the credential; expired ends only the intents. The
 			// bus names an expired intent only when it is the conversation's
 			// newest, so an intent stored before this request was sent is over.
 			// An intent stored later belongs to another command and stays.
-			dropped = st.dropPending(a.Ref)
 			for i, old := range st.Pending {
 				before := run.store.pending(old.Attempt)
 				if sameCandidate(old) && old.Intent != nil && before != nil && sameString(before.Intent, old.Intent) {
 					st.Pending[i].Intent = nil
 				}
 			}
-			run.client.local.sweepPending(st)
+			l.sweepPending(st)
+			dropped = true
 			return true, nil
 		}
-		dropped = slices.ContainsFunc(st.Pending, func(old pendingEntry) bool {
-			return sameCandidate(old) && sameString(old.Intent, &result.Intent.ID)
-		})
+		dropped = a.Operation == "session.cancel" || dead ||
+			slices.ContainsFunc(st.Pending, func(old pendingEntry) bool {
+				return sameCandidate(old) && sameString(old.Intent, &over.ID)
+			})
 		if dropped {
-			st.dropPending(a.Ref)
-			st.Pending = slices.DeleteFunc(st.Pending, sameCandidate)
+			// A copy stays for as long as its record does. Another command's entry
+			// goes only as it was before the request was sent (D117) and, unless a
+			// refused join showed the credential dead, if it names the cancelled join.
+			st.Pending = slices.DeleteFunc(st.Pending, func(old pendingEntry) bool {
+				before := run.store.pending(old.Attempt)
+				return sameCandidate(old) && !l.copyKept(old) && (old.Attempt == a.Ref || before != nil && sameString(before.Intent, old.Intent) &&
+					(a.Operation == "session.join" || sameString(old.Intent, &over.ID)))
+			})
+			// Later calls that name no role ask for one (D107).
+			l.forgetCancelledRequest(*conversation, over.Scope)
 		}
 		return dropped, nil
 	})
-	if err == nil && dropped && run.stderr != nil {
-		_, _ = io.WriteString(run.stderr, "agent-bus: the join ended (cancelled or expired). Run agent-bus session join --conversation "+*a.Scope.Conversation+" to start a new join.\n")
+	if err == nil && dropped && run.stderr != nil && a.Operation != "session.cancel" {
+		_, _ = io.WriteString(run.stderr, "agent-bus: the join ended (cancelled or expired). Run agent-bus session join --conversation "+*conversation+" to start a new join.\n")
 	}
-	return err
+	return settled, err
 }
 
-func (run *writeRun) promote(reply Reply) error {
+// forgetCancelledRequest needs the bearer-store lock. When the cancelled
+// join had a scope and the conversation's remembered request names no other
+// project or role, a marker with no scope takes the request's place, also
+// when there was none: later calls that name no role ask for one. A cancelled menu has no scope and
+// clears nothing. A failure here does not undo the cancel.
+func (l *Local) forgetCancelledRequest(conversation string, cancelled *JoinScope) {
+	remembered, err := l.readEnrollRequest(conversation)
+	if err != nil {
+		_ = l.removeEnrollRequest(conversation)
+	} else if cancelled != nil && !scopeConflict(remembered, cancelled) {
+		_ = l.writeEnrollRequest(conversation, JoinScope{})
+	}
+}
+
+// unansweredJoin returns the scope of the newest first join in the requested
+// scope that has no reply yet, or nil: the bus may have opened it (D117).
+func (l *Local) unansweredJoin(conversation string, requested JoinScope) (scope *JoinScope) {
+	st, _ := l.loadBearers()
+	newest := ""
+	for _, p := range st.Pending {
+		if p.Intent == nil && p.Scope != nil && !scopeConflict(requested, p.Scope) && p.matchesJoin(&conversation, nil, nil) {
+			if a, err := l.readAttempt(p.Attempt); err == nil && a.Operation == "session.join" && a.Created >= newest {
+				scope, newest = p.Scope, a.Created
+			}
+		}
+	}
+	return scope
+}
+
+// keptAcknowledgementOnly reports whether the conversation's pending entries
+// are all acknowledgements kept for recovery. Such an entry keeps the scope of
+// its join and no intent ID; it is not a join in flight.
+func (l *Local) keptAcknowledgementOnly(conversation string) bool {
+	st, err := l.loadBearers()
+	kept := false
+	for _, p := range st.Pending {
+		if p.Kind == "session" && sameString(p.ConversationRef, &conversation) {
+			a, err := l.readAttempt(p.Attempt)
+			if p.Intent != nil || err != nil || a.Operation != "governance.acknowledge" {
+				return false
+			}
+			kept = true
+		}
+	}
+	return err == nil && kept
+}
+
+func (run *writeRun) promote(reply Reply, open string) error {
 	a, l := &run.attempt, run.client.local
 	invalid := contract.Refuse(contract.CodeResponseInvalid)
 	var body map[string]json.RawMessage
@@ -437,6 +566,10 @@ func (run *writeRun) promote(reply Reply) error {
 	switch a.Operation {
 	case "identity.renew":
 		return run.promoteRenewal(matches)
+	case "session.leave":
+		if a.Scope.Conversation != nil {
+			return l.clearEnrollRequest(*a.Scope.Conversation)
+		}
 	case "identity.issue":
 		st, err := l.loadBearers()
 		if err != nil {
@@ -550,6 +683,19 @@ func (run *writeRun) promote(reply Reply) error {
 					return false, invalid
 				}
 				p.Intent, p.Scope = &result.Intent.ID, result.Intent.Scope
+				if open != "" {
+					// The bus says now that this join is open, so every other first
+					// join of the conversation is over (D117). An entry of one goes if
+					// it named that join before the request was sent and no record
+					// needs it. An entry that replaces a session is a mark of an
+					// earlier session and stays (D111). A saved reply or a refusal
+					// never gets here.
+					st.Pending = slices.DeleteFunc(st.Pending, func(old pendingEntry) bool {
+						before := run.store.pending(old.Attempt)
+						return old.matchesJoin(&conversation, old.Intent, nil) && old.Intent != nil &&
+							*old.Intent != open && before != nil && sameString(before.Intent, old.Intent) && l.attemptGone(old.Attempt)
+					})
+				}
 				return true, nil
 			}
 			ack := a.Operation == "governance.acknowledge"
@@ -593,6 +739,9 @@ func (run *writeRun) promote(reply Reply) error {
 		if err == nil {
 			if result.Session != nil {
 				published("session_entry")
+				// A session exists, so the remembered request has done its work.
+				// A failed removal does not undo the join: enrolment retries it.
+				_ = l.clearEnrollRequest(conversation)
 			}
 			published("promoted")
 		}

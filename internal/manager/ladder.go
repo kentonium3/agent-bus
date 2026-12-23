@@ -323,37 +323,45 @@ func asRule(tx *storage.Tx, rule string, write func() error) error {
 	return write()
 }
 
-// publishRetained delivers each active commitment's retained lead alert of the
-// current stage, after the request-rule path (research F-11). A record holds
-// one lead alert at a time, so a superseded stage's alert is never sent.
-func (s *Service) publishRetained(tx *storage.Tx, prefix []any, at time.Time, recipient func(project string) (string, bool, error)) error {
+// retainedAlerts adds each active commitment's retained lead alert of the
+// current stage, and the retained lead_absent steps, to the waiting alerts. A
+// record holds one lead alert at a time, so a superseded stage's alert is
+// never sent.
+func (s *Service) retainedAlerts(tx *storage.Tx, prefix []any, at time.Time, recipient func(project string) (string, bool, error), items []waiting) ([]waiting, error) {
 	bucket := s.owned.In(tx)
-	current, err := scanCommitments(bucket, prefix, func(r commitmentRecord) bool {
-		l := r.Ladder
-		return r.State == "active" && (l.LeadAlert != nil && l.LeadAlert.Message == nil || l.Stage == "unresponsive" && l.Step != nil)
-	})
-	for _, r := range current {
-		lead, live := "", false
-		if err == nil {
-			lead, live, err = recipient(r.Project)
-		}
-		if err != nil || !live {
-			continue
-		}
-		if l := r.Ladder.LeadAlert; l != nil {
-			l.Message, err = s.ladderAlert(tx, r, l.Rule, "lead", lead, at)
-			if err == nil {
-				err = asRule(tx, l.Rule, func() error { return bucket.PutRecord(commitmentsFamily, []any{r.Project, r.ID}, r) })
+	err := bucket.Scan(commitmentsFamily, prefix, func(_ []any, raw []byte) error {
+		var r commitmentRecord
+		err := json.Unmarshal(raw, &r)
+		if l := r.Ladder; err == nil && r.State == "active" && (l.LeadAlert != nil && l.LeadAlert.Message == nil || l.Stage == "unresponsive" && l.Step != nil) {
+			item := waiting{commitment: true, rule: core.RuleCommitmentUnresponsive, subject: r.ID, send: func() error {
+				lead, live, err := recipient(r.Project)
+				if err != nil || !live {
+					return err
+				}
+				if l.LeadAlert == nil {
+					event, err := s.ladderEvent(tx, r, core.RuleCommitmentUnresponsive, "lead", lead)
+					if err != nil {
+						return err
+					}
+					return s.deliverStep(tx, r.Project, *l.Step, lead, event, at)
+				}
+				if l.LeadAlert.Message, err = s.ladderAlert(tx, r, l.LeadAlert.Rule, "lead", lead, at); err != nil {
+					return err
+				}
+				return asRule(tx, l.LeadAlert.Rule, func() error { return bucket.PutRecord(commitmentsFamily, []any{r.Project, r.ID}, r) })
+			}}
+			if l.LeadAlert != nil {
+				item.rule = l.LeadAlert.Rule
 			}
-			continue
+			if l.EnteredAt != nil {
+				item.at = *l.EnteredAt
+			}
+			items = append(items, item)
 		}
-		var event core.AlertEvent
-		if event, err = s.ladderEvent(tx, r, core.RuleCommitmentUnresponsive, "lead", lead); err == nil {
-			err = s.deliverStep(tx, r.Project, *r.Ladder.Step, lead, event, at)
-		}
-	}
+		return err
+	})
 	if err == nil {
-		err = s.publishAbsentSteps(tx, prefix, at, recipient)
+		items, err = s.absentSteps(tx, prefix, at, recipient, items)
 	}
-	return err
+	return items, err
 }
