@@ -1,0 +1,21 @@
+{
+  "create_return_branch": "feat/ci-throughput",
+  "created_at": "2026-12-23T19:28:43.556007+00:00",
+  "flattened": false,
+  "friendly_name": "CI throughput",
+  "mid8": "01MAJ615",
+  "mission_base_sha": "bc94a76165e86d71a86b951233ce7d0f34875380",
+  "mission_branch": "kitty/mission-ci-throughput-01MAJ615",
+  "mission_id": "01MAJ615ZTGMR7WMJKR1SDDDAF",
+  "mission_number": null,
+  "mission_slug": "ci-throughput-01MAJ615",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "A full CI run takes about 90 minutes because one Windows job runs the slice-1 contract vectors one after another. This mission splits that gate into shards, skips work that a change cannot affect, and makes main and a nightly schedule run everything without being cancelled, so pull requests finish sooner and no test is lost.",
+  "purpose_tldr": "Shorten the wait for CI on pull requests while keeping the full test matrix on main and every night.",
+  "slug": "ci-throughput-01MAJ615",
+  "target_branch": "feat/ci-throughput",
+  "topology": "single_branch",
+  "topology_settled": false,
+  "topology_source": "default"
+}
