@@ -726,7 +726,10 @@ program shows no floor.
 **Session acknowledgements.** A session may acknowledge its own current
 digest without an intent, defaulting to `project` scope. Program
 acknowledgements use the separate scope `program:<id>`. A mismatched digest is
-`state_conflict`. A session whose project was removed or whose role is
+`state_conflict`. Its command is the read of the current instructions,
+`agent-bus governance inspect --conversation <C>`, with `--scope program:<id>`
+for a program scope. It never carries a digest: an agent is not handed a
+digest for instructions it has not read. A session whose project was removed or whose role is
 filtered out gets `forbidden` on both fresh and replayed program
 acknowledgements.
 An accepted session acknowledgement returns the scope, current digest,
@@ -959,7 +962,12 @@ The mint guards, in order:
 1. Intent state: `awaiting_approval` is `choice_required` with `data`
    `{"choices": <awaiting-approval choices>, "intent": <intent>}`; any state
    other than `awaiting_acknowledgement` is `state_conflict`.
-2. `digest` equals the digest presented; otherwise `state_conflict`.
+2. `digest` equals the digest presented; otherwise `state_conflict`. Its
+   command is the join read,
+   `agent-bus session join --conversation <C> --project <project> --role <role>`.
+   For a conversation started by a seat launch it is
+   `agent-bus seat status --seat <S>`, here and on the `choice_required` of
+   guard 4, because no command carries a launch proof.
 3. For a fresh mint, an unmapped intent moves to `choosing_workspace`,
    clears its presented digest and returns `choice_required` with the
    workspace choices. For a mapped intent whose current role needs approval,
@@ -3743,6 +3751,7 @@ The first two are in the slice-5 package; `governance convert` is here
 | `controller restore` | Resumes a pending restore without a new confirmation, and refuses another snapshot while one is pending (`state_conflict` with `pending: "restore"`). The confirmation digest binds the source snapshot, its settings digest if any, and the live store and settings, with absence stated. `backup` is absent when there was no live store |
 | A refusal because a role is full | Gains `limit`, `occupancy` and `source: "admin_settings"`, always the three together. They are required where the outcome shows a full role: a `governance.acknowledge` that returns its intent to the `available` menu, and a seat `choice_required` whose only choice is to wait. A `session.offer` for a full role is a `state_conflict` with the three; an offer of an intent that is no longer available keeps null data. A `governance.acknowledge` for a seat launch that finds no room is a `state_conflict` with the three, and the seat keeps the launch. A repository choice and a stale restart pin carry none. Exception: the resume of a rule-retired session keeps `not_member` with reason `session_retired` and no comparison, on `session.join` and on the slice-4 seat start |
 | A seat launch redeemed when the role is full, normally after its deadline (`session.join`) | `state_conflict` with `reason: "role_full"`, `seat`, the three members above and the command `agent-bus seat status --seat <S>`, where `<S>` is `data.seat`. A role that has left the policy counts as full, so `occupancy` can be 0. Nothing changes, so the same launch can be redeemed once a slot is free. No other operation sends this reason |
+| A redeemed hosted launch that reads its join again (`session.join`) | The launch may join again with the proof its redemption returned and `from_intent`, without an attach handle. The reply is the same pending intent as it is now, with the current policy and no proof. It is a read: it can't create an intent or widen one, binds no seat, replaces no credential and is not compared with the role limit; the acknowledgement of what it shows is. `from_intent` must name the conversation's pending intent of this launch, with the same bearer hash and, for a new conversation, the same base; a resume is read by the session being resumed. A proof alone is still refused: `state_conflict` with pointer `/attach_handle`, reason `missing` |
 
 A session that already holds a role keeps it when the limit is lowered; only
 an admission that adds a holder is compared with the limit. While a role owns

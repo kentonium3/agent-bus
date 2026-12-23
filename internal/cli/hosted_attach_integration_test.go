@@ -545,10 +545,17 @@ func TestHostedAttachReadsChangedInstructionsOnce(t *testing.T) {
 		code   contract.Code
 		twice  bool
 		finish int
+		resume bool
+		unread bool
 	}{
-		{"old digest", contract.CodeChoiceRequired, false, 6},
-		{"replaced digest", contract.CodeStateConflict, false, 6},
-		{"second change", contract.CodeStateConflict, true, 4},
+		{"old digest", contract.CodeChoiceRequired, false, 6, false, false},
+		{"replaced digest", contract.CodeStateConflict, false, 6, false, false},
+		{"second change", contract.CodeStateConflict, true, 4, false, false},
+		// A resume's read goes out with the retained session's bearer. What
+		// the client does with the acknowledgement of a pending resume is
+		// not this test's: it stops at that request.
+		{"pending resume", contract.CodeChoiceRequired, false, 4, true, false},
+		{"read refused", contract.CodeStateConflict, true, 3, false, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			handle, proof, challenge := strings.Repeat("H", 43), strings.Repeat("P", 43), strings.Repeat("C", 43)
@@ -560,8 +567,17 @@ func TestHostedAttachReadsChangedInstructionsOnce(t *testing.T) {
 				}
 				return 409, contract.RefusalEnvelope("governance.acknowledge", refusal)
 			}
-			step, ready, hash := 0, false, ""
+			step, ready, hash, bearer := 0, false, "", "Bearer example-base"
+			if test.resume {
+				bearer = "Bearer example-retained"
+			}
 			f := wpFake(t, func(req *http.Request) (int, []byte) {
+				if req.URL.Path == "/v1/seat/status" {
+					return 200, wpOK("seat.status", map[string]any{"seat": map[string]any{"id": "example-seat", "backend": "hosted",
+						"provider": "codex", "state": "starting", "hold_epoch": 3, "reservation": map[string]any{"launch_id": evidenceLaunch,
+							"conversation_ref": wpConversation, "mode": "resume", "dispatch": "outstanding",
+							"join_deadline": contract.FormatTime(time.Now().Add(time.Minute))}}})
+				}
 				step++
 				body := wpBody(t, req)
 				if (body["launch_proof"] != nil) != (step == 3 || step == 5) || step > 1 && body["attach_handle"] != nil {
@@ -574,7 +590,10 @@ func TestHostedAttachReadsChangedInstructionsOnce(t *testing.T) {
 				case 2:
 					return refused()
 				case 3:
-					if req.URL.Path != "/v1/session/join" || req.Header.Get("Authorization") != "Bearer example-base" ||
+					if test.unread {
+						return 409, contract.RefusalEnvelope("session.join", contract.Refuse(contract.CodeStateConflict).WithCommand(status))
+					}
+					if req.URL.Path != "/v1/session/join" || req.Header.Get("Authorization") != bearer ||
 						fieldString(body, "launch_proof") != proof || fieldString(body, "launch_id") != evidenceLaunch ||
 						fieldString(body, "from_intent") != wpIntent || fieldString(body, "bearer_sha256") != hash || body["workspace_ref"] != nil {
 						t.Fatal("the second read did not name the pending intent with the saved proof and the same bearer")
@@ -611,11 +630,22 @@ func TestHostedAttachReadsChangedInstructionsOnce(t *testing.T) {
 				return 0, nil
 			})
 			wpSetBase(t, f.local, false)
+			if test.resume {
+				if err := f.local.mutateBearers(func(st *bearerStore) (bool, error) {
+					st.Sessions = []sessionEntry{{wpConversation, wpSession, "project", "worker", "example-retained", "example-seat"}}
+					return true, nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
 			original := readDial
 			readDial = writeDial
 			t.Cleanup(func() { readDial = original })
 			t.Setenv("T3CODE_THREAD_ID", thread)
 			exit, output := runHostedAttachForAudit(t, handle, nil)
+			if test.resume && step == test.finish {
+				return
+			}
 			if step != test.finish || ready == test.twice || (exit == 0) == test.twice {
 				t.Fatalf("exit %d after %d requests (ready %t): %s", exit, step, ready, output)
 			}

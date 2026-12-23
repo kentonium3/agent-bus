@@ -269,9 +269,13 @@ func (s *Service) acknowledgeSession(c *op.Call, body acknowledgeBody) (contract
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 	}
 	if body.Digest != digest {
-		// The refusal names the acknowledgement that is current (FR-020).
-		return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithCommand(
-			"agent-bus governance acknowledge --conversation " + r.ConversationRef + " --scope " + body.Scope + " --digest " + digest)
+		// The refusal names the read of what is current, never its digest: an
+		// agent is not handed a digest for instructions it has not read.
+		command := contract.InspectInstructionsCommand(r.ConversationRef)
+		if body.Scope != projectScope {
+			command += " --scope " + body.Scope
+		}
+		return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithCommand(command)
 	}
 	ack, err := s.putAcknowledgement(c.Tx, r.ID, body.Scope, digest, c.Now)
 	return contract.Result{Code: contract.CodeOK, Data: ack}, err

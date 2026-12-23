@@ -330,9 +330,10 @@ func changedDigestCommand(r intentRecord, seat seatRecord) string {
 }
 
 // hostedReRead reports a redeemed launch reading its own pending intent again
-// (FR-020). The proof that the redemption returned has been compared, and the
-// named intent must be the conversation's pending one with the same bearer and
-// base (joinLaunch). A proof alone never stands in for the attach handle.
+// (FR-020). joinLaunch has compared the proof that the redemption returned,
+// checked that the named intent is the conversation's pending one for this
+// launch with the same bearer and base, and, for a resume, that the caller is
+// the session being resumed. A proof alone never stands in for the handle.
 func hostedReRead(launch *seatLaunch, body joinBody) bool {
 	return body.FromIntent != "" && hostedAttachOpened != nil && hostedAttachOpened(launch)
 }

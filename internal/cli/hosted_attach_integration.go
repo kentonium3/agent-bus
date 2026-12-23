@@ -158,15 +158,15 @@ func hostedAttachMain(args []string, stdin io.Reader, stdout io.Writer) int {
 			if err != nil || reply.Code != contract.CodeStateConflict && reply.Code != contract.CodeChoiceRequired {
 				break
 			}
-			changed := &contract.Refusal{Code: reply.Code}
-			if strings.HasPrefix(reply.Command, "agent-bus seat status --seat ") {
-				changed.Command = reply.Command
-			}
+			changed := hostedChanged(reply)
 			if read == 1 {
 				return fail(changed)
 			}
-			reply, err = c.join(WithLaunch(ctx, launch), conversation, nil, joined.Intent.ID, firstAttachJoin)
-			if err := hostedAttachReply(reply, err); err != nil {
+			reply, err = c.join(WithLaunch(ctx, launch), conversation, nil, joined.Intent.ID, mode)
+			if err == nil && reply.Code != contract.CodeOK {
+				return fail(hostedChanged(reply))
+			}
+			if err != nil {
 				return fail(err)
 			}
 			var again hostedJoin
@@ -237,6 +237,17 @@ type hostedJoin struct {
 			Role    struct{ Role, Instructions string }
 		}
 	}
+}
+
+// hostedChanged keeps a refusal's code and, of its next step, only the seat's
+// status command. Everything else a reply carries is dropped: it can hold a
+// launch proof.
+func hostedChanged(reply Reply) *contract.Refusal {
+	refusal := &contract.Refusal{Code: reply.Code, RetryAfter: reply.RetryAfter}
+	if strings.HasPrefix(reply.Command, "agent-bus seat status --seat ") {
+		refusal.Command = reply.Command
+	}
+	return refusal
 }
 
 func (j hostedJoin) pending() bool {

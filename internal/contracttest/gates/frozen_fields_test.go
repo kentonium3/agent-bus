@@ -2014,6 +2014,11 @@ func applyFrozenAdminSettings(id string, vector map[string]any) {
 			[]any{"send", "respond", "assign", "roster", "remove", "reconcile", "observe"}, []any{"send", "example-unknown"})
 		replaceFrozenField(vector, 0, "/expect/body/data/pointer", "/export/roles/0/limit", "/export/roles/0/grants/1")
 	}
+	if id == "join-approval-gate" {
+		// A digest other than the one presented now names the join read.
+		replaceFrozenField(vector, 4, "/expect/body/next_step/command", nil,
+			"agent-bus session join --conversation example-conv-lead --project example-project --role lead")
+	}
 	if raw, ok := frozenAdminSettings[id]; ok {
 		decoder := json.NewDecoder(strings.NewReader(raw))
 		decoder.UseNumber()

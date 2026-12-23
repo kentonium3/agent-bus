@@ -76,7 +76,7 @@ func TestMarkStaleAndAcknowledge(t *testing.T) {
 	})
 	p := op.Principal{Kind: op.Session, SessionID: worker}
 	body := map[string]any{"schema_version": 1, "digest": exampleOtherHash}
-	refuseMembership(t, store, p, s.acknowledge, body, contract.CodeStateConflict, "", false)
+	refuseMembership(t, store, p, s.acknowledge, body, contract.CodeStateConflict, "agent-bus governance inspect --conversation example-conversation", false)
 	body["digest"] = exampleJoinHash
 	body["intent"] = exampleID('j', 1)
 	refuseMembership(t, store, p, s.acknowledge, body, contract.CodeForbidden, "", false)
@@ -413,8 +413,10 @@ func TestAwaySessionGetsNoFanOutOrNotice(t *testing.T) {
 
 // Risk (FR-020): a joined session acknowledges a digest that is no longer the
 // current one, in either order of the change and its read, and the refusal
-// names no command, so the session can't acknowledge what is current.
-func TestStaleDigestFromASessionNamesTheCurrentAcknowledgement(t *testing.T) {
+// names no command, so the session can't find what is current. The command
+// reads the instructions and never carries a digest: an agent must not be
+// handed a digest for instructions it has not read.
+func TestStaleDigestFromASessionNamesTheInstructionsRead(t *testing.T) {
 	s, store, base := joinStore(t)
 	worker := seedSession(t, s, store, 2, "idle", "worker", exampleTime.Add(time.Minute))
 	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
@@ -427,9 +429,9 @@ func TestStaleDigestFromASessionNamesTheCurrentAcknowledgement(t *testing.T) {
 	})
 	p := op.Principal{Kind: op.Session, SessionID: worker}
 	body := map[string]any{"schema_version": 1, "digest": exampleOtherHash}
-	current := "agent-bus governance acknowledge --conversation example-conversation --scope project --digest "
-	refuseMembership(t, store, p, s.acknowledge, body, contract.CodeStateConflict, current+exampleJoinHash, false)
+	const inspect = "agent-bus governance inspect --conversation example-conversation"
+	refuseMembership(t, store, p, s.acknowledge, body, contract.CodeStateConflict, inspect, false)
 	changeJoinDigest(s)
 	body["digest"] = exampleJoinHash
-	refuseMembership(t, store, p, s.acknowledge, body, contract.CodeStateConflict, current+exampleOtherHash, false)
+	refuseMembership(t, store, p, s.acknowledge, body, contract.CodeStateConflict, inspect, false)
 }

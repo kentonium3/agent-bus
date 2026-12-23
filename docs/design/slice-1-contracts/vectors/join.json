@@ -1057,7 +1057,7 @@
               "data": null,
               "next_step": {
                 "text": "Read the current state, decide, and send a new request.",
-                "command": null
+                "command": "agent-bus session join --conversation example-conv-lead --project example-project --role lead"
               },
               "warnings": [],
               "exclusions": []
