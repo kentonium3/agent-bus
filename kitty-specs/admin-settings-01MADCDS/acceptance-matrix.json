@@ -236,13 +236,13 @@
     },
     {
       "criterion_id": "FR-025",
-      "description": "Verify FR-025 is satisfied",
+      "description": "Local export converter",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "TestConvertExportDropsOnlyAdminSettings; TestConvertExportComparesDroppedValues; TestGovernanceConvertDispatch (checked/unchecked).",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-sonnet-5-6:reviewer-renata",
+      "verified_at": "2026-12-23T14:07:44.951031+00:00",
+      "notes": "Checked at f64b2c72 on Linux, 2026-12-23. Windows and macOS: GitHub CI."
     },
     {
       "criterion_id": "FR-026",
