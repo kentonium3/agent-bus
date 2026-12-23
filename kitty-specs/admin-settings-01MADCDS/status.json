@@ -484,7 +484,7 @@
     },
     "WP12": {
       "actor": "codex",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -501,6 +501,7 @@
         "Implemented by Claude Fable 5.2 at f97293c0. Full CI recipe run by the implementer. Red: 3 Go tests and join-approval-gate step 4 (expectations, with the lead), mission C's, WP13's three retimings."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/admin-settings-01MADCDS/tasks/WP12-hosted-attach-timers-and-reread/review-cycle-1.md",
         "reference": "review-cycle://admin-settings-01MADCDS/WP12-hosted-attach-timers-and-reread/review-cycle-1.md",
@@ -508,13 +509,13 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 1922931,
-      "shell_pid_created_at": "1798013177.17",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T061": "done",
-        "T062": "done",
-        "T063": "done",
-        "T064": "done"
+        "T061": "planned",
+        "T062": "planned",
+        "T063": "planned",
+        "T064": "planned"
       }
     },
     "WP13": {
