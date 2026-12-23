@@ -126,22 +126,11 @@ func hostedAttachMain(args []string, stdin io.Reader, stdout io.Writer) int {
 	if err := hostedAttachReply(reply, err); err != nil {
 		return fail(err)
 	}
-	var joined struct {
-		membershipView
-		Proof  string `json:"launch_proof"`
-		Policy struct {
-			Digest string
-			Policy struct {
-				Expiry  core.Expiry
-				Project string
-				Role    struct{ Role, Instructions string }
-			}
-		}
-	}
+	var joined hostedJoin
 	if json.Unmarshal(reply.Data, &joined) != nil {
 		return fail(contract.Refuse(contract.CodeResponseInvalid))
 	}
-	pending := joined.Intent.State == "awaiting_acknowledgement" && hexDigest.Pattern.MatchString(joined.Policy.Digest)
+	pending := joined.pending()
 	if !pending && (mode != continuityAttachJoin || joined.Intent.State != "joined") {
 		return fail(contract.Refuse(contract.CodeResponseInvalid))
 	}
@@ -156,14 +145,41 @@ func hostedAttachMain(args []string, stdin io.Reader, stdout io.Writer) int {
 	}
 	member, expiry := joined.membershipView, joined.Policy.Policy.Expiry
 	if pending {
-		policy := joined.Policy.Policy
-		if _, err := io.WriteString(os.Stderr, instructions.Quote(policy.Role.Role, policy.Project, policy.Role.Instructions)+"\n"); err != nil {
-			return fail(contract.Refuse(contract.CodeCouldNotCheck))
+		// The instructions can change between the join and its
+		// acknowledgement (FR-020). The handle is spent, so the saved proof
+		// reads the same pending intent again, once. Whatever is acknowledged
+		// has been shown first.
+		for read := 0; ; read++ {
+			policy := joined.Policy.Policy
+			if _, err := io.WriteString(os.Stderr, instructions.Quote(policy.Role.Role, policy.Project, policy.Role.Instructions)+"\n"); err != nil {
+				return fail(contract.Refuse(contract.CodeCouldNotCheck))
+			}
+			reply, err = c.Acknowledge(ctx, conversation, joined.Intent.ID, joined.Policy.Digest, nil)
+			if err != nil || reply.Code != contract.CodeStateConflict && reply.Code != contract.CodeChoiceRequired {
+				break
+			}
+			changed := &contract.Refusal{Code: reply.Code}
+			if strings.HasPrefix(reply.Command, "agent-bus seat status --seat ") {
+				changed.Command = reply.Command
+			}
+			if read == 1 {
+				return fail(changed)
+			}
+			reply, err = c.join(WithLaunch(ctx, launch), conversation, nil, joined.Intent.ID, firstAttachJoin)
+			if err := hostedAttachReply(reply, err); err != nil {
+				return fail(err)
+			}
+			var again hostedJoin
+			if json.Unmarshal(reply.Data, &again) != nil || !again.pending() || again.Intent.ID != joined.Intent.ID ||
+				again.Policy.Digest == joined.Policy.Digest {
+				return fail(changed)
+			}
+			joined.Policy = again.Policy
 		}
-		reply, err = c.Acknowledge(ctx, conversation, joined.Intent.ID, joined.Policy.Digest, nil)
 		if err := hostedAttachReply(reply, err); err != nil {
 			return fail(err)
 		}
+		expiry = joined.Policy.Policy.Expiry
 		err = json.Unmarshal(reply.Data, &member)
 	} else {
 		expiry, err = local.ReadPolicy(conversation)
@@ -181,6 +197,12 @@ func hostedAttachMain(args []string, stdin io.Reader, stdout io.Writer) int {
 	}
 	var channel map[string]json.RawMessage
 	_ = json.Unmarshal(reply.Data, &channel)
+	// The confirmation carries the timers that are current now; the ones read
+	// at the join can be older (AD-5).
+	var current core.Expiry
+	if json.Unmarshal(channel["expiry"], &current) == nil && current.ObservationIntervalSeconds > 0 {
+		expiry = current
+	}
 	challenge := fieldString(channel, "readiness_challenge")
 	if !retryKey.Pattern.MatchString(challenge) {
 		return fail(contract.Refuse(contract.CodeResponseInvalid))
@@ -201,6 +223,24 @@ func hostedAttachMain(args []string, stdin io.Reader, stdout io.Writer) int {
 		return render(stdout, operation, Reply{Code: contract.CodeOK, Data: reply.Data}, nil, asJSON)
 	}
 	return fail(contract.Refuse(contract.CodeChannelNotReady))
+}
+
+// hostedJoin is the part of a join reply that hosted attach reads.
+type hostedJoin struct {
+	membershipView
+	Proof  string `json:"launch_proof"`
+	Policy struct {
+		Digest string
+		Policy struct {
+			Expiry  core.Expiry
+			Project string
+			Role    struct{ Role, Instructions string }
+		}
+	}
+}
+
+func (j hostedJoin) pending() bool {
+	return j.Intent.State == "awaiting_acknowledgement" && hexDigest.Pattern.MatchString(j.Policy.Digest)
 }
 
 func hostedAttachReply(reply Reply, err error) error {

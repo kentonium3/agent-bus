@@ -410,3 +410,26 @@ func TestAwaySessionGetsNoFanOutOrNotice(t *testing.T) {
 		return err
 	})
 }
+
+// Risk (FR-020): a joined session acknowledges a digest that is no longer the
+// current one, in either order of the change and its read, and the refusal
+// names no command, so the session can't acknowledge what is current.
+func TestStaleDigestFromASessionNamesTheCurrentAcknowledgement(t *testing.T) {
+	s, store, base := joinStore(t)
+	worker := seedSession(t, s, store, 2, "idle", "worker", exampleTime.Add(time.Minute))
+	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+		session, _, err := s.loadSession(tx, worker)
+		if err != nil {
+			return err
+		}
+		session.Agent = base.AgentID
+		return s.saveSession(tx, &session)
+	})
+	p := op.Principal{Kind: op.Session, SessionID: worker}
+	body := map[string]any{"schema_version": 1, "digest": exampleOtherHash}
+	current := "agent-bus governance acknowledge --conversation example-conversation --scope project --digest "
+	refuseMembership(t, store, p, s.acknowledge, body, contract.CodeStateConflict, current+exampleJoinHash, false)
+	changeJoinDigest(s)
+	body["digest"] = exampleJoinHash
+	refuseMembership(t, store, p, s.acknowledge, body, contract.CodeStateConflict, current+exampleOtherHash, false)
+}

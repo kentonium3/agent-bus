@@ -270,6 +270,56 @@ func assertHostedReceiptClean(t *testing.T, receipt []byte, secrets ...string) {
 	}
 }
 
+// Risk (FR-020): the instructions change after a hosted launch is redeemed,
+// and the attach can neither read the replacement (its handle is spent) nor
+// learn a command from the refusal, so the seat never starts. The saved proof
+// reads the same pending intent again, and only that intent.
+func TestHostedRedeemedLaunchReadsChangedInstructionsAgain(t *testing.T) {
+	s, store, base := joinStore(t)
+	enableMint(s)
+	s.deps.ClearReadiness = func(*storage.Tx, string) error { return nil }
+	seat := hostedSeatRecord("example-seat", "vacant", "")
+	seat.Role = "worker"
+	operator := op.Principal{Kind: op.Operator, CredentialID: exampleID('c', 1)}
+	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error { return s.saveSeat(tx, seat) })
+	if _, err := callMembership(t, store, operator, exampleTime, admittedHostedStart(s), map[string]any{"schema_version": 1,
+		"seat": seat.ID, "mode": "new", "launch_proof_sha256": hostedPlaceholderDigest}); err != nil {
+		t.Fatal(err)
+	}
+	seat = readHostedSeat(t, s, store, seat.ID)
+	launch, join := seat.Reservation, s.joinOps()[0]
+	minted, _, err := callAttach(t, store, hostedSeatOperation(s, "seat.report"), operator, exampleTime, "mint", map[string]any{
+		"schema_version": 1, "seat": seat.ID, "launch_id": launch.ID, "hold_epoch": seat.HoldEpoch, "thread_id": "example-thread"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := joinRequest("")
+	body["launch_id"], body["conversation_ref"], body["thread_id"], body["attach_handle"] = launch.ID, launch.Conversation, "example-thread", minted["attach_handle"]
+	live, _, err := callAttach(t, store, join, base, exampleTime, "redeem", body, nil)
+	var intent, again struct{ ID string }
+	if err != nil || json.Unmarshal([]byte(live["intent"]), &intent) != nil || live["launch_proof"] == "" {
+		t.Fatalf("redemption: %v", err)
+	}
+	status := "agent-bus seat status --seat " + seat.ID
+	changeJoinDigest(s)
+	refuseMembership(t, store, base, s.acknowledge, ackRequest(intent.ID), contract.CodeChoiceRequired, status, true)
+
+	read := joinRequest("")
+	read["launch_id"], read["conversation_ref"], read["launch_proof"], read["from_intent"] = launch.ID, launch.Conversation, live["launch_proof"], intent.ID
+	replacement, receipt, err := callAttach(t, store, join, base, exampleTime.Add(11*time.Second), "read-again", read, nil)
+	if err != nil || json.Unmarshal([]byte(replacement["intent"]), &again) != nil || again.ID != intent.ID ||
+		!strings.Contains(replacement["policy"], exampleOtherHash) || replacement["launch_proof"] != "" {
+		t.Fatalf("the read with the saved proof = %v, %v; want the same intent with the replacement and no proof", replacement, err)
+	}
+	assertHostedReceiptClean(t, receipt, live["launch_proof"])
+	refuseMembership(t, store, base, s.acknowledge, ackRequest(intent.ID), contract.CodeStateConflict, status, false)
+	ack := ackRequest(intent.ID)
+	ack["digest"] = exampleOtherHash
+	if _, err := callMembership(t, store, base, exampleTime.Add(12*time.Second), s.acknowledge, ack); err != nil {
+		t.Fatalf("acknowledging the replacement: %v", err)
+	}
+}
+
 func attachDigest(secret string) string {
 	hash := sha256.Sum256([]byte(secret))
 	return hex.EncodeToString(hash[:])

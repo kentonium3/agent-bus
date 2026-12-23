@@ -166,7 +166,7 @@ func (s *Service) joinLaunch(c *op.Call, body joinBody) (contract.Result, error)
 		if err := redeemHostedAttach(s, c, r, body); err != nil {
 			return contract.Result{}, err
 		}
-	} else if r.Backend == "hosted" {
+	} else if r.Backend == "hosted" && !hostedReRead(launch, body) {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict).
 			WithData(map[string]string{"pointer": "/attach_handle", "reason": "missing"})
 	}

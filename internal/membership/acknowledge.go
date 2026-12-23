@@ -91,8 +91,11 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 	if r.State == intentApproval {
 		return contract.Result{}, choiceRequired(r, approvalChoices(r))
 	}
-	if r.State != intentAck || r.PresentedDigest == nil || *r.PresentedDigest != body.Digest {
+	if r.State != intentAck || r.PresentedDigest == nil {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+	}
+	if *r.PresentedDigest != body.Digest {
+		return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithCommand(changedDigestCommand(r, seat))
 	}
 	var continuation sessionRecord
 	if r.Session != nil {
@@ -135,7 +138,11 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 			return contract.Result{}, err
 		}
 		// The refusal schema carries choices only. A join read returns the replacement policy.
-		return contract.Result{}, choiceRequired(r, []intentChoice{readPolicyChoice(r)}).Committing()
+		refusal := choiceRequired(r, []intentChoice{readPolicyChoice(r)}).Committing()
+		if r.LaunchID != nil {
+			refusal = refusal.WithCommand(changedDigestCommand(r, seat))
+		}
+		return contract.Result{}, refusal
 	}
 	if r.Session != nil {
 		return s.acknowledgeContinuity(c, r, continuation, body.Digest)

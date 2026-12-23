@@ -265,8 +265,13 @@ func (s *Service) acknowledgeSession(c *op.Call, body acknowledgeBody) (contract
 		}
 		digest = program.Digest
 	}
-	if digest == "" || body.Digest != digest {
+	if digest == "" {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+	}
+	if body.Digest != digest {
+		// The refusal names the acknowledgement that is current (FR-020).
+		return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithCommand(
+			"agent-bus governance acknowledge --conversation " + r.ConversationRef + " --scope " + body.Scope + " --digest " + digest)
 	}
 	ack, err := s.putAcknowledgement(c.Tx, r.ID, body.Scope, digest, c.Now)
 	return contract.Result{Code: contract.CodeOK, Data: ack}, err

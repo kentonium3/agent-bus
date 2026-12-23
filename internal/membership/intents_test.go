@@ -294,3 +294,19 @@ func TestJoinIntentDeadlineComesFromTheSettings(t *testing.T) {
 		})
 	}
 }
+
+// Risk (FR-020): an agent acknowledges a pending join with the digest it was
+// shown before the instructions changed and gets a refusal with no command,
+// so it can't find the read that shows the replacement. This is the order
+// "read again, then the old digest"; the other order, the old digest first,
+// is owned by TestAcknowledgeChangedDigestRequiresRead.
+func TestStaleDigestOnAPendingJoinNamesTheJoinRead(t *testing.T) {
+	s, store, p := joinStore(t)
+	enableMint(s)
+	body := joinRequest("worker")
+	intent, _ := mustJoin(t, s, store, p, 1, body)
+	changeJoinDigest(s)
+	mustJoin(t, s, store, p, 5, body)
+	read := "agent-bus session join --conversation " + exampleConversation + " --project " + exampleProject + " --role worker"
+	refuseMembership(t, store, p, s.acknowledge, ackRequest(intent.Intent.ID), contract.CodeStateConflict, read, false)
+}

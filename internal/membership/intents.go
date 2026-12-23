@@ -317,3 +317,22 @@ func (s *Service) ApproveWorkspace(tx *storage.Tx, intentID, mappingID string, _
 	}
 	return r.view(), nil
 }
+
+// changedDigestCommand is the next command of a pending join whose digest is
+// not the presented one (FR-020): the join read that shows the replacement.
+// A launched conversation reads its join with its launch proof, which no
+// command carries, so its refusal names the seat's status.
+func changedDigestCommand(r intentRecord, seat seatRecord) string {
+	if r.LaunchID != nil {
+		return "agent-bus seat status --seat " + seat.ID
+	}
+	return *readPolicyChoice(r).Command
+}
+
+// hostedReRead reports a redeemed launch reading its own pending intent again
+// (FR-020). The proof that the redemption returned has been compared, and the
+// named intent must be the conversation's pending one with the same bearer and
+// base (joinLaunch). A proof alone never stands in for the attach handle.
+func hostedReRead(launch *seatLaunch, body joinBody) bool {
+	return body.FromIntent != "" && hostedAttachOpened != nil && hostedAttachOpened(launch)
+}
