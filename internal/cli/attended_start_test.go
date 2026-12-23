@@ -429,7 +429,7 @@ func TestProviderIdentitySurvivesLauncher(t *testing.T) {
 			probe(t, bus, "absent")
 			var view seatView
 			_ = json.Unmarshal(jsonValue(bus.view), &view)
-			dispatch, process, rebooted := client.startEvidence(context.Background(), launcher.Child{}, view, "", ProvisioningTuple{})
+			dispatch, process, rebooted, _ := client.startEvidence(context.Background(), launcher.Child{}, view, "", ProvisioningTuple{})
 			if decision := decideStart(view, dispatch, process, rebooted); process != launcher.Absent || decision.Reason != "completed_dispatch_absent" {
 				t.Fatalf("evidence = %s %s, decision %+v", dispatch, process, decision)
 			}
