@@ -62,9 +62,10 @@ func (h *handler) execute(ctx context.Context, operation op.Op, input requestInp
 		}
 		// Every snapshot after the wait is an internal recheck, the quiet timeout
 		// included: it never returns an away caller. A caller that went away
-		// gets the held empty page, and its next request returns it.
+		// gets the held empty page, and its next request returns it. A gone
+		// caller (a confirmed stop, or the hold's end) gets its refusal.
 		out, err = h.snapshot(ctx, operation, input, !expired, false, true)
-		if refusal, ok := errors.AsType[*contract.Refusal](err); ok && refusal.Code == contract.CodeSessionExpired {
+		if refusal, ok := errors.AsType[*contract.Refusal](err); ok && refusal.Code == contract.CodeSessionExpired && out.away {
 			return held, input.poll.Finished(at)
 		}
 		if expired || err != nil || out.pollUntil.IsZero() {

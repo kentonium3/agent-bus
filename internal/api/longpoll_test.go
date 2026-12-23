@@ -124,12 +124,12 @@ func TestLongPollMatchingCommitRacesSubscription(t *testing.T) {
 	}
 }
 
+// Risk (surfaces.md message.read, D109): a held read answers a caller whose
+// stop was confirmed during the hold with the away caller's empty page, so the
+// session never learns it must join again.
 func TestLongPollUnrelatedTrafficAndLeaseExpiry(t *testing.T) {
-	for _, expire := range []bool{false, true} {
-		name := "matching write"
-		if expire {
-			name = "lease expiry"
-		}
+	for _, state := range []string{"idle", "away", "gone"} {
+		name, expire := map[string]string{"idle": "matching write", "away": "lease expiry", "gone": "confirmed stop"}[state], state != "idle"
 		t.Run(name, func(t *testing.T) {
 			var match, expired atomic.Bool
 			var renewals atomic.Int32
@@ -153,6 +153,12 @@ func TestLongPollUnrelatedTrafficAndLeaseExpiry(t *testing.T) {
 				return core.SessionView{}, nil
 			}
 			refusal := contract.Refuse(contract.CodeSessionExpired).WithCommand("agent-bus session join").Committing()
+			gate.StateFunc = func(*storage.Tx, string) (string, bool, error) {
+				if expired.Load() {
+					return state, true, nil
+				}
+				return "idle", true, nil
+			}
 			gate.AuthorizeFunc = func(tx *storage.Tx, _ string, _ time.Time) (core.SessionView, error) {
 				if expired.Load() {
 					return core.SessionView{}, refusal
@@ -184,7 +190,11 @@ func TestLongPollUnrelatedTrafficAndLeaseExpiry(t *testing.T) {
 				t.Fatal("write could not complete during held read")
 			}
 			w := receive(t, done)
-			if expire {
+			if state == "gone" {
+				if w.Code != 401 || !strings.Contains(w.Body.String(), `"code":"session_expired"`) || !strings.Contains(w.Body.String(), `"command":"agent-bus session join"`) {
+					t.Fatalf("held read of a stopped caller: HTTP %d, want session_expired with the join command: %s", w.Code, w.Body)
+				}
+			} else if expire {
 				// A caller that went away during the hold gets the held empty
 				// page, not a refusal and not the match: its next request
 				// returns it and reads the match (D109).

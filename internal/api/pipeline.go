@@ -25,6 +25,7 @@ type reply struct {
 	pollUntil      time.Time
 	hostedSeat     string
 	hostedProvider string
+	away           bool // a refused recheck found the caller away, not gone
 }
 
 // snapshot runs one request against the store. scanning marks a held poll's
@@ -109,6 +110,11 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 		if operation.Bearers != 0 {
 			renewRead := get && !scanning && !operation.PureRead && !admit
 			if err := h.authorize(operation, call, input, renewRead, writable, kind, &lockoutWrite, &admissionWrite); err != nil {
+				if recheck && call.Principal.Kind == op.Session {
+					// Authorization applied what was due, so the stored state is current.
+					state, _, _ := h.app.SessionGate.State(tx, call.Principal.SessionID)
+					out.away = state == "away"
+				}
 				return err
 			}
 		}
