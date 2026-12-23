@@ -1056,7 +1056,7 @@ Success `data`:
 - `instructions` appears only at `acknowledgement`. `quoted` uses `internal/wake/instructions.Quote`, the same rendering attach uses.
 - At `project` and `role`, `choices[].command` holds `enroll advance` commands. Lead appears only as an explicit `--role lead` command.
 - At `approval` and `workspace`, `choices` repeats the server's operator commands verbatim, with `approver` `operator`.
-- At `channel`, `choices` names the confirmation command the attach channel prompt carries (`agent-bus attach --conversation C --channel-nonce <from the prompt>`); the nonce itself is never in the output.
+- For a joined seat the recorded provider selects the boundary (D110). Codex returns `hand_polling`. Claude Code before its first prompt returns `awaiting_prompt`. Both return a null next command. Only a real channel prompt supplies a confirmation command.
 - For `ok`, `next_step` is null and `data.next_command` is the agent's next `enroll advance` command, or null when none exists. Refusals, `outcome_unknown` and other envelope-allowed boundary codes retain `next_step.command`.
 - Human output: one status line, the quoted instructions when present, and the next command.
 
@@ -1857,6 +1857,7 @@ not-begun detection and increments episode_seq.
 | `inactive` | leased work with no assignee-related progress for `stall_inactive_seconds` (optional, default 3600; range 1–31536000) | `Work inactive` / `Begun work has had no related activity within the stall window.` |
 | `assignee_gone` | pending work with an open obligation whose assignee becomes gone, left or retired | `Assignee gone` / `Assigned work has not been begun and its assignee is no longer current.` |
 | `session_away` | a session's lease lapses and it becomes `away` | `Session away` / `Session <S> (<role>, seat <seat or none>) went away at <T>; its claims are held until <T+hold>.`, then a line break and the inspection command |
+| `seat_unready` | launch missed enrolment or a bound, unheld session exhausted its away hold | `Seat unready` / `The launch missed enrolment.` or `The session exhausted its absence hold.` |
 
 `session_away` (D109) is informational and needs no action. Its record is
 keyed by the session and its `away_episode`, so each lapse raises one note
@@ -2274,11 +2275,11 @@ agent-bus launch print --wake-config F [--resume] [--workspace P] [--json]
 - `F`: absolute native path. If absent, `C` is minted and `F` is published owner-only through the shared wake publisher (first reference wins under concurrency). If present, `F` is read owner-only and must match `local.wake-config`.
 - `--resume`: render the resume line for `F`'s reference. It requires `F` to exist, else `state_conflict`.
 - `--workspace P`: the directory the line changes to. The current directory is never a source (D101). The workspace is chosen in this order:
-  1. The conversation has a bus seat with a workspace and no `--workspace` is given: that workspace is used. An explicit `--workspace` is used as given (D101).
+  1. For a bound conversation, look up the seat even with an explicit `--workspace`. Compare normalized paths. A match uses the recorded workspace. A mismatch returns `workspace_mismatch` with `path` and `seat_workspace` (D110 amends D101).
   2. The bus reports no seat, or the wake file is published by this run: an explicit `--workspace` is used and recorded in the wake configuration's optional `workspace`. Otherwise the recorded `workspace` is used. Otherwise the command refuses with `workspace_unknown`.
   3. The bus cannot be asked (no session credential for the conversation, expired session, or bus unreachable) and no `--workspace` is given: the recorded wake-config `workspace` is used and the result carries the warning `workspace_unverified` (on stderr before the line in text mode); with nothing recorded the command refuses with `workspace_unknown`. An explicit `--workspace` is used and recorded as in step 2, without the warning.
   4. The chosen path must be an existing directory, else `workspace_missing` with `data.path`.
-  A refusal prints no launch line. No refusal compares an explicit path with a seat workspace: attended seats have `seat: null` until seats are created, and that check belongs to the mission that creates them (lead ruling 2026-12-20, agent-bus#238).
+  A refusal prints no launch line.
 - Needs the client configuration for `provider_program`. *(Revised 2026-12-12, F-09.)* The program is resolved with `exec.LookPath` and then made absolute with `filepath.Abs` against the directory `launch print` runs in, before rendering. The version floor (`launcher.ClaudeCode{}.CheckVersion`) is checked on that exact absolute path, which is also the path printed. A relative `provider_program` can therefore never resolve differently after the line changes directory.
 
 ### Result (`--json`: exactly one JSON document on stdout)
@@ -2760,6 +2761,7 @@ assert the exact key part with `unix_ms:` (OI-5).
 | `messaging/obligations` | request id, assignee session id | `<request>/<assignee>` |
 | `messaging/deadlines` | deadline, rule name, subject id | (index) |
 | `manager/alerts` | rule, delivery id, episode; for `session_away`: rule, session id, `away_episode` | `<rule>/<delivery>/<episode>`; `session_away/<session>/<away_episode>` |
+| `manager/alerts` (seat) | rule, seat, launch id, cause | `seat_unready/<seat>/<launch_id>/<cause>` |
 | `manager/commitments` | project, commitment id | commitment id (`cm-`) |
 | `manager/operator_steps` | project, step id | step id (`os-`) |
 | `manager/lead_absence` | project | project |
@@ -2807,3 +2809,34 @@ hosted-seat backend and the Codex adapter (`unsupported`); MCP tools on the
 wake channel; streaming reads; store migrations, snapshots and restore.
 
 Headless launch (seats, the external handover facet, the launching command and the terminal backend) is specified in the deferred slice-4 package, [`../slice-4-contracts/`](../slice-4-contracts/README.md).
+
+## Seat entry contract (D110)
+
+The format-5 to format-6 migration takes a format-5 snapshot. Each old seat gets
+`autostart: false`, `role_approval: null` and `operator_profile: null`.
+The stored conversation survives. Format 6 requires all three fields on strict
+reopen. The `format6` definition in the seat record schema pins this requirement.
+The shared root still accepts the current store. Restore the snapshot before a
+format-6 write. After the first write, fix forward.
+
+A version-2 governance export may include `repos`. A hand-written file can use
+its own source name and revision. Each repo occurs once. Publish and inspect
+order entries by repo. Each entry has a repo-relative instructions path and
+may have a charter path. A parent path segment is invalid. Repos enter the
+project approval digest. A repo-only change preserves the role and effective
+acknowledgement digests and emits zero instruction-change notices. Expiry
+stays in the approval digest.
+
+Only an operator records role approval. Governance rechecks the seat, current
+project and role, reserved conversation and launch before issuing a normal
+intent-bound grant. Its top-level `approved_by` equals `role_approval.by`.
+Its `basis` records the seat, launch id and approval time. Acknowledgement
+consumes the ordinary grant. A fresh conversation after retirement needs its
+own grant. The old identity cannot resume past the window.
+
+The seat alert has five fields: rule, seat, launch_id, cause and since. Deliver
+one alert to the project lead per seat, launch and cause. A late launch has
+cause `join_deadline`. A bound session leaving the away hold for gone or rule
+retirement has cause `absence_exhausted`. Requested, away and paused controls
+produce zero alerts. Delivery, commitment and project alerts keep their own
+subjects and clocks.

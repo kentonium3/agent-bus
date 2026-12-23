@@ -1,6 +1,9 @@
 package core
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 type SessionView struct {
 	ID              string  `json:"id"`
@@ -82,6 +85,15 @@ type PolicyView struct {
 	Role        RoleEntry
 	Expiry      Expiry
 	RoleDigests map[string]string // Published digests keyed by role name.
+	Repos       []RepoPointer     // Project repo pointers; in no acknowledgement digest (AD-11).
+}
+
+// RepoPointer names one project repo and where its instructions live. It
+// carries paths only: no repo fact is copied into the policy.
+type RepoPointer struct {
+	Repo     string `json:"repo"`
+	AgentsMD string `json:"agents_md"`
+	Charter  string `json:"charter,omitempty"`
 }
 type RoleEntry struct {
 	Role          string   `json:"role"`
@@ -140,7 +152,14 @@ type DeliveryState struct {
 	Episode          uint64
 	Project, Request string
 }
+
+const RuleSeatUnready = "seat_unready"
+
 type AlertEvent struct {
+	Seat             string  `json:"seat,omitempty"`
+	LaunchID         string  `json:"launch_id,omitempty"`
+	Cause            string  `json:"cause,omitempty"`
+	Since            string  `json:"since,omitempty"`
 	Rule             string  `json:"rule"`
 	Delivery         string  `json:"delivery,omitempty"`
 	Request          *string `json:"request"`
@@ -149,6 +168,22 @@ type AlertEvent struct {
 	Project          string  `json:"project,omitempty"`
 	OwnerUnreachable bool    `json:"owner_unreachable,omitempty"`
 }
+
+// Seat alerts have no delivery, request or numeric episode.
+func (e AlertEvent) MarshalJSON() ([]byte, error) {
+	if e.Rule == RuleSeatUnready {
+		return json.Marshal(struct {
+			Rule     string `json:"rule"`
+			Seat     string `json:"seat"`
+			LaunchID string `json:"launch_id"`
+			Cause    string `json:"cause"`
+			Since    string `json:"since"`
+		}{e.Rule, e.Seat, e.LaunchID, e.Cause, e.Since})
+	}
+	type event AlertEvent
+	return json.Marshal(event(e))
+}
+
 type ReadinessView struct {
 	Value      *string `json:"value"`
 	ObservedAt *string `json:"observed_at"`

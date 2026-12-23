@@ -127,6 +127,9 @@ var inspectShape = object(false,
 
 var statusShape = object(false, contract.Member{Name: "project", Shape: slug})
 
+// repoPath is a repo-relative path with no parent segment (common.schema.json repos).
+var repoPath = contract.PatternedString(`^(?:[A-Za-z0-9_-]|\.+[A-Za-z0-9_-])[A-Za-z0-9._-]*(?:/(?:[A-Za-z0-9_-]|\.+[A-Za-z0-9_-])[A-Za-z0-9._-]*)*$`)
+
 func newExportShape() *contract.Shape {
 	shape := object(false, contract.RequiredMember("schema_version", &contract.Shape{Kind: contract.Integer}),
 		contract.RequiredMember("source", object(false, contract.RequiredMember("name", contract.PatternedString(`^[a-z][a-z0-9-]{0,63}$`)),
@@ -136,11 +139,15 @@ func newExportShape() *contract.Shape {
 		contract.Member{Name: "exceptions", Shape: &contract.Shape{Kind: contract.Array, Items: object(false, exceptionFields...)}},
 		contract.Member{Name: "programs", Shape: &contract.Shape{Kind: contract.Array, Items: object(false,
 			contract.RequiredMember("program", programID), contract.RequiredMember("directives", directivesShape))}},
+		// Store format 6 (D110, C-8): a version-2 export may list the project's repos.
+		contract.Member{Name: "repos", Shape: &contract.Shape{Kind: contract.Array, Unique: true, Items: object(false,
+			contract.RequiredMember("repo", contract.PatternedString(`^[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*$`)),
+			contract.RequiredMember("agents_md", repoPath), contract.Member{Name: "charter", Shape: repoPath})}},
 	)
 	shape.Check = func(obj *contract.Object) *contract.Refusal {
 		switch version, _ := obj.Get("schema_version"); version {
 		case json.Number("1"):
-			if obj.Has("exceptions") || obj.Has("programs") {
+			if obj.Has("exceptions") || obj.Has("programs") || obj.Has("repos") {
 				return invalid("", "unknown_member")
 			}
 		case json.Number("2"):
@@ -156,9 +163,16 @@ func approvalShape() *contract.Shape {
 	shape := storage.RecordShape(nil, contract.RequiredMember("kind", enumeration("intent", "workspace_mapping")), contract.RequiredMember("bound_to", intentID),
 		contract.RequiredMember("approved_by", contract.PatternedString(`^(c-[0-9a-z]{26}|first_use)$`)), contract.RequiredMember("approved_at", timestamp), contract.RequiredMember("state", enumeration("approved", "consumed")),
 		contract.Member{Name: "base", Shape: bearerID}, contract.Member{Name: "project", Shape: slug},
-		contract.Member{Name: "role", Shape: slug}, contract.Member{Name: "workspace_ref", Shape: workspaceRef})
+		contract.Member{Name: "role", Shape: slug}, contract.Member{Name: "workspace_ref", Shape: workspaceRef},
+		// Store format 6 (D110, C-3): a seat grant records the launch it was issued for.
+		contract.Member{Name: "basis", Shape: object(false, contract.RequiredMember("seat", slug),
+			contract.RequiredMember("launch_id", contract.PatternedString(`^l-[0-9a-z]{26}$`)), contract.RequiredMember("approved_at", timestamp))})
 	shape.Check = func(obj *contract.Object) *contract.Refusal {
 		kind, _ := obj.Get("kind")
+		// A seat grant is a scoped intent approval by an operator credential.
+		if by, _ := obj.Get("approved_by"); obj.Has("basis") && (kind != "intent" || !obj.Has("project") || by == "first_use") {
+			return invalid(obj.Pointer("basis"), "unknown_member")
+		}
 		if kind == "intent" {
 			if obj.Has("base") || obj.Has("workspace_ref") {
 				return invalid("", "unknown_member")

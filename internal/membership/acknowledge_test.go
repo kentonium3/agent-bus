@@ -236,13 +236,18 @@ func TestMintAcknowledgesEffectivePolicy(t *testing.T) {
 		}
 		return core.PolicyView{Digest: exampleOtherHash, Role: core.RoleEntry{
 			Role: role, Limit: 1, Instructions: "Example instructions", Grants: []string{"observe"},
-		}}, true, nil
+		}, Repos: []core.RepoPointer{{Repo: "example-org/example", AgentsMD: "AGENTS.md"}}}, true, nil
 	}))
 	intent, _ := mustJoin(t, s, store, base, 1, joinRequest("worker"))
 	policy := intent.Policy.(map[string]any)
 	role := policy["policy"].(map[string]any)["role"].(core.RoleEntry)
 	if *policy["digest"].(*string) != exampleOtherHash || !slices.Equal(role.Grants, []string{"observe"}) {
 		t.Fatalf("presented policy = %+v", policy)
+	}
+	// Risk guarded (C-9): the join result drops the repo pointers, so attach
+	// has none to show; they ride beside the role under the same digest.
+	if got, _ := json.Marshal(policy["policy"].(map[string]any)["repos"]); string(got) != `[{"repo":"example-org/example","agents_md":"AGENTS.md"}]` {
+		t.Fatalf("presented repos = %s", got)
 	}
 	body := ackRequest(intent.Intent.ID)
 	refuseMembership(t, store, base, s.acknowledge, body, contract.CodeStateConflict, "", false)

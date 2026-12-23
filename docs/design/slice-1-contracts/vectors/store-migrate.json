@@ -7,7 +7,7 @@
   "vectors": [
     {
       "id": "st-migrate-slice1",
-      "title": "A pending delivery and open obligation survive migration from format 1 to 5",
+      "title": "A pending delivery and open obligation survive migration from format 1 to 6",
       "cites": [
         "FR-021",
         "R1-3",
@@ -86,6 +86,13 @@
                     "name": "format-5",
                     "generation_before": 18,
                     "generation_after": 19
+                  },
+                  {
+                    "from": 5,
+                    "to": 6,
+                    "name": "format-6",
+                    "generation_before": 19,
+                    "generation_after": 20
                   }
                 ],
                 "snapshot": "/example/path"
@@ -123,7 +130,7 @@
               "bucket": "storage",
               "family": "migrations",
               "where": {},
-              "count": 4
+              "count": 5
             }
           }
         },
@@ -343,7 +350,7 @@
                   "effect_key": "84326c258b42731e6628b150256bb32052f3a321a86a7d00054a7d20e6d7f163",
                   "evidence": [],
                   "external_effect": null,
-                  "generation": 20,
+                  "generation": 21,
                   "handover": "not_handed",
                   "handover_epoch": 0,
                   "handover_lease": null,
@@ -487,6 +494,13 @@
                     "name": "format-5",
                     "generation_before": 3,
                     "generation_after": 4
+                  },
+                  {
+                    "from": 5,
+                    "to": 6,
+                    "name": "format-6",
+                    "generation_before": 4,
+                    "generation_after": 5
                   }
                 ],
                 "snapshot": "/example/path"
@@ -524,7 +538,7 @@
               "bucket": "storage",
               "family": "migrations",
               "where": {},
-              "count": 3
+              "count": 4
             }
           }
         },
@@ -771,7 +785,7 @@
     },
     {
       "id": "st-migrate-legacy-approval",
-      "title": "A legacy intent approval survives 2 to 5 byte-for-byte",
+      "title": "A legacy intent approval survives 2 to 6 byte-for-byte",
       "cites": [
         "CR-S5-7"
       ],
@@ -884,6 +898,13 @@
                     "name": "format-5",
                     "generation_before": 3,
                     "generation_after": 4
+                  },
+                  {
+                    "from": 5,
+                    "to": 6,
+                    "name": "format-6",
+                    "generation_before": 4,
+                    "generation_after": 5
                   }
                 ],
                 "snapshot": "/example/path"
@@ -961,7 +982,7 @@
     },
     {
       "id": "st-migrate-scoped-approval",
-      "title": "Format-2 legacy and scoped intent approvals survive 2 to 5 byte-for-byte",
+      "title": "Format-2 legacy and scoped intent approvals survive 2 to 6 byte-for-byte",
       "cites": [
         "CR-S5-7"
       ],
@@ -1184,6 +1205,13 @@
                     "name": "format-5",
                     "generation_before": 3,
                     "generation_after": 4
+                  },
+                  {
+                    "from": 5,
+                    "to": 6,
+                    "name": "format-6",
+                    "generation_before": 4,
+                    "generation_after": 5
                   }
                 ],
                 "snapshot": "/example/path"
@@ -1631,6 +1659,13 @@
                     "name": "format-5",
                     "generation_before": 3,
                     "generation_after": 4
+                  },
+                  {
+                    "from": 5,
+                    "to": 6,
+                    "name": "format-6",
+                    "generation_before": 4,
+                    "generation_after": 5
                   }
                 ],
                 "snapshot": "/example/path"
@@ -1655,7 +1690,7 @@
               "bucket": "storage",
               "family": "migrations",
               "where": {},
-              "count": 3
+              "count": 4
             }
           }
         },
@@ -1767,7 +1802,7 @@
     {
       "id": "st-migrate-format-4-acknowledgements",
       "setup": "format4-team",
-      "title": "Format 3 to 5 keeps each old project digest, marks it stale, keeps an outstanding delivery, reopens strictly, keeps the stale member eligible and is cleared by one acknowledgement",
+      "title": "Format 3 to 6 keeps each old project digest, marks it stale, keeps an outstanding delivery, reopens strictly, keeps the stale member eligible and is cleared by one acknowledgement",
       "cites": [
         "FR-001",
         "NFR-002",
@@ -1984,7 +2019,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 3,
-                "to_version": 5,
+                "to_version": 6,
                 "steps": [
                   {
                     "from": 3,
@@ -1999,6 +2034,13 @@
                     "name": "format-5",
                     "generation_before": 2,
                     "generation_after": 3
+                  },
+                  {
+                    "from": 5,
+                    "to": 6,
+                    "name": "format-6",
+                    "generation_before": 3,
+                    "generation_after": 4
                   }
                 ],
                 "snapshot": "/example/path"
@@ -2018,7 +2060,9 @@
               "/data/steps/0/generation_before",
               "/data/steps/0/generation_after",
               "/data/steps/1/generation_before",
-              "/data/steps/1/generation_after"
+              "/data/steps/1/generation_after",
+              "/data/steps/2/generation_before",
+              "/data/steps/2/generation_after"
             ]
           }
         },
@@ -3010,7 +3054,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 4,
-                "to_version": 5,
+                "to_version": 6,
                 "steps": [
                   {
                     "from": 4,
@@ -3018,6 +3062,13 @@
                     "name": "format-5",
                     "generation_before": 1,
                     "generation_after": 2
+                  },
+                  {
+                    "from": 5,
+                    "to": 6,
+                    "name": "format-6",
+                    "generation_before": 2,
+                    "generation_after": 3
                   }
                 ],
                 "snapshot": "/example/path"
@@ -3035,7 +3086,9 @@
               "/data/steps/0/generation_before": "pre.generation"
             },
             "ignore": [
-              "/data/steps/0/generation_after"
+              "/data/steps/0/generation_after",
+              "/data/steps/1/generation_before",
+              "/data/steps/1/generation_after"
             ]
           }
         },
@@ -3717,7 +3770,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 4,
-                "to_version": 5,
+                "to_version": 6,
                 "steps": [
                   {
                     "from": 4,
@@ -3725,6 +3778,13 @@
                     "name": "format-5",
                     "generation_before": 1,
                     "generation_after": 2
+                  },
+                  {
+                    "from": 5,
+                    "to": 6,
+                    "name": "format-6",
+                    "generation_before": 2,
+                    "generation_after": 3
                   }
                 ],
                 "snapshot": "/example/path"
@@ -3742,7 +3802,9 @@
             },
             "ignore": [
               "/data/steps/0/generation_before",
-              "/data/steps/0/generation_after"
+              "/data/steps/0/generation_after",
+              "/data/steps/1/generation_before",
+              "/data/steps/1/generation_after"
             ]
           }
         },

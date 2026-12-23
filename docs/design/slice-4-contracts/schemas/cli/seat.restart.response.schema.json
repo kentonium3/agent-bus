@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.seat.restart.response:1",
+  "title": "seat.restart result, version 1",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "seat.restart"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "usage_invalid",
+            "credential_missing",
+            "forbidden",
+            "not_found",
+            "unsupported",
+            "session_live",
+            "state_conflict",
+            "choice_required",
+            "not_member",
+            "busy"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "seat": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+              },
+              "conversation": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref"
+              },
+              "mode": {
+                "enum": [
+                  "new",
+                  "resume"
+                ]
+              },
+              "identity_resumed": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "seat",
+              "conversation",
+              "mode",
+              "identity_resumed"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "credential_missing"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "profile",
+              "seat_operator_profile"
+            ]
+          },
+          "next_step": {
+            "type": "object",
+            "required": [
+              "command"
+            ],
+            "properties": {
+              "command": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

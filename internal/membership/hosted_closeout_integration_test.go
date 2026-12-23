@@ -314,6 +314,7 @@ func TestHostedResumeHandleArmAndAbandonGate(t *testing.T) {
 			at := exampleTime.Add(5 * time.Second)
 			evidence := hostedReportBody(seat)
 			evidence["process"], evidence["dispatch"] = "absent", "completed"
+			evidence["bound_session"] = session.SessionID
 			if _, err := callMembership(t, store, launcher, at, s.stopSeat, evidence); err != nil {
 				t.Fatal("could not retire the predecessor session")
 			}

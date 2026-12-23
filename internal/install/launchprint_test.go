@@ -408,7 +408,7 @@ func TestLaunchPrintWorkspaceSource(t *testing.T) {
 							"retire_deadline": nil, "incarnation": 1, "seat": seat, "last_notified_at": nil}}}}))
 				case r.URL.Path == "/v1/seat/status":
 					w.Write(contract.Envelope("seat.status", contract.Result{Code: contract.CodeOK, Scope: scope, Data: map[string]any{
-						"seat": map[string]any{"id": "desk", "state": "vacant", "hold_epoch": 0, "workspace": platform.ToContractPath(seatDir)}}}))
+						"seat": map[string]any{"id": "desk", "state": "vacant", "hold_epoch": 0, "workspace": seatDir}}})) // native, as seat.configure stored it
 				default:
 					w.WriteHeader(http.StatusInternalServerError)
 				}
@@ -479,6 +479,9 @@ func TestLaunchPrintWorkspaceSource(t *testing.T) {
 				case "seat":
 					want = []string{"/v1/session/status example-session", "/v1/seat/status example-session"}
 				case "no-seat", "refused":
+					want = []string{"/v1/session/status example-session"}
+				}
+				if tc.explicit { // An explicit path is checked against the seat too (#238).
 					want = []string{"/v1/session/status example-session"}
 				}
 				if !slices.Equal(seen, want) {
@@ -613,5 +616,53 @@ func TestLaunchPrintRelativeRecordRefuses(t *testing.T) {
 	var refusal *contract.Refusal
 	if !errors.As(err, &refusal) || refusal.Code != contract.CodeWorkspaceMissing {
 		t.Fatalf("recorded relative workspace: got %v, want %s", err, contract.CodeWorkspaceMissing)
+	}
+}
+
+// Risk: an explicit --workspace launches a seated conversation outside the
+// seat's recorded workspace (#238, FR-011), or the check refuses the seat's own
+// path when it is spelled through a link (the positive control).
+func TestLaunchPrintSeatWorkspaceMismatch(t *testing.T) {
+	seat, err := filepath.EvalSymlinks(t.TempDir())
+	maintenanceOK(t, err)
+	other := t.TempDir()
+	asked := 0
+	lookupSeatWorkspace = func(context.Context, *cli.Local, string) (string, bool) { asked++; return seat, true }
+	t.Cleanup(func() { lookupSeatWorkspace = busSeatWorkspace })
+	joined := wakePublication{ref: "00000000-0000-4000-8000-000000000999"}
+
+	_, _, err = chooseWorkspace(t.Context(), nil, joined, other)
+	var refusal *contract.Refusal
+	want := map[string]string{"path": platform.ToContractPath(other), "seat_workspace": platform.ToContractPath(seat)}
+	if !errors.As(err, &refusal) || refusal.Code != contract.CodeWorkspaceMismatch || !reflect.DeepEqual(refusal.Data, want) {
+		t.Fatalf("a different explicit workspace: got %v (%v), want workspace_mismatch %v", err, refusal, want)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	spellings := []string{seat, seat + string(filepath.Separator)}
+	if os.Symlink(seat, link) == nil {
+		spellings = append(spellings, link)
+	}
+	for _, same := range spellings {
+		if got, warnings, err := chooseWorkspace(t.Context(), nil, joined, same); err != nil || got != same || len(warnings) != 0 {
+			t.Errorf("the seat's own workspace %q: got %q, %v, %v", same, got, warnings, err)
+		}
+	}
+	asked = 0
+	if got, _, err := chooseWorkspace(t.Context(), nil, wakePublication{fresh: true}, other); err != nil || got != other || asked != 0 {
+		t.Errorf("a new conversation has no seat to ask: got %q, %v after %d lookups", got, err, asked)
+	}
+}
+
+// Risk: on Windows a seat's native workspace (C:\\work) fails the legacy
+// contract-path decoding, the lookup reads as unknown, and launch print
+// accepts a different explicit workspace.
+func TestSeatWorkspaceNativeWindowsPath(t *testing.T) {
+	for _, native := range []string{`C:\work\desk`, `c:/work/desk`, `\\host\share\desk`} { // as an added seat stores it
+		if got, ok := seatWorkspacePath(native, true); got != native || !ok {
+			t.Errorf("%q on Windows: %q, %t; want it unchanged", native, got, ok)
+		}
+	}
+	if got, ok := seatWorkspacePath("/work/desk", false); got != "/work/desk" || !ok {
+		t.Errorf("POSIX path: %q, %t", got, ok)
 	}
 }
