@@ -430,3 +430,101 @@ func TestFormat7ShapeAgreement(t *testing.T) {
 		}
 	}
 }
+
+// seatPolicies answers the one question the seat writer asks of governance.
+type seatPolicies struct{ membership.Policies }
+
+func (seatPolicies) Role(_ *storage.Tx, _, role string) (core.RoleEntry, bool, error) {
+	return core.RoleEntry{Role: role, NeedsApproval: true}, true, nil
+}
+
+// Risk: the seat entry mission's own writer stores a seat, with its entry
+// members set or at their defaults, in a form the 6 to 7 step rewrites or the
+// format-7 reader refuses, or the step drops the policy's repo list beside it.
+func TestFormat7KeepsSeatsTheSeatWriterWrote(t *testing.T) {
+	profile := map[string]any{"config_home": "/srv/example/config", "state_home": "/srv/example/state"}
+	repos := []any{map[string]any{"repo": "example-org/one", "agents_md": "AGENTS.md"}}
+	root := fixtureWithFamilies(t, frozenFamilies[6], func(s *storage.Store, tx *storage.Tx) error {
+		at, err := contract.ParseTime(fixtureTime)
+		if err != nil {
+			return err
+		}
+		tx.SetNow(at)
+		g := s.Owner("governance").In(tx)
+		role := map[string]any{"role": "worker", "limit": 1, "capacity": 1, "needs_approval": true, "instructions": "Example.", "grants": []string{"send"}}
+		if err := g.PutRecord("policies", []any{policyKeyProject, uint64(1)}, map[string]any{
+			"id": "example/1", "project": "example", "project_digest": strings.Repeat("0", 64),
+			"roles": []any{map[string]any{"role": "worker", "digest": strings.Repeat("1", 64)}},
+			"policy": map[string]any{"schema_version": 2, "source": map[string]any{"name": "example", "revision": "r1"}, "project": "example",
+				"repos": repos, "roles": []any{role}, "expiry": map[string]any{"session_lease_seconds": 60, "heartbeat_seconds": 10, "retirement_seconds": 60,
+					"observation_interval_seconds": 10, "handover_lease_seconds": 60, "join_intent_seconds": 60, "launch_join_seconds": 60,
+					"stall_not_begun_seconds": 60}},
+		}); err != nil {
+			return err
+		}
+		if err := g.PutIndex("policy_current", []any{policyKeyProject}, uint64(1)); err != nil {
+			return err
+		}
+		ops := membership.New(s.Owner("membership"), nil, membership.Deps{Policies: seatPolicies{}}).Ops()
+		i := slices.IndexFunc(ops, func(o op.Op) bool { return o.Name == "seat.configure" })
+		if i < 0 {
+			return fmt.Errorf("membership registers no seat.configure operation")
+		}
+		for seat, entry := range map[string]map[string]any{
+			boundSeat: {"autostart": true, "role_approval": true, "operator_profile": profile, "conversation_ref": boundRef},
+			"spare":   {},
+		} {
+			body := map[string]any{"schema_version": 1, "seat": seat, "project": "example", "role": "worker", "machine": "workstation",
+				"backend": "terminal", "provider": "claude_code", "workspace": seatWorkspace}
+			maps.Copy(body, entry)
+			raw, err := json.Marshal(body)
+			if err != nil {
+				return err
+			}
+			result, err := ops[i].Handle(&op.Call{Tx: tx, Now: at, Principal: op.Principal{Kind: op.Operator, CredentialID: seatLauncher}, Body: raw})
+			if err != nil || result.Code != contract.CodeOK {
+				return fmt.Errorf("seat.configure %s = %s, %v", seat, result.Code, err)
+			}
+		}
+		return nil
+	})
+	rewriteFormat(t, root, 6)
+	before := storeRows(t, root)
+	migrateToCurrent(t, root)
+	after := storeRows(t, root)
+	for _, seat := range []string{boundSeat, "spare"} {
+		key := seatRowKey(t, seat)
+		if len(before[key]) == 0 || !bytes.Equal(before[key], after[key]) {
+			t.Errorf("seat %s row changed:\nbefore %s\nafter  %s", seat, before[key], after[key])
+		}
+	}
+	entered := liveSeat(t, root, boundSeat)
+	approval, _ := entered["role_approval"].(map[string]any)
+	if entered["autostart"] != true || approval["by"] != seatLauncher || approval["at"] != fixtureTime ||
+		!reflect.DeepEqual(entered["operator_profile"], profile) || entered["conversation_ref"] != boundRef {
+		t.Errorf("the seat with entry members = %v", entered)
+	}
+	spare := liveSeat(t, root, "spare")
+	for member, value := range format6SeatDefaults {
+		if got, present := spare[member]; !present || !reflect.DeepEqual(got, value) {
+			t.Errorf("default seat %s = %v (present: %t), want %v", member, got, present, value)
+		}
+	}
+	policies := 0
+	for name, raw := range after {
+		if !strings.HasPrefix(name, "governance/policies/") {
+			continue
+		}
+		policies++
+		var row struct {
+			Policy struct{ Repos []any }
+		}
+		must(t, json.Unmarshal(raw, &row))
+		if !reflect.DeepEqual(row.Policy.Repos, repos) {
+			t.Errorf("stored repos = %v, want %v", row.Policy.Repos, repos)
+		}
+	}
+	if policies != 1 {
+		t.Errorf("policy rows = %d, want 1", policies)
+	}
+}
