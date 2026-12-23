@@ -166,13 +166,13 @@
     },
     {
       "criterion_id": "FR-018",
-      "description": "Verify FR-018 is satisfied",
+      "description": "Recoverable migration",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "TestSettingsPublishStates; TestSupersededFilesAreNeverReplacedOrDeleted; TestMigrationRefusesSettingsChangedBeforeTheCommit.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-sonnet-5-6:reviewer-renata",
+      "verified_at": "2026-12-23T14:07:29.375127+00:00",
+      "notes": "Checked at f64b2c72 on Linux, 2026-12-23. Windows and macOS: GitHub CI."
     },
     {
       "criterion_id": "FR-019",
