@@ -61,10 +61,14 @@ func seatAddFixture(t *testing.T, repos ...string) *seatBus {
 	}
 	opts, _ := installOptions(t)
 	bus := &seatBus{t: t, remotes: t.TempDir()}
+	// The profile homes are printed in every next-step command, so they stay short.
+	root := shortTempDir(t)
+	bus.home = filepath.Join(root, "home")
+	for name, dir := range map[string]string{"HOME": bus.home, "XDG_CONFIG_HOME": filepath.Join(root, "config"), "XDG_STATE_HOME": filepath.Join(root, "state")} {
+		maintenanceOK(t, os.Mkdir(dir, 0700))
+		t.Setenv(name, dir)
+	}
 	var err error
-	bus.home, err = filepath.EvalSymlinks(t.TempDir())
-	maintenanceOK(t, err)
-	t.Setenv("HOME", bus.home)
 	t.Setenv("USERPROFILE", bus.home)
 	if runtime.GOOS == "windows" {
 		t.Skip("seat add needs the terminal backend")
@@ -112,6 +116,22 @@ func seatAddFixture(t *testing.T, repos ...string) *seatBus {
 		store["base"] = map[string]string{"id": "c-00000000000000000000000001", "agent": "a-00000000000000000000000001", "bearer": "example-base"}
 	})
 	return bus
+}
+
+// shortTempDir is a physical scratch directory whose path stays short wherever
+// TMPDIR points: a next-step command that carries it must fit the frozen
+// 300-character cap, and a macOS temporary directory alone is over 80.
+func shortTempDir(t *testing.T) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		return t.TempDir()
+	}
+	dir, err := os.MkdirTemp("/tmp", "ab-seat-")
+	maintenanceOK(t, err)
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	dir, err = filepath.EvalSymlinks(dir)
+	maintenanceOK(t, err)
+	return dir
 }
 
 func (b *seatBus) editStore(edit func(map[string]any)) {
@@ -472,9 +492,7 @@ func TestSeatAddTerminalOnly(t *testing.T) {
 	}
 	requireMissing(t, filepath.Join(bus.local.SeatDir("desk"), "provision.json"))
 	// A workspace path with a space stays one argument of the command to run again.
-	home, err := filepath.EvalSymlinks(t.TempDir())
-	maintenanceOK(t, err)
-	workspace := filepath.Join(home, "My Projects")
+	workspace := filepath.Join(shortTempDir(t), "My Projects")
 	maintenanceOK(t, os.Mkdir(workspace, 0700))
 	reply = bus.add(contract.CodePrerequisiteMissing, "--project", "sample", "--role", "worker", "--seat", "side", "--workspace", workspace)
 	if reply.NextStep.Command == nil || !strings.HasSuffix(*reply.NextStep.Command, " --seat side --workspace '"+workspace+"'") {
