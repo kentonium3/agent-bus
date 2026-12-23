@@ -84,7 +84,6 @@ var parkedSliceFourVectors = strings.Fields(`
 	entry-attended-preflight
 	entry-question-access
 	entry-question-busy
-	entry-admission
 `)
 
 type vectorLocation struct {

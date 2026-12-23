@@ -1956,7 +1956,7 @@
         "FR-014",
         "FR-015"
       ],
-      "ci": false,
+      "ci": true,
       "setup": "",
       "steps": [
         {
@@ -1998,13 +1998,18 @@
                   "given": "A rule-retired session whose released slot another session has taken, in a role with limit 1",
                   "when": "The operator starts the seat to resume the retired session",
                   "expect": "seat.start refuses not_member with reason session_retired, as the seat lifecycle mission ships it, with no limit, occupancy or source. Nothing is reserved."
+                },
+                "two-holders-limit-two": {
+                  "given": "A role whose limit is 2 and two conversations that joined it and hold it",
+                  "when": "A third conversation joins the role, and a new seat for the role is started",
+                  "expect": "Both holders were admitted. The third join gets a menu that lists the role as full with limit 2 and 2 holders. The start refuses choice_required with limit 2, occupancy 2 and source admin_settings, and reserves nothing."
                 }
               }
             }
           }
         }
       ],
-      "note": "Run each named case through the public surface in an isolated fixture. WP07 owns the candidate check. Expected red until WP07."
+      "note": "Run each named case through the public surface in an isolated fixture. WP07 owns the candidate check."
     }
   ]
 }

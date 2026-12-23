@@ -2,6 +2,7 @@ package membership
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"maps"
 	"strings"
@@ -138,11 +139,98 @@ func readSeat(t *testing.T, s *Service, store *storage.Store, id string) seatRec
 	return r
 }
 
+// Owner of vector entry-admission (D112): each named case of the vector is a
+// subtest here, and each keeps its own risk beside the function that runs it.
+func TestSeatEntryAdmission(t *testing.T) {
+	reservationHoldsASlotOnlyUntilItsLaunchDeadline(t)
+	entryCase(t, "retained-slot", loweredLimitSparesHoldersAndStopsAdditions)
+	entryCase(t, "late-redemption-removed-role", roleThatLeftThePolicyIsFull)
+	entryCase(t, "retired-resume-slot-taken", retiredResumeAfterItsSlotWasTaken)
+	entryCase(t, "two-holders-limit-two", limitOfTwoAdmitsTwoHolders)
+}
+
+// Risk (FR-015): a limit above the built-in 1 is not honoured, so a role the
+// file gives two holders admits one, or a third. With a limit of 2 two
+// conversations join and hold the role, a third gets a menu with no worker
+// choice, and a new seat for the role reserves nothing.
+func limitOfTwoAdmitsTwoHolders(t *testing.T) {
+	s, store, base := admissionStore(t, map[string]int{"worker": 2})
+	for _, n := range []int{0, 2} {
+		if _, err := admit(t, s, store, base, n); err != nil {
+			t.Fatalf("holder joining at %d: %v", n, err)
+		}
+	}
+	joined, err := callMembership(t, store, base, after(4), s.join, map[string]any{"schema_version": 1,
+		"conversation_ref": "example-conv-third", "bearer_sha256": hashOf(4), "project": exampleProject, "role": "worker", "workspace_ref": "example-workspace"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	menu := joined.Data.(joinData)
+	if menu.Intent.State != intentAvailable || len(menu.FullRoles) != 1 || menu.FullRoles[0].Role != "worker" ||
+		menu.FullRoles[0].Limit != 2 || menu.FullRoles[0].Holders != 2 {
+		t.Fatalf("a third join = %+v", menu)
+	}
+	_, err = reserve(t, s, store, "seat-a", 5)
+	requireComparison(t, err, contract.CodeChoiceRequired, false, full(2, 2))
+	if r := readSeat(t, s, store, "seat-a"); r.Reservation != nil || r.State != "vacant" {
+		t.Fatalf("the refused start reserved a launch: %+v", r)
+	}
+}
+
+// Risk (promise to mission B): once another session holds the slot a
+// rule-retired session released, starting its seat to resume it is answered
+// with the comparison, or reserves a launch that can never redeem. The start
+// keeps mission B's refusal and reserves nothing.
+//
+// Red until a seat start relays mission B's refusal: today it answers
+// state_conflict for every retired session (resumeSeat reads gone sessions
+// only). The relay is the seat entry mission's parked entry-restart work.
+func retiredResumeAfterItsSlotWasTaken(t *testing.T) {
+	s, store, base := admissionStore(t, map[string]int{"worker": 1})
+	seat, conversation, workspace, launch := "seat-a", "example-conv-seated", "/example", exampleID('l', 1)
+	retired := seedResumeSession(t, s, store, 1, base.AgentID, "worker", conversation, "retired", "rule", exampleTime)
+	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+		r := readSession(t, s, tx, retired)
+		r.Seat = &seat
+		if err := s.saveSession(tx, &r); err != nil {
+			return err
+		}
+		if err := s.saveSeat(tx, seatRecord{RecordMeta: storage.RecordMeta{ID: seat}, State: "vacant", ConversationRef: &conversation,
+			seatConfiguration: seatConfiguration{Project: exampleProject, Role: "worker", Machine: "example", Backend: "terminal", Provider: "claude_code", Workspace: &workspace}}); err != nil {
+			return err
+		}
+		return s.saveIntent(tx, &intentRecord{RecordMeta: storage.RecordMeta{ID: exampleID('j', 7)}, State: intentJoined,
+			Principal: intentPrincipal{Agent: base.AgentID, Base: base.CredentialID}, ConversationRef: conversation,
+			Hat: s.deps.Hat, Origin: s.deps.Origin, Scope: &core.IntentScope{Project: exampleProject, Role: "worker"},
+			Choices: []intentChoice{}, Deadline: contract.FormatTime(exampleTime), LaunchID: &launch, BearerSHA256: exampleJoinHash, Session: &retired})
+	})
+	if _, err := admit(t, s, store, base, 1); err != nil {
+		t.Fatalf("another session taking the released slot: %v", err)
+	}
+	_, err := callMembership(t, store, admissionOperator, after(3), s.startSeat, map[string]any{
+		"seat": seat, "mode": "resume", "launch_proof_sha256": fmt.Sprintf("%x", sha256.Sum256([]byte(launchProof(seat)))),
+	})
+	var r *contract.Refusal
+	if !errors.As(err, &r) || r.Code != contract.CodeNotMember {
+		t.Fatalf("the start = %#v, %v; want not_member", r, err)
+	}
+	data, _ := r.Data.(map[string]any)
+	_, limit := data["limit"]
+	_, count := data["occupancy"]
+	_, source := data["source"]
+	if data["reason"] != "session_retired" || limit || count || source {
+		t.Fatalf("refusal data = %#v, want the reason session_retired and no comparison", r.Data)
+	}
+	if got := readSeat(t, s, store, seat); got.Reservation != nil || got.State != "vacant" {
+		t.Fatalf("the refused start reserved a launch: %+v", got)
+	}
+}
+
 // Risk (FR-014, SC-004): lowering a limit below the number of holders removes
 // one, or lets another in. With two holders and a limit lowered to 1, the away
 // holder rejoins, the gone holder's seat is reserved and redeemed for its
 // resume, and a new conversation gets a menu with no worker choice.
-func TestLoweredLimitSparesHoldersAndStopsAdditions(t *testing.T) {
+func loweredLimitSparesHoldersAndStopsAdditions(t *testing.T) {
 	s, store, base := admissionStore(t, map[string]int{"worker": 1})
 	seat, conversation, workspace, launch := "seat-a", "example-conv-seated", "/example", exampleID('l', 1)
 	lapsed := after(10)
@@ -207,54 +295,61 @@ func TestLoweredLimitSparesHoldersAndStopsAdditions(t *testing.T) {
 // though its timer was never applied. The late redemption is refused
 // role_full with nothing changed, and succeeds once the slot is free. While
 // the reservation is expired its conversation still cannot join without it.
-func TestReservationHoldsASlotOnlyUntilItsLaunchDeadline(t *testing.T) {
+func reservationHoldsASlotOnlyUntilItsLaunchDeadline(t *testing.T) {
 	s, store, base := admissionStore(t, map[string]int{"worker": 1})
 	launch, err := reserve(t, s, store, "seat-a", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = admit(t, s, store, base, 1)
-	requireComparison(t, err, contract.CodeChoiceRequired, true, full(1, 1))
-	if r := readSeat(t, s, store, "seat-a"); r.State != "starting" || r.Reservation == nil || r.Reservation.ID != launch.ID {
-		t.Fatalf("the refused join changed the reservation: %+v", r)
-	}
-
-	holder, err := admit(t, s, store, base, 31)
-	if err != nil {
-		t.Fatalf("a join after the launch deadline: %v", err)
-	}
-	_, err = callMembership(t, store, base, after(33), s.join, map[string]any{"schema_version": 1, "conversation_ref": launch.Conversation,
-		"bearer_sha256": hashOf(33), "project": exampleProject, "role": "reviewer", "workspace_ref": "example-workspace"})
-	if r := requireRefusal(t, err, contract.CodeStateConflict, false); r.Data != nil {
-		t.Fatalf("an ordinary join in the reserved conversation = %#v", r)
-	}
-
-	before := generation(t, store)
-	_, err = redeem(t, s, store, base, "seat-a", launch, 34)
-	want := full(1, 1)
-	want["reason"], want["seat"] = "role_full", "seat-a"
-	if r := requireComparison(t, err, contract.CodeStateConflict, false, want); r.Command != "agent-bus seat status --seat seat-a" {
-		t.Fatalf("late redemption command = %q", r.Command)
-	}
-	if generation(t, store) != before {
-		t.Fatal("the refused redemption changed the store")
-	}
-
-	mustUpdate(t, store, after(35), func(tx *storage.Tx) error {
-		r := readSession(t, s, tx, holder.Data.(map[string]any)["session"].(core.SessionView).ID)
-		r.State = "left"
-		return s.saveSession(tx, &r)
+	entryCase(t, "reserved-slot", func(t *testing.T) {
+		_, err := admit(t, s, store, base, 1)
+		requireComparison(t, err, contract.CodeChoiceRequired, true, full(1, 1))
+		if r := readSeat(t, s, store, "seat-a"); r.State != "starting" || r.Reservation == nil || r.Reservation.ID != launch.ID {
+			t.Fatalf("the refused join changed the reservation: %+v", r)
+		}
 	})
-	joined, err := redeem(t, s, store, base, "seat-a", launch, 36)
-	if err != nil {
-		t.Fatalf("the same launch once the slot is free: %v", err)
-	}
-	if _, err := acknowledgeAt(t, s, store, base, joined, 37); err != nil {
-		t.Fatal(err)
-	}
-	if r := readSeat(t, s, store, "seat-a"); r.BoundSession == nil {
-		t.Fatalf("the redeemed launch is not bound: %+v", r)
-	}
+	var holder contract.Result
+	entryCase(t, "expired-reservation", func(t *testing.T) {
+		var err error
+		holder, err = admit(t, s, store, base, 31)
+		if err != nil {
+			t.Fatalf("a join after the launch deadline: %v", err)
+		}
+		_, err = callMembership(t, store, base, after(33), s.join, map[string]any{"schema_version": 1, "conversation_ref": launch.Conversation,
+			"bearer_sha256": hashOf(33), "project": exampleProject, "role": "reviewer", "workspace_ref": "example-workspace"})
+		if r := requireRefusal(t, err, contract.CodeStateConflict, false); r.Data != nil {
+			t.Fatalf("an ordinary join in the reserved conversation = %#v", r)
+		}
+	})
+	entryCase(t, "late-redemption-full", func(t *testing.T) {
+		before := generation(t, store)
+		_, err := redeem(t, s, store, base, "seat-a", launch, 34)
+		want := full(1, 1)
+		want["reason"], want["seat"] = "role_full", "seat-a"
+		if r := requireComparison(t, err, contract.CodeStateConflict, false, want); r.Command != "agent-bus seat status --seat seat-a" {
+			t.Fatalf("late redemption command = %q", r.Command)
+		}
+		if generation(t, store) != before {
+			t.Fatal("the refused redemption changed the store")
+		}
+	})
+	entryCase(t, "late-redemption-room", func(t *testing.T) {
+		mustUpdate(t, store, after(35), func(tx *storage.Tx) error {
+			r := readSession(t, s, tx, holder.Data.(map[string]any)["session"].(core.SessionView).ID)
+			r.State = "left"
+			return s.saveSession(tx, &r)
+		})
+		joined, err := redeem(t, s, store, base, "seat-a", launch, 36)
+		if err != nil {
+			t.Fatalf("the same launch once the slot is free: %v", err)
+		}
+		if _, err := acknowledgeAt(t, s, store, base, joined, 37); err != nil {
+			t.Fatal(err)
+		}
+		if r := readSeat(t, s, store, "seat-a"); r.BoundSession == nil {
+			t.Fatalf("the redeemed launch is not bound: %+v", r)
+		}
+	})
 }
 
 // Risk (review guidance 3): two launches, both past their deadlines, are
@@ -294,7 +389,7 @@ func TestTwoLateRedemptionsCannotShareTheLastSlot(t *testing.T) {
 // Risk (promise to missions B and C): a role removed from the policy still
 // admits the launch reserved for it. It counts as full with no holder, and the
 // command names the returned seat.
-func TestRoleThatLeftThePolicyIsFull(t *testing.T) {
+func roleThatLeftThePolicyIsFull(t *testing.T) {
 	limits := map[string]int{"worker": 1}
 	s, store, base := admissionStore(t, limits)
 	launch, err := reserve(t, s, store, "seat-a", 0)
