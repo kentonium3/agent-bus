@@ -151,7 +151,7 @@ Refusals from the bus itself, such as an unknown project or role, are passed thr
 **Limits of this version.**
 
 - `seat add` makes terminal seats only, so it does not run on Windows. It never makes an attended seat: an attended provider starts inside the operator's profile and can read the operator credential ([issue 328](../../../issues/328)). Don't use an attended seat for an agent you would not give that credential.
-- The seats root (`<home>/agent-bus-seats`) and the clone source (GitHub over HTTPS, default branch) are fixed; they become admin settings later.
+- The seats root (`<home>/agent-bus-seats`) and the clone source (GitHub over HTTPS, default branch) are fixed. They are constants of the seat machine, not admin settings.
 - The first start of a provider that shows a channel consent screen waits for the operator: after the join deadline, start prints the command that attaches to the seat's terminal so the operator can answer it. Automatic confirmation is built (`internal/launcher`) but not switched on.
 - On macOS, `session stop` cannot end a live attended provider; it reports the process as unknown, and the operator closes the provider's terminal ([issue 276](../../../issues/276)).
 - A seat whose session the operator removed does not start again in this version: `start` answers `state_conflict`, and `--new` on it is refused as well. Add a seat under a new name with `agent-bus seat add --project <project> --role <role> --seat <new-seat>`; start names that command when the bus reports the session as retired. Giving the old seat a fresh conversation is not built for the command line.
