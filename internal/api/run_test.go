@@ -798,7 +798,7 @@ func TestStartupAppliesAwayHoldAndRetirementBeforeTheFloor(t *testing.T) {
 				t.Fatalf("away session after restart = %+v, retirement %+v; want rule retirement at %s", away, away.Retirement, retired)
 			}
 			floored, _, err := f.h.app.Membership.Session(tx, live)
-			if err == nil && (floored.State != "idle" || floored.LeaseDeadline != contract.FormatTime(f.clock.at.Add(60*time.Second))) {
+			if err == nil && (floored.State != "idle" || floored.LeaseDeadline != contract.FormatTime(f.clock.at.Add(90*time.Second))) {
 				t.Fatalf("stored-live session after restart = %+v; want the restart floor", floored)
 			}
 			return err

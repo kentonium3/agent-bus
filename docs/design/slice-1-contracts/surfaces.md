@@ -428,14 +428,15 @@ registration counter even if a fresh registration is refused.
   raises no second `session_away` note. A session already `gone` at shutdown
   retires at catch-up if its retirement deadline passed. For every session still `idle` or
   `working` at startup, including one whose lease still has seconds left,
-  the transaction sets `lease_deadline` to max(lease deadline, R + one
-  session lease) and replaces its `membership/deadlines` entry. Each
+  the transaction sets `lease_deadline` to max(lease deadline, R + the
+  larger of one session lease and 90 seconds) and replaces its
+  `membership/deadlines` entry. Each
   session whose deadline moves records
   `{"by": "rule", "name": "session_lease_floor", "actor": null}` as its
   `last_change`. The stored deadline is the one effective deadline for the
   sweep, request-time expiry and `session.status`. No `session_lease`
   transition runs at catch-up, so no stored live session goes `away` before
-  R + one session lease. Only stored live rows get this floor; an `away` row
+  R + the larger of one session lease and 90 seconds. Only stored live rows get this floor; an `away` row
   keeps its `held_until` (D109, amending OI-61). A refresh
   during that window renews the lease (K-17, FR-005).
 - **Lease renewal.** Every successful write authenticated by a session bearer
