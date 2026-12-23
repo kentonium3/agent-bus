@@ -345,7 +345,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "19c8c6c3 docs (Fable 5.2); ledger, rows, audit and hand-in draft in the hand-back; live acceptance pending",
-        "97ae8d97 granted next-step fix plus review notes (Fable 5.2)"
+        "97ae8d97 granted next-step fix plus review notes (Fable 5.2)",
+        "Docs and granted fix confirmed by reviewer-renata (Sonnet 5.5, budget fallback); live acceptance pending as a mission-accept gate"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
