@@ -23,6 +23,8 @@ var (
 		contract.RequiredMember("from_version", intShape), contract.RequiredMember("to_version", intShape), contract.RequiredMember("snapshot", textShape),
 		contract.RequiredMember("generation_before", intShape), contract.RequiredMember("generation_after", intShape),
 		contract.RequiredMember("started_at", timestamp), contract.RequiredMember("finished_at", nullableTime), contract.RequiredMember("result", enum("applied", "failed")),
+		// The settings file a step published before it committed (D112).
+		contract.Member{Name: "admin_settings_sha256", Shape: contract.PatternedString(`^[0-9a-f]{64}$`)},
 	)
 	retryShape = RecordShape(nil,
 		contract.RequiredMember("operation", textShape), contract.RequiredMember("intent_sha256", contract.PatternedString(`^[0-9a-f]{64}$`)),

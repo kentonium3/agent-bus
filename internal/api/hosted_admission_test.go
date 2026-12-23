@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"github.com/kentonium3/agent-bus/internal/governance"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -20,6 +21,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
@@ -534,7 +536,7 @@ func TestHostedSeatSnapshotRunningAndStopped(t *testing.T) {
 					Data struct{ Seats []map[string]any }
 				}
 				attachMust(t, json.Unmarshal(response.Body.Bytes(), &result))
-				fields := map[string]any{"ID": "example-seat", "Backend": "hosted", "Live": true, "Outstanding": false, "Unresolved": false}
+				fields := map[string]any{"ID": "example-seat", "Backend": "hosted", "Live": true, "Outstanding": false, "Unresolved": false, "Away": false}
 				if !reflect.DeepEqual(result.Data.Seats, []map[string]any{fields}) {
 					t.Fatalf("emitted seat rows = %v", result.Data.Seats)
 				}
@@ -573,7 +575,7 @@ func TestHostedLaunchContinuityAndEvidence(t *testing.T) {
 			f.h.clock = clock
 			publication, _ := f.publication(1)
 			export := publication["export"].(map[string]any)
-			roles := export["roles"].([]core.RoleEntry)
+			roles := export["roles"].([]governance.PolicyRole)
 			roles[0].Grants = append(roles[0].Grants, "observe")
 			var plan struct {
 				ProjectDigest string `json:"project_digest"`
@@ -665,7 +667,7 @@ func TestHostedLaunchContinuityAndEvidence(t *testing.T) {
 				assertUnchanged("readiness report", before)
 			}
 
-			clock.at = clock.at.Add(61 * time.Second)
+			clock.at = clock.at.Add(61*time.Second + membership.AwayHold) // past the lease and the away hold (D109)
 			hostedCode(t, f.post("session/refresh", bearer, "expire", map[string]any{}), contract.CodeSessionExpired)
 			before := readState()
 			want := contract.CodeOK

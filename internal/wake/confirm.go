@@ -54,12 +54,17 @@ type channelConfirmation struct {
 	confirmed bool
 }
 
-// answer compares a candidate with the outstanding handle. Only equality
-// confirms; anything else is discarded.
-func (c *channelConfirmation) answer(candidate string) {
-	if !c.confirmed && matchesNonce(c.handle, candidate) {
-		c.confirmed, c.handle = true, ""
+// answer reports the local comparison. Once confirmed, every answer gets
+// the already-confirmed receipt for the rest of the process.
+func (c *channelConfirmation) answer(candidate string) string {
+	if c.confirmed {
+		return "already_confirmed"
 	}
+	if matchesNonce(c.handle, candidate) {
+		c.confirmed, c.handle = true, ""
+		return "accepted"
+	}
+	return "stale"
 }
 
 // launchChallenge reads the server launch challenge for this binding. A

@@ -19,6 +19,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/install"
+	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 	"github.com/kentonium3/agent-bus/internal/storage/migrate"
@@ -128,8 +129,6 @@ func (f *restoreHTTP) publish(project string) map[string]string {
 		f.t.Fatal("project fixture has no policy export")
 	}
 	policy["project"] = project
-	expiry := policy["expiry"].(map[string]any)
-	expiry["stall_not_begun_seconds"] = 60
 	f.post("project/configure", f.operator, restoreFields{"action": "create", "project": project}, nil)
 	var plan struct {
 		Digest   string `json:"project_digest"`
@@ -224,7 +223,8 @@ func TestRestoreAcrossSnapshotAndRestart(t *testing.T) {
 
 	rotatedWorker := live.join(reg, "example-leaving", project, "worker", digests["worker"])
 	clock.at = clock.at.Add(7 * time.Second)
-	requireStageB(t, live.app.Sweeper.Sweep(clock.Now()))
+	// Sweep through the away hold as well, so the session is gone (D109).
+	requireStageB(t, live.app.Sweeper.Sweep(clock.Now().Add(membership.AwayHold)))
 	const rotated = "example-rotated-session"
 	rotation := restoreJoinBody(project, "worker", "example-leaving", rotated)
 	const rotationKey = "example-real-rotation"
@@ -242,8 +242,10 @@ func TestRestoreAcrossSnapshotAndRestart(t *testing.T) {
 	stalled := live.assign(oldLead, oldStalledWorker)
 	live.post("work/begin", "example-stalled-session", restoreFields{"delivery": stalled.Delivery.ID}, nil)
 	live.post("session/leave", "example-stalled-session", restoreFields{}, nil)
-	if alerts := live.alerts(oldLead); len(alerts) != 1 || alerts[0].Delivery != stalled.Delivery.ID {
-		t.Fatal("original stall alert did not reach the old lead")
+	// The lead's arrival first published the note retained for the worker that
+	// lapsed before any lead had joined (D109).
+	if alerts := live.alerts(oldLead); len(alerts) != 2 || alerts[0].Session != rotatedWorker || alerts[1].Delivery != stalled.Delivery.ID {
+		t.Fatal("the retained away note and the original stall alert did not reach the old lead")
 	}
 	terminal := live.assign(oldLead, worker)
 	live.post("work/begin", oldWorker, restoreFields{"delivery": terminal.Delivery.ID}, nil)
@@ -478,7 +480,7 @@ func restoreThroughInstall(t *testing.T, root string, snapshot snapshotData, sna
 		requireStageB(t, err)
 		return bucket.PutRecord("sessions", key, row)
 	}))
-	badManifest, err := migrate.SnapshotStore(broken, filepath.Join(root, "snapshots"))
+	badManifest, err := migrate.SnapshotStore(broken, filepath.Join(root, "snapshots"), restoreSettings(t).Bytes())
 	requireStageB(t, err)
 	requireStageB(t, broken.Close())
 	badName, _ := migrate.SnapshotFiles(badManifest)
@@ -743,7 +745,7 @@ func TestRestoreRefusesPreResetJoinCandidates(t *testing.T) {
 	before, err := cli.GenerateSecret()
 	requireStageB(t, err)
 	live.post("session/join", base, restoreJoinBody(project, "worker", "example-before", before), nil)
-	manifest, err := migrate.SnapshotStore(store, filepath.Join(root, "snapshots"))
+	manifest, err := migrate.SnapshotStore(store, filepath.Join(root, "snapshots"), restoreSettings(t).Bytes())
 	requireStageB(t, err)
 	name, _ := migrate.SnapshotFiles(manifest)
 

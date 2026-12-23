@@ -96,6 +96,7 @@ func (f *fakeScheduler) Ticks(ctx context.Context) <-chan time.Time {
 type fakeMembers struct {
 	Members
 	OwnerSessionFunc func(tx *storage.Tx, project, role, seat string, at time.Time) (string, bool, bool, error)
+	OwnerAwayFunc    func(tx *storage.Tx, project, role, seat string, at time.Time) (bool, error)
 }
 
 var _ Members = (*fakeMembers)(nil)
@@ -107,9 +108,18 @@ func (f *fakeMembers) OwnerSession(tx *storage.Tx, project, role, seat string, a
 	return f.Members.OwnerSession(tx, project, role, seat, at)
 }
 
+// A ladder alert reads its recipient's conversation for the read command.
+func (f *fakeMembers) Session(tx *storage.Tx, id string) (core.SessionView, bool, error) {
+	if f.Members == nil {
+		return core.SessionView{}, false, nil
+	}
+	return f.Members.Session(tx, id)
+}
+
 type fakePolicy struct {
 	Policy
 	FlooredExpiryFunc func(tx *storage.Tx, project string) (core.Expiry, error)
+	ProjectFunc       func(tx *storage.Tx, project string) (bool, error)
 }
 
 var _ Policy = (*fakePolicy)(nil)
@@ -119,4 +129,16 @@ func (f *fakePolicy) FlooredExpiry(tx *storage.Tx, project string) (core.Expiry,
 		return f.FlooredExpiryFunc(tx, project)
 	}
 	return f.Policy.FlooredExpiry(tx, project)
+}
+func (f *fakePolicy) Project(tx *storage.Tx, project string) (bool, error) {
+	if f.ProjectFunc != nil {
+		return f.ProjectFunc(tx, project)
+	}
+	return f.Policy.Project(tx, project)
+}
+func (f *fakeMembers) OwnerAway(tx *storage.Tx, project, role, seat string, at time.Time) (bool, error) {
+	if f.OwnerAwayFunc != nil {
+		return f.OwnerAwayFunc(tx, project, role, seat, at)
+	}
+	return f.Members.OwnerAway(tx, project, role, seat, at)
 }

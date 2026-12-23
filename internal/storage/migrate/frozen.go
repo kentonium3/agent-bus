@@ -22,19 +22,22 @@ var (
 	// Format 4 changes the meaning of project acknowledgements (step4.go), not
 	// any stored shape. Strict migration reopen must match the live reader, so
 	// it also checks the additive capacity family that a format-3 store may hold.
-	format4 = widen(format3, nil, append([]storage.Family{{Name: "messaging/capacity", Additive: true, Kind: storage.Record,
+	format4 = widen(format3, nil, slices.Concat([]storage.Family{{Name: "messaging/capacity", Additive: true, Kind: storage.Record,
 		Shape: storage.RecordShape(pattern(`^cp-[0-9a-z]{26}$`), req("project", slug), req("role", slug), req("proposer", session),
 			req("proposed_capacity", &contract.Shape{Kind: contract.Integer, HasMin: true, HasMax: true, Max: 64}),
 			req("reason", boundedText(1, 2000)), req("at", timestamp))}},
-		commitmentFamilies()...)...)
+		commitmentFamilies(), waitFamilies())...)
 	// Format 5 adds the away state (step5.go): the session's state and four
 	// members, the session_away alert and its embedded event, and the away
 	// commitment pause. A later format widens format5 in the same way.
 	format5 = widen(format4, format5Changes(format4))
 	// Format 6 (step6.go, D110) adds the attended backend, three seat members, optional
 	// policy repos and the seat grant basis. A later format widens format6 in the same way.
-	format6        = widen(format5, format6Changes(format5))
-	frozenFamilies = [...][]storage.Family{nil, format1, format2, format3, format4, format5, format6}
+	format6 = widen(format5, format6Changes(format5))
+	// Format 7 (step7.go, D112) takes the admin settings out of policies, roles
+	// and programs. A later format changes format7 in the same way.
+	format7        = widen(format6, format7Changes(format6))
+	frozenFamilies = [...][]storage.Family{nil, format1, format2, format3, format4, format5, format6, format7}
 )
 
 func familyShape(families []storage.Family, name string) *contract.Shape {
@@ -352,6 +355,13 @@ func change(source *contract.Shape, fields ...contract.Member) *contract.Shape {
 	return &shape
 }
 
+// without copies source and leaves the named members out.
+func without(source *contract.Shape, names ...string) *contract.Shape {
+	shape := *source
+	shape.Members = slices.DeleteFunc(slices.Clone(source.Members), func(m contract.Member) bool { return slices.Contains(names, m.Name) })
+	return &shape
+}
+
 // Derive additions from the current source shapes, preserving concurrent format-3 widening.
 func lifecycleChanges(source []storage.Family) map[string]*contract.Shape {
 	shapes := make(map[string]*contract.Shape, len(source))
@@ -375,7 +385,9 @@ func lifecycleChanges(source []storage.Family) map[string]*contract.Shape {
 		"messaging/deliveries":  change(shapes["messaging/deliveries"], opt("last_activity_at", timestamp), opt("episode_seq", positive), opt("last_defer", object(req("at", timestamp), req("by", session))), opt("stall", object(req("rule", enum("not_begun", "inactive", "delivery_stalled", "assignee_gone")), req("since", timestamp)))),
 		"messaging/messages": change(msg, opt("relates_to", relation), req("alert", nullable(change(member(msg, "alert"),
 			req("rule", enum(append(slices.Clone(rules.Enum), "commitment_quiet", "commitment_unresponsive", "commitment_abandoned", "lead_absent")...)),
-			opt("delivery", delivery), opt("commitment", id("cm")), opt("project", slug), opt("owner_unreachable", boolean))))),
+			opt("delivery", delivery), opt("commitment", id("cm")), opt("project", slug), opt("owner_unreachable", boolean),
+			// D108 (declared-waits WP03): optional, so earlier format-3 and format-4 alerts stay valid.
+			opt("recipient_role", enum("owner", "lead")), opt("command", boundedText(1, 300)), opt("cause", enum("no_progress", "away_limit")))))),
 		"manager/alerts": change(shapes["manager/alerts"], req("rule", rules)),
 		"governance/policies": change(policy, req("policy", change(export, req("expiry", change(member(export, "expiry"), opt("stall_inactive_seconds", longTimer),
 			opt("commitment_window_seconds", longTimer), opt("commitment_unresponsive_windows", number(1, 100)), opt("commitment_abandoned_seconds", longTimer),
@@ -472,6 +484,29 @@ func format6Changes(source []storage.Family) map[string]*contract.Shape {
 	return map[string]*contract.Shape{"membership/seats": seat, "governance/policies": change(policies, req("policy", repos)), "governance/approvals": grant}
 }
 
+// format7Changes derives the format-7 shapes from the format-6 ones (D112). A
+// policy is a version-3 export: no timers, and no role limit or capacity. A
+// program has no floors. Everything taken out is in the settings file.
+func format7Changes(source []storage.Family) map[string]*contract.Shape {
+	roles, policies := familyShape(source, "governance/roles"), familyShape(source, "governance/policies")
+	rule := without(memberShape(roles, "role"), "limit", "capacity")
+	export := without(memberShape(policies, "policy"), "expiry")
+	list := *memberShape(export, "roles")
+	list.Items = rule
+	export = change(export, req("roles", &list))
+	export.Check = func(o *contract.Object) *contract.Refusal {
+		if version, _ := o.Get("schema_version"); version != json.Number("3") {
+			return invalid
+		}
+		return nil
+	}
+	return map[string]*contract.Shape{
+		"governance/roles":    change(roles, req("role", rule)),
+		"governance/policies": change(policies, req("policy", export)),
+		"governance/programs": without(familyShape(source, "governance/programs"), "floors"),
+	}
+}
+
 // commitmentFamilies freezes the three additive manager families of
 // agent-bus#114 part 1 (D104) in format 4, so strict reopen checks them.
 func commitmentFamilies() []storage.Family {
@@ -493,7 +528,8 @@ func commitmentFamilies() []storage.Family {
 	ladder := object(req("stage", enum("none", "quiet", "unresponsive", "abandoned")), req("episode", number(0, 0)),
 		req("clock_start", timestamp), req("due_at", nullable(timestamp)), req("entered_at", nullable(timestamp)),
 		req("owner_prompt", nullable(msgID)), req("owner_unreachable", boolean),
-		req("lead_alert", nullable(object(req("rule", enum("commitment_quiet", "commitment_abandoned")), req("message", nullable(msgID))))),
+		req("lead_alert", nullable(object(req("rule", enum("commitment_quiet", "commitment_abandoned")), req("message", nullable(msgID)),
+			opt("cause", enum("no_progress", "away_limit"))))),
 		req("step", nullable(stepID)))
 	return []storage.Family{
 		{Name: "manager/commitments", Kind: storage.Record, Additive: true, Shape: storage.RecordShape(id("cm"),
@@ -509,4 +545,46 @@ func commitmentFamilies() []storage.Family {
 			req("project", slug), req("episode", positive), req("since", timestamp),
 			req("outcome", nullable(enum("raised", "ended"))), req("step", nullable(stepID)))},
 	}
+}
+
+// D108 adds declared waits to format 4 without requiring an empty family on reopen.
+func waitFamilies() []storage.Family {
+	waitText := boundedText(1, 512)
+	byteLimit := func(names ...string) func(*contract.Object) *contract.Refusal {
+		return func(o *contract.Object) *contract.Refusal {
+			for _, name := range names {
+				value, _ := o.Get(name)
+				if s, ok := value.(string); ok && len(s) > 512 {
+					return invalid
+				}
+			}
+			return nil
+		}
+	}
+	subject := object(opt("commitment", id("cm")), opt("request", message), opt("delivery", delivery))
+	subject.Check = func(o *contract.Object) *contract.Refusal {
+		if o.Has("commitment") == o.Has("request") || o.Has("request") != o.Has("delivery") {
+			return invalid
+		}
+		return nil
+	}
+	awaited := object(req("kind", enum("operator", "commitment", "obligation", "external")), req("ref", waitText))
+	awaited.Check = byteLimit("ref")
+	end := nullable(object(req("at", timestamp), req("by", slug), opt("event_ref", waitText), opt("decision_ref", waitText), opt("reason", waitText)))
+	end.Check = byteLimit("event_ref", "decision_ref", "reason")
+	shape := storage.RecordShape(id("wt"), req("project", slug), req("subject", subject), req("awaited", awaited), req("reason", waitText),
+		req("declared_by", &contract.Shape{}), req("declared_at", timestamp), req("deadline", timestamp), req("renewals", nonnegative),
+		req("spell_start", timestamp), req("state", enum("open", "met", "cleared", "expired", "failed")), req("end", end))
+	member := object(req("role", slug), opt("seat", slug))
+	shape.Check = func(o *contract.Object) *contract.Refusal {
+		by, _ := o.Get("declared_by")
+		if by != "operator" {
+			raw, _ := contract.Canonical(by)
+			if _, refusal := contract.Decode(raw, member); refusal != nil {
+				return invalid
+			}
+		}
+		return byteLimit("reason")(o)
+	}
+	return []storage.Family{{Name: "manager/waits", Kind: storage.Record, Additive: true, Shape: shape}}
 }

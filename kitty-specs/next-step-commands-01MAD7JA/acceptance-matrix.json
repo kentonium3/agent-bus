@@ -1,0 +1,149 @@
+{
+  "mission_slug": "next-step-commands-01MAD7JA",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Acknowledging a work request names the full begin command",
+      "proof_type": "automated_test",
+      "evidence": "internal/messaging TestAckIsAtomicAndCursorNeverLowers",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6",
+      "verified_at": "2026-12-21T23:42:55.750290+00:00",
+      "notes": "Run at 4e4cf4ee, 2026-12-21; full suite and vectorgates pass on e1179ffd"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Replying to a work request names the full finish command, for its recipient only",
+      "proof_type": "automated_test",
+      "evidence": "internal/messaging TestReplyTargets",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6",
+      "verified_at": "2026-12-21T23:42:57.880136+00:00",
+      "notes": "Run at 4e4cf4ee, 2026-12-21; full suite and vectorgates pass on e1179ffd"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "The wake channel's reply refusal names the full reply command",
+      "proof_type": "automated_test",
+      "evidence": "internal/wake TestReplyToBus",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6",
+      "verified_at": "2026-12-21T23:43:00.034308+00:00",
+      "notes": "Run at 4e4cf4ee, 2026-12-21; full suite and vectorgates pass on e1179ffd"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Wrong-kind refusals name the full assignment or reply command",
+      "proof_type": "automated_test",
+      "evidence": "internal/messaging TestSendRefusals",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6",
+      "verified_at": "2026-12-21T23:43:02.436552+00:00",
+      "notes": "Run at 4e4cf4ee, 2026-12-21; full suite and vectorgates pass on e1179ffd"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "A program address names the full program send, and nothing for a related message",
+      "proof_type": "automated_test",
+      "evidence": "internal/api TestProgramAddressRefusalNamesTheCallersCommand",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6",
+      "verified_at": "2026-12-21T23:43:04.436718+00:00",
+      "notes": "Run at 4e4cf4ee, 2026-12-21; full suite and vectorgates pass on e1179ffd"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "The pending-deliveries hint includes the conversation",
+      "proof_type": "automated_test",
+      "evidence": "internal/wake TestStaleWakeReminder (checkHint); slice-4a wake-notify vectors",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6",
+      "verified_at": "2026-12-21T23:43:06.577592+00:00",
+      "notes": "Run at 4e4cf4ee, 2026-12-21; full suite and vectorgates pass on e1179ffd"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "membership_changed returns no command, names the operator and shows the attempt id",
+      "proof_type": "automated_test",
+      "evidence": "internal/cli TestReplayMembershipBindingSendsNothing; internal/contracttest/gates TestFrozenNextStepCommandsRejectOtherChanges",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6",
+      "verified_at": "2026-12-21T23:43:08.726259+00:00",
+      "notes": "Run at 4e4cf4ee, 2026-12-21; full suite and vectorgates pass on e1179ffd"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "The attempt stays pending and the discard option still works",
+      "proof_type": "automated_test",
+      "evidence": "internal/cli TestReplayMembershipBindingSendsNothing; slice-1 session and cli vectors",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6",
+      "verified_at": "2026-12-21T23:43:10.782705+00:00",
+      "notes": "Run at 4e4cf4ee, 2026-12-21; full suite and vectorgates pass on e1179ffd"
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Placeholders come from one declared list of four",
+      "proof_type": "automated_test",
+      "evidence": "internal/contract/nextcommands.go Placeholders; internal/cli TestNextCommandBuildersParse",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6",
+      "verified_at": "2026-12-21T23:43:12.792957+00:00",
+      "notes": "Run at 4e4cf4ee, 2026-12-21; full suite and vectorgates pass on e1179ffd"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Returned commands are parsed with the real grammar",
+      "proof_type": "automated_test",
+      "evidence": "internal/cli TestNextCommandBuildersParse, TestVectorNextStepCommandsParse, TestVectorWalkReadsTemplates, TestHostedPairUsageCommandParses",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6",
+      "verified_at": "2026-12-21T23:43:14.774783+00:00",
+      "notes": "Run at 4e4cf4ee, 2026-12-21; full suite and vectorgates pass on e1179ffd"
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "The skill matches the bus",
+      "proof_type": "automated_test",
+      "evidence": "internal/cli TestAgentInstructionReturnedCommands",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6",
+      "verified_at": "2026-12-21T23:43:16.714947+00:00",
+      "notes": "Run at 4e4cf4ee, 2026-12-21; full suite and vectorgates pass on e1179ffd"
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "The project notice names the full inspect command",
+      "proof_type": "automated_test",
+      "evidence": "internal/messaging TestPublishInstructionChanged",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6",
+      "verified_at": "2026-12-21T23:43:18.718080+00:00",
+      "notes": "Run at 4e4cf4ee, 2026-12-21; full suite and vectorgates pass on e1179ffd"
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "Enrolment keeps an earlier session's attempt",
+      "proof_type": "automated_test",
+      "evidence": "internal/cli TestEnrollRecoverKeepsEarlierSessionAttempt",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6",
+      "verified_at": "2026-12-21T23:43:20.815412+00:00",
+      "notes": "Run at 4e4cf4ee, 2026-12-21; full suite and vectorgates pass on e1179ffd"
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "The removal preview keeps the caller's conversation",
+      "proof_type": "automated_test",
+      "evidence": "internal/membership TestRemovePreviewWritesNothing",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6",
+      "verified_at": "2026-12-21T23:43:22.750355+00:00",
+      "notes": "Run at 4e4cf4ee, 2026-12-21; full suite and vectorgates pass on e1179ffd"
+    }
+  ],
+  "negative_invariants": []
+}

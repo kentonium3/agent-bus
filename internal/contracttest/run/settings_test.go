@@ -11,6 +11,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 // Risk: the runner writes a settings file the controller would refuse, so
@@ -120,8 +121,8 @@ func TestAdminSettingsWrittenOncePerRoot(t *testing.T) {
 	if _, failures := adminsettings.Parse(first, "example-hat"); len(failures) != 0 {
 		t.Fatalf("first start left a refused file: %+v", failures)
 	}
-	if info, err := os.Stat(path); err != nil || info.Mode().Perm()&0077 != 0 {
-		t.Errorf("settings file is not owner-only: %v %v", info.Mode(), err)
+	if err := platform.CheckOwnerOnly(path); err != nil {
+		t.Errorf("settings file is not owner-only: %v", err)
 	}
 	edited := []byte(`{"schema_version":1,"hat":"example-hat","defaults":{"session_lease_seconds":30}}`)
 	if err := os.WriteFile(path, edited, 0600); err != nil {

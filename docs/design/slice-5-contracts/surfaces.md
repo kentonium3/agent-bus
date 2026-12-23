@@ -80,6 +80,7 @@ addition to the families supplied by `migrate.Families()`.
 | `manager/commitments` | `commitment.read` | Commitments with each owner's live session |
 | `manager/lead_absence` | `controller.status` | Metadata |
 | `manager/operator_steps` | `controller.status` | Metadata |
+| `manager/waits` | `wait.list` | Declared waits on commitments and request deliveries |
 | `membership/acknowledgements` | `controller.status` | Metadata |
 | `membership/agents` | `controller.status` | Metadata |
 | `membership/deadlines` | `controller.status` | Count only |
@@ -194,7 +195,7 @@ scope whose principal cannot be determined from the stored hash.
 `agent-bus controller snapshot --root R` invokes the operator-only POST with the
 unkeyed body `{"schema_version":1}`. The server takes a consistent store
 copy through `SnapshotStore`. Under `<root>/snapshots/`, publish the
-owner-only database `store-f<format>-g<generation>-<sha256[:12]>.db` before
+owner-only database `store-f<format>-g<generation>-<hash12>.db` before
 publishing its corresponding `<name>.manifest.json`, where `<name>` is the
 full database basename. The manifest contains `format_version`, `generation`,
 `last_sequence`, `sha256`, `taken_at`, `hat` and `origin`. Return the
@@ -203,6 +204,30 @@ basename and manifest in `ok` data, and count the successful snapshot under
 existing manifest. An unsafe snapshots directory returns HTTP 409
 `state_conflict` with `role` `snapshot_directory`.
 
+From store format 7 a snapshot is three owner-only files, because it carries
+settings with the store (D112). The third file,
+`admin-settings-<settings sha256>.json`, holds the settings bytes exactly. For
+a running controller they are the bytes it loaded at start, never the file as
+it is now on disk, so the snapshot holds the settings the store ran on. For a
+stopped store they are the root's file, which must be valid; that file can
+include an edit that was never loaded. The
+manifest has one more member, `admin_settings`, with the `sha256` and `size`
+of those bytes. The order of publication is the database, then the settings
+file, then the manifest, so no manifest names bytes that are not there. The
+settings file is named by its own digest: snapshots that carry equal bytes
+share it, and an existing one is never replaced or removed. A crash can leave
+a settings file that no snapshot uses; it does no harm.
+
+`<hash12>` is 12 lowercase hex characters. Below format 7 they are the first
+12 of the manifest's `sha256`. From format 7 they are the first 12 of the
+SHA-256 of this input: the manifest's `sha256`, one newline (`0x0A`), and
+`admin_settings.sha256`, both as 64 lowercase hex characters and with nothing
+after the second. So the same store bytes with other settings give another
+snapshot under its own name, and "identical bytes" above means the store and
+the settings together. A reader verifies the settings bytes against the
+manifest's digest and size; a format 7 snapshot without them is invalid, and a
+manifest below format 7 with the member is invalid.
+
 ## Controller restore
 
 `agent-bus controller restore --root P --snapshot NAME [--confirm DIGEST]`
@@ -210,31 +235,75 @@ runs locally with the server stopped. Restore holds the non-blocking
 `LockRoot` through validation, confirmation and publication. A successful
 command exits 0.
 
+A restore replaces three live files as one set: `store.db`,
+`admin-settings.json` and `operator.bearer`. Once confirmed, it is recorded in
+the owner-only file `restore.pending.json` in the root before any of them is
+replaced, and that record stays until all three are in place.
+
 | Check, in order | Failure code | Refusal data |
 |---|---|---|
+| Root is not an owner-only directory | `unsafe_location` | `role` `root` |
 | Root lock is held by another opener | `busy` | `retry_after_seconds` 1 |
+| `restore.pending.json` exists and cannot be read as an owner-only file, or is not exactly its shape | `internal_error` | None. Nothing is removed or replaced. |
+| `restore.pending.json` names another snapshot | `state_conflict` | `pending` `restore`, and the restore command with the recorded snapshot name. The pending restore stays intact. |
 | Snapshot name fails the plain-basename check or is absent | `not_found` | None. The name is never echoed. |
 | Snapshot or snapshots directory fails the owner-only check | `unsafe_location` | `role` `snapshot` |
 | Manifest is missing or invalid | `record_corrupt` | `role` `snapshot_manifest` |
+| `endpoint.json` in the root cannot be read as an owner-only file | `unsafe_location` | `role` `root` |
 | Manifest hat or origin differs from the root endpoint | `state_conflict` | `member` `hat` or `origin` |
-| Manifest format differs from the binary's | `migration_required` | `from_version` |
-| Candidate bytes differ from the manifest hash | `record_corrupt` | `role` `snapshot`, `member` `sha256` |
-| Strictly opened store differs from the manifest | `record_corrupt` | `role` `snapshot`, `member` `format_version`, `generation`, `last_sequence`, `hat` or `origin`, as applicable |
+| Manifest format is newer than the binary's | `migration_required` | `from_version` |
+| The snapshot's settings file is absent or differs from the manifest's digest or size | `record_corrupt` | `role` `snapshot`, `member` `sha256` |
+| Staged bytes differ from the manifest hash | `record_corrupt` | `role` `snapshot`, `member` `sha256` |
+| Strictly opened staged store differs from the manifest | `record_corrupt` | `role` `snapshot`, `member` `format_version`, `generation`, `last_sequence`, `hat` or `origin`, as applicable |
+| Live `store.db` exists and cannot be opened as an owner-only file | `internal_error` | None |
+| Live `admin-settings.json` exists and is not a readable regular file | `internal_error` | None |
 | Confirmation is absent or differs | `confirmation_required` | `expected_digest` |
 | The next identity epoch would exceed the maximum JSON safe integer | `internal_error` | None |
 
-Compute `expected_digest` under the lock as lowercase hex SHA-256 of the
-UTF-8 JSON array `["<manifest sha256>","<live store.db sha256>"]` with no
-spaces. A refusal before publication leaves live `store.db` byte-for-byte
-unchanged.
+With a record that names the same snapshot, the checks from the snapshot name
+onward do not run: the command finishes the recorded restore (see "Rerun"
+below).
 
-Restore performs an identity epoch reset in one transaction on the
-candidate. Read the live epoch from `storage/meta` even if other live records
-are unreadable. Set the epoch to `max(readable live epoch, snapshot epoch) + 1`
-and retain that baseline if reset retries after corrupt live join intents.
-If the live epoch is unreadable, use the snapshot epoch plus one and report
+A snapshot whose manifest states an older format is restored. Its staged copy
+is opened with the definitions of its own format for the comparison with the
+manifest, and then brought to the binary's format in the stage with the steps
+of `controller migrate`. A manifest from format 7 on carries the settings the
+snapshot ran with, and those bytes are staged as they are. Below format 7 the
+manifest carries none, and the migration in the stage derives the settings
+from the staged store.
+
+Compute `expected_digest` under the lock as lowercase hex SHA-256 of the
+UTF-8 JSON array, with no spaces, of these four values in this order:
+
+1. the manifest's `sha256`;
+2. the manifest's `admin_settings.sha256`;
+3. the SHA-256 of live `store.db`;
+4. the SHA-256 of live `admin-settings.json`.
+
+Each is a string of 64 lowercase hex characters, or JSON `null` when it is
+absent: `["<1>","<2>","<3>","<4>"]`, for example `["<1>",null,"<3>",null]`.
+Value 2 is `null` exactly when the manifest has no `admin_settings` member,
+which is the case below format 7. Value 3 is `null` when the root has no
+`store.db`; an unreadable store still has the digest of its bytes. Value 4 is
+`null` when the root has no `admin-settings.json`. A refusal up to and
+including the confirmation leaves live `store.db`, `admin-settings.json` and
+`operator.bearer` byte-for-byte unchanged.
+
+Restore performs an identity epoch reset in one transaction on the staged
+store. The epoch and the join intents of the store being replaced are read
+from its backup, so a rebuilt stage starts from the same ones. A backup at an
+older format is read through a private migrated copy in the stage. Read the
+live epoch from `storage/meta` even if other live records are unreadable. Set
+the epoch to `max(readable live epoch, snapshot epoch) + 1` and retain that
+baseline if reset retries after corrupt live join intents. If no live epoch
+was read, because the backup's bytes are not a readable store or because the
+root had no `store.db`, use the snapshot epoch plus one and report
 `data.identity_epoch_fallback: true` in the restore result (otherwise the
-member is absent). Credentials issued only on the lost live store are absent
+member is absent). Only content that is not a store gives this fallback. If
+the backup cannot be prepared for reading for any other reason, such as a
+failed copy or write, or if it is no longer the store that was confirmed, the
+restore aborts with `internal_error` before the record is written, and
+nothing is replaced. Credentials issued only on the lost live store are absent
 from the restored index. Refuse overflow with `internal_error` before
 publication. Revoke every base, session and operator credential and every
 registration key. Then stall every open obligation's delivery by rule
@@ -242,23 +311,55 @@ registration key. Then stall every open obligation's delivery by rule
 `delivery_stalled` alert for the next lead. Next retire every non-terminal
 session. Finally mint a fresh operator credential in the new epoch. Every record written by
 the reset carries rule `restore`. The secret is written only to owner-only
-`operator.bearer` via its publication file. The command result names the file.
+`operator.bearer`, first in the stage and then in the root. The command result
+names the file.
 
 Publication, under the root lock:
 
-1. Verify the snapshot and confirmation. Copy live `store.db` to the unique
-   owner-only backup `store.db.replaced-<generation>-<utc time>` using exclusive
-   create. Sync the backup and directory.
-2. Copy the snapshot to owner-only `store.db.candidate`. Hash and strictly open
-   the same candidate bytes and cross-check the manifest and destination.
-3. Run the reset transaction on the candidate, then strictly reopen the result.
-4. Durably publish the new operator secret to owner-only `operator.bearer.next`.
-5. Atomically replace `store.db` with the candidate and then atomically replace
-   `operator.bearer` with `operator.bearer.next`.
+1. Read the record. Without one, remove every stage directory left in the
+   root: nothing it held was in force.
+2. Create the owner-only stage directory `restore.stage-<random>` in the
+   root. Copy the snapshot to `store.db` in the stage. Hash and strictly open
+   the same staged bytes and cross-check the manifest and destination. Put the
+   snapshot's settings, or for an older snapshot the derived ones, in the
+   stage as `admin-settings.json`.
+3. Verify the confirmation.
+4. Back up what the restore replaces, each as a new owner-only file created
+   exclusively: live `store.db` as
+   `store.db.replaced-<generation>-<utc time>`, with generation 0 for any
+   store that cannot be read at the binary's format, so also for a readable
+   store of an older format, and live `admin-settings.json` as
+   `admin-settings.json.replaced-<utc time>`. A file that is absent has no
+   backup.
+5. Run the reset transaction on the staged store, then strictly reopen the
+   result. Write the new operator secret to owner-only `operator.bearer` in
+   the stage.
+6. Sync the stage, check that its three files are the ones about to be
+   recorded, and publish `restore.pending.json` in one step. The record names
+   the snapshot and its digests, each backup with the digest of its original
+   (or `null` where there was none), the stage directory with the digests of
+   its three files, and the counts of the result. It holds no secret.
+7. Replace the live files in this order, skipping each that is already the
+   staged one: atomically replace `store.db`; replace `admin-settings.json`;
+   atomically replace `operator.bearer`. The settings file is never written
+   over: the live file is moved to a new `admin-settings.json.replaced-<utc
+   time>` name, whatever it holds at that moment, and the staged one is
+   created where no file is.
+8. When all three live files match the record, remove the record and sync
+   the root. Then discard the stage.
 
-An interruption leaves either the old or the new database at `store.db`.
-Re-run the same restore to complete it. If the live database was already
-replaced, its hash changed and the re-run requires a new confirmation.
+Rerun. An interruption before the record leaves the live files untouched, and
+the next restore starts again and asks for its confirmation. From the record
+on, re-run the same restore to complete it: it finishes the recorded restore
+from the stage and needs no new confirmation, and `--confirm` is not read.
+A live `store.db` that is neither the staged one nor the recorded original
+with its backup is backed up first. Only when a staged file that is still
+needed is missing or is not the file the record names does the rerun ask for
+a confirmation again, bound to the same snapshot and to the live files as
+they now are. With it, the snapshot is checked again as above, a complete stage is built
+from it and the recorded backups, and the record is replaced in one step. If the snapshot
+or its settings digest is no longer what the record names, that rerun refuses
+`record_corrupt` with `role` `snapshot`, `member` `sha256`.
 
 ## Controller compact
 
@@ -305,16 +406,23 @@ retired, all open work is stalled (alerts kept for the next lead), and a fresh o
 1. Stop the server.
 2. Find the snapshot: snapshots live under `R/snapshots/` as `store-f<format>-g<generation>-<hash12>.db`,
    each with a `.manifest.json` beside it (the `controller snapshot` reply also names the file it wrote).
+   From format 7 the `admin-settings-<sha256>.json` file its manifest names belongs to it too.
    Pick by generation and `taken_at` in the manifest.
    `agent-bus controller restore --root R --snapshot <name>`: the refusal `confirmation_required` returns the
-   `expected_digest`; re-run with `--confirm <digest>`. Any refusal leaves `store.db` unchanged. If the command
-   is interrupted, re-run the same restore; it completes (if `store.db` was already replaced, it asks for
-   a new `--confirm` digest).
+   `expected_digest`; re-run with `--confirm <digest>`. A refusal before the record is written leaves `store.db` unchanged. The restore
+   replaces `store.db`, `admin-settings.json` and `operator.bearer` as one set; the settings are the
+   snapshot's, and the file that was there is kept as `admin-settings.json.replaced-<time>`. If the command
+   is interrupted, re-run the same restore: it finishes the recorded restore and needs no new `--confirm`.
+   Until then `controller run`, `controller start`, `controller migrate`, `controller compact` and
+   `controller settings init` refuse and name that command. Only when a staged file that the restore still
+   needs is damaged does the re-run answer `confirmation_required` again; re-run with the new digest.
 3. Start the server (`agent-bus controller run --root R`).
 4. Re-provision the operator: re-run `agent-bus install configure` with the same `--origin`, `--hat`,
    `--machine` and `--trust-root-file` as the original install, plus `--operator-bearer-file R/operator.bearer`
-   (the new credential restore wrote; it is never printed). Note that the catalogue's generic next step for
-   `confirmation_required` mentions `--dry-run`; restore has none, and its preview is the refusal itself.
+   (the new credential restore wrote; it is never printed). Restore has no `--dry-run`; its preview is the refusal
+   itself. The plain-text output says to rerun the same restore command with `--confirm <digest>`. With
+   `--json`, `next_step.text` is the catalogue's generic sentence for `confirmation_required`, which mentions
+   `--dry-run`; take the digest from `data.expected_digest`.
 5. The operator republishes the policy to re-enable base-scoped allow exceptions. Base-scoped deny
    exceptions stay in force until expiry.
 6. Issue registration keys so each agent can register and join again (pre-restore bearers answer
@@ -347,8 +455,16 @@ recovery procedure. Open work in a format-1 rollback is recovered by that
 procedure as the format-1 binary defines; a restore by a format-2 or later
 binary always stalls open work as described above. A migration starting at format 2 leaves a format-2
 snapshot. The S2-capable format-2 binary used by CI is built from
-`7e40c52ca0e811e298ecc13864478b6ed42851e0`. Use it to run the stopped, confirmed restore
-in step 2 above and then restart with that binary. If a 1-to-3 attempt
+`7e40c52ca0e811e298ecc13864478b6ed42851e0`. Find the snapshot as in step 2 above, run
+that binary's stopped, confirmed restore and then restart with that binary.
+Its restore is the one from before the settings file, not the one described
+above. It replaces only `store.db` and `operator.bearer`, through
+`store.db.candidate` and `operator.bearer.next`, and leaves
+`admin-settings.json` as it is. It writes no `restore.pending.json` and reads
+none. Its `expected_digest` is the SHA-256 of the JSON array of two values,
+`["<manifest sha256>","<live store.db sha256>"]`. If it is interrupted after
+`store.db` was replaced, the hash of the live store has changed and the
+re-run requires a new confirmation. If a 1-to-3 attempt
 committed 1 to 2 before failing, a retry takes a new format-2 snapshot.
 
 After a format-2 rollback restore, the original open delivery ID, effect
@@ -385,7 +501,7 @@ WP17 implements these additions. The existing `server_start`, `server_stop`,
 | Action | Arguments | Effect |
 |---|---|---|
 | `counter_wait` | `counter`, `at_least` (non-negative integer), optional `timeout_seconds` (default 30 s, maximum 120 s) | Poll operator status every 250 ms until the named counter reaches the threshold. |
-| `snapshot_inspect` | `snapshot` (variable name), `expect_manifest` (object), `into` (variable name) | Locate and check the snapshot and its manifest, and bind the inspected result. The bound result also carries `sha256_12`, the first 12 lowercase hex characters of the snapshot's sha256, exactly the prefix in `store-f<N>-g<G>-<hash12>.db`. |
+| `snapshot_inspect` | `snapshot` (variable name), `expect_manifest` (object), `into` (variable name) | Locate and check the snapshot and its manifest, and bind the inspected result. From format 7 the step also checks the settings file the manifest names: it is there, owner-only, and has the declared size and digest. The bound result also carries `sha256_12`, the 12 lowercase hex characters in the name `store-f<N>-g<G>-<hash12>.db`, which the step checks against the manifest by the [naming rule](#controller-snapshot): the first 12 of the snapshot's sha256 below format 7, and of the store and settings digests together from format 7. The key keeps its name, so a vector that renames a snapshot with `{inspected.sha256_12}` needs no change. |
 | `file_inspect` | `path_var`, `expect` with optional `exists`, `owner_only`, `size_less_than_var`, `sha256_var` | Check existence, owner-only mode, size against a bound size, or SHA-256, binding an unbound digest variable or comparing a bound one. |
 | `log_capture` | `into`, `validate_schema` fixed to `urn:agent-bus:contract:local.log-line:1`, `forbid_markers` (variable names), optional `events_in_order` | Check every non-empty captured stderr line against the schema and forbid the bound marker values. When supplied, require the named events in that order. |
 | `file_mutate` | `op`, exactly one of `path` or `path_var`, plus the operation arguments below | Alter a fixture file with the server stopped. Every path, including a resolved variable and a destination, must be root-relative and remain inside the bus root. |

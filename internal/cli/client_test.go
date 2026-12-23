@@ -293,6 +293,24 @@ func TestRosterRejectsWrongBearerForm(t *testing.T) {
 	}
 }
 
+// Risk: the operator CLI rejects the away-only projection (D109), or the
+// projection lets candidate lists through.
+func TestOperatorRosterAwayProjection(t *testing.T) {
+	away := `,"away":[{"session":"s-00000000000000000000000001","since":"2000-01-01T00:00:00.000Z","held_until":"2000-01-04T00:00:00.000Z"}]`
+	for fields, valid := range map[string]bool{away: true, away + `,"excluded":[]`: false, away + `,"eligible":[]`: false} {
+		cmd, _ := commandFor("project.roster")
+		cmd.bearer = operatorBearer
+		data := `{"observed_at":"2000-01-01T00:00:00.000Z","revision":1,"role":"worker","available":[]` + fields + "}"
+		body := contract.Envelope(cmd.operation, contract.Result{
+			Code: contract.CodeOK, Data: json.RawMessage(data),
+			Scope: &contract.Scope{Origin: "https://bus.example.test", Project: "project"},
+		})
+		if _, err := acceptReply(cmd, transportReply{status: 200, body: body}); (err == nil) != valid {
+			t.Fatalf("operator roster reply %s: err = %v, want valid = %t", fields, err, valid)
+		}
+	}
+}
+
 func TestReplySettlement(t *testing.T) {
 	cmd, _ := commandFor("work.read")
 	ok := func(operation, data string) []byte {
@@ -333,29 +351,37 @@ func TestReplySettlement(t *testing.T) {
 	}
 }
 
-// Risk guarded (FR-004, D99, D101): the CLI rejects a reply whose warning is
-// not in its closed list, so a stale session's every read, and launch print's
-// workspace fallback, would fail as response_invalid. Accepted warnings must
-// render their fixed text in human output and leave --json one document.
+// A client must accept the previous server's warning and preserve what it read
+// even when rebuilding a reply. A malformed command or unknown code still fails.
 func TestReplyWarnings(t *testing.T) {
 	cmd, _ := commandFor("work.read")
-	withWarning := func(code contract.Code) []byte {
-		return contract.Envelope(cmd.operation, contract.Result{Code: contract.CodeOK,
-			Data: json.RawMessage(`{"obligations":[]}`), Warnings: []contract.Code{code}})
-	}
-	stale := withWarning(contract.WarnAcknowledgementStale)
+	const oldMessage = "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+	const inspect = "agent-bus governance inspect --conversation example-conversation"
+	stale := contract.WarnAcknowledgementStale
 	for _, tc := range []struct {
-		name  string
-		body  []byte
-		valid bool
+		name    string
+		code    contract.Code
+		message string
+		command json.RawMessage
+		valid   bool
 	}{
-		{"acknowledgement_stale", stale, true},
-		{"workspace_unverified", withWarning(contract.WarnWorkspaceUnverified), true},
-		{"uncatalogued code", bytes.Replace(stale, []byte(`"acknowledgement_stale"`), []byte(`"future_warning"`), 1), false},
-		{"changed message", bytes.Replace(stale, []byte("Some of your"), []byte("All of your"), 1), false},
+		{"acknowledgement_stale", stale, contract.Message(stale), jsonValue(inspect), true},
+		{"workspace_unverified", contract.WarnWorkspaceUnverified, contract.Message(contract.WarnWorkspaceUnverified), nil, true},
+		{"uncatalogued code", "future_warning", oldMessage, nil, false},
+		{"changed message", stale, "A changed warning message.", nil, true},
+		{"old server", stale, oldMessage, nil, true},
+		{"null command", stale, oldMessage, json.RawMessage("null"), false},
+		{"empty command", stale, oldMessage, jsonValue(""), false},
+		{"overlong command", stale, oldMessage, jsonValue(strings.Repeat("a", 301)), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			reply, err := acceptReply(cmd, transportReply{outcome: completeReply, status: 200, body: tc.body})
+			warning := map[string]any{"code": tc.code, "message": tc.message}
+			if tc.command != nil {
+				warning["command"] = tc.command
+			}
+			body := contract.Envelope(cmd.operation, contract.Result{Code: contract.CodeOK, Data: json.RawMessage(`{"obligations":[]}`)})
+			body = bytes.Replace(body, []byte(`"warnings":[]`), append([]byte(`"warnings":`), jsonValue([]any{warning})...), 1)
+			reply, err := acceptReply(cmd, transportReply{outcome: completeReply, status: 200, body: body})
 			if !tc.valid {
 				wantRefusal(t, err, contract.CodeResponseInvalid, "")
 				return
@@ -364,14 +390,18 @@ func TestReplyWarnings(t *testing.T) {
 				t.Fatalf("reply with a catalogued warning rejected: %v", err)
 			}
 			var out bytes.Buffer
-			if render(&out, cmd.operation, reply, nil, true) != 0 || !bytes.Equal(out.Bytes(), append(bytes.Clone(tc.body), '\n')) {
+			if render(&out, cmd.operation, reply, nil, true) != 0 || !bytes.Equal(out.Bytes(), append(bytes.Clone(body), '\n')) {
 				t.Fatal("--json did not write the envelope as one document")
 			}
+			want := "agent-bus: " + string(tc.code) + ": " + tc.message + "\n"
+			if tc.command != nil {
+				want += inspect + "\n"
+			}
+			// Rebuilding the envelope exercises the client's retained warning.
+			reply.Raw = nil
 			out.Reset()
-			warning := contract.Code(tc.name)
-			if render(&out, cmd.operation, reply, nil, false) != 0 ||
-				!strings.Contains(out.String(), "agent-bus: "+tc.name+": "+contract.Message(warning)+"\n") {
-				t.Fatalf("human output did not render the warning text: %q", out.String())
+			if render(&out, cmd.operation, reply, nil, false) != 0 || !strings.Contains(out.String(), want) {
+				t.Errorf("human output lost the received warning: %q", out.String())
 			}
 		})
 	}
@@ -463,6 +493,46 @@ func TestAcceptReplyKeepsAdminSettingsServerCodes(t *testing.T) {
 	for _, local := range []contract.Code{contract.CodeAdminSettingsInvalid, contract.CodeAdminSettingsMissing} {
 		if slices.Contains(responseCodes, string(local)) {
 			t.Errorf("%s is local and must not be an accepted server code", local)
+		}
+	}
+}
+
+// Risk: the admin's `controller snapshot` fails on every cut-over store, or
+// reports success for a reply whose manifest breaks the format rule: settings
+// from format 7 and none below it, a 64-character lowercase digest, a size
+// that is not negative.
+func TestSnapshotReplyBindsSettingsFromFormat7(t *testing.T) {
+	cmd, _ := commandFor("controller.snapshot")
+	digest := strings.Repeat("0a", 32)
+	for _, tc := range []struct {
+		name     string
+		format   int
+		settings any
+		ok       bool
+	}{
+		{"format 7 with settings", 7, map[string]any{"sha256": digest, "size": 0}, true},
+		{"format 6 without settings", 6, nil, true},
+		{"format 7 without settings", 7, nil, false},
+		{"format 6 with settings", 6, map[string]any{"sha256": digest, "size": 2}, false},
+		{"no size", 7, map[string]any{"sha256": digest}, false},
+		{"negative size", 7, map[string]any{"sha256": digest, "size": -1}, false},
+		{"short digest", 7, map[string]any{"sha256": digest[:62], "size": 2}, false},
+		{"uppercase digest", 7, map[string]any{"sha256": strings.ToUpper(digest), "size": 2}, false},
+		{"extra member", 7, map[string]any{"sha256": digest, "size": 2, "path": "x"}, false},
+	} {
+		manifest := map[string]any{"format_version": tc.format, "generation": 1, "last_sequence": 0, "sha256": strings.Repeat("0", 64),
+			"taken_at": "2000-01-01T00:00:00.000Z", "hat": "example-hat", "origin": "https://bus.example.test:8443"}
+		if tc.settings != nil {
+			manifest["admin_settings"] = tc.settings
+		}
+		_, err := acceptReply(cmd, transportReply{status: 200, body: jsonValue(map[string]any{
+			"schema_version": 1, "operation": "controller.snapshot", "status": "ok", "code": "ok", "message": "The operation completed.",
+			"data":      map[string]any{"snapshot": "store-f7-g1-000000000000.db", "manifest": manifest},
+			"next_step": nil, "warnings": []any{}, "exclusions": []any{},
+		})})
+		refusal, refused := errors.AsType[*contract.Refusal](err)
+		if tc.ok && err != nil || !tc.ok && (!refused || refusal.Code != contract.CodeResponseInvalid) {
+			t.Errorf("%s: acceptReply returned %v", tc.name, err)
 		}
 	}
 }

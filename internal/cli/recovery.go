@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"slices"
 	"sync"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -22,6 +23,25 @@ func (c *Client) replay(
 	discard bool,
 	stderr io.Writer,
 	rotating sessionEntry,
+	attach ...bool,
+) (Reply, error) {
+	return c.replayThen(ctx, ref, expected, discard, stderr, rotating, false, attach...)
+}
+
+// errAttemptGone reports that an attempt, or the entry of one, went after
+// the caller chose it: replayThen with reportGone, when the record was gone
+// or marked discarded as read under its lock, and enrolment's check of the
+// current join (prepareSecret). Nothing was sent.
+var errAttemptGone = errors.New("attempt is gone")
+
+func (c *Client) replayThen(
+	ctx context.Context,
+	ref string,
+	expected command,
+	discard bool,
+	stderr io.Writer,
+	rotating sessionEntry,
+	reportGone bool,
 	attach ...bool,
 ) (Reply, error) {
 	if !attemptRef.Pattern.MatchString(ref) {
@@ -53,13 +73,18 @@ func (c *Client) replay(
 			return Reply{}, contract.Refuse(contract.CodeNotMember)
 		}
 	}
+	// A record marked discarded is never sent (AD-10).
+	marked := err == nil && a.State == "discarded"
 	if rotating.Session != "" {
-		if errors.Is(err, os.ErrNotExist) {
+		if errors.Is(err, os.ErrNotExist) || marked {
 			return Reply{}, nil
 		}
 		if err == nil && (a.Operation != "session.join" || !sameString(a.Scope.Conversation, &rotating.ConversationRef)) {
 			return Reply{}, contract.Refuse(contract.CodeRecordCorrupt)
 		}
+	}
+	if reportGone && (errors.Is(err, os.ErrNotExist) || marked) {
+		return Reply{}, errAttemptGone
 	}
 	if errors.Is(err, os.ErrNotExist) || err == nil && expected.operation != "" && a.Operation != expected.operation {
 		return Reply{}, usage(expected)
@@ -67,11 +92,22 @@ func (c *Client) replay(
 	if err != nil {
 		return Reply{}, err
 	}
-	if discard {
-		err := c.local.settle(ref, true, true)
+	if discard || marked {
+		if !marked {
+			if reply, err := c.unfinishedJoin(a); reply.Code != "" || err != nil {
+				return reply, err
+			}
+		}
+		if _, err := c.discardAttempt(&a); err != nil {
+			return Reply{}, err
+		}
+		if !discard {
+			// The clean-up is finished. Answer as for an unknown attempt.
+			return Reply{}, usage(expected)
+		}
 		return resultReply(a.Operation, contract.Result{Code: contract.CodeOK, Data: map[string]any{
 			"attempt": ref, "effects": []map[string]string{{"kind": "attempt", "target": ref, "result": "applied"}},
-		}}), err
+		}}), nil
 	}
 
 	// A hosted seat replay uses the same receipt and launch fences as start.
@@ -82,7 +118,17 @@ func (c *Client) replay(
 			Options: map[string]string{"attempt": ref}, Stderr: stderr})
 	}
 
+	// Confirm the record on disk before it is sent again (AD-3).
+	if err := c.local.confirmAttempt(ref); err != nil {
+		return Reply{}, err
+	}
 	cmd, _ := commandFor(a.Operation)
+	if a.Local.Output != nil {
+		// The folder can have changed since the attempt was recorded.
+		if refusal, _ := errors.AsType[*contract.Refusal](c.local.checkSecretOutput(*a.Local.Output, true)); refusal != nil {
+			return withAttempt(localReply(a.Operation, refusal), cmd, ref, false), nil
+		}
+	}
 	conversation := ""
 	if a.Scope.Conversation != nil {
 		conversation = *a.Scope.Conversation
@@ -101,11 +147,11 @@ func (c *Client) replay(
 		return Reply{}, contract.Refuse(contract.CodeInsecureEndpoint)
 	}
 	if !run.matchesMembership() {
-		reply := localReply(
-			a.Operation,
-			contract.Refuse(contract.CodeNotMember).WithData(map[string]string{"reason": "membership_changed"}),
-		)
-		return withAttempt(reply, cmd, a.Ref, true), c.record(&a, "pending_reconciliation")
+		// The operator reconciles this attempt, so the reply names it and offers no command (D111).
+		refusal := contract.Refuse(contract.CodeNotMember).WithData(map[string]string{"reason": "membership_changed", "actor": "operator"})
+		reply := localReply(a.Operation, refusal)
+		reply.Attempt, reply.Raw = jsonValue(a.Ref), contract.RefusalEnvelope(a.Operation, refusal, a.Ref)
+		return reply, c.record(&a, "pending_reconciliation")
 	}
 	if err != nil {
 		return Reply{}, err
@@ -157,6 +203,116 @@ func (c *Client) replay(
 		}
 	}
 	return run.finish(reply, sent, true)
+}
+
+// unfinishedJoin refuses the discard of an unfinished acknowledgement of a
+// first join while no session is saved for its conversation: the record is
+// the way back to a session that the bus created or can still create (D117).
+// The caller holds the attempt lock. A reply without a code refuses nothing.
+func (c *Client) unfinishedJoin(a attemptRecord) (Reply, error) {
+	if a.Operation != "governance.acknowledge" || a.Scope.Conversation == nil {
+		return Reply{}, nil
+	}
+	// One read decides: a store that can't be read allows nothing.
+	st, err := c.local.loadBearers()
+	if err != nil {
+		return Reply{}, err
+	}
+	earlier, firstJoin := c.acknowledgementOwnerIn(&st, a)
+	if saved, _ := st.sessionFor(*a.Scope.Conversation); earlier || !firstJoin || saved.Session != "" {
+		return Reply{}, nil
+	}
+	advance := "agent-bus enroll advance --conversation " + *a.Scope.Conversation
+	choice := func(number int, label, command string) map[string]any {
+		return map[string]any{"number": number, "label": label, "command": command, "approver": "agent"}
+	}
+	refusal := contract.Refuse(contract.CodeStateConflict).WithCommand(advance).WithData(map[string]any{"reason": "unfinished_join", "choices": []any{
+		choice(1, "Recover the session or continue the join", advance),
+		choice(2, "Give up the join", "agent-bus session cancel --intent "+ackIntent(a)),
+	}})
+	reply := localReply(a.Operation, refusal)
+	reply.Attempt, reply.Command, reply.Raw = jsonValue(a.Ref), advance, contract.RefusalEnvelope(a.Operation, refusal, a.Ref)
+	return reply, nil
+}
+
+// joinEntry returns the entry in st that names the join intent, itself or
+// as the credential copy of an acknowledgement record that names it.
+func (l *Local) joinEntry(st *bearerStore, intent string) *pendingEntry {
+	for _, p := range st.Pending {
+		named := p.Intent
+		if named == nil {
+			if record, err := l.readAttempt(p.Attempt); err == nil && record.Operation == "governance.acknowledge" {
+				named = optionalString(ackIntent(record))
+			}
+		}
+		if p.Kind == "session" && sameString(named, &intent) {
+			return &p
+		}
+	}
+	return nil
+}
+
+// refusedCancel names the way on when the bus refuses a session cancel with
+// a bare state_conflict: the join has joined, expired or been replaced, and
+// enroll advance settles all three (D117). The conversation comes from the
+// entry or the record that named the intent before the request was sent.
+// Without one, the refusal stays as the bus sent it.
+func (run *writeRun) refusedCancel(reply Reply) Reply {
+	if run.attempt.Operation != "session.cancel" || reply.Code != contract.CodeStateConflict || string(reply.Data) != "null" {
+		return reply
+	}
+	p := run.client.local.joinEntry(&run.store, ackIntent(run.attempt))
+	if p == nil || p.ConversationRef == nil {
+		return reply
+	}
+	way := "agent-bus enroll advance --conversation " + *p.ConversationRef
+	reply = localReply(reply.Operation, contract.Refuse(reply.Code).WithCommand(way))
+	reply.Command = way
+	return reply
+}
+
+// discardAttempt gives up an attempt in the fixed order of AD-10. The caller
+// holds the attempt lock. A failure before the record is deleted returns an
+// error, and the same call can be made again. It reports whether the record
+// was marked: a marked record is never sent.
+func (c *Client) discardAttempt(a *attemptRecord) (marked bool, err error) {
+	l := c.local
+	// 1. Confirm the store, so that a credential it already holds isn't lost
+	// once the record no longer recovers it.
+	if err := l.withBearersLocked(func(*bearerStore) (bool, error) { return false, nil }); err != nil {
+		return false, err
+	}
+	// 2. Mark the record.
+	if err := c.writeRecord(a, "discarded"); err != nil {
+		return false, err
+	}
+	// 3. Drop the pending entry. An entry with an intent is a join that waits
+	// for approval, so it stays unless another entry has the same intent and
+	// credential, or the credential is the conversation's stored session's.
+	if err := l.mutateBearers(func(st *bearerStore) (bool, error) {
+		if p := st.pending(a.Ref); p != nil && p.Intent != nil &&
+			!slices.ContainsFunc(st.Sessions, func(s sessionEntry) bool {
+				return s.Bearer == p.Bearer && sameString(p.ConversationRef, &s.ConversationRef)
+			}) && !slices.ContainsFunc(st.Pending, func(other pendingEntry) bool {
+			return other.Attempt != p.Attempt && sameString(other.Intent, p.Intent) && other.Bearer == p.Bearer
+		}) {
+			return false, nil
+		}
+		return st.dropPending(a.Ref), nil
+	}); err != nil {
+		return true, err
+	}
+	// 4. Delete the record. If only the confirmation fails, a record that
+	// reappears is already marked.
+	path := l.attemptFile(a.Ref)
+	if unlinkAttempt(path) != nil {
+		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+			return true, unsafeLocation("attempts")
+		}
+	}
+	_ = os.Remove(l.predecessor(a.Ref))
+	published("settled")
+	return true, nil
 }
 
 func (run *writeRun) verifyAttachIntent(ctx context.Context, reply Reply) Reply {

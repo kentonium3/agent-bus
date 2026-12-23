@@ -2,7 +2,6 @@ package status
 
 import (
 	"errors"
-	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -13,10 +12,9 @@ import (
 )
 
 type Snapshot struct {
-	Manifest      any
-	FormatVersion int
-	Generation    uint64
-	SHA256        string
+	Manifest   any
+	Name       string // the database basename
+	Generation uint64
 }
 
 func (s *Service) SnapshotOp() op.Op {
@@ -34,7 +32,6 @@ func (s *Service) SnapshotOp() op.Op {
 			}
 			s.Count("snapshots.taken", 1)
 			s.deps.Logger.Log("info", "api", "snapshot", platform.Fields{Generation: int64(snapshot.Generation)})
-			name := fmt.Sprintf("store-f%d-g%d-%.12s.db", snapshot.FormatVersion, snapshot.Generation, snapshot.SHA256)
-			return contract.Result{Code: contract.CodeOK, Data: map[string]any{"snapshot": name, "manifest": snapshot.Manifest}}, nil
+			return contract.Result{Code: contract.CodeOK, Data: map[string]any{"snapshot": snapshot.Name, "manifest": snapshot.Manifest}}, nil
 		}}
 }

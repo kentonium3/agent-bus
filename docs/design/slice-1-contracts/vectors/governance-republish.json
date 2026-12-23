@@ -29,7 +29,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -38,8 +38,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -54,16 +52,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-revision-a",
                     "grants": [
@@ -75,17 +69,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               }
             }
           },
@@ -142,7 +126,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -151,8 +135,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -167,16 +149,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-revision-a",
                     "grants": [
@@ -188,17 +166,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               },
               "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
               "expected_revision": 1
@@ -364,7 +332,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -385,7 +354,7 @@
               "/data/items/0/message/created_at"
             ],
             "templates": {
-              "/data/items/0/message/body": "The instructions for project changed (digest {publish.a.worker}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+              "/data/items/0/message/body": "The instructions for project changed (digest {publish.a.worker}). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows."
             }
           }
         },
@@ -597,13 +566,15 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -617,7 +588,10 @@
               "/scope/session": "worker.session",
               "/data/digest": "publish.a.worker"
             },
-            "exit": 0
+            "exit": 0,
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest {publish.a.worker}"
+            }
           }
         },
         {
@@ -737,7 +711,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-remove-worker"
@@ -746,8 +720,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -762,23 +734,11 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               }
             }
           },
@@ -830,7 +790,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-remove-worker"
@@ -839,8 +799,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -855,23 +813,11 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               },
               "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
               "expected_revision": 2
@@ -1270,7 +1216,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -1279,8 +1225,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -1295,16 +1239,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-revision-a",
                     "grants": [
@@ -1316,17 +1256,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               }
             }
           },
@@ -1383,7 +1313,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -1392,8 +1322,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -1408,16 +1336,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-revision-a",
                     "grants": [
@@ -1429,17 +1353,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               },
               "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
               "expected_revision": 1
@@ -1478,7 +1392,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -1487,8 +1401,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -1503,16 +1415,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-revision-a",
                     "grants": [
@@ -1524,17 +1432,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               },
               "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
               "expected_revision": 1
@@ -1700,7 +1598,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -1721,7 +1620,7 @@
               "/data/items/0/message/created_at"
             ],
             "templates": {
-              "/data/items/0/message/body": "The instructions for project changed (digest {publish.a.worker}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+              "/data/items/0/message/body": "The instructions for project changed (digest {publish.a.worker}). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows."
             }
           }
         },
@@ -1737,7 +1636,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-b"
@@ -1746,8 +1645,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -1762,16 +1659,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-revision-b",
                     "grants": [
@@ -1783,17 +1676,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               }
             }
           },
@@ -1850,7 +1733,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-b"
@@ -1859,8 +1742,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -1875,16 +1756,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-revision-b",
                     "grants": [
@@ -1896,17 +1773,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               },
               "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
               "expected_revision": 2
@@ -2051,7 +1918,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -2072,7 +1940,7 @@
               "/data/items/0/message/created_at"
             ],
             "templates": {
-              "/data/items/0/message/body": "The instructions for project changed (digest {publish.a.worker}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+              "/data/items/0/message/body": "The instructions for project changed (digest {publish.a.worker}). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows."
             }
           }
         },
@@ -2088,7 +1956,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-b"
@@ -2097,8 +1965,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -2113,16 +1979,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-revision-b",
                     "grants": [
@@ -2134,17 +1996,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               },
               "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
               "expected_revision": 2
@@ -2337,7 +2189,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -2363,8 +2216,8 @@
               "/data/items/1/message/created_at"
             ],
             "templates": {
-              "/data/items/0/message/body": "The instructions for project changed (digest {publish.a.worker}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\".",
-              "/data/items/1/message/body": "The instructions for project changed (digest {publish.b.worker}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+              "/data/items/0/message/body": "The instructions for project changed (digest {publish.a.worker}). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows.",
+              "/data/items/1/message/body": "The instructions for project changed (digest {publish.b.worker}). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows."
             }
           }
         }
@@ -2373,11 +2226,12 @@
     },
     {
       "id": "gov-export-v1-digest",
-      "title": "Version 1 keeps the independently calculated canonical project digest; role digests exclude the expiry object",
+      "title": "A version 3 export without exceptions or programs has the independently calculated canonical digests, which state digest version 1 and hold no timer, limit or capacity",
       "cites": [
         "D9",
         "R1-6",
-        "D95"
+        "D95",
+        "D112"
       ],
       "steps": [
         {
@@ -2392,7 +2246,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-rev-1"
@@ -2401,8 +2255,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -2417,16 +2269,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -2438,17 +2286,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               }
             }
           },
@@ -2464,19 +2302,19 @@
               "message": "The operation completed.",
               "data": {
                 "project": "example-project",
-                "project_digest": "896d9777a96a606b6a7c08fe342bc4dc3bf1e4e3c82c1f455154451363b7b9e2",
+                "project_digest": "6088122320792663ca69a437bc093aa789c0ca2d7332c49ea896338d79327ec9",
                 "roles": [
                   {
                     "role": "lead",
-                    "digest": "5fada2aa2187d05ec776e483f7604eb59d1039f901169ab65f47637359442a33"
+                    "digest": "af8d30cf72ebbda1d070d2b730fc1d880c0e351dd25615ba13a1762cfeb63461"
                   },
                   {
                     "role": "reviewer",
-                    "digest": "e367325c091bf9528466981c589163d24ce7a87be728cf66d437e800d9c714d8"
+                    "digest": "92bfb4e41352db9f25654a6d8102e67dbc45c12d2d2e8a0fc67f945e2f78f679"
                   },
                   {
                     "role": "worker",
-                    "digest": "4a5436699ebcd9a7871cac658270231570b5bb0b1b1c6879a09a4cfe277b55c9"
+                    "digest": "5531719aa41c8d7399c004f8c48e9057ccd14d1a30e467094a2c9d952b14c07a"
                   }
                 ],
                 "expected_revision": 1
@@ -2580,7 +2418,8 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [],
@@ -2594,6 +2433,9 @@
             "vars": {
               "/scope/session": "worker.session",
               "/data/digest": "worker.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest {worker.digest}"
             }
           }
         }
@@ -2602,12 +2444,13 @@
     },
     {
       "id": "gov-timer-only-republish",
-      "title": "A timer-only republication changes the approval digest but keeps role digests, owes no notice and reaches the heartbeat and the continuity rejoin; an instruction change in the same publication changes the role digest, makes the role stale and sends exactly one notice",
+      "title": "A timer change in the settings file changes no digest, owes no acknowledgement and no notice, and reaches the continuity rejoin after a restart; an instruction change changes the role digest, makes the role stale and sends exactly one notice",
       "cites": [
         "FR-001",
         "FR-008",
         "D95",
-        "D103"
+        "D103",
+        "D112"
       ],
       "steps": [
         {
@@ -2622,7 +2465,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -2631,8 +2474,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -2647,16 +2488,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -2668,18 +2505,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8,
-                  "stall_inactive_seconds": 10
-                }
+                ]
               }
             }
           },
@@ -2724,7 +2550,8 @@
               "/data/roles/1/digest": "reviewer.digest",
               "/data/roles/2/digest": "worker.digest"
             }
-          }
+          },
+          "note": "A publication that changes no team rule keeps every role digest."
         },
         {
           "http": {
@@ -2738,7 +2565,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -2747,8 +2574,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -2763,16 +2588,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -2784,18 +2605,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8,
-                  "stall_inactive_seconds": 10
-                }
+                ]
               },
               "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
               "expected_revision": 1
@@ -2880,7 +2690,8 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [],
@@ -2894,6 +2705,9 @@
             "vars": {
               "/scope/session": "worker.session",
               "/data/digest": "worker.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest {worker.digest}"
             }
           }
         },
@@ -3021,6 +2835,33 @@
           }
         },
         {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "/example/path",
+              "content": "{\n  \"schema_version\": 1,\n  \"hat\": \"example-hat\",\n  \"defaults\": {\n    \"session_lease_seconds\": 6,\n    \"heartbeat_seconds\": 2,\n    \"observation_interval_seconds\": 2,\n    \"handover_lease_seconds\": 4,\n    \"join_intent_seconds\": 120,\n    \"launch_join_seconds\": 4,\n    \"retirement_seconds\": 12,\n    \"stall_not_begun_seconds\": 8,\n    \"stall_inactive_seconds\": 12\n  },\n  \"projects\": {\n    \"example-project\": {\n      \"role_limits\": {\n        \"worker\": 3\n      },\n      \"role_capacity\": {\n        \"worker\": 2\n      }\n    }\n  },\n  \"program_floors\": {}\n}\n",
+              "mode": "0600"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}/admin-settings.json"
+          },
+          "note": "The bus administrator changes one timer, stall_inactive_seconds, from 10 to 12. No export states a timer, so nothing is planned or published."
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          },
+          "note": "The restart loads the file."
+        },
+        {
           "http": {
             "actor": "operator",
             "method": "POST",
@@ -3032,7 +2873,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -3041,8 +2882,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -3057,16 +2896,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -3078,18 +2913,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8,
-                  "stall_inactive_seconds": 12
-                }
+                ]
               }
             }
           },
@@ -3126,137 +2950,14 @@
               "warnings": [],
               "exclusions": []
             },
-            "bind": {
-              "/data/project_digest": "timer.b"
-            },
-            "vars": {
-              "/data/roles/0/digest": "lead.digest",
-              "/data/roles/1/digest": "reviewer.digest",
-              "/data/roles/2/digest": "worker.digest"
-            },
-            "differs": {
-              "/data/project_digest": "timer.a"
-            }
-          }
-        },
-        {
-          "http": {
-            "actor": "operator",
-            "method": "POST",
-            "path": "/v1/governance/publish",
-            "auth": {
-              "bearer": "operator.bearer"
-            },
-            "idempotency_key": "example-timer-only-03",
-            "body": {
-              "schema_version": 1,
-              "export": {
-                "schema_version": 1,
-                "source": {
-                  "name": "example-charter-export",
-                  "revision": "example-revision-a"
-                },
-                "project": "example-project",
-                "roles": [
-                  {
-                    "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
-                    "needs_approval": true,
-                    "instructions": "Example lead instructions.",
-                    "grants": [
-                      "send",
-                      "respond",
-                      "assign",
-                      "roster",
-                      "remove",
-                      "reconcile",
-                      "observe"
-                    ]
-                  },
-                  {
-                    "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
-                    "needs_approval": false,
-                    "instructions": "Example reviewer instructions.",
-                    "grants": []
-                  },
-                  {
-                    "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
-                    "needs_approval": false,
-                    "instructions": "Example worker instructions.",
-                    "grants": [
-                      "send",
-                      "respond",
-                      "work",
-                      "observe",
-                      "wake",
-                      "reconcile"
-                    ]
-                  }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8,
-                  "stall_inactive_seconds": 12
-                }
-              },
-              "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
-              "expected_revision": 2
-            }
-          },
-          "request_schema": "urn:agent-bus:contract:op.governance.publish.request:1",
-          "subst": {
-            "/http/body/approved_digest": "timer.b"
-          },
-          "expect": {
-            "status": 200,
-            "schema": "urn:agent-bus:contract:op.governance.publish.response:1",
-            "body": {
-              "schema_version": 1,
-              "operation": "governance.publish",
-              "status": "ok",
-              "code": "ok",
-              "message": "The operation completed.",
-              "data": {
-                "project": "example-project",
-                "revision": 3,
-                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
-                "roles": [
-                  {
-                    "role": "lead",
-                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
-                  },
-                  {
-                    "role": "reviewer",
-                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
-                  },
-                  {
-                    "role": "worker",
-                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
-                  }
-                ]
-              },
-              "next_step": null,
-              "warnings": [],
-              "exclusions": []
-            },
             "vars": {
               "/data/roles/0/digest": "lead.digest",
               "/data/roles/1/digest": "reviewer.digest",
               "/data/roles/2/digest": "worker.digest",
-              "/data/project_digest": "timer.b"
+              "/data/project_digest": "timer.a"
             }
-          }
+          },
+          "note": "The unchanged export, planned after the timer change, has the approval digest it had before: an approval does not drift with a timer."
         },
         {
           "http": {
@@ -3344,7 +3045,105 @@
               "/data/session/id": "worker.session",
               "/data/session/agent": "worker.agent"
             }
-          }
+          },
+          "note": "The continuity rejoin presents the changed timer."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/governance/inspect",
+            "auth": {
+              "bearer": "worker.session_bearer3"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.inspect.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.inspect.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.inspect",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "role": "worker",
+                "scope": "project",
+                "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                "directives": [
+                  "Example worker instructions."
+                ],
+                "grants": [
+                  "send",
+                  "respond",
+                  "work",
+                  "observe",
+                  "wake",
+                  "reconcile"
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "vars": {
+              "/scope/session": "worker.session",
+              "/data/digest": "worker.digest"
+            }
+          },
+          "note": "The timer change is not a team rule: the role digest is the one acknowledged, and nothing is stale."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "bearer": "worker.session_bearer3"
+            },
+            "idempotency_key": null,
+            "query": {
+              "kind": "instruction_changed"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "ignore": [],
+            "vars": {
+              "/scope/session": "worker.session"
+            }
+          },
+          "note": "No notice: the settings change owes none."
         },
         {
           "http": {
@@ -3358,7 +3157,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -3367,8 +3166,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -3383,16 +3180,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-revision-a",
                     "grants": [
@@ -3404,18 +3197,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8,
-                  "stall_inactive_seconds": 14
-                }
+                ]
               }
             }
           },
@@ -3446,7 +3228,7 @@
                     "digest": "0000000000000000000000000000000000000000000000000000000000000000"
                   }
                 ],
-                "expected_revision": 3
+                "expected_revision": 2
               },
               "next_step": null,
               "warnings": [],
@@ -3461,8 +3243,8 @@
               "/data/roles/1/digest": "reviewer.digest"
             },
             "differs": {
-              "/data/project_digest": "timer.b",
-              "/data/roles/2/digest": "worker.digest"
+              "/data/roles/2/digest": "worker.digest",
+              "/data/project_digest": "timer.a"
             }
           }
         },
@@ -3478,7 +3260,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -3487,8 +3269,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -3503,16 +3283,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-revision-a",
                     "grants": [
@@ -3524,21 +3300,10 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8,
-                  "stall_inactive_seconds": 14
-                }
+                ]
               },
               "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
-              "expected_revision": 3
+              "expected_revision": 2
             }
           },
           "request_schema": "urn:agent-bus:contract:op.governance.publish.request:1",
@@ -3556,7 +3321,7 @@
               "message": "The operation completed.",
               "data": {
                 "project": "example-project",
-                "revision": 4,
+                "revision": 3,
                 "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
                 "roles": [
                   {
@@ -3620,13 +3385,15 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -3639,6 +3406,9 @@
             "vars": {
               "/scope/session": "worker.session",
               "/data/digest": "worker.digest.c"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest {worker.digest.c}"
             }
           }
         },
@@ -3702,7 +3472,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -3723,12 +3494,17 @@
               "/data/items/0/message/created_at"
             ],
             "templates": {
-              "/data/items/0/message/body": "The instructions for project changed (digest {worker.digest.c}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+              "/data/items/0/message/body": "The instructions for project changed (digest {worker.digest.c}). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows."
             }
           },
-          "note": "Exactly one notice: the timer-only publications owed none, and the instruction change owes one."
+          "note": "Exactly one notice: the publication without a rule change and the timer change owed none, and the instruction change owes one."
         }
-      ]
+      ],
+      "admin_settings": {
+        "defaults": {
+          "stall_inactive_seconds": 10
+        }
+      }
     },
     {
       "id": "gov-export-v2-exceptions",
@@ -3750,7 +3526,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 2,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-v2"
@@ -3759,8 +3535,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -3775,16 +3549,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-v2",
                     "grants": [
@@ -3797,16 +3567,6 @@
                     ]
                   }
                 ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                },
                 "exceptions": [
                   {
                     "scope": "role:worker",
@@ -3882,7 +3642,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 2,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-v2"
@@ -3891,8 +3651,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -3907,16 +3665,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-v2",
                     "grants": [
@@ -3929,16 +3683,6 @@
                     ]
                   }
                 ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                },
                 "exceptions": [
                   {
                     "scope": "role:worker",
@@ -4077,7 +3821,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 2,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-v2"
@@ -4086,8 +3830,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -4102,16 +3844,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-v2",
                     "grants": [
@@ -4124,16 +3862,6 @@
                     ]
                   }
                 ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                },
                 "exceptions": [
                   {
                     "scope": "role:worker",
@@ -4191,7 +3919,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 2,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-v2"
@@ -4200,8 +3928,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -4216,16 +3942,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-v2",
                     "grants": [
@@ -4238,16 +3960,6 @@
                     ]
                   }
                 ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                },
                 "exceptions": [
                   {
                     "scope": "role:worker",
@@ -4515,7 +4227,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -4524,8 +4236,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -4540,16 +4250,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-revision-a",
                     "grants": [
@@ -4561,17 +4267,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               }
             }
           },
@@ -4628,7 +4324,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -4637,8 +4333,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -4653,16 +4347,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-revision-a",
                     "grants": [
@@ -4674,17 +4364,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               },
               "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
               "expected_revision": 1
@@ -4870,7 +4550,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -5182,7 +4863,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -5191,8 +4872,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -5207,16 +4886,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-revision-a",
                     "grants": [
@@ -5228,17 +4903,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               }
             }
           },
@@ -5295,7 +4960,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -5304,8 +4969,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -5320,16 +4983,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-revision-a",
                     "grants": [
@@ -5341,17 +5000,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               },
               "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
               "expected_revision": 1
@@ -5710,7 +5359,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -5719,8 +5368,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -5735,16 +5382,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-revision-a",
                     "grants": [
@@ -5756,17 +5399,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               }
             }
           },
@@ -5823,7 +5456,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -5832,8 +5465,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -5848,16 +5479,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-revision-a",
                     "grants": [
@@ -5869,17 +5496,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               },
               "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
               "expected_revision": 1
@@ -6076,7 +5693,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -6085,8 +5702,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -6101,16 +5716,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-revision-a",
                     "grants": [
@@ -6122,17 +5733,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               }
             }
           },
@@ -6189,7 +5790,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -6198,8 +5799,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -6214,16 +5813,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-revision-a",
                     "grants": [
@@ -6235,17 +5830,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               },
               "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
               "expected_revision": 1
@@ -6397,7 +5982,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-rev-1"
@@ -6406,8 +5991,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions. Example changed lead instruction.",
                     "grants": [
@@ -6422,16 +6005,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -6443,17 +6022,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               }
             }
           },
@@ -6510,7 +6079,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-rev-1"
@@ -6519,8 +6088,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions. Example changed lead instruction.",
                     "grants": [
@@ -6535,16 +6102,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -6556,17 +6119,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               },
               "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
               "expected_revision": 1
@@ -6756,7 +6309,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -6765,8 +6318,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -6781,16 +6332,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-revision-a",
                     "grants": [
@@ -6802,17 +6349,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               }
             }
           },
@@ -6869,7 +6406,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -6878,8 +6415,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -6894,16 +6429,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-revision-a",
                     "grants": [
@@ -6915,17 +6446,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               },
               "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
               "expected_revision": 1
@@ -7546,7 +7067,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 2,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-rev-1"
@@ -7555,8 +7076,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -7571,16 +7090,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -7593,16 +7108,6 @@
                     ]
                   }
                 ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                },
                 "exceptions": [
                   {
                     "scope": "base:c-example0000000000000000009",
@@ -7674,7 +7179,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 2,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-rev-1"
@@ -7683,8 +7188,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -7699,16 +7202,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -7721,16 +7220,6 @@
                     ]
                   }
                 ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                },
                 "exceptions": [
                   {
                     "scope": "base:c-example0000000000000000009",
@@ -7827,13 +7316,15 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -7848,6 +7339,9 @@
             },
             "bind": {
               "/data/digest": "exception.active.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest {exception.active.digest}"
             }
           }
         },
@@ -7886,7 +7380,8 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker3 --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [],
@@ -7902,6 +7397,9 @@
             },
             "bind": {
               "/data/digest": "exception.peer.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker3 --scope project --digest {exception.peer.digest}"
             }
           }
         },
@@ -8084,13 +7582,15 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -8108,6 +7608,9 @@
             },
             "bind": {
               "/data/digest": "exception.expired.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest {exception.expired.digest}"
             }
           }
         },
@@ -8146,7 +7649,8 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker3 --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [],
@@ -8160,6 +7664,9 @@
             "vars": {
               "/scope/session": "worker3.session",
               "/data/digest": "exception.peer.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker3 --scope project --digest {exception.peer.digest}"
             }
           }
         },
@@ -8393,7 +7900,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 2,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-rev-1"
@@ -8402,8 +7909,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -8418,16 +7923,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -8439,16 +7940,6 @@
                     ]
                   }
                 ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                },
                 "exceptions": [
                   {
                     "scope": "base:c-example0000000000000000009",
@@ -8520,7 +8011,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 2,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-rev-1"
@@ -8529,8 +8020,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -8545,16 +8034,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -8566,16 +8051,6 @@
                     ]
                   }
                 ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                },
                 "exceptions": [
                   {
                     "scope": "base:c-example0000000000000000009",
@@ -8673,13 +8148,15 @@
                   "wake",
                   "reconcile",
                   "send"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -8694,6 +8171,9 @@
             },
             "bind": {
               "/data/digest": "allow.active.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest {allow.active.digest}"
             }
           }
         },
@@ -8731,13 +8211,15 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker3 --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker3"
                 }
               ],
               "exclusions": [],
@@ -8752,6 +8234,9 @@
             },
             "bind": {
               "/data/digest": "allow.peer.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker3 --scope project --digest {allow.peer.digest}"
             }
           }
         },
@@ -9187,13 +8672,15 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -9208,6 +8695,9 @@
             },
             "bind": {
               "/data/digest": "allow.expired.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest {allow.expired.digest}"
             }
           }
         },
@@ -9629,7 +9119,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 2,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-rev-1"
@@ -9638,8 +9128,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -9654,16 +9142,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -9675,16 +9159,6 @@
                     ]
                   }
                 ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                },
                 "exceptions": [
                   {
                     "scope": "base:c-example0000000000000000009",
@@ -9764,7 +9238,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 2,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-rev-1"
@@ -9773,8 +9247,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -9789,16 +9261,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -9810,16 +9278,6 @@
                     ]
                   }
                 ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                },
                 "exceptions": [
                   {
                     "scope": "base:c-example0000000000000000009",
@@ -9925,13 +9383,15 @@
                   "wake",
                   "reconcile",
                   "send"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -9946,6 +9406,9 @@
             },
             "bind": {
               "/data/digest": "worker.republished.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest {worker.republished.digest}"
             }
           }
         },
@@ -9983,13 +9446,15 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker3 --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker3"
                 }
               ],
               "exclusions": [],
@@ -10007,7 +9472,10 @@
             },
             "ignore": [
               "/data/grants"
-            ]
+            ],
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker3 --scope project --digest {worker3.republished.digest}"
+            }
           }
         },
         {
@@ -10511,7 +9979,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 2,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-rev-1"
@@ -10520,8 +9988,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -10536,16 +10002,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -10557,16 +10019,6 @@
                     ]
                   }
                 ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                },
                 "exceptions": [
                   {
                     "scope": "project",
@@ -10646,7 +10098,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 2,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-rev-1"
@@ -10655,8 +10107,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -10671,16 +10121,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -10692,16 +10138,6 @@
                     ]
                   }
                 ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                },
                 "exceptions": [
                   {
                     "scope": "project",
@@ -10807,13 +10243,15 @@
                   "wake",
                   "reconcile",
                   "send"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -10828,6 +10266,9 @@
             },
             "bind": {
               "/data/digest": "worker.republished.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest {worker.republished.digest}"
             }
           }
         },
@@ -10865,13 +10306,15 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker3 --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker3"
                 }
               ],
               "exclusions": [],
@@ -10889,7 +10332,10 @@
             },
             "ignore": [
               "/data/grants"
-            ]
+            ],
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker3 --scope project --digest {worker3.republished.digest}"
+            }
           }
         },
         {
@@ -11135,7 +10581,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-rev-1"
@@ -11144,8 +10590,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -11160,16 +10604,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -11181,17 +10621,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               },
               "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
               "expected_revision": 1
@@ -11296,7 +10726,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-rev-1"
@@ -11305,8 +10735,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -11321,16 +10749,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions B.",
                     "grants": [
@@ -11342,17 +10766,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               }
             }
           },
@@ -11409,7 +10823,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-rev-1"
@@ -11418,8 +10832,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -11434,16 +10846,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions B.",
                     "grants": [
@@ -11455,17 +10863,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               },
               "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
               "expected_revision": 2
@@ -11575,7 +10973,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -11598,7 +10997,7 @@
               "/data/items/0/message/created_at"
             ],
             "templates": {
-              "/data/items/0/message/body": "The instructions for project changed (digest {episode.b.worker}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+              "/data/items/0/message/body": "The instructions for project changed (digest {episode.b.worker}). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows."
             }
           },
           "note": "B differs from the acknowledged digest and delivers one notice."
@@ -11615,7 +11014,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-rev-1"
@@ -11624,8 +11023,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -11640,16 +11037,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -11661,17 +11054,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               },
               "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
               "expected_revision": 3
@@ -11797,7 +11180,7 @@
               "/data/items/0/message/created_at"
             ],
             "templates": {
-              "/data/items/0/message/body": "The instructions for project changed (digest {episode.b.worker}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+              "/data/items/0/message/body": "The instructions for project changed (digest {episode.b.worker}). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows."
             }
           },
           "note": "A matches the acknowledged digest and adds no notice."
@@ -11814,7 +11197,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-rev-1"
@@ -11823,8 +11206,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -11839,16 +11220,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions C.",
                     "grants": [
@@ -11860,17 +11237,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               }
             }
           },
@@ -11927,7 +11294,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-rev-1"
@@ -11936,8 +11303,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -11952,16 +11317,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions C.",
                     "grants": [
@@ -11973,17 +11334,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               },
               "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
               "expected_revision": 4
@@ -12120,7 +11471,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -12148,8 +11500,8 @@
               "/data/items/1/message/created_at"
             ],
             "templates": {
-              "/data/items/0/message/body": "The instructions for project changed (digest {episode.b.worker}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\".",
-              "/data/items/1/message/body": "The instructions for project changed (digest {episode.c.worker}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+              "/data/items/0/message/body": "The instructions for project changed (digest {episode.b.worker}). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows.",
+              "/data/items/1/message/body": "The instructions for project changed (digest {episode.c.worker}). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows."
             }
           },
           "note": "C adds one notice to the original B delivery."
@@ -12188,7 +11540,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 2,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-rev-1"
@@ -12197,8 +11549,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -12213,16 +11563,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -12235,16 +11581,6 @@
                     ]
                   }
                 ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                },
                 "exceptions": [
                   {
                     "scope": "base:c-example0000000000000000009",
@@ -12316,7 +11652,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 2,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-rev-1"
@@ -12325,8 +11661,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -12341,16 +11675,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -12363,16 +11693,6 @@
                     ]
                   }
                 ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                },
                 "exceptions": [
                   {
                     "scope": "base:c-example0000000000000000009",
@@ -12469,13 +11789,15 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -12490,6 +11812,9 @@
             },
             "bind": {
               "/data/digest": "exception.active.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest {exception.active.digest}"
             }
           }
         },
@@ -12617,7 +11942,7 @@
               "/data/items/0/message/created_at"
             ],
             "templates": {
-              "/data/items/0/message/body": "The instructions for project changed (digest {exception.active.digest}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+              "/data/items/0/message/body": "The instructions for project changed (digest {exception.active.digest}). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows."
             }
           },
           "note": "After acknowledging, record the notice from installing the exception as the inbox baseline."
@@ -12665,13 +11990,15 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -12689,6 +12016,9 @@
             },
             "bind": {
               "/data/digest": "exception.expired.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest {exception.expired.digest}"
             }
           }
         },
@@ -12725,7 +12055,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -12756,7 +12087,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 2,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-rev-1"
@@ -12765,8 +12096,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -12781,16 +12110,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -12803,16 +12128,6 @@
                     ]
                   }
                 ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                },
                 "exceptions": [
                   {
                     "scope": "base:c-example0000000000000000009",
@@ -12936,7 +12251,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -12959,7 +12275,7 @@
               "/data/items/0/message/created_at"
             ],
             "templates": {
-              "/data/items/0/message/body": "The instructions for project changed (digest {exception.expired.digest}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+              "/data/items/0/message/body": "The instructions for project changed (digest {exception.expired.digest}). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows."
             }
           },
           "subst": {
@@ -12979,7 +12295,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 2,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-rev-1"
@@ -12988,8 +12304,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -13004,16 +12318,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -13026,16 +12336,6 @@
                     ]
                   }
                 ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                },
                 "exceptions": [
                   {
                     "scope": "base:c-example0000000000000000009",
@@ -13159,7 +12459,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -13180,7 +12481,7 @@
               "/data/items/0/message/created_at"
             ],
             "templates": {
-              "/data/items/0/message/body": "The instructions for project changed (digest {exception.expired.digest}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+              "/data/items/0/message/body": "The instructions for project changed (digest {exception.expired.digest}). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows."
             }
           },
           "subst": {
@@ -13212,7 +12513,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-remove-worker"
@@ -13221,8 +12522,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -13237,23 +12536,11 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               }
             }
           },
@@ -13305,7 +12592,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-remove-worker"
@@ -13314,8 +12601,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -13330,23 +12615,11 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               },
               "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
               "expected_revision": 1
@@ -13436,7 +12709,7 @@
                         "s-example0000000000000000023"
                       ],
                       "subject": "Instructions changed",
-                      "body": "The instructions for project changed (digest b0f9de4c51743a4fe56cdccaa5c0ee03399b3b306dfb8ff5ced4be278cceb237). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\".",
+                      "body": "The instructions for project changed (digest b0f9de4c51743a4fe56cdccaa5c0ee03399b3b306dfb8ff5ced4be278cceb237). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows.",
                       "reply_to": null,
                       "outcome": null,
                       "work_ref": null,
@@ -13451,7 +12724,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -13488,7 +12762,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-remove-worker"
@@ -13497,8 +12771,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -13513,23 +12785,11 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               },
               "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
               "expected_revision": 2
@@ -13619,7 +12879,7 @@
                         "s-example0000000000000000023"
                       ],
                       "subject": "Instructions changed",
-                      "body": "The instructions for project changed (digest b0f9de4c51743a4fe56cdccaa5c0ee03399b3b306dfb8ff5ced4be278cceb237). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\".",
+                      "body": "The instructions for project changed (digest b0f9de4c51743a4fe56cdccaa5c0ee03399b3b306dfb8ff5ced4be278cceb237). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows.",
                       "reply_to": null,
                       "outcome": null,
                       "work_ref": null,
@@ -13634,7 +12894,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -13937,7 +13198,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 2,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-rev-1"
@@ -13946,8 +13207,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -13962,16 +13221,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -13984,16 +13239,6 @@
                     ]
                   }
                 ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                },
                 "exceptions": [
                   {
                     "scope": "base:c-example0000000000000000009",
@@ -14065,7 +13310,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 2,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-rev-1"
@@ -14074,8 +13319,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -14090,16 +13333,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -14112,16 +13351,6 @@
                     ]
                   }
                 ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                },
                 "exceptions": [
                   {
                     "scope": "base:c-example0000000000000000009",
@@ -14218,13 +13447,15 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -14239,6 +13470,9 @@
             },
             "bind": {
               "/data/digest": "inspect.selected.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest {inspect.selected.digest}"
             }
           }
         },
@@ -14277,7 +13511,8 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker3 --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [],
@@ -14293,6 +13528,9 @@
             },
             "bind": {
               "/data/digest": "inspect.peer.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker3 --scope project --digest {inspect.peer.digest}"
             }
           }
         },

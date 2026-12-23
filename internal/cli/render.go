@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -50,7 +51,7 @@ func MainWithClock(args []string, stdin io.Reader, stdout, stderr io.Writer, han
 			if text, ok := result.Data.(interface{ TextOutput() string }); ok && !inv.json {
 				// Plain output stays pasteable, so warnings go to stderr first (D101).
 				for _, warning := range result.Warnings {
-					fmt.Fprintf(stderr, "agent-bus: %s: %s\n", warning, contract.Message(warning))
+					printWarning(stderr, Warning{Code: warning.Code, Message: contract.Message(warning.Code), Command: warning.Command})
 				}
 				return writeOutput(stdout, []byte(text.TextOutput()+"\n"), contract.ExitCode(result.Code))
 			}
@@ -60,6 +61,7 @@ func MainWithClock(args []string, stdin io.Reader, stdout, stderr io.Writer, han
 	}
 
 	reply, err := inv.call(ctx, stdin, stderr, clock)
+	reply = inv.exportRepair(reply, runtime.GOOS == "windows")
 	return render(stdout, inv.operation, reply, err, inv.json)
 }
 
@@ -139,7 +141,7 @@ func render(w io.Writer, operation string, reply Reply, err error, asJSON bool) 
 		reply = Reply{Code: refusal.Code, Raw: contract.RefusalEnvelope(operation, refusal)}
 	}
 	if len(reply.Raw) == 0 {
-		result := contract.Result{Code: reply.Code, Scope: reply.Scope, Warnings: reply.Warnings, Replayed: reply.Replayed}
+		result := contract.Result{Code: reply.Code, Scope: reply.Scope, Replayed: reply.Replayed}
 		if len(reply.Data) != 0 {
 			result.Data = reply.Data
 		}
@@ -149,6 +151,12 @@ func render(w io.Writer, operation string, reply Reply, err error, asJSON bool) 
 		}
 		if contract.Status(reply.Code) == "ok" {
 			reply.Raw = contract.Envelope(operation, result, attempt...)
+			if len(reply.Warnings) > 0 {
+				var envelope map[string]json.RawMessage
+				_ = json.Unmarshal(reply.Raw, &envelope)
+				envelope["warnings"] = jsonValue(reply.Warnings)
+				reply.Raw = jsonValue(envelope)
+			}
 		} else {
 			refusal := contract.Refuse(reply.Code).WithData(result.Data).WithCommand(reply.Command).WithScope(result.Scope)
 			refusal.RetryAfter = reply.RetryAfter
@@ -172,23 +180,43 @@ func render(w io.Writer, operation string, reply Reply, err error, asJSON bool) 
 	var human bytes.Buffer
 	fmt.Fprintf(&human, "%s: %s\n", reply.Code, contract.Message(reply.Code))
 	for _, warning := range decoded.Warnings {
-		fmt.Fprintf(&human, "agent-bus: %s: %s\n", warning.Code, warning.Message)
+		printWarning(&human, warning)
 	}
 	if len(decoded.Data) != 0 && !bytes.Equal(bytes.TrimSpace(decoded.Data), []byte("null")) {
 		if json.Indent(&human, decoded.Data, "", "  ") == nil {
 			human.WriteByte('\n')
 		}
 	}
-	if decoded.NextStep != nil {
+	var confirm struct {
+		Digest string `json:"expected_digest"`
+	}
+	if operation == "controller.restore" && reply.Code == contract.CodeConfirmationRequired &&
+		json.Unmarshal(decoded.Data, &confirm) == nil && confirm.Digest != "" {
+		// Restore has no --dry-run: its preview is this refusal. The JSON
+		// reply keeps the catalogue's sentence, which is frozen.
+		fmt.Fprintf(&human, "Rerun the same restore command with --confirm %s.\n", confirm.Digest)
+	} else if decoded.NextStep != nil {
 		fmt.Fprintln(&human, decoded.NextStep.Text)
 		if decoded.NextStep.Command != "" {
 			fmt.Fprintln(&human, decoded.NextStep.Command)
 		}
 	}
+	var attempt string
+	if (decoded.NextStep == nil || decoded.NextStep.Command == "") && json.Unmarshal(decoded.Attempt, &attempt) == nil && attempt != "" {
+		// No command carries the attempt id, so print it for the operator (D111).
+		fmt.Fprintf(&human, "attempt: %s\n", attempt)
+	}
 	if reply.humanCommand != "" {
 		fmt.Fprintln(&human, reply.humanCommand)
 	}
 	return writeOutput(w, human.Bytes(), exit)
+}
+
+func printWarning(w io.Writer, warning Warning) {
+	fmt.Fprintf(w, "agent-bus: %s: %s\n", warning.Code, warning.Message)
+	if warning.Command != "" {
+		fmt.Fprintln(w, warning.Command)
+	}
 }
 
 func writeOutput(w io.Writer, data []byte, exit int) int {

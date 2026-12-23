@@ -172,12 +172,91 @@ func checkFrozenPinnedReadTwins(root string) []string {
 			removeFrozenRoleFull(vector, 8, &failures)
 			removeFrozenRoleFull(vector, 19, &failures)
 		}
+		restoreFrozenExportVersionOne(vector, twin.site.id, &failures)
+		if twin.site.id == "prj-approve-stale-role-http" {
+			revertFrozenTwinMenu(vector, &failures)
+		}
 		canonical, err := json.Marshal(vector)
 		if err != nil || fmt.Sprintf("%x", sha256.Sum256(canonical)) != twin.baseline {
 			failures = append(failures, fmt.Sprintf("frozen vector %s: content differs from S2 outside the D38 response changes", twin.site.id))
 		}
 	}
 	return failures
+}
+
+// D6 foundations (contract deltas K-6 to K-8 and K-16): each frozen join menu
+// gains exactly this full_roles list. Every role named here has limit 1.
+var frozenFullRoleSteps = map[frozenVectorStep][]string{
+	{"attach-wake-hint", 6}: {"lead", "reviewer"}, {"cli-join-menu-verbatim", 0}: {"lead", "reviewer"},
+	{"id-hash-taken", 2}: {}, {"id-hash-taken", 3}: {}, {"join-approval-kept-on-slot-failure", 6}: {"lead"},
+	{"join-bad-params", 0}: {}, {"join-hash-taken", 1}: {}, {"join-menu", 0}: {}, {"join-slot-full", 4}: {"reviewer"},
+	{"join-stale-awaiting-ack", 0}: {}, {"join-stale-choice", 0}: {},
+	{"roster-available", 1}: {"lead", "reviewer"}, {"roster-available", 11}: {"lead", "reviewer"},
+}
+
+const frozenFullRolesPath = "/expect/body/data/full_roles"
+
+func frozenFullRoles(roles []string) []any {
+	list := []any{}
+	for _, role := range roles {
+		list = append(list, map[string]any{
+			"project": "example-project", "role": role, "limit": json.Number("1"), "holders": json.Number("1"),
+			"message":  "All slots for " + role + " in example-project are held (1 of 1). The limit is an admin setting.",
+			"command":  "agent-bus session status --project example-project",
+			"approver": "operator",
+		})
+	}
+	return list
+}
+
+func applyFrozenFullRoles(id string, vector map[string]any) {
+	for site, roles := range frozenFullRoleSteps {
+		if site.id == id {
+			addFrozenField(vector, site.index, frozenFullRolesPath, frozenFullRoles(roles))
+		}
+	}
+}
+
+// revertFrozenTwinMenu removes the D6 foundations changes from the stale-role
+// twin so its whole-vector pin still holds: two full_roles lists, and the
+// offered project and role in the answers of its two offers and in the
+// requests that accept them (K-16).
+func revertFrozenTwinMenu(vector map[string]any, failures *[]string) {
+	const label = "frozen vector prj-approve-stale-role-http step %d %s: missing D6 foundations value"
+	for _, menu := range []struct {
+		index int
+		roles []string
+	}{{8, []string{"lead"}}, {19, []string{"lead", "reviewer"}}} {
+		data, key := frozenStepField(vector, menu.index, frozenFullRolesPath)
+		if data == nil || !reflect.DeepEqual(data[key], frozenFullRoles(menu.roles)) {
+			*failures = append(*failures, fmt.Sprintf(label, menu.index, frozenFullRolesPath))
+			continue
+		}
+		delete(data, key)
+	}
+	for index, role := range map[int]string{10: "reviewer", 22: "lead"} {
+		scope := " --project example-project --role " + role
+		for _, path := range []string{
+			"/expect/body/data/choices/0/command", "/expect/body/data/choices/1/command",
+			"/expect/templates/~1data~1choices~10~1command", "/expect/templates/~1data~1choices~11~1command",
+		} {
+			fields, key := frozenStepField(vector, index, path)
+			command, _ := fields[key].(string)
+			if !strings.Contains(command, scope+" --from-intent ") {
+				*failures = append(*failures, fmt.Sprintf(label, index, path))
+				continue
+			}
+			fields[key] = strings.Replace(command, scope, "", 1)
+		}
+		// The accept that follows each offer names the same scope.
+		body, _ := frozenStepField(vector, index+1, "/http/body/role")
+		if body["project"] != "example-project" || body["role"] != role {
+			*failures = append(*failures, fmt.Sprintf(label, index+1, "/http/body/role"))
+			continue
+		}
+		delete(body, "project")
+		delete(body, "role")
+	}
 }
 
 func TestFrozenMigrateCurrentRejectsOtherChanges(t *testing.T) {
@@ -621,6 +700,78 @@ var historicalFormatExamples = func() map[frozenVectorStep][]historicalFormatExa
 	}
 }()
 
+// D112 (admin-settings WP10): from store format 7 a snapshot manifest binds
+// its settings. Exactly the frozen steps that expect a manifest, which are the
+// manifest sites of historicalFormatExamples, gain the admin_settings member,
+// its two captures, and the example format 7 the schema requires with it.
+func applyFrozenSnapshotSettings(id string, old map[string]any) {
+	for site, examples := range historicalFormatExamples {
+		if site.id != id {
+			continue
+		}
+		for _, example := range examples {
+			manifest, isManifest := strings.CutSuffix(example.field, "manifest/format_version")
+			if !isManifest {
+				continue
+			}
+			manifest += "manifest"
+			pointer := strings.TrimSuffix(example.selector, "/format_version")
+			replaceFrozenField(old, site.index, example.field, json.Number("2"), json.Number("7"))
+			addFrozenField(old, site.index, manifest+"/admin_settings",
+				map[string]any{"sha256": strings.Repeat("0", 64), "size": json.Number("0")})
+			for member, source := range map[string]string{"sha256": "snapshot.settings_sha256", "size": "snapshot.settings_size"} {
+				addFrozenField(old, site.index, example.rule+"/"+jsonPointerSegment(pointer+"/admin_settings/"+member), source)
+			}
+		}
+	}
+}
+
+// D112 (admin-settings WP11): a restore replaces the settings with the store,
+// so its confirmation binds four values: the snapshot, the snapshot's
+// settings, the live store and the live settings file. Exactly the template of
+// the confirmation input in rs-confirmation changes. The live settings file of
+// that vector is the one the controller loaded, whose digest the snapshot
+// already captured, so no step is added.
+var frozenRestoreConfirmation = frozenVectorStep{"rs-confirmation", 8}
+
+const (
+	frozenRestoreConfirmationPath = "/subst/~1harness~1args~1content"
+	oldRestoreConfirmation        = `template:["{snapshot.sha256}","{live.sha256}"]`
+	newRestoreConfirmation        = `template:["{snapshot.sha256}","{snapshot.settings_sha256}","{live.sha256}","{snapshot.settings_sha256}"]`
+)
+
+func applyFrozenRestoreConfirmation(id string, old map[string]any) {
+	if id == frozenRestoreConfirmation.id {
+		replaceFrozenField(old, frozenRestoreConfirmation.index, frozenRestoreConfirmationPath, oldRestoreConfirmation, newRestoreConfirmation)
+	}
+}
+
+func TestFrozenRestoreConfirmationRejectsOtherChanges(t *testing.T) {
+	t.Run("the old two values", func(t *testing.T) {
+		checkFrozenSliceFiveSibling(t, frozenRestoreConfirmation, frozenRestoreConfirmationPath, newRestoreConfirmation, oldRestoreConfirmation)
+	})
+	t.Run("another step", func(t *testing.T) {
+		checkFrozenSliceFiveSibling(t, frozenVectorStep{frozenRestoreConfirmation.id, 9}, "/harness/args/into", "confirmation.input", "snapshot.sha256")
+	})
+}
+
+func TestFrozenSnapshotSettingsRejectsOtherChanges(t *testing.T) {
+	t.Run("another example size", func(t *testing.T) {
+		checkFrozenSliceFiveSibling(t, frozenVectorStep{"snap-ok", 4}, "/expect/body/data/manifest/admin_settings/size",
+			json.Number("0"), json.Number("1"))
+	})
+	t.Run("another capture name", func(t *testing.T) {
+		const rule = "/subst/~1harness~1args~1expect_manifest~1admin_settings~1sha256"
+		checkFrozenSliceFiveSibling(t, frozenVectorStep{"rs-manifest-format", 7}, rule, "snapshot.settings_sha256", "snapshot.sha256")
+	})
+	t.Run("a step without a manifest", func(t *testing.T) {
+		site := frozenVectorStep{"snap-ok", 3}
+		checkFrozenSliceFiveMutation(t, site, func(vector map[string]any) {
+			addFrozenField(vector, site.index, "/expect/body/data/admin_settings_extra", true)
+		}, "/expect/body/data/admin_settings_extra: field added")
+	})
+}
+
 func TestHistoricalFormatExamplesHaveCoveringRules(t *testing.T) {
 	root, err := load.FindModuleRoot(".")
 	if err != nil {
@@ -757,6 +908,7 @@ func applyFrozenFamilyChanges(id string, vector map[string]any) {
 	}
 	applyFrozenCapacityChange(id, vector)
 	applyFrozenCommitmentFamilies(id, vector)
+	applyFrozenWaitFamily(id, vector)
 }
 
 // D104 (2026-12-21, commitments WP02) inserts manager/commitments,
@@ -764,19 +916,30 @@ func applyFrozenFamilyChanges(id string, vector map[string]any) {
 // slice-5 status surfaces and shifts every later family count pointer by three;
 // the full comparison still rejects any other change to these vectors.
 func applyFrozenCommitmentFamilies(id string, vector map[string]any) {
+	applyManagerFamilyDelta(id, vector, 31, 11, [][2]string{
+		{"manager/commitments", "commitment.read"}, {"manager/lead_absence", "controller.status"},
+		{"manager/operator_steps", "controller.status"},
+	})
+}
+
+// D108 (2026-12-21, declared-waits WP01) adds manager/waits after the D104 families.
+func applyFrozenWaitFamily(id string, vector map[string]any) {
+	applyManagerFamilyDelta(id, vector, 34, 14, [][2]string{{"manager/waits", "wait.list"}})
+}
+
+func applyManagerFamilyDelta(id string, vector map[string]any, oldCount, at int, familiesToAdd [][2]string) {
 	insert := func(index int, path string) {
 		fields, key := frozenStepField(vector, index, path)
 		families := frozenArray(fields[key])
-		if len(families) != 31 {
+		if len(families) != oldCount {
 			return
 		}
 		var rows []any
-		for _, row := range [][2]string{{"manager/commitments", "commitment.read"},
-			{"manager/lead_absence", "controller.status"}, {"manager/operator_steps", "controller.status"}} {
+		for _, row := range familiesToAdd {
 			rows = append(rows, map[string]any{"name": row[0], "owner": "manager", "kind": "record",
 				"records": json.Number("0"), "read": row[1]})
 		}
-		fields[key] = slices.Insert(families, 11, rows...)
+		fields[key] = slices.Insert(families, at, rows...)
 	}
 	for _, site := range sliceFiveFamilySteps {
 		if site.id == id {
@@ -789,8 +952,8 @@ func applyFrozenCommitmentFamilies(id string, vector map[string]any) {
 	shift := func(pointer string) string {
 		number, family := strings.CutPrefix(pointer, frozenFamilyCountPrefix)
 		number, count := strings.CutSuffix(number, "/records")
-		if i, err := strconv.Atoi(number); family && count && err == nil && i >= 11 {
-			return frozenFamilyCountPath(i + 3)
+		if i, err := strconv.Atoi(number); family && count && err == nil && i >= at {
+			return frozenFamilyCountPath(i + len(familiesToAdd))
 		}
 		return pointer
 	}
@@ -937,10 +1100,10 @@ func moveFrozenFamilyCount(vector map[string]any, index int, path string, from, 
 	}
 }
 
-// The compared count moved from family 22 to 25 with the three D104 manager rows (commitments WP02).
+// D104 and D108 move the compared count from family 22 to 26.
 func TestFrozenSliceFiveFamilyChangesRejectOtherChanges(t *testing.T) {
 	checkFrozenSliceFiveSibling(t, frozenVectorStep{"stat-ok", 0}, "/expect/body/data/families/3/read", "controller.status", "work.read")
-	checkFrozenSliceFiveSibling(t, frozenVectorStep{"stat-index-refused", 1}, "/expect/body/data/families/25/records", json.Number("1"), json.Number("0"))
+	checkFrozenSliceFiveSibling(t, frozenVectorStep{"stat-index-refused", 1}, "/expect/body/data/families/26/records", json.Number("1"), json.Number("0"))
 }
 
 // D30 adds one workspace reference field at each of these restore join steps.
@@ -994,6 +1157,8 @@ func compareFrozenSliceFiveVector(id string, old, current map[string]any, failur
 			}
 		}
 	}
+	applyFrozenSnapshotSettings(id, old)
+	applyFrozenRestoreConfirmation(id, old)
 	applyFrozenFamilyChanges(id, old)
 	applyFrozenSliceFiveExpiry(id, old)
 	for site, reference := range sliceFiveRestoreWorkspaceRefs {
@@ -1215,7 +1380,10 @@ func compareFrozenDocument(label string, old, current map[string]any, readiness,
 		applyFrozenSeatLifecycle(id, old)
 		applyFrozenAwayResume(id, old)
 		applyFrozenAdminSettings(id, old)
+		applyFrozenFullRoles(id, old)
+		applyFrozenNextStepCommands(id, old)
 	}
+	applyFrozenExportVersionThree(old)
 	applyFrozenApprovalChanges(label, old)
 	oldSteps := frozenArray(old["steps"])
 	currentSteps := frozenArray(current["steps"])
@@ -1402,12 +1570,13 @@ func applyFrozenLeaseExpiryChanges(id string, vector map[string]any) {
 }
 
 // These D53 fixtures replace the shared setup for the frozen lease vectors.
-// D112 adds the settings fixture value to the project fixture.
+// D112 adds the settings fixture value to the project fixture and makes its
+// export version 3, which states no timer, limit or capacity.
 func checkFrozenLeaseExpiryFixtures(fixtures map[string]map[string]any, failures *[]string) {
 	for _, fixture := range []struct {
 		path, want string
 	}{
-		{"vectors/fixtures/lease-expiry-project.json", "1992a6856c7f1679d6e094321c122277bbd5c38693100e36d0f99f8e7037129e"},
+		{"vectors/fixtures/lease-expiry-project.json", "bbccf14285f518b7fb56739372cf17e772a7d9c4e6388a9aa13f0ff52668fea1"},
 		{"vectors/fixtures/lease-expiry-team.json", "be5b7aae6d185d9fda8b74425b4e0ccd9f6989c4aa5e39c1d3de59870fbb4e29"},
 	} {
 		raw, err := json.Marshal(fixtures[fixture.path])
@@ -1759,7 +1928,8 @@ func applyFrozenSeatLifecycle(id string, vector map[string]any) {
 		warnings, key := frozenStepField(vector, index, "/expect/body/warnings")
 		if warnings != nil && reflect.DeepEqual(warnings[key], []any{}) {
 			warnings[key] = []any{map[string]any{"code": "acknowledgement_stale",
-				"message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."}}
+				"message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+				"command": "agent-bus governance inspect --conversation example-conv-worker"}}
 		}
 	}
 	if cites := frozenArray(vector["cites"]); !slices.Contains(cites, any("D99")) {
@@ -1785,6 +1955,13 @@ func applyFrozenAwayResume(id string, vector map[string]any) {
 		}
 	}
 	applyFrozenAwayCounter(vector)
+	// D109: the reviewer's lapse after the 7 s wait makes it away, not gone
+	// (seat-lifecycle-resume WP04, 2026-12-21). The rule_applied log line the
+	// vector guards is unchanged.
+	if id == "log-rule-applied" {
+		replaceFrozenField(vector, 2, "/expect/body/data/sessions/away", json.Number("0"), json.Number("1"))
+		replaceFrozenField(vector, 2, "/expect/body/data/sessions/gone", json.Number("1"), json.Number("0"))
+	}
 }
 
 // D109 (K-12) adds the away count to every session counter object. The count
@@ -1830,6 +2007,13 @@ var frozenRoleFullSteps = map[string]int{"join-slot-full": 4, "join-approval-kep
 var frozenRoleFull = map[string]any{"limit": json.Number("1"), "occupancy": json.Number("1"), "source": "admin_settings"}
 
 func applyFrozenAdminSettings(id string, vector map[string]any) {
+	if id == "gov-export-invalid" {
+		// The member this vector named was a role's limit, which an export no
+		// longer has. It now names a grant, which is still a team rule.
+		replaceFrozenField(vector, 0, "/http/body/export/roles/0/grants",
+			[]any{"send", "respond", "assign", "roster", "remove", "reconcile", "observe"}, []any{"send", "example-unknown"})
+		replaceFrozenField(vector, 0, "/expect/body/data/pointer", "/export/roles/0/limit", "/export/roles/0/grants/1")
+	}
 	if raw, ok := frozenAdminSettings[id]; ok {
 		decoder := json.NewDecoder(strings.NewReader(raw))
 		decoder.UseNumber()
@@ -1842,6 +2026,121 @@ func applyFrozenAdminSettings(id string, vector map[string]any) {
 	if index, ok := frozenRoleFullSteps[id]; ok {
 		for member, value := range frozenRoleFull {
 			addFrozenField(vector, index, "/expect/body/data/"+member, value)
+		}
+	}
+	applyFrozenSettingsReports(id, vector)
+}
+
+// D112 reports the settings file of a store at format 7: controller migrate
+// names it, and controller status adds the six settings members. The file's
+// path is compared, and its digest is ignored because the file has the hat.
+func applyFrozenSettingsReports(id string, vector map[string]any) {
+	const at = "/expect/body/data/"
+	file := func(member string, value any) map[string]any {
+		return map[string]any{"path": "/example/path/admin-settings.json", "sha256": strings.Repeat("0", 64), member: value}
+	}
+	report := func(index int, ignored ...any) {
+		addFrozenField(vector, index, "/expect/templates", map[string]any{"/data/admin_settings/path": "{root}/admin-settings.json"})
+		addFrozenField(vector, index, "/expect/ignore", []any{})
+		if expect, key := frozenStepField(vector, index, "/expect/ignore"); expect != nil {
+			expect[key] = append(ignored, frozenArray(expect[key])...)
+		}
+	}
+	const digest = "/data/admin_settings/sha256"
+	if id == "cl-migrate-current" {
+		addFrozenField(vector, 1, at+"admin_settings", file("superseded", []any{}))
+		report(1, digest)
+	}
+	for _, site := range sliceFiveFamilySteps {
+		if site.id != id {
+			continue
+		}
+		members := map[string]any{"admin_settings": file("schema_version", json.Number("1"))}
+		for _, list := range []string{"admin_settings_unmatched", "admin_settings_constrained", "combination_warnings", "short_lease", "default_limit_roles"} {
+			members[list] = []any{}
+		}
+		ignored := []any{digest, "/data/short_lease", "/data/default_limit_roles"}
+		switch id {
+		case "mig-plan-current": // Its store has no project, so no role either.
+			ignored = ignored[:2]
+			members["admin_settings_unmatched"] = []any{map[string]any{"pointer": "/projects/example-project", "kind": "project"}}
+		case "stat-ok": // The one vector that compares every list.
+			ignored = ignored[:1]
+			var short []any
+			for _, project := range []string{"", "example-project"} {
+				for _, reason := range []string{"ordinary_clients", "hosted_tick"} {
+					entry := map[string]any{"seconds": json.Number("6"), "reason": reason}
+					if project != "" {
+						entry["project"] = project
+					}
+					short = append(short, entry)
+				}
+			}
+			members["short_lease"] = short
+			members["default_limit_roles"] = []any{
+				map[string]any{"project": "example-project", "role": "lead"},
+				map[string]any{"project": "example-project", "role": "reviewer"},
+			}
+		}
+		for member, value := range members {
+			addFrozenField(vector, site.index, at+member, value)
+		}
+		report(site.index, ignored...)
+	}
+}
+
+// D112 makes a governance export version 3: it loses its timers and each
+// role's limit and capacity, which are admin settings. The rule rewrites only
+// those members of each export a frozen step sends, so any other change to
+// the export or to the step is still reported.
+func applyFrozenExportVersionThree(document map[string]any) {
+	for _, value := range frozenArray(document["steps"]) {
+		body := frozenObject(frozenObject(frozenObject(value)["http"])["body"])
+		export, ok := body["export"].(map[string]any)
+		if !ok {
+			continue
+		}
+		delete(export, "expiry")
+		if _, versioned := export["schema_version"]; versioned {
+			export["schema_version"] = json.Number("3")
+		}
+		for _, role := range frozenArray(export["roles"]) {
+			delete(frozenObject(role), "limit")
+			delete(frozenObject(role), "capacity")
+		}
+	}
+}
+
+// restoreFrozenExportVersionOne puts back what D112 took out of each export of
+// a digest-pinned vector: the base timers and the base limits and capacities,
+// which is what those vectors stated. An export that still states one of them
+// is reported.
+func restoreFrozenExportVersionOne(vector map[string]any, id string, failures *[]string) {
+	number := func(n int) json.Number { return json.Number(strconv.Itoa(n)) }
+	for index, value := range frozenArray(vector["steps"]) {
+		body := frozenObject(frozenObject(frozenObject(value)["http"])["body"])
+		export, ok := body["export"].(map[string]any)
+		if !ok {
+			continue
+		}
+		_, timers := export["expiry"]
+		if export["schema_version"] != json.Number("3") || timers {
+			*failures = append(*failures, fmt.Sprintf("frozen vector %s step %d /http/body/export: not a version 3 export", id, index))
+		}
+		export["schema_version"] = json.Number("1")
+		export["expiry"] = map[string]any{"session_lease_seconds": number(6), "heartbeat_seconds": number(2), "retirement_seconds": number(12),
+			"observation_interval_seconds": number(2), "handover_lease_seconds": number(4), "join_intent_seconds": number(120),
+			"launch_join_seconds": number(4), "stall_not_begun_seconds": number(8)}
+		for _, entry := range frozenArray(export["roles"]) {
+			role := frozenObject(entry)
+			_, limited := role["limit"]
+			if _, sized := role["capacity"]; limited || sized {
+				*failures = append(*failures, fmt.Sprintf("frozen vector %s step %d /http/body/export/roles: states a limit or capacity", id, index))
+			}
+			role["limit"], role["capacity"] = number(1), number(0)
+			if role["role"] == "worker" {
+				role["limit"], role["capacity"] = number(3), number(2)
+			}
 		}
 	}
 }
@@ -1869,20 +2168,118 @@ func TestFrozenAdminSettingsRejectsOtherChanges(t *testing.T) {
 	if len(failures) != 0 {
 		t.Fatal(failures)
 	}
-	const settings, full = "work-assign-lead-only", "join-slot-full"
+	const settings, full, migrated = "work-assign-lead-only", "join-slot-full", "cl-migrate-current"
+	replaceFrozenField(after[migrated], 1, "/expect/body/data/admin_settings/superseded", []any{}, []any{"/example/other"})
+	compareFrozenDocument("frozen vector "+migrated, before[migrated], after[migrated], false, false, false, &failures)
 	projects := after[settings]["admin_settings"].(map[string]any)["projects"].(map[string]any)
 	projects["example-other"].(map[string]any)["role_limits"].(map[string]any)["worker"] = json.Number("4")
 	replaceFrozenField(after[full], 4, "/expect/body/data/occupancy", json.Number("1"), json.Number("2"))
 	replaceFrozenField(after[full], 4, "/expect/status", json.Number("409"), json.Number("200"))
 	compareFrozenDocument("frozen vector "+settings, before[settings], after[settings], false, true, true, &failures)
 	compareFrozenDocument("frozen vector "+full, before[full], after[full], false, true, true, &failures)
+	// The export rule covers only the members D112 removed: a team rule
+	// changed in the same export, a setting left in it and another version
+	// are each reported, and so is any other change to the one vector whose
+	// request the rule rewrites.
+	const export, invalid = "gov-plan-forbidden", "gov-export-invalid"
+	sent := frozenObject(frozenObject(frozenObject(frozenArray(after[export]["steps"])[0])["http"])["body"])["export"].(map[string]any)
+	roles := frozenArray(sent["roles"])
+	frozenObject(roles[0])["instructions"] = "Example changed instructions."
+	frozenObject(roles[1])["capacity"] = json.Number("0")
+	sent["schema_version"] = json.Number("2")
+	replaceFrozenField(after[invalid], 0, "/expect/body/data/reason", "format", "type")
+	compareFrozenDocument("frozen vector "+export, before[export], after[export], false, true, true, &failures)
+	compareFrozenDocument("frozen vector "+invalid, before[invalid], after[invalid], false, true, true, &failures)
 	slices.Sort(failures)
 	want := []string{
+		"frozen vector " + migrated + " step 1 /expect/body/data/admin_settings/superseded: value changed",
+		"frozen vector " + invalid + " step 0 /expect/body/data/reason: value changed",
+		"frozen vector " + export + " step 0 /http/body/export/roles/0/instructions: value changed",
+		"frozen vector " + export + " step 0 /http/body/export/roles/1/capacity: field added",
+		"frozen vector " + export + " step 0 /http/body/export/schema_version: value changed",
 		"frozen vector " + full + " step 4 /expect/body/data/occupancy: value changed",
 		"frozen vector " + full + " step 4 /expect/status: value changed",
 		"frozen vector " + settings + " /admin_settings/projects/example-other/role_limits/worker: value changed",
 	}
 	if !slices.Equal(failures, want) {
 		t.Fatalf("failures = %q, want %q", failures, want)
+	}
+}
+
+// D111 (next-step-commands, 2026-12-21): returned commands carry every
+// required option, the project notice names the full inspect command, and the
+// membership_changed replay names the operator in place of a discard command.
+// Exactly these fields change; every other field stays frozen.
+func applyFrozenNextStepCommands(id string, vector map[string]any) {
+	const command, template = "/expect/body/next_step/command", "/expect/templates/~1next_step~1command"
+	const worker, request, delivery = "s-example0000000000000000023", "m-example0000000000000000054", "d-example0000000000000000055"
+	const assign = "agent-bus work assign --conversation example-conv-lead --assignee %s --subject '<subject>' --body-file -"
+	const begin = "agent-bus work begin --conversation example-conv-worker --delivery %s"
+	const finish = "agent-bus work finish --conversation example-conv-worker --request %s --outcome '<outcome>' --body-file -"
+	const remove = "agent-bus session remove%s --session %s --dry-run"
+	const conversation = " --conversation example-conv-lead"
+	filled := func(index int, old, form, example, variable string) {
+		replaceFrozenField(vector, index, command, old, fmt.Sprintf(form, example))
+		addFrozenField(vector, index, "/expect/templates", map[string]any{"/next_step/command": fmt.Sprintf(form, variable)})
+	}
+	switch id {
+	case "msg-kind-request":
+		filled(0, "agent-bus work assign", assign, worker, "{worker.session}")
+	case "msg-kind-reply":
+		replaceFrozenField(vector, 0, command, "agent-bus message reply",
+			"agent-bus message reply --conversation example-conv-lead --reply-to '<message>' --body-file -")
+	case "msg-ack-work":
+		filled(1, "agent-bus work begin", begin, delivery, "{d.r}")
+	case "msg-reply-work":
+		filled(1, "agent-bus work finish", finish, request, "{m.r}")
+	case "ses-remove-preview-bound":
+		replaceFrozenField(vector, 3, command, fmt.Sprintf(remove, "", worker), fmt.Sprintf(remove, conversation, worker))
+		replaceFrozenField(vector, 3, template, fmt.Sprintf(remove, "", "{worker.session}"), fmt.Sprintf(remove, conversation, "{worker.session}"))
+	case "cli-replay-not-ok":
+		replaceFrozenField(vector, 17, command, "agent-bus message send --attempt exampleatt --discard", nil)
+		addFrozenField(vector, 17, "/expect/body/data/actor", "operator")
+		expect, key := frozenStepField(vector, 17, "/expect/templates")
+		if reflect.DeepEqual(expect[key], map[string]any{"/next_step/command": "agent-bus message send --attempt {att} --discard"}) {
+			delete(expect, key)
+		}
+	case republishKeyReuseID:
+		const notice = "The instructions for project changed (digest {publish.%s.worker}). Run \"agent-bus governance inspect%s"
+		const oldEnd = "\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+		const newEnd = " --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows."
+		for _, site := range []struct {
+			index        int
+			item, digest string
+		}{{4, "0", "a"}, {8, "0", "a"}, {11, "0", "a"}, {11, "1", "b"}} {
+			replaceFrozenField(vector, site.index, "/expect/templates/~1data~1items~1"+site.item+"~1message~1body",
+				fmt.Sprintf(notice, site.digest, oldEnd), fmt.Sprintf(notice, site.digest, newEnd))
+		}
+	}
+}
+
+// The D111 exception rewrites only the old command: any other value at the
+// same field, and any sibling field, is still reported.
+func TestFrozenNextStepCommandsRejectOtherChanges(t *testing.T) {
+	root, err := load.FindModuleRoot(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mutation := range []struct{ path, want string }{
+		{"/expect/body/next_step/command", "value changed"},
+		{"/expect/body/next_step/text", "value changed"},
+	} {
+		var failures []string
+		old, _ := frozenDocuments(filepath.Join(root, "internal", "contracttest", "gates", "testdata", "pre-slice-2"), true, &failures)
+		current, _ := frozenDocuments(filepath.Join(root, sliceOne), false, &failures)
+		if len(failures) != 0 {
+			t.Fatal(failures)
+		}
+		const id = "msg-ack-work"
+		fields, key := frozenStepField(current[id], 1, mutation.path)
+		fields[key] = "agent-bus work begin"
+		compareFrozenDocument("frozen vector "+id, old[id], current[id], false, false, false, &failures)
+		want := []string{"frozen vector " + id + " step 1 " + mutation.path + ": " + mutation.want}
+		if !slices.Equal(failures, want) {
+			t.Fatalf("failures = %q, want %q", failures, want)
+		}
 	}
 }

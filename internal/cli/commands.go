@@ -19,7 +19,7 @@ func HostedPairMain(args []string, stdin io.Reader, stdout io.Writer, pair Hoste
 		return printHelp(stdout, inv.command)
 	}
 	if refusal == nil && len(inv.values["root"]) == 0 && len(inv.values["model"]) == 0 {
-		refusal = contract.Refuse(contract.CodeUsageInvalid).WithCommand("agent-bus hosted pair --root <root> [--model <provider>=<model>] or agent-bus hosted pair --model <provider>=<model>")
+		refusal = contract.Refuse(contract.CodeUsageInvalid).WithCommand("agent-bus hosted pair --help")
 	}
 	if refusal == nil {
 		code := contract.CodeUnsupported
@@ -109,12 +109,25 @@ func define(operation, method string, bearer bearerKind, status int, keyed bool,
 			}
 		case "relates-to":
 			o.member = "relates_to.request"
+		case "commitment", "request":
+			if operation == "wait.declare" {
+				o.member = "subject." + name
+			}
+		case "ref":
+			if operation == "wait.declare" {
+				o.member = "awaited.ref"
+			}
+		case "on":
+			o.member = "awaited.kind"
 		case "body-file":
 			o.member = "body"
 		case "export-file":
 			o.member = "export"
 		case "wait":
 			o.member = "wait_seconds"
+			if operation == "wait.renew" || operation == "wait.clear" {
+				o.member = "id"
+			}
 		case "effect-key", "reference", "evidence":
 			o.member = "evidence." + o.member
 			if name == "evidence" {
@@ -134,16 +147,17 @@ func define(operation, method string, bearer bearerKind, status int, keyed bool,
 const everyday, operator, admin = "everyday", "operator", "admin"
 
 var classes = map[string]string{
-	admin: "hosted.pair controller.compact controller.configure controller.migrate controller.restore controller.run controller.snapshot controller.start controller.stop " +
+	admin: "hosted.pair controller.compact controller.configure controller.migrate controller.restore controller.run controller.settings.check controller.settings.init controller.snapshot controller.start controller.stop " +
 		"install.configure install.plan install.apply install.register install.remove install.repair install.status install.verify install.rollback " +
 		"identity.issue identity.revoke identity.list",
-	operator: "controller.status launch.print governance.plan governance.publish project.configure program.configure " +
+	operator: "controller.status launch.print governance.plan governance.publish governance.convert project.configure program.configure " +
 		"seat.configure seat.pause seat.report seat.status seat.start session.stop commitment.pause commitment.resume",
 	everyday: "attach status.line enroll.advance identity.register identity.renew governance.acknowledge governance.inspect governance.status " +
 		"session.join session.refresh session.leave session.status session.remove session.offer session.cancel " +
 		"message.send message.reply message.read message.ack message.plan message.delivery message.reconcile " +
 		"work.assign work.begin work.defer work.finish work.cancel work.read capacity.request capacity.read " +
-		"commitment.create commitment.read commitment.keep commitment.withdraw project.roster wake.configure wake.status program.read program.status",
+		"commitment.create commitment.read commitment.keep commitment.withdraw project.roster wake.configure wake.status program.read program.status " +
+		"wait.declare wait.renew wait.clear wait.list event.report",
 }
 
 func classOf(operation string) string {
@@ -190,6 +204,8 @@ var commands = slices.Concat([]command{
 	define("controller.migrate", "", noBearer, 0, false, "root:P [plan] [journal]", ""),
 	define("controller.restore", "", noBearer, 0, false, "root:P snapshot:NAME [confirm:DIGEST]", ""),
 	define("controller.run", "", noBearer, 0, false, "root:P", ""),
+	define("controller.settings.check", "", noBearer, 0, false, "root:P", ""),
+	define("controller.settings.init", "", noBearer, 0, false, "root:P", ""),
 	define("controller.snapshot", post, operatorBearer, 200, false, "", ""),
 	define("controller.start", "", noBearer, 0, false, "root:P"+installRootOption+" [wait-seconds:N] [restart]", ""),
 	define("controller.status", get, operatorBearer, 200, false, "[family:F] [after:ID] [limit:N]", ""),
@@ -224,6 +240,7 @@ var commands = slices.Concat([]command{
 		"",
 	),
 	define("identity.revoke", post, operatorBearer, 200, true, "[agent:A] [registration-key:K]", "agent registration-key"),
+	define("governance.convert", "", noBearer, 0, false, "export-file:F out:G [root:P]", ""),
 	define("governance.plan", post, operatorBearer, 200, false, "export-file:F", ""),
 	define("governance.publish", post, operatorBearer, 200, true, "export-file:F digest:D expected-revision:N", ""),
 	define(
@@ -312,6 +329,11 @@ var commands = slices.Concat([]command{
 	define("commitment.withdraw", post, sessionOrOperatorBearer, 200, true, "[conversation:C] commitment:ID reason:T", ""),
 	define("commitment.pause", post, operatorBearer, 200, true, "commitment:ID reason:T", ""),
 	define("commitment.resume", post, operatorBearer, 200, true, "commitment:ID", ""),
+	define("wait.declare", post, sessionOrOperatorBearer, 201, true, "[conversation:C] [project:P] [commitment:ID] [request:M] on:operator|commitment|obligation|external ref:R reason:T deadline:RFC3339|+DURATION", "commitment request"),
+	define("wait.renew", post, sessionOrOperatorBearer, 200, true, "[conversation:C] [project:P] wait:ID deadline:RFC3339|+DURATION", "conversation project"),
+	define("wait.clear", post, sessionOrOperatorBearer, 200, true, "[conversation:C] [project:P] wait:ID [reason:T] [decision-ref:D]", "conversation project"),
+	define("wait.list", get, sessionOrOperatorBearer, 200, false, "[conversation:C] [project:P] [state:open|all] [kind:operator|commitment|obligation|external]", ""),
+	define("event.report", post, sessionBearer, 200, true, "conversation:C ref:R", ""),
 	define(
 		"project.roster",
 		get,
@@ -332,6 +354,10 @@ var commandDescriptions = map[string]string{
 	"message.read":     "Read your pending inbox. To page within one sweep, pass --after the last item's sequence while more is true. The top-level cursor is your stored acknowledgement cursor (0 until message ack --cursor raises it), not a paging token for --after. Only program read returns a cursor to save and resume from.",
 	"controller.start": "Start the bus controller as a supervised service for --root (the bus service; to start an agent, use agent-bus start).",
 	"controller.stop":  "Stop the bus controller service for --root and wait until its store is free.",
+
+	// The admin settings commands.
+	"controller.settings.check": "Validate the bus settings file of --root and print each project's effective values with their sources. Checks that need the store are reported as unchecked while the controller runs.",
+	"controller.settings.init":  "Create the bus settings file of --root with the built-in defaults. It never replaces a file.",
 }
 
 func (c command) path() string {

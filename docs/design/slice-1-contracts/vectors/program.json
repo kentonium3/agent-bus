@@ -1897,9 +1897,10 @@
     },
     {
       "id": "program-floors",
-      "title": "Program floors are configured, visible to members through program.status, and omitting them restores the floor-free digest",
+      "title": "Program floors are set only in the settings file: a floor changes no program digest, revision or view, and program configure refuses the member",
       "cites": [
-        "D104"
+        "D104",
+        "D112"
       ],
       "steps": [
         {
@@ -1953,68 +1954,7 @@
               "/data/program/digest": "plain.v1"
             }
           },
-          "note": "Baseline: the digest of the program configured without floors."
-        },
-        {
-          "http": {
-            "actor": "operator",
-            "method": "POST",
-            "path": "/v1/program/configure",
-            "auth": {
-              "bearer": "operator.bearer"
-            },
-            "idempotency_key": "example-floors-2",
-            "body": {
-              "schema_version": 1,
-              "program": "example-floors",
-              "projects": [
-                "example-project"
-              ],
-              "directives": [
-                "Example program instruction."
-              ],
-              "floors": {
-                "commitment_unresponsive_windows": 4,
-                "lead_absent_seconds": 900
-              }
-            }
-          },
-          "request_schema": "urn:agent-bus:contract:op.program.configure.request:1",
-          "expect": {
-            "status": 200,
-            "schema": "urn:agent-bus:contract:op.program.configure.response:1",
-            "body": {
-              "schema_version": 1,
-              "operation": "program.configure",
-              "status": "ok",
-              "code": "ok",
-              "message": "The operation completed.",
-              "data": {
-                "program": {
-                  "id": "example-floors",
-                  "projects": [
-                    "example-project"
-                  ],
-                  "directives": [
-                    "Example program instruction."
-                  ],
-                  "digest": "0000000000000000000000000000000000000000000000000000000000000000",
-                  "revision": 2,
-                  "floors": {
-                    "commitment_unresponsive_windows": 4,
-                    "lead_absent_seconds": 900
-                  }
-                }
-              },
-              "next_step": null,
-              "warnings": [],
-              "exclusions": []
-            },
-            "bind": {
-              "/data/program/digest": "floors.v1"
-            }
-          },
-          "note": "Risk: floors are dropped or left out of the digest (an unchanged result would keep the old program)."
+          "note": "The program is configured with its projects and directives only."
         },
         {
           "http": {
@@ -2049,11 +1989,7 @@
                     "Example program instruction."
                   ],
                   "digest": "0000000000000000000000000000000000000000000000000000000000000000",
-                  "revision": 2,
-                  "floors": {
-                    "commitment_unresponsive_windows": 4,
-                    "lead_absent_seconds": 900
-                  }
+                  "revision": 1
                 },
                 "sessions": [
                   {
@@ -2081,10 +2017,103 @@
               "/data/sessions/0/session": "lead.session",
               "/data/sessions/1/session": "reviewer.session",
               "/data/sessions/2/session": "worker.session",
-              "/data/program/digest": "floors.v1"
+              "/data/program/digest": "plain.v1"
             }
           },
-          "note": "Risk: floors are invisible to members because program.status uses its own projection (post-plan fold 4)."
+          "note": "Before the floor is set, for comparison with the same read after it."
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "/example/path",
+              "content": "{\n  \"schema_version\": 1,\n  \"hat\": \"example-hat\",\n  \"defaults\": {\n    \"session_lease_seconds\": 6,\n    \"heartbeat_seconds\": 2,\n    \"observation_interval_seconds\": 2,\n    \"handover_lease_seconds\": 4,\n    \"join_intent_seconds\": 120,\n    \"launch_join_seconds\": 4,\n    \"retirement_seconds\": 12,\n    \"stall_not_begun_seconds\": 8\n  },\n  \"projects\": {\n    \"example-project\": {\n      \"role_limits\": {\n        \"worker\": 3\n      },\n      \"role_capacity\": {\n        \"worker\": 2\n      }\n    }\n  },\n  \"program_floors\": {\n    \"example-floors\": {\n      \"commitment_unresponsive_windows\": 4,\n      \"lead_absent_seconds\": 900\n    }\n  }\n}\n",
+              "mode": "0600"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}/admin-settings.json"
+          },
+          "note": "The bus administrator sets two floors for the program in the settings file."
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          },
+          "note": "The restart loads the file."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/program/status",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "program": "example-floors"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.program.status.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.program.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "program": {
+                  "id": "example-floors",
+                  "projects": [
+                    "example-project"
+                  ],
+                  "directives": [
+                    "Example program instruction."
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1
+                },
+                "sessions": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "none"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "none"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "none"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443"
+              }
+            },
+            "vars": {
+              "/data/sessions/0/session": "lead.session",
+              "/data/sessions/1/session": "reviewer.session",
+              "/data/sessions/2/session": "worker.session",
+              "/data/program/digest": "plain.v1"
+            }
+          },
+          "note": "Risk: a floor reaches an agent through a program view, or changes the digest a member acknowledged. The view, digest and revision are what they were."
         },
         {
           "http": {
@@ -2119,11 +2148,7 @@
                     "Example program instruction."
                   ],
                   "digest": "0000000000000000000000000000000000000000000000000000000000000000",
-                  "revision": 2,
-                  "floors": {
-                    "commitment_unresponsive_windows": 4,
-                    "lead_absent_seconds": 900
-                  }
+                  "revision": 1
                 },
                 "sessions": [
                   {
@@ -2151,10 +2176,10 @@
               "/data/sessions/0/session": "lead.session",
               "/data/sessions/1/session": "reviewer.session",
               "/data/sessions/2/session": "worker.session",
-              "/data/program/digest": "floors.v1"
+              "/data/program/digest": "plain.v1"
             }
           },
-          "note": "Risk: the operator view of program.status omits floors or reports a different digest than members see."
+          "note": "Risk: the operator view differs from the member view."
         },
         {
           "http": {
@@ -2184,8 +2209,8 @@
               "schema_version": 1,
               "operation": "program.configure",
               "status": "ok",
-              "code": "ok",
-              "message": "The operation completed.",
+              "code": "unchanged",
+              "message": "Already in the requested state; nothing changed.",
               "data": {
                 "program": {
                   "id": "example-floors",
@@ -2196,7 +2221,7 @@
                     "Example program instruction."
                   ],
                   "digest": "0000000000000000000000000000000000000000000000000000000000000000",
-                  "revision": 3
+                  "revision": 1
                 }
               },
               "next_step": null,
@@ -2207,7 +2232,7 @@
               "/data/program/digest": "plain.v1"
             }
           },
-          "note": "Risk: digest drift; removing floors must restore the floor-free digest so no holder is notified spuriously."
+          "note": "Risk: digest drift; a floor in the settings file must not make the same configuration a new revision, or every holder is notified spuriously."
         },
         {
           "http": {
@@ -2237,67 +2262,22 @@
               "schema_version": 1,
               "operation": "program.configure",
               "status": "refused",
-              "code": "request_invalid",
-              "message": "The request does not match its schema.",
+              "code": "admin_setting_in_export",
+              "message": "The request carries members that only the bus administrator sets.",
               "data": {
-                "pointer": "/floors",
-                "reason": "format"
+                "members": [
+                  "/floors"
+                ]
               },
               "next_step": {
-                "text": "Correct the member named by data.pointer, then send again.",
+                "text": "Remove each member in data.members, then send again; run next_step.command when one is given.",
                 "command": null
               },
               "warnings": [],
               "exclusions": []
             }
           },
-          "note": "Risk: an empty floors object is stored (minProperties 1)."
-        },
-        {
-          "http": {
-            "actor": "operator",
-            "method": "POST",
-            "path": "/v1/program/configure",
-            "auth": {
-              "bearer": "operator.bearer"
-            },
-            "idempotency_key": "example-floors-zero",
-            "body": {
-              "schema_version": 1,
-              "program": "example-floors",
-              "projects": [
-                "example-project"
-              ],
-              "directives": [
-                "Example program instruction."
-              ],
-              "floors": {
-                "commitment_unresponsive_windows": 0
-              }
-            }
-          },
-          "expect": {
-            "status": 400,
-            "schema": "urn:agent-bus:contract:op.program.configure.response:1",
-            "body": {
-              "schema_version": 1,
-              "operation": "program.configure",
-              "status": "refused",
-              "code": "request_invalid",
-              "message": "The request does not match its schema.",
-              "data": {
-                "pointer": "/floors/commitment_unresponsive_windows",
-                "reason": "format"
-              },
-              "next_step": {
-                "text": "Correct the member named by data.pointer, then send again.",
-                "command": null
-              },
-              "warnings": [],
-              "exclusions": []
-            }
-          },
-          "note": "Risk: an out-of-range floor is stored."
+          "note": "Risk: an empty floors object passes because it sets nothing. The member itself is refused, before the shape check."
         }
       ],
       "ci": true

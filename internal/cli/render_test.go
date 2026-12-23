@@ -140,3 +140,53 @@ func TestControllerMigrateRendering(t *testing.T) {
 		})
 	}
 }
+
+// Risk: the plain-text reply to an unconfirmed restore tells the operator to
+// review a preview with --dry-run, which restore does not have. It names the
+// step that works, with the digest from the reply. The JSON reply is frozen
+// and stays byte for byte what the catalogue gives.
+func TestRestoreConfirmationText(t *testing.T) {
+	digest := strings.Repeat("ab", 32)
+	handlers := LocalHandlers(nil, nil, nil, nil, func(context.Context, map[string]string, io.Reader) (contract.Result, error) {
+		return contract.Result{}, contract.Refuse(contract.CodeConfirmationRequired).WithData(map[string]string{"expected_digest": digest})
+	}, nil)
+	args := strings.Fields("controller restore --root example --snapshot store-f7-g1-0123456789ab.db")
+	var text, asJSON bytes.Buffer
+	if exit := MainWithHandlers(args, nil, &text, io.Discard, handlers); exit != 2 {
+		t.Fatalf("restore exit %d, stdout %s", exit, text.String())
+	}
+	want := "Rerun the same restore command with --confirm " + digest + ".\n"
+	if !strings.HasSuffix(text.String(), want) || strings.Contains(text.String(), "--dry-run") {
+		t.Fatalf("text output:\n%s\nwant it to end in %q and not to name --dry-run", text.String(), want)
+	}
+	MainWithHandlers(append(args, "--json"), nil, &asJSON, io.Discard, handlers)
+	refusal := contract.Refuse(contract.CodeConfirmationRequired).WithData(map[string]string{"expected_digest": digest})
+	if frozen := contract.RefusalEnvelope("controller.restore", refusal); !bytes.Equal(bytes.TrimRight(asJSON.Bytes(), "\n"), bytes.TrimRight(frozen, "\n")) {
+		t.Fatalf("the JSON reply changed:\n%s\nwant\n%s", asJSON.String(), frozen)
+	}
+	// Another command's confirmation keeps the catalogue's sentence.
+	var other bytes.Buffer
+	render(&other, "governance.publish", Reply{}, refusal, false)
+	if !strings.Contains(other.String(), contract.NextStepText(contract.CodeConfirmationRequired)) {
+		t.Fatalf("another command lost the catalogue's next step:\n%s", other.String())
+	}
+}
+
+// The operator pastes launch print's stdout directly into a shell. Warning
+// commands must follow their message on stderr without altering that output.
+func TestTextOutputKeepsWarningCommandOnStderr(t *testing.T) {
+	const launch = "example-provider --resume example"
+	const inspect = "agent-bus governance inspect --conversation example"
+	handlers := Handlers{
+		"launch.print": func(context.Context, map[string]string, io.Reader) (contract.Result, error) {
+			return contract.Result{Code: contract.CodeOK, Data: statusLineData{Line: launch},
+				Warnings: []contract.Warning{{Code: contract.WarnAcknowledgementStale, Command: inspect}}}, nil
+		},
+	}
+	var stdout, stderr bytes.Buffer
+	exit := MainWithHandlers([]string{"launch", "print", "--wake-config", "example"}, nil, &stdout, &stderr, handlers)
+	want := "agent-bus: acknowledgement_stale: " + contract.Message(contract.WarnAcknowledgementStale) + "\n" + inspect + "\n"
+	if exit != 0 || stdout.String() != launch+"\n" || stderr.String() != want {
+		t.Fatalf("exit %d, stdout %q, stderr %q", exit, stdout.String(), stderr.String())
+	}
+}

@@ -33,7 +33,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -42,8 +42,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -58,16 +56,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -79,18 +73,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8,
-                  "stall_inactive_seconds": 10
-                }
+                ]
               }
             }
           },
@@ -147,7 +130,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -156,8 +139,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -172,16 +153,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -193,18 +170,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8,
-                  "stall_inactive_seconds": 10
-                }
+                ]
               },
               "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
               "expected_revision": 1
@@ -896,7 +862,10 @@
                     "id": "d-example0000000000000000053",
                     "recipient": "s-example0000000000000000020"
                   }
-                ]
+                ],
+                "progress_recorded_for": {
+                  "request": "m-example0000000000000000054"
+                }
               },
               "next_step": null,
               "warnings": [],
@@ -915,7 +884,8 @@
               "/data/message/sender/session": "worker.session",
               "/data/message/to/0": "lead.session",
               "/data/deliveries/0/recipient": "lead.session",
-              "/data/message/relates_to/request": "m.r"
+              "/data/message/relates_to/request": "m.r",
+              "/data/progress_recorded_for/request": "m.r"
             }
           }
         },
@@ -1076,7 +1046,10 @@
                     "id": "d-example0000000000000000053",
                     "recipient": "s-example0000000000000000020"
                   }
-                ]
+                ],
+                "progress_recorded_for": {
+                  "request": "m-example0000000000000000054"
+                }
               },
               "next_step": null,
               "warnings": [],
@@ -1095,7 +1068,8 @@
               "/data/message/sender/session": "worker.session",
               "/data/message/to/0": "lead.session",
               "/data/deliveries/0/recipient": "lead.session",
-              "/data/message/relates_to/request": "m.r"
+              "/data/message/relates_to/request": "m.r",
+              "/data/progress_recorded_for/request": "m.r"
             }
           },
           "note": "Related progress restarts inactivity and advances the episode; an alert for the superseded episode must never be published."
@@ -1916,6 +1890,18 @@
               "every_seconds": 80
             }
           }
+        },
+        {
+          "harness": {
+            "action": "heartbeat",
+            "args": {
+              "actor": "reviewer",
+              "refresh": true,
+              "readiness": null,
+              "every_seconds": 80
+            }
+          },
+          "note": "The reviewer stays live on an 80 s heartbeat so that only the worker lapses: the lead holds one away note, the worker's."
         },
         {
           "harness": {
@@ -3848,6 +3834,14 @@
         },
         {
           "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "reviewer"
+            }
+          }
+        },
+        {
+          "harness": {
             "action": "server_stop",
             "args": {}
           }
@@ -3906,6 +3900,81 @@
         },
         {
           "store": {
+            "bucket": "messaging",
+            "family": "messages",
+            "where": {
+              "/alert/rule": "delivery_stalled",
+              "/alert/delivery": "d-example0000000000000000055",
+              "/alert/request": "m-example0000000000000000054",
+              "/alert/episode": 1
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.messaging.messages:1",
+                "body": {
+                  "id": "m-example0000000000000000099",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "alert",
+                  "sender": {
+                    "kind": "system",
+                    "component": "manager"
+                  },
+                  "to": [
+                    "s-example0000000000000000020"
+                  ],
+                  "subject": "Stalled delivery",
+                  "body": "A work delivery stalled because its holder lost live authority. Let the assignee resume or finish it, reconcile it, or cancel the work.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": {
+                    "rule": "delivery_stalled",
+                    "delivery": "d-example0000000000000000055",
+                    "request": "m-example0000000000000000054",
+                    "episode": 1
+                  },
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "schema_version": 1,
+                  "revision": 1,
+                  "generation": 1,
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "rule",
+                    "name": "delivery_stalled",
+                    "actor": null
+                  },
+                  "recipients": [
+                    "s-example0000000000000000020"
+                  ],
+                  "intent_sha256": null
+                },
+                "ignore": [
+                  "/id",
+                  "/revision",
+                  "/generation",
+                  "/sequence",
+                  "/created_at",
+                  "/updated_at"
+                ],
+                "vars": {
+                  "/to/0": "lead.session",
+                  "/recipients/0": "lead.session",
+                  "/alert/delivery": "d.held",
+                  "/alert/request": "m.held"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1alert~1delivery": "d.held",
+            "/store/where/~1alert~1request": "m.held"
+          },
+          "note": "Risk: the two alerts published together at held_until carry each other's request ids. The lead's reads ignore both items because their order is not specified, and manager/alerts does not store the request, so the stored message is checked: exactly one delivery_stalled message names the held delivery and the held item's request."
+        },
+        {
+          "store": {
             "bucket": "manager",
             "family": "alerts",
             "where": {
@@ -3955,6 +4024,81 @@
             "/store/where/~1subject": "d.r"
           },
           "note": "One assignee_gone alert for the pending item in episode 1, from the first departure."
+        },
+        {
+          "store": {
+            "bucket": "messaging",
+            "family": "messages",
+            "where": {
+              "/alert/rule": "assignee_gone",
+              "/alert/delivery": "d-example0000000000000000055",
+              "/alert/request": "m-example0000000000000000054",
+              "/alert/episode": 1
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.messaging.messages:1",
+                "body": {
+                  "id": "m-example0000000000000000099",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "alert",
+                  "sender": {
+                    "kind": "system",
+                    "component": "manager"
+                  },
+                  "to": [
+                    "s-example0000000000000000020"
+                  ],
+                  "subject": "Assignee gone",
+                  "body": "Assigned work has not been begun and its assignee is no longer current.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": {
+                    "rule": "assignee_gone",
+                    "delivery": "d-example0000000000000000055",
+                    "request": "m-example0000000000000000054",
+                    "episode": 1
+                  },
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "schema_version": 1,
+                  "revision": 1,
+                  "generation": 1,
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "rule",
+                    "name": "assignee_gone",
+                    "actor": null
+                  },
+                  "recipients": [
+                    "s-example0000000000000000020"
+                  ],
+                  "intent_sha256": null
+                },
+                "ignore": [
+                  "/id",
+                  "/revision",
+                  "/generation",
+                  "/sequence",
+                  "/created_at",
+                  "/updated_at"
+                ],
+                "vars": {
+                  "/to/0": "lead.session",
+                  "/recipients/0": "lead.session",
+                  "/alert/delivery": "d.r",
+                  "/alert/request": "m.r"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1alert~1delivery": "d.r",
+            "/store/where/~1alert~1request": "m.r"
+          },
+          "note": "Likewise exactly one assignee_gone message in episode 1 names the pending delivery and the pending item's request."
         },
         {
           "store": {
@@ -5863,6 +6007,18 @@
           }
         },
         {
+          "harness": {
+            "action": "heartbeat",
+            "args": {
+              "actor": "reviewer",
+              "refresh": true,
+              "readiness": null,
+              "every_seconds": 80
+            }
+          },
+          "note": "The reviewer stays live on an 80 s heartbeat so that only the worker lapses: the lead holds one away note, the worker's."
+        },
+        {
           "http": {
             "actor": "lead",
             "method": "GET",
@@ -6500,6 +6656,14 @@
             "action": "heartbeat_stop",
             "args": {
               "actor": "lead"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "reviewer"
             }
           }
         },

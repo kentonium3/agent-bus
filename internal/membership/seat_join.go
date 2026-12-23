@@ -171,14 +171,16 @@ func (s *Service) joinLaunch(c *op.Call, body joinBody) (contract.Result, error)
 	return s.newJoin(c, body, intents)
 }
 
-// A gone session may reconnect through ordinary continuity to its existing
-// launch. Refuse proof reuse and identify only that authenticated binding.
+// A gone session, or one retired by rule that can still resume, may reconnect
+// through ordinary continuity to its existing launch. The join has already
+// applied the resume decision, so a retired caller here is resumable. Refuse
+// proof reuse and identify only that authenticated binding.
 func (s *Service) launchReconnectHint(c *op.Call, body joinBody, hash string, refusal *contract.Refusal) error {
 	session, found, err := s.loadSession(c.Tx, c.Principal.SessionID)
 	if err != nil {
 		return err
 	}
-	if found && session.State == "gone" && session.Seat != nil && session.ConversationRef == body.ConversationRef {
+	if found && (session.State == "gone" || session.State == "retired") && session.Seat != nil && session.ConversationRef == body.ConversationRef {
 		_, launch, err := s.boundLaunch(c.Tx, session)
 		if err != nil {
 			return err

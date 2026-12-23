@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -13,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -21,13 +23,16 @@ import (
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/adminsettings"
+	"github.com/kentonium3/agent-bus/internal/adminsettings/settingstest"
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/governance"
 	"github.com/kentonium3/agent-bus/internal/install"
+	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/stoppedstore"
 	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
@@ -328,6 +333,8 @@ func controllerFixture(t *testing.T, first func(*storage.Store, *storage.Tx) err
 	if err := store.Close(); err != nil {
 		t.Fatal(err)
 	}
+	// A controller root has a settings file; a start without one is refused.
+	settingstest.Write(t, root, adminsettings.File{})
 	return root, keyPath
 }
 
@@ -398,11 +405,8 @@ func TestRunPublishesMissedAlertAfterRestartFloor(t *testing.T) {
 		const project = "example-project"
 		source := governance.SpecKittyExport{}
 		export := json.RawMessage(`{
-			"schema_version":1,"source":{"name":"spec-kitty","revision":"1"},"project":"example-project",
-			"roles":[{"role":"lead","limit":1,"capacity":1,"needs_approval":false,"instructions":"Lead the project.","grants":["send"]}],
-			"expiry":{"session_lease_seconds":60,"heartbeat_seconds":10,"retirement_seconds":120,
-				"observation_interval_seconds":10,"handover_lease_seconds":30,"join_intent_seconds":60,
-				"launch_join_seconds":30,"stall_not_begun_seconds":20}
+			"schema_version":3,"source":{"name":"spec-kitty","revision":"1"},"project":"example-project",
+			"roles":[{"role":"lead","needs_approval":false,"instructions":"Lead the project.","grants":["send"]}]
 		}`)
 		compiled, err := source.Compile(export)
 		if err != nil {
@@ -534,33 +538,130 @@ func writeSettings(t *testing.T, root, content string) {
 	}
 }
 
-// Risk: the controller starts on a file it cannot trust, or names only the
-// first fault. Run refuses before it serves, with every failure and the check
-// command; a missing file still starts on the built-ins until it is required.
-func TestRunLoadsOrRefusesTheSettingsFile(t *testing.T) {
-	root, _ := controllerFixture(t, nil)
+// runRefused runs the controller on root and returns its refusal with the
+// service log it wrote, which on this OS is standard error.
+func runRefused(t *testing.T, root string) (*contract.Refusal, []map[string]any) {
+	t.Helper()
 	stopped, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := Run(stopped, Config{Root: root}); err != nil {
-		t.Fatalf("run without a settings file: %v", err)
+	logs, err := os.Create(filepath.Join(t.TempDir(), "service.log"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	writeSettings(t, root, `{"schema_version":1,"hat":"example","defaults":{"session_lease_seconds":0,"heartbeat_seconds":0},"projects":{},"program_floors":{}}`)
-	err := Run(stopped, Config{Root: root})
+	defer logs.Close()
+	stderr := os.Stderr
+	os.Stderr = logs
+	err = Run(stopped, Config{Root: root})
+	os.Stderr = stderr
 	var refusal *contract.Refusal
-	if !errors.As(err, &refusal) || refusal.Code != contract.CodeAdminSettingsInvalid {
-		t.Fatalf("run on an invalid file: %v", err)
+	if err != nil && !errors.As(err, &refusal) {
+		t.Fatalf("run failed without a refusal: %v", err)
 	}
+	raw, readErr := os.ReadFile(logs.Name())
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	var lines []map[string]any
+	for line := range bytes.Lines(raw) {
+		checkControllerSchema(t, "local.log-line:1", line)
+		var entry map[string]any
+		if err := json.Unmarshal(line, &entry); err != nil {
+			t.Fatal(err)
+		}
+		lines = append(lines, entry)
+	}
+	return refusal, lines
+}
+
+// Risk: the controller starts on values the admin did not choose, names only
+// the first fault, or refuses where only the service manager can see it
+// (FR-003, FR-005). Run refuses before it serves: a store that needs the
+// migration first, then a missing file, then an invalid one with every
+// failure. Each refusal exits 2 and reaches the service log, which is open
+// before the store; the settings refusals carry their exact command.
+func TestRunRequiresAValidSettingsFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the service log is a file on Windows")
+	}
+	root, _ := controllerFixture(t, nil)
+	if err := os.Remove(adminsettings.Path(root)); err != nil {
+		t.Fatal(err)
+	}
+	refused := func(code contract.Code, command, logged string) *contract.Refusal {
+		t.Helper()
+		refusal, lines := runRefused(t, root)
+		if refusal == nil || refusal.Code != code || refusal.Command != command || contract.ExitCode(code) != 2 {
+			t.Fatalf("run = %+v, want %s with %q", refusal, code, command)
+		}
+		want := map[string]any{"level": "error", "component": "api", "event": "start", "status": "refused", "code": logged}
+		if len(lines) != 1 {
+			t.Fatalf("service log = %v, want the one refusal", lines)
+		}
+		for name, value := range want {
+			if lines[0][name] != value {
+				t.Errorf("logged %s = %v, want %v", name, lines[0][name], value)
+			}
+		}
+		return refusal
+	}
+
+	// The migrate command is named for a format that command accepts, as
+	// controller start names it. No command helps a newer store.
+	setFormat(t, root, storage.CurrentFormat-1)
+	refused(contract.CodeMigrationRequired, "agent-bus controller migrate --root "+root, "migration_required")
+	setFormat(t, root, storage.CurrentFormat+1)
+	refused(contract.CodeMigrationRequired, "", "migration_required")
+	setFormat(t, root, storage.CurrentFormat)
+
+	refusal := refused(contract.CodeAdminSettingsMissing, "agent-bus controller settings init --root "+root, "admin_settings_missing")
+	if !reflect.DeepEqual(refusal.Data, map[string]any{"path": platform.ToContractPath(adminsettings.Path(root))}) {
+		t.Errorf("missing data = %v", refusal.Data)
+	}
+
+	writeSettings(t, root, `{"schema_version":1,"hat":"example","defaults":{"session_lease_seconds":0,"heartbeat_seconds":0},"projects":{},"program_floors":{}}`)
+	refusal = refused(contract.CodeAdminSettingsInvalid, "agent-bus controller settings check --root "+root, "admin_settings_invalid")
 	data, _ := refusal.Data.(map[string]any)
 	failures, _ := data["failures"].([]adminsettings.Failure)
 	if len(failures) != 2 || failures[0].Pointer != "/defaults/session_lease_seconds" || failures[1].Reason != adminsettings.ReasonOutOfBounds {
 		t.Errorf("failures = %+v, want both out-of-bounds members", failures)
 	}
-	if want := "agent-bus controller settings check --root " + root; refusal.Command != want {
-		t.Errorf("command = %q, want %q", refusal.Command, want)
-	}
+
 	writeSettings(t, root, `{"schema_version":1,"hat":"example","defaults":{"session_lease_seconds":45},"projects":{},"program_floors":{}}`)
-	if err := Run(stopped, Config{Root: root}); err != nil {
-		t.Fatalf("run on a valid file: %v", err)
+	refusal, lines := runRefused(t, root)
+	if refusal != nil || len(lines) != 2 || lines[0]["event"] != "start" || lines[0]["status"] != nil || lines[1]["event"] != "shutdown" {
+		t.Fatalf("run on a valid file: %v, log %v", refusal, lines)
+	}
+}
+
+// Risk: a long root puts a member the run's response schema does not have
+// into its migration refusal. The long command is left out whole.
+func TestRunLeavesOutAMigrateCommandItCannotCarry(t *testing.T) {
+	long := filepath.Join("/srv", strings.Repeat("a", 300))
+	var refusal *contract.Refusal
+	if !errors.As(formatRefused(storage.CurrentFormat-1, long), &refusal) || refusal.Command != "" ||
+		!reflect.DeepEqual(refusal.Data, map[string]any{"from_version": storage.CurrentFormat - 1}) {
+		t.Fatalf("run over an old store at a long root = %+v", refusal)
+	}
+}
+
+func setFormat(t *testing.T, root string, format int) {
+	t.Helper()
+	store, err := stoppedstore.Open(root, stoppedstore.ReadWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := store.Scan("storage", "meta")
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("metadata rows = %d, %v", len(rows), err)
+	}
+	var meta map[string]any
+	if err := json.Unmarshal(rows[0].Raw, &meta); err != nil {
+		t.Fatal(err)
+	}
+	meta["format_version"] = format
+	raw, _ := json.Marshal(meta)
+	if err := errors.Join(store.Put("storage", "meta", rows[0].Key, raw), store.Close()); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -569,7 +670,7 @@ func TestRunLoadsOrRefusesTheSettingsFile(t *testing.T) {
 func TestWireServesTheLoadedSettings(t *testing.T) {
 	root, _ := controllerFixture(t, nil)
 	writeSettings(t, root, `{"schema_version":1,"hat":"example","defaults":{"handover_lease_seconds":45},"projects":{},"program_floors":{}}`)
-	settings, err := loadSettings(root, "example", root)
+	settings, err := adminsettings.Require(root, "example", root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -663,5 +764,50 @@ func TestRestartAppliesSettingsToNewDeadlinesOnly(t *testing.T) {
 	check("a join after the edit", join(second), 2, presented(300, 9, 200), after(200))
 	if session := mint(pending.Intent, first); session.LeaseDeadline != after(300) {
 		t.Errorf("minted lease deadline %s, want the new lease %s", session.LeaseDeadline, after(300))
+	}
+}
+
+// Risk (NFR-005, D109): a restart shortens or extends an away hold, dates the
+// catch-up transitions from the restart, floors an away row, or applies a
+// transition twice. Downtime here crosses the hold's end and the retirement of
+// one away session, and the lease of one stored-live session.
+func TestStartupAppliesAwayHoldAndRetirementBeforeTheFloor(t *testing.T) {
+	f := newWakeSelfFixture(t)
+	lapse := f.deadline()
+	f.clock.at = f.clock.at.Add(30 * time.Second)
+	const liveBearer = "example-live-at-restart"
+	live := f.mint(f.join(liveBearer, "example-wake-self-workspace"), liveBearer)
+	if err := f.h.app.Sweeper.Sweep(lapse); err != nil {
+		t.Fatal(err)
+	}
+	assertNoticeEpisodeSessionState(f.wiringFixture, f.session, "away")
+	held := lapse.Add(membership.AwayHold)
+	retired := contract.FormatTime(held.Add(120 * time.Second)) // the fixture's retirement window
+	f.clock.at = held.Add(time.Hour)
+	for range 2 { // a second restart replays nothing
+		if err := f.h.app.start(f.store, f.clock); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.store.View(func(tx *storage.Tx) error {
+			away, _, err := f.h.app.Membership.Session(tx, f.session)
+			if err != nil {
+				return err
+			}
+			if away.State != "retired" || away.RetireDeadline == nil || *away.RetireDeadline != retired ||
+				away.Retirement == nil || *away.Retirement != (core.SessionRetirement{Cause: "rule", At: retired}) {
+				t.Fatalf("away session after restart = %+v, retirement %+v; want rule retirement at %s", away, away.Retirement, retired)
+			}
+			floored, _, err := f.h.app.Membership.Session(tx, live)
+			if err == nil && (floored.State != "idle" || floored.LeaseDeadline != contract.FormatTime(f.clock.at.Add(60*time.Second))) {
+				t.Fatalf("stored-live session after restart = %+v; want the restart floor", floored)
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var record struct{ Revision uint64 }
+	if err := json.Unmarshal(f.record(), &record); err != nil || record.Revision != 4 {
+		t.Fatalf("away session revision = %d (%v), want 4: one write per transition", record.Revision, err)
 	}
 }

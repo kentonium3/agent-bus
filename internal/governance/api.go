@@ -34,7 +34,7 @@ type WorkspaceIntent struct {
 // Sessions resolves an authenticated session to its policy scope and reports
 // the acknowledgement standing computed by the session owner.
 type Sessions interface {
-	SessionScope(tx *storage.Tx, id string) (project, role, base string, exists bool, err error)
+	SessionScope(tx *storage.Tx, id string) (project, role, base, conversation string, exists bool, err error)
 	Standing(tx *storage.Tx, project string) ([]SessionStanding, error)
 }
 
@@ -100,10 +100,9 @@ type Compiled struct {
 	Project       string
 	Source        ExportSource
 	ProjectDigest string
-	Roles         []core.RoleEntry
+	Roles         []PolicyRole
 	RoleDigests   []RoleDigest
 	Policy        json.RawMessage
-	Expiry        core.Expiry
 }
 type ExportSource struct {
 	Name     string `json:"name"`
@@ -115,13 +114,12 @@ type RoleDigest struct {
 }
 
 type ProgramView struct {
-	ID         string              `json:"id"`
-	Projects   []string            `json:"projects"`
-	Directives []string            `json:"directives"`
-	Digest     string              `json:"digest"`
-	Revision   uint64              `json:"revision"`
-	RoleFilter []RoleFilterEntry   `json:"role_filter,omitempty"`
-	Floors     *core.ProgramFloors `json:"floors,omitempty"`
+	ID         string            `json:"id"`
+	Projects   []string          `json:"projects"`
+	Directives []string          `json:"directives"`
+	Digest     string            `json:"digest"`
+	Revision   uint64            `json:"revision"`
+	RoleFilter []RoleFilterEntry `json:"role_filter,omitempty"`
 }
 
 type RoleFilterEntry = admission.Entry

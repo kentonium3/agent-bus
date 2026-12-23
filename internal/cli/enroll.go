@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -48,10 +50,23 @@ type enrollIntent struct {
 	Scope *JoinScope `json:"scope"`
 }
 
+// enrollFullRole is the server's reason for a role that is not on the menu.
+type enrollFullRole struct {
+	Project  string `json:"project"`
+	Role     string `json:"role"`
+	Limit    int    `json:"limit"`
+	Holders  int    `json:"holders"`
+	Message  string `json:"message"`
+	Command  string `json:"command"`
+	Approver string `json:"approver"`
+}
+
 type enrollJoin struct {
 	Intent  *enrollIntent
 	Choices []enrollChoice
-	Policy  *struct {
+	// FullRoles is nil when an older server sent no list (R2-8).
+	FullRoles *[]enrollFullRole `json:"full_roles"`
+	Policy    *struct {
 		Digest string
 		Policy struct {
 			Project string
@@ -67,6 +82,7 @@ type enrollData struct {
 	Intent       *enrollIntent       `json:"intent"`
 	Session      *string             `json:"session"`
 	Choices      []enrollChoice      `json:"choices"`
+	FullRoles    *[]enrollFullRole   `json:"full_roles,omitempty"`
 	Instructions *enrollInstructions `json:"instructions,omitempty"`
 	Waited       int                 `json:"waited_seconds"`
 	Next         *string             `json:"next_command"`
@@ -100,7 +116,7 @@ func enrollOptions(opts map[string]string) (int, error) {
 	if err != nil || seconds < 0 || seconds > 30 || !conversationRef.Pattern.MatchString(opts["conversation"]) ||
 		opts["project"] != "" && !slugShape.Pattern.MatchString(opts["project"]) ||
 		opts["role"] != "" && !slugShape.Pattern.MatchString(opts["role"]) ||
-		opts["digest"] != "" && (!hexDigest.Pattern.MatchString(opts["digest"]) || opts["project"] != "" || opts["role"] != "") {
+		opts["digest"] != "" && !hexDigest.Pattern.MatchString(opts["digest"]) {
 		cmd, _ := commandFor("enroll.advance")
 		return 0, usage(cmd)
 	}
@@ -114,28 +130,177 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 		return contract.Result{}, err
 	}
 	conversation := opts["conversation"]
-	rerun := "agent-bus enroll advance --conversation " + conversation
 	state, err := c.local.ReadConversation(conversation)
 	if err != nil {
 		return contract.Result{}, err
 	}
-	if state.Project != "" && (opts["project"] != "" && opts["project"] != state.Project || opts["role"] != "" && opts["role"] != state.Role) {
-		return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithCommand(rerun)
-	}
+	flags, current := JoinScope{Project: opts["project"], Role: opts["role"]}, &JoinScope{Project: state.Project, Role: state.Role}
+	// A join has already started for this conversation: a role that is not
+	// known is asked for, never defaulted (the first call alone defaults to worker).
+	requested, known := flags, state.Intent != ""
 	if state.Session != "" {
-		return c.enrollSession(ctx, conversation, state.Session, 0)
+		if scopeConflict(requested, current) {
+			// A live session in another scope: no command changes it for the caller.
+			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+		}
+		st, err := c.local.loadBearers()
+		if err != nil {
+			return contract.Result{}, err
+		}
+		entry, _ := st.sessionFor(conversation)
+		result, err := c.enrollSession(ctx, conversation, state.Session, 0)
+		refusal, refused := errors.AsType[*contract.Refusal](err)
+		if !refused {
+			return result, err
+		}
+		raw, _ := refusal.Data.(json.RawMessage)
+		if !sessionRetired(refusal.Code, raw) {
+			return result, err
+		}
+		// The bus retired this session for good (A-6). Clear exactly the binding
+		// that was refused and enrol fresh, so the printed command cannot loop.
+		if err := c.local.dropSession(st.tuple(), entry); err != nil {
+			return contract.Result{}, err
+		}
+		if state, err = c.local.ReadConversation(conversation); err != nil {
+			return contract.Result{}, err
+		}
+		var held struct {
+			Fresh bool `json:"fresh_conversation"`
+		}
+		_ = json.Unmarshal(raw, &held)
+		// A newer binding is not the one refused, and a held conversation
+		// would refuse the fresh join too: the agent needs a new one.
+		if state.Session != "" || held.Fresh {
+			return contract.Result{}, refusal
+		}
 	}
-	// Step 2 (retained acknowledgement replay): WP04.
-	if result, handled, err := c.enrollRecover(ctx, conversation, rerun); handled {
-		return result, err
+	// Requested scope (AD-8): each flag, else what this conversation last asked for.
+	remembered, started, err := c.local.selectEnrollRequest(conversation)
+	if err != nil {
+		return contract.Result{}, err
 	}
+	if flags != (JoinScope{}) {
+		// Recorded even when this request is refused for a pending join in another scope.
+		if err := c.local.nameEnrollScope(conversation, flags); err != nil {
+			return contract.Result{}, err
+		}
+	}
+	// A request, or the marker a cancel left in its place, also means a join was started.
+	known = known || started
+	if requested.Project == "" {
+		requested.Project = remembered.Project
+	}
+	if requested.Role == "" {
+		requested.Role = remembered.Role
+	}
+	local := false
+	// place compares the request with the saved state. It runs again after the
+	// replays of step 2, which can change that state.
+	place := func() error {
+		current = &JoinScope{Project: state.Project, Role: state.Role}
+		// A remembered request for another scope than the saved one was not made
+		// for that join: the saved scope may be an offer, so the read below decides.
+		local = state.Project != "" && scopeConflict(requested, current)
+		kept := state.Intent == "" && state.Pending && c.local.keptAcknowledgementOnly(conversation)
+		offer := state.Intent != "" && (remembered == (JoinScope{}) || scopeConflict(remembered, current))
+		// A join in the requested scope whose reply was lost can be the current one:
+		// the read below decides, or no run could continue it (D117).
+		var lost *JoinScope
+		if local {
+			lost = c.local.unansweredJoin(conversation, requested)
+		}
+		if local && !offer && !kept && lost == nil {
+			return enrollConflict(conversation, *current, state.Intent)
+		}
+		if lost != nil && state.Intent == "" {
+			// No join has a saved intent: the run sends the lost join again, not another one.
+			state.Project, state.Role, current = lost.Project, lost.Role, lost
+		}
+		if kept {
+			// Only an acknowledgement kept for recovery names that scope: there is
+			// no join to continue, and none is started or retried in its scope.
+			state.Project, state.Role = "", ""
+		}
+		// The last named scope (D107): a run neither sends nor completes a join in
+		// another project or role than the last named, and replays no
+		// acknowledgement for it. Naming the scope in this run has just recorded it.
+		acting := requested
+		if lost != nil {
+			acting = *lost
+		} else if state.Project != "" && !offer {
+			acting = *current
+		}
+		_, err := c.local.NamedRoleConflict(conversation, acting)
+		return err
+	}
+	if err := place(); err != nil {
+		return contract.Result{}, err
+	}
+	// Recorded before the first request, so it survives whatever interrupts the
+	// run. Only a request that would replace an earlier one waits for a known
+	// intent to be read: looking at an offer or at a join in another scope
+	// must not replace what the caller asked for.
+	rerun := ""
+	record := func() (err error) {
+		if requested != remembered {
+			// A selection whose file changed since it was read is dropped for the flags alone.
+			requested, err = c.local.saveEnrollRequest(conversation, remembered, requested, flags)
+			remembered = requested
+		}
+		rerun = enrollCommand(conversation, requested)
+		return err
+	}
+	// A first request that differs from the saved scope waits too: only an offer saves it.
+	if state.Intent == "" || remembered == (JoinScope{}) && !local {
+		if err := record(); err != nil {
+			return contract.Result{}, err
+		}
+	}
+	rerun = enrollCommand(conversation, requested)
+	// Step 2 (retained acknowledgement replay): WP04. A saved acknowledgement
+	// belongs to the pending join: when that join's scope conflicts with the
+	// request, the read below refuses first and the attempt stays for "continue".
 	var reply Reply
-	if state.Intent != "" {
-		reply, err = c.enrollPoll(ctx, conversation, state.Intent)
-	} else {
+	followed, over := false, false
+	if !(local && state.Intent != "") {
+		if result, handled, err := c.enrollRecover(ctx, conversation, rerun, requested, &reply); handled {
+			return result, err
+		}
+		if state, err = c.local.ReadConversation(conversation); err != nil {
+			return contract.Result{}, err
+		}
+		if state.Session != "" {
+			if scopeConflict(requested, &JoinScope{Project: state.Project, Role: state.Role}) {
+				return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+			}
+			return c.enrollSession(ctx, conversation, state.Session, 0)
+		}
+		// A replay showed that the run's join is over, and no entry names another:
+		// the run ends at that reply. A join that names none could replace another
+		// client's join (D117).
+		if over = reply.Code != "" && state.Intent == ""; !over {
+			if err := place(); err != nil {
+				return contract.Result{}, err
+			}
+		}
+	}
+	switch {
+	case over:
+	case state.Intent != "":
+		if reply, err = c.enrollPinned(ctx, conversation, state.Intent, false, ""); err == nil {
+			reply, followed, err = c.enrollFollow(ctx, conversation, state.Intent, reply, requested)
+		}
+		if ended, open := joinFacts(reply); err == nil && local && reply.Code == contract.CodeStateConflict && open == "" && ended.ID == "" {
+			// The saved join is in another scope, so step 2 didn't replay its
+			// acknowledgement, and the bus says nothing about it. It can have a session.
+			err = enrollConflict(conversation, *current, state.Intent)
+		}
+	default:
+		// The first join stays unscoped on the wire, so enrol and attach converge.
 		var scope *JoinScope
 		if state.Pending && state.Project != "" {
-			scope = &JoinScope{Project: state.Project, Role: state.Role}
+			scope = current
 		}
 		reply, err = c.EnrollJoin(ctx, conversation, scope, "")
 	}
@@ -144,23 +309,56 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 	waitCtx, cancelWait := context.WithTimeout(ctx, time.Duration(seconds)*time.Second)
 	defer cancelWait()
 	waited := 0
-	menuSent, workspaceSent, ackSent := false, false, false
+	// The check of a followed join takes the place of the workspace step, so
+	// that the run stays within 5 requests.
+	menuSent, workspaceSent, ackSent := false, followed, false
 	var waiting []byte
+	own := state.Intent
 	for {
 		if err != nil {
 			return contract.Result{}, err
 		}
 		var joined enrollJoin
+		var warnings []contract.Warning
 		_ = json.Unmarshal(reply.Data, &joined)
 		terminal := joined.Intent != nil && (joined.Intent.State == "cancelled" || joined.Intent.State == "expired" || joined.Intent.State == "superseded")
-		if contract.Status(reply.Code) != "ok" && !((reply.Code == contract.CodeStateConflict || reply.Code == contract.CodeChoiceRequired) && terminal) {
+		conflict := !terminal && joined.Intent != nil && scopeConflict(requested, joined.Intent.Scope)
+		if joined.Intent != nil && joined.Intent.State == "offered" {
+			// An offer is answered by its own commands and never replaces the
+			// request; a first request is saved, so declining keeps it.
+			if remembered == (JoinScope{}) {
+				if err := record(); err != nil {
+					return contract.Result{}, err
+				}
+			}
+			return contract.Result{}, enrollOffer(conversation, *joined.Intent, reply, conflict)
+		}
+		// R2-3: no success or refusal for a join in another scope is passed on.
+		if conflict {
+			if joined.Intent.State == "joined" {
+				return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+			}
+			id := joined.Intent.ID
+			if contract.Status(reply.Code) != "ok" && id != own {
+				id = "" // It can be another client's join: no command to cancel it (D117).
+			}
+			return contract.Result{}, enrollConflict(conversation, *joined.Intent.Scope, id)
+		}
+		if joined.Intent != nil && contract.Status(reply.Code) == "ok" {
+			own = joined.Intent.ID
+		}
+		// A menu inside a refusal is shown like any other menu, never as the server
+		// wrote it. Another join's menu can be another client's: it isn't answered
+		// (D117), and is shown only when it refused this run's own answer (D107).
+		menu := terminal || joined.Intent != nil && joined.Intent.State == "available" && len(joined.Choices) > 0 && (joined.Intent.ID == own || menuSent)
+		if contract.Status(reply.Code) != "ok" && !((reply.Code == contract.CodeStateConflict || reply.Code == contract.CodeChoiceRequired) && menu) {
 			return contract.Result{}, enrollRefusal(reply, rerun)
+		}
+		if err := record(); err != nil {
+			return contract.Result{}, err
 		}
 		if json.Unmarshal(reply.Data, &joined) != nil || joined.Intent == nil {
 			return contract.Result{}, contract.Refuse(contract.CodeResponseInvalid)
-		}
-		if scope := joined.Intent.Scope; scope != nil && (opts["project"] != "" && opts["project"] != scope.Project || opts["role"] != "" && opts["role"] != scope.Role) {
-			return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithCommand(rerun)
 		}
 		if joined.Intent.State == "joined" {
 			state, err = c.local.ReadConversation(conversation)
@@ -176,9 +374,34 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 		changed := waiting != nil && !bytes.Equal(waiting, enrollWaitingView(joined))
 		switch joined.Intent.State {
 		case "available":
-			scope, boundary, choices := enrollMenu(joined.Choices, opts, rerun)
-			data.Boundary, data.Choices = boundary, choices
+			// Only the first call for a conversation may default to worker. A
+			// --digest run never defaults (R2-1), and at a known intent a missing
+			// role was lost, so the caller chooses: no command would be safe to repeat.
+			first := opts["digest"] == "" && !known
+			scope, unpublished := enrollMenu(&data, joined, requested, first)
+			if unpublished {
+				warnings = []contract.Warning{{Code: contract.WarnScopeNotFound}}
+			}
+			if requested.Role == "" && !first {
+				data.Next = nil
+			}
 			if scope != nil && !changed && !menuSent {
+				// The menu may fill in a project the run did not name (D107).
+				if _, err := c.local.NamedRoleConflict(conversation, *scope); err != nil {
+					return contract.Result{}, err
+				}
+				if requested.Role == "" {
+					// The default is named (D107): saved before the join is
+					// sent, so every command handed for it says worker.
+					requested = *scope
+					if err := record(); err != nil {
+						return contract.Result{}, err
+					}
+					if requested != *scope {
+						data.Next = nil
+						break
+					}
+				}
 				menuSent = true
 				reply, err = c.EnrollJoin(ctx, conversation, scope, joined.Intent.ID)
 				continue
@@ -187,7 +410,7 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 			data.Boundary, data.Actor = "workspace", "operator"
 			if !workspaceSent && !changed && joined.Intent.Scope != nil {
 				workspaceSent = true
-				reply, err = c.EnrollJoin(ctx, conversation, joined.Intent.Scope, "")
+				reply, err = c.enrollPinned(ctx, conversation, joined.Intent.ID, true, "")
 				continue
 			}
 		case "awaiting_approval":
@@ -206,11 +429,11 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 				ackSent = true
 				reply, err = c.Acknowledge(ctx, conversation, joined.Intent.ID, policy.Digest, nil)
 				if err == nil && reply.Code == contract.CodeChoiceRequired {
-					reply, err = c.enrollPoll(ctx, conversation, joined.Intent.ID)
+					reply, err = c.enrollPinned(ctx, conversation, joined.Intent.ID, false, "")
 					// Re-present once; never acknowledge a replacement policy in this run.
 					if err == nil && contract.Status(reply.Code) == "ok" {
 						var current enrollJoin
-						if json.Unmarshal(reply.Data, &current) == nil && current.Intent != nil && current.Intent.State == "awaiting_acknowledgement" {
+						if json.Unmarshal(reply.Data, &current) == nil && current.Intent != nil && current.Intent.State == "awaiting_acknowledgement" && !scopeConflict(requested, current.Intent.Scope) {
 							data := enrollAcknowledgement(current, conversation, rerun, waited)
 							return contract.Result{}, contract.Refuse(contract.CodeAcknowledgementRequired).WithData(data).WithCommand(*data.Next)
 						}
@@ -220,10 +443,11 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 			}
 		case "cancelled", "expired", "superseded":
 			data.Boundary = "restart"
-			command := rerun
-			if scope := joined.Intent.Scope; scope != nil {
-				command += " --project " + scope.Project + " --role " + scope.Role
+			scope := requested
+			if ended := joined.Intent.Scope; ended != nil && !scopeConflict(requested, ended) {
+				scope = *ended
 			}
+			command := enrollCommand(conversation, scope)
 			if value := opts["wait"]; value != "" {
 				command += " --wait " + value
 			}
@@ -245,18 +469,14 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 					return contract.Result{}, contract.Refuse(contract.CodeInterrupted)
 				}
 				data.Waited = seconds
-				return contract.Result{Code: contract.CodeOK, Data: data}, nil
+				return contract.Result{Code: contract.CodeOK, Data: data, Warnings: warnings}, nil
 			}
 			// The wait deadline bounds sleep; an in-flight poll keeps its request budget.
 			waited = int(c.clock.Now().Sub(start) / time.Second)
-			if data.Boundary == "workspace" {
-				reply, err = c.EnrollJoin(ctx, conversation, joined.Intent.Scope, "")
-			} else {
-				reply, err = c.enrollPoll(ctx, conversation, joined.Intent.ID)
-			}
+			reply, err = c.enrollPinned(ctx, conversation, joined.Intent.ID, data.Boundary == "workspace", "")
 			continue
 		}
-		return contract.Result{Code: contract.CodeOK, Data: data}, nil
+		return contract.Result{Code: contract.CodeOK, Data: data, Warnings: warnings}, nil
 	}
 }
 
@@ -272,12 +492,76 @@ func enrollWaitingView(joined enrollJoin) []byte {
 	return raw
 }
 
-func (c *Client) enrollPoll(ctx context.Context, conversation, intent string) (Reply, error) {
-	request, err := AttachPollRequest(conversation, intent)
+// enrollPinned sends the request that reads or continues one join. It names
+// the join in from_intent, so it never starts a join or replaces another
+// client's (D117). In the workspace step it carries the choice of the mapped
+// clone. source is the attempt reference of the entry whose credential the
+// request takes; without it, that is the entry that names the join.
+func (c *Client) enrollPinned(ctx context.Context, conversation, intent string, workspace bool, source string) (Reply, error) {
+	request, err := joinRequest(conversation, nil, intent, "", "", true, map[bool]string{true: "use_approved_clone"}[workspace])
 	if err != nil {
 		return Reply{}, err
 	}
-	return c.Call(ctx, request)
+	reply, err := c.executeWrite(ctx, writeCommand{Request: request, Options: map[string]string{"join-entry": source}})
+	var view membershipView
+	_ = json.Unmarshal(reply.Data, &view)
+	if moved := view.Intent.State == "awaiting_approval" || view.Intent.State == "awaiting_acknowledgement"; workspace && err == nil &&
+		reply.Code == contract.CodeChoiceRequired && view.Intent.ID == intent && moved {
+		// The clone was approved, so the join left the workspace step: read it once without the choice.
+		return c.enrollPinned(ctx, conversation, intent, false, source)
+	}
+	return reply, err
+}
+
+// enrollFollow continues with the join that is current on the bus (D117,
+// agent-bus#298). refused is the reply to the read of the join that polled
+// names. If it names another open join, or the polled join in the workspace
+// step, one pinned request checks that this join is ours. Its credential
+// comes from the entry that names the join; or else from the newest
+// unanswered first session.join with the join's scope, which a lost reply
+// leaves; or else from the polled entry. If the bus answers the check with
+// choice_required or state_conflict, or the source is gone by then, the first
+// refusal stays. Any other reply is the run's.
+func (c *Client) enrollFollow(ctx context.Context, conversation, polled string, refused Reply, requested JoinScope) (Reply, bool, error) {
+	_, open := joinFacts(refused)
+	var view membershipView
+	_ = json.Unmarshal(refused.Data, &view)
+	workspace := view.Intent.State == "choosing_workspace"
+	if refused.Status == "ok" || open == "" || open == polled && !workspace {
+		return refused, false, nil
+	}
+	// A join in another scope is neither followed nor continued (D107).
+	if scope := view.Intent.Scope; scope != nil {
+		if scopeConflict(requested, scope) {
+			return refused, false, nil
+		}
+		if _, err := c.local.NamedRoleConflict(conversation, *scope); err != nil {
+			return refused, false, err
+		}
+	}
+	st, err := c.local.loadBearers()
+	if err != nil {
+		return refused, false, err
+	}
+	source, lost := "", ""
+	for _, p := range st.Pending {
+		a, err := c.local.readAttempt(p.Attempt)
+		if err == nil && a.Operation == "session.join" && a.Created >= lost && p.matchesJoin(&conversation, nil, nil) && sameScope(p.Scope, view.Intent.Scope) {
+			source, lost = p.Attempt, a.Created
+		} else if source == "" && p.matchesJoin(&conversation, &polled, nil) {
+			source = p.Attempt
+		}
+	}
+	if slices.ContainsFunc(st.Pending, func(p pendingEntry) bool { return p.matchesJoin(&conversation, &open, nil) }) {
+		source = ""
+	} else if source == "" {
+		return refused, false, nil
+	}
+	reply, err := c.enrollPinned(ctx, conversation, open, workspace, source)
+	if errors.Is(err, errAttemptGone) || err == nil && (reply.Code == contract.CodeChoiceRequired || reply.Code == contract.CodeStateConflict) {
+		return refused, false, nil
+	}
+	return reply, true, err
 }
 
 func enrollRefusal(reply Reply, rerun string) *contract.Refusal {
@@ -294,11 +578,18 @@ func enrollRefusal(reply Reply, rerun string) *contract.Refusal {
 }
 
 func (c *Client) enrollSession(ctx context.Context, conversation, session string, waited int) (contract.Result, error) {
+	before, err := c.local.loadBearers()
+	if err != nil {
+		return contract.Result{}, err
+	}
+	// A session exists, so the remembered request has done its work. Each run
+	// retries a removal that failed; the failure does not hide the session.
+	_ = c.local.clearEnrollRequest(conversation)
 	reply, err := c.Call(ctx, Request{Operation: "wake.status", Conversation: conversation})
 	if err != nil {
 		return contract.Result{}, err
 	}
-	rerun := "agent-bus enroll advance --conversation " + conversation
+	rerun := enrollCommand(conversation, JoinScope{})
 	if contract.Status(reply.Code) != "ok" {
 		return contract.Result{}, enrollRefusal(reply, rerun)
 	}
@@ -316,7 +607,13 @@ func (c *Client) enrollSession(ctx context.Context, conversation, session string
 	}
 	data := enrollData{Conversation: conversation, Boundary: "channel", Actor: "agent", Session: &session, Choices: []enrollChoice{}, Waited: waited}
 	for _, s := range status.Sessions {
-		if s.Session == session && s.Readiness != nil && s.Readiness.Value != nil && *s.Readiness.Value == "ready" && s.Readiness.Fresh {
+		if s.Session != session {
+			continue
+		}
+		// The session is live, so what other first joins left can go (D117). A
+		// clean-up that fails doesn't change the result; the next run repeats it.
+		_ = c.dropFirstJoins(&before, conversation, session, "", "")
+		if s.Readiness != nil && s.Readiness.Value != nil && *s.Readiness.Value == "ready" && s.Readiness.Fresh {
 			data.Boundary, data.Actor = "ready", "none"
 		}
 	}
@@ -324,18 +621,28 @@ func (c *Client) enrollSession(ctx context.Context, conversation, session string
 		command := "agent-bus attach --conversation " + conversation + " --channel-nonce <from the prompt>"
 		data.Choices = append(data.Choices, enrollChoice{"Confirm the wake channel", &command, "agent"})
 	}
-	return contract.Result{Code: contract.CodeOK, Data: data}, nil
+	// The session's own read may say its instructions are stale: pass it on as received (AD-5).
+	result := contract.Result{Code: contract.CodeOK, Data: data}
+	for _, w := range reply.Warnings {
+		result.Warnings = append(result.Warnings, contract.Warning{Code: w.Code, Command: w.Command, Message: w.Message})
+	}
+	return result, nil
 }
 
-func enrollMenu(choices []enrollChoice, opts map[string]string, rerun string) (*JoinScope, string, []enrollChoice) {
-	type offered struct {
-		scope JoinScope
-		label string
-	}
-	offers := []offered{}
+// enrollMenu fills the project or role boundary from the server's menu and
+// returns the scope to answer it with, if the requested one is open. It also
+// reports a named project or role that the server lists as neither open nor full.
+func enrollMenu(data *enrollData, joined enrollJoin, requested JoinScope, defaultWorker bool) (*JoinScope, bool) {
+	matches := func(scope JoinScope) bool { return !scopeConflict(requested, &scope) }
+	var offers, waits []enrollChoice
+	var scopes []JoinScope
 	projects := map[string]bool{}
-	for _, choice := range choices {
+	known := false
+	for _, choice := range joined.Choices {
 		if choice.Command == nil {
+			if choice.Approver == "agent" {
+				waits = append(waits, choice)
+			}
 			continue
 		}
 		args := strings.Fields(*choice.Command)
@@ -347,52 +654,63 @@ func enrollMenu(choices []enrollChoice, opts map[string]string, rerun string) (*
 			continue
 		}
 		scope := JoinScope{Project: inv.values["project"][0], Role: inv.values["role"][0]}
-		offers = append(offers, offered{scope, choice.Label})
+		offers, scopes = append(offers, choice), append(scopes, scope)
 		projects[scope.Project] = true
+		known = known || matches(scope)
 	}
-	project, role := opts["project"], opts["role"]
+	full := []enrollFullRole{}
+	if joined.FullRoles != nil {
+		for _, role := range *joined.FullRoles {
+			if matches(JoinScope{Project: role.Project, Role: role.Role}) {
+				full = append(full, role)
+			}
+		}
+	}
+	project, role := requested.Project, requested.Role
 	if project == "" && len(projects) == 1 {
 		for p := range projects {
 			project = p
 		}
 	}
-	boundary := "role"
+	data.Boundary = "role"
 	if project == "" {
-		boundary = "project"
+		data.Boundary = "project"
 	}
-	if role == "" {
+	if role == "" && defaultWorker {
 		role = "worker"
 	}
-	result := []enrollChoice{}
 	var selected *JoinScope
 	seen := map[string]bool{}
-	for _, offer := range offers {
-		if project != "" && offer.scope.Project != project {
+	for i, scope := range scopes {
+		// Only the requested scope is offered: another role's command would replace the request.
+		if project != "" && scope.Project != project || !matches(scope) {
 			continue
 		}
-		if offer.scope.Project == project && offer.scope.Role == role {
-			scope := offer.scope
-			selected = &scope
+		if scope.Project == project && scope.Role == role {
+			chosen := scope
+			selected = &chosen
 		}
-		command := rerun + " --project " + offer.scope.Project
-		label := offer.scope.Project
-		if boundary == "role" {
-			command += " --role " + offer.scope.Role
-			label = offer.label
-		} else if opts["role"] != "" {
-			command += " --role " + opts["role"]
+		choice := enrollChoice{scope.Project, nil, "agent"}
+		if data.Boundary == "role" {
+			choice.Label = offers[i].Label
+		} else {
+			scope.Role = requested.Role
 		}
-		if !seen[command] {
-			result = append(result, enrollChoice{label, &command, "agent"})
+		command := enrollCommand(data.Conversation, scope)
+		if choice.Command = &command; !seen[command] {
+			data.Choices = append(data.Choices, choice)
 			seen[command] = true
 		}
 	}
-	return selected, boundary, result
+	data.Choices, data.FullRoles = append(data.Choices, waits...), &full
+	named := requested != JoinScope{}
+	return selected, joined.FullRoles != nil && named && !known && len(full) == 0
 }
 
 func renderEnroll(w io.Writer, reply Reply, exit int) int {
 	var decoded struct {
 		Data     enrollData
+		Warnings []Warning
 		NextStep *struct{ Command string } `json:"next_step"`
 	}
 	_ = json.Unmarshal(reply.Raw, &decoded)
@@ -402,6 +720,9 @@ func renderEnroll(w io.Writer, reply Reply, exit int) int {
 		status = decoded.Data.Boundary
 	}
 	fmt.Fprintf(&text, "%s: %s\n", reply.Code, status)
+	for _, warning := range decoded.Warnings {
+		printWarning(&text, warning)
+	}
 	if decoded.Data.Instructions != nil {
 		fmt.Fprintln(&text, decoded.Data.Instructions.Quoted)
 	}
@@ -411,6 +732,11 @@ func renderEnroll(w io.Writer, reply Reply, exit int) int {
 			fmt.Fprintf(&text, ": %s", *choice.Command)
 		}
 		fmt.Fprintln(&text)
+	}
+	if full := decoded.Data.FullRoles; full != nil {
+		for _, role := range *full {
+			fmt.Fprintf(&text, "%s (%s): %s\n", role.Message, role.Approver, role.Command)
+		}
 	}
 	if decoded.Data.Next != nil {
 		fmt.Fprintln(&text, *decoded.Data.Next)

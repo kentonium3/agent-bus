@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/service"
@@ -125,7 +126,7 @@ func TestMachinePlanStorePreviewsKeepStoresUnchanged(t *testing.T) {
 	machineOfflineRegistration(t, root, bus)
 	opts, plan := rollbackApplyOptions(t, root, "", "1.1.0", 3)
 	wantCommand := func(p digestedPlan, args ...string) string {
-		return shellCommand(filepath.Join(root, "releases", p.Release.ID, installedBinaryName()), args, runtime.GOOS == "windows")
+		return cli.ShellCommand(filepath.Join(root, "releases", p.Release.ID, installedBinaryName()), args, runtime.GOOS == "windows")
 	}
 	if action := plan.Suites[0].Action; action["kind"] != "migrate" ||
 		action["command"] != wantCommand(plan, "controller", "migrate", "--root", bus) {

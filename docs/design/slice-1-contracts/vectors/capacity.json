@@ -7,15 +7,14 @@
   "vectors": [
     {
       "id": "capacity-proposal",
-      "title": "A member records an advisory proposal that replaces its earlier one, scoped to its project, with standing checked on request, replay and read",
+      "title": "A member records an advisory proposal that replaces its earlier one, scoped to its project; a stale acknowledgement warns on request, replay and read",
       "cites": [
         "FR-002",
         "FR-003",
         "NFR-002",
         "NFR-003",
         "C-002",
-        "PP-2",
-        "PP-3"
+        "D97"
       ],
       "admin_settings": {
         "projects": {
@@ -488,7 +487,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-rev-1"
@@ -497,8 +496,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -513,16 +510,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -534,17 +527,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               }
             }
           },
@@ -603,7 +586,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-rev-1"
@@ -612,8 +595,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -628,16 +609,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -649,17 +626,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               },
               "approved_digest": "0000000000000000000000000000000000000000000000000000000000000050",
               "expected_revision": 0
@@ -1270,7 +1237,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -1279,8 +1246,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -1295,16 +1260,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-revision-a",
                     "grants": [
@@ -1316,17 +1277,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               }
             }
           },
@@ -1383,7 +1334,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -1392,8 +1343,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -1408,16 +1357,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-revision-a",
                     "grants": [
@@ -1429,17 +1374,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               },
               "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
               "expected_revision": 1
@@ -1506,23 +1441,104 @@
             }
           },
           "request_schema": "urn:agent-bus:contract:op.capacity.request.request:1",
-          "note": "Risk (PP-2): a stale acknowledgement replays a saved proposal. Standing is checked on replay.",
+          "note": "Risk (FR-012, D97): a stale member is refused capacity, unlike every other D97 operation. The replay of a proposal saved before the policy changed returns the saved proposal with the acknowledgement_stale warning.",
           "expect": {
-            "status": 409,
+            "status": 200,
             "schema": "urn:agent-bus:contract:op.capacity.request.response:1",
             "body": {
               "schema_version": 1,
               "operation": "capacity.request",
-              "status": "refused",
-              "code": "acknowledgement_required",
-              "message": "The current instructions must be acknowledged before this operation.",
-              "data": null,
-              "next_step": {
-                "text": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them.",
-                "command": null
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "proposal": {
+                  "id": "cp-example0000000000000000002",
+                  "role": "worker",
+                  "proposer": "s-example0000000000000000023",
+                  "proposed_capacity": 1,
+                  "reason": "Example reason: one fewer is enough.",
+                  "at": "2000-01-01T00:00:00.000Z"
+                }
               },
-              "warnings": [],
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
+                }
+              ],
+              "exclusions": [],
+              "replayed": true
+            },
+            "ignore": [
+              "/data/proposal/at"
+            ],
+            "vars": {
+              "/data/proposal/proposer": "worker.session",
+              "/data/proposal/id": "cp.second"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/capacity/request",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-capacity-stale",
+            "body": {
+              "schema_version": 1,
+              "role": "worker",
+              "proposed_capacity": 3,
+              "reason": "Example reason: proposed with a stale acknowledgement."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.capacity.request.request:1",
+          "note": "Risk (FR-012, D97): a stale member is refused capacity, unlike every other D97 operation. A new proposal by the stale member is recorded, with the warning.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.capacity.request.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "capacity.request",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "proposal": {
+                  "id": "cp-example0000000000000000004",
+                  "role": "worker",
+                  "proposer": "s-example0000000000000000023",
+                  "proposed_capacity": 3,
+                  "reason": "Example reason: proposed with a stale acknowledgement.",
+                  "at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
+                }
+              ],
               "exclusions": []
+            },
+            "ignore": [
+              "/data/proposal/at"
+            ],
+            "vars": {
+              "/data/proposal/proposer": "worker.session"
+            },
+            "bind": {
+              "/data/proposal/id": "cp.stale"
+            },
+            "differs": {
+              "/data/proposal/id": "cp.second"
             }
           }
         },
@@ -1538,23 +1554,64 @@
             "query": {}
           },
           "request_schema": "urn:agent-bus:contract:op.capacity.read.request:1",
-          "note": "Risk (PP-3): a member with stale standing reads proposals.",
+          "note": "Risk (FR-012, D97): a stale member is refused capacity, unlike every other D97 operation. The stale member reads its replacement proposal, with the warning.",
           "expect": {
-            "status": 409,
+            "status": 200,
             "schema": "urn:agent-bus:contract:op.capacity.read.response:1",
             "body": {
               "schema_version": 1,
               "operation": "capacity.read",
-              "status": "refused",
-              "code": "acknowledgement_required",
-              "message": "The current instructions must be acknowledged before this operation.",
-              "data": null,
-              "next_step": {
-                "text": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them.",
-                "command": null
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "proposals": [
+                  {
+                    "id": "cp-example0000000000000000004",
+                    "role": "worker",
+                    "proposer": "s-example0000000000000000023",
+                    "proposed_capacity": 3,
+                    "reason": "Example reason: proposed with a stale acknowledgement.",
+                    "at": "2000-01-01T00:00:00.000Z"
+                  }
+                ],
+                "effective": [
+                  {
+                    "role": "lead",
+                    "capacity": 0
+                  },
+                  {
+                    "role": "reviewer",
+                    "capacity": 0
+                  },
+                  {
+                    "role": "worker",
+                    "capacity": 2
+                  }
+                ]
               },
-              "warnings": [],
-              "exclusions": []
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
+                }
+              ],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "ignore": [
+              "/data/proposals/0/at"
+            ],
+            "vars": {
+              "/scope/session": "worker.session",
+              "/data/proposals/0/id": "cp.stale",
+              "/data/proposals/0/proposer": "worker.session"
             }
           }
         },

@@ -11,7 +11,7 @@ Receive wake notifications through the attach channel. Use the shared CLI comman
 agent-bus wake status --conversation <C>
 ```
 
-When the channel asks you to confirm it ("Confirm this wake channel by running: …"), answer only the newest such prompt, at once, with the command it gives. Skip older prompts. An older answer can overwrite your pending answer. Allow a few seconds for reporting, then check wake status for a new ready observation. If none appears, answer the newest prompt once more. If readiness still does not appear, stop and tell the operator.
+When the channel asks you to confirm it ("Confirm this wake channel by running: …"), answer only the newest such prompt, at once, with the command it gives. Skip older prompts. Follow what the command reports. Exit 0 means the channel is confirmed, with or without the “already confirmed” note. On exit 2, run the next step it prints. For `channel_answer_stale`, answer a different, newer prompt if one is visible. Otherwise stop and report it to your lead, or to the operator if you have no lead. For `channel_answer_not_consumed`, allow a few seconds, then check wake status. A new ready observation means the channel is confirmed. If there is none, stop and report it the same way. Never answer the same prompt again, except once when the command reports `busy`.
 
 If this session has no agent-bus channel or tools and the agent-bus MCP log says `conversation_held`, another live session on this machine, in the same client profile, already holds the conversation. This session gets no wakes. Tell the operator that this session received `conversation_held`, and ask them to close the duplicate or restart the seat. Don't retry the attach yourself.
 

@@ -38,6 +38,8 @@ func TestGrammar(t *testing.T) {
 		{"both approval actions", "project configure --project p --approve-intent j --approve-workspace j", "project.configure", contract.CodeUsageInvalid},
 		{"accept offer", "session join --conversation c --from-intent j --choice accept_offer", "session.join", ""},
 		{"decline offer", "session join --conversation c --from-intent j --choice decline_offer", "session.join", ""},
+		{"scoped offer answer", "session join --conversation c --project p --role r --from-intent j --choice accept_offer", "session.join", ""},
+		{"full role holders", "session status --project p", "session.status", ""},
 		{"bad offer choice", "session join --conversation c --from-intent j --choice wait", "session.join", contract.CodeUsageInvalid},
 		{"acknowledge project without intent", "governance acknowledge --conversation c --digest d", "governance.acknowledge", ""},
 		{"acknowledge program without intent", "governance acknowledge --conversation c --digest d --scope program:p", "governance.acknowledge", ""},

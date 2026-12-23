@@ -12,6 +12,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -270,7 +271,7 @@ func TestNoticeEpisodeEndsAtGoneContinuity(t *testing.T) {
 	assertNoticeEpisodeInbox(f, bearer, digestB)
 	assertNoticeEpisodeMark(f, session, "stale")
 
-	clock.at = noticeEpisodeLeaseDeadline(f, session).Add(time.Second)
+	clock.at = noticeEpisodeLeaseDeadline(f, session).Add(membership.AwayHold + time.Second) // past the away hold (D109)
 	if err := f.h.app.Sweeper.Sweep(clock.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -297,9 +298,9 @@ func TestNoticeEpisodeEndsAtGoneContinuity(t *testing.T) {
 		t.Fatalf("rejoin at A did not restore the session directly: %+v", rejoin)
 	}
 	assertNoticeEpisodeMark(f, session, "current")
-	assertNoticeEpisodeInbox(f, newBearer, digestB)
+	assertNoticeEpisodeInboxIn(f, newBearer, bearer, digestB)
 	digestC := f.publish(3)
-	assertNoticeEpisodeInbox(f, newBearer, digestB, digestC)
+	assertNoticeEpisodeInboxIn(f, newBearer, bearer, digestB, digestC)
 }
 
 type noticeEpisodeNotifier func(*storage.Tx, string, string, string, string) (string, error)
@@ -320,7 +321,7 @@ func noticeEpisodeLeaseDeadline(f wiringFixture, session string) time.Time {
 	f.t.Helper()
 	var deadline time.Time
 	if err := f.store.View(func(tx *storage.Tx) error {
-		view, err := f.h.app.Membership.Authorize(tx, session, f.h.clock.Now())
+		view, _, err := f.h.app.Membership.Authorize(tx, session, f.h.clock.Now(), membership.FirstAdmission)
 		if err != nil {
 			return err
 		}
@@ -358,7 +359,13 @@ func assertNoticeEpisodeMark(f wiringFixture, session, want string) {
 	}
 }
 
+// wiringFixture.join uses the bearer as the conversation reference.
 func assertNoticeEpisodeInbox(f wiringFixture, bearer string, digests ...string) {
+	f.t.Helper()
+	assertNoticeEpisodeInboxIn(f, bearer, bearer, digests...)
+}
+
+func assertNoticeEpisodeInboxIn(f wiringFixture, bearer, conversation string, digests ...string) {
 	f.t.Helper()
 	var inbox struct {
 		Items []struct{ Message struct{ Kind, Body string } }
@@ -370,7 +377,7 @@ func assertNoticeEpisodeInbox(f wiringFixture, bearer string, digests ...string)
 	}
 	for i, digest := range digests {
 		message := inbox.Items[i].Message
-		want := fmt.Sprintf(`The instructions for project changed (digest %s). Run "agent-bus governance inspect" to read them, then acknowledge with "agent-bus governance acknowledge".`, digest)
+		want := fmt.Sprintf(`The instructions for project changed (digest %s). Run "agent-bus governance inspect --conversation %s" to read them, then acknowledge the digest that inspect shows.`, digest, conversation)
 		if message.Kind != "instruction_changed" || message.Body != want {
 			f.t.Fatalf("notice %d = %+v, want digest %s", i, message, digest)
 		}

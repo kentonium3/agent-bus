@@ -31,6 +31,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
+	"github.com/kentonium3/agent-bus/internal/adminsettings/settingstest"
 	"github.com/kentonium3/agent-bus/internal/api"
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -45,6 +47,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/launcher"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/migrate"
 )
 
 // Workers run the CLI, or explicit attempt recovery, with the hosted hook installed.
@@ -565,11 +568,19 @@ func (s *hostedSuite) provision(host string, err error) *hostedSuite {
 	must(t, fixture.InstallOperator(cli.NewLocal(s.state, s.state), s.origin, managedHat, managedMachine, trustPath, strict, s.bearer, trust) == nil, "operator install")
 	s.client = hostedValue(fixture.HostedClient(trust))(t)
 	t.Cleanup(s.client.CloseIdleConnections)
+	// The seat's role has the limit and capacity its export stated before
+	// these became admin settings. Built in, a role takes one session, and a
+	// new start beside the seat's earlier session would be told to wait.
+	settings := adminsettings.Default(managedHat)
+	settings.Projects = map[string]adminsettings.Project{managedProject: {
+		RoleLimits: map[string]int{managedRole: 4}, RoleCapacity: map[string]int{managedRole: 2}}}
+	settingstest.Write(t, s.root, settings)
+	must(t, s.hostedSeat().ApplyTimers(s.root) == nil, "hosted test timers")
 	s.start(s.candidate)
 	must(t, s.hostedSeat().Provision(func(path, key string, body map[string]any) []byte {
 		if export, ok := body["export"].(map[string]any); s.live && ok {
 			// Hosted attach reports readiness. Plan and publish share this export.
-			if roles := export["roles"].([]core.RoleEntry); !slices.Contains(roles[0].Grants, "observe") {
+			if roles := export["roles"].([]fixture.ExportRole); !slices.Contains(roles[0].Grants, "observe") {
 				roles[0].Grants = append(roles[0].Grants, "observe")
 			}
 		}
@@ -1253,7 +1264,16 @@ func hostedRestoreRows(t *testing.T, p hostedProvider) {
 			_, _, code := install.LoadT3Pairing(s.root, "", "", env.ID())
 			must(t, row.rejected == "" || code == row.rejected, "reject pairing leaf before restore")
 			beforeDB, beforeBearer := s.read(db), s.read(bearer)
-			hashes := hostedValue(json.Marshal([2]string{fmt.Sprintf("%x", sha256.Sum256(s.read(source))), fmt.Sprintf("%x", sha256.Sum256(beforeDB))}))(t)
+			// The confirmation binds the snapshot, its settings, the live store and the live settings; nil states absence.
+			digest := func(raw []byte) *string { hash := fmt.Sprintf("%x", sha256.Sum256(raw)); return &hash }
+			var snapshotSettings, liveSettings *string
+			if member := hostedValue(migrate.ReadManifest(filepath.Dir(source), name))(t).AdminSettings.SHA256; member != "" {
+				snapshotSettings = &member
+			}
+			if raw, err := os.ReadFile(filepath.Join(s.root, "admin-settings.json")); err == nil {
+				liveSettings = digest(raw)
+			}
+			hashes := hostedValue(json.Marshal([4]*string{digest(s.read(source)), snapshotSettings, digest(beforeDB), liveSettings}))(t)
 			interrupted, hook, stderr := errors.New("fixture restore interruption"), install.HostedRestoreCheckpoint, os.Stderr
 			previous := *hook
 			*hook = func(step int) error { return map[bool]error{true: interrupted}[step == row.checkpoint] }

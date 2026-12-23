@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -99,6 +100,9 @@ type rehearsal struct {
 	root, listen, hat string
 	trust, bearer     string
 	roleDigests       map[string]string
+	// twoValueConfirmation is set while a binary from before the settings
+	// file runs the restore.
+	twoValueConfirmation bool
 }
 
 func configureRehearsal(t *testing.T, bin, busHat string) *rehearsal {
@@ -144,29 +148,31 @@ func setupHistoricalRehearsal(t *testing.T, bin, moduleRoot string, workers, cap
 func setupRehearsalRoot(t *testing.T, bin, moduleRoot string, workers, capacity int, historical bool) *rehearsal {
 	t.Helper()
 	export := fixtureExport(t, moduleRoot)
-	var policy struct {
-		Roles  []map[string]any
-		Expiry adminsettings.Values
-	}
+	var policy struct{ Roles []map[string]any }
 	raw := readRehearsalFile(t, export)
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(raw, &fields) != nil || json.Unmarshal(raw, &policy) != nil {
 		t.Fatal("could not read the rehearsal policy")
 	}
-	for _, role := range policy.Roles {
-		if role["role"] == "worker" {
-			role["limit"], role["capacity"] = workers, capacity
-		}
-	}
-	// Keep automatic stalling and lease expiration outside the rehearsal.
-	policy.Expiry["stall_not_begun_seconds"] = 3600
-	policy.Expiry["session_lease_seconds"], policy.Expiry["retirement_seconds"] = 3600, 7200
-	fields["roles"], fields["expiry"] = marshal(t, policy.Roles), marshal(t, policy.Expiry)
-	// The export still states these values, but the controller reads them from
-	// the admin settings file, so a current root gets the same ones there.
+	// The base timers of the contract fixtures, with automatic stalling and
+	// lease expiration kept outside the rehearsal.
+	timers := adminsettings.Values{"session_lease_seconds": 3600, "heartbeat_seconds": 2, "retirement_seconds": 7200,
+		"observation_interval_seconds": 2, "handover_lease_seconds": 4, "join_intent_seconds": 120,
+		"launch_join_seconds": 4, "stall_not_begun_seconds": 3600}
+	// A current root has these values in the admin settings file, and its
+	// export states none of them. A historical root has no file: its binary
+	// reads the export as it was then, which states them all.
 	var settings *adminsettings.File
-	if !historical {
-		settings = &adminsettings.File{Defaults: policy.Expiry, Projects: map[string]adminsettings.Project{
+	if historical {
+		for _, role := range policy.Roles {
+			role["limit"], role["capacity"] = 1, 0
+			if role["role"] == "worker" {
+				role["limit"], role["capacity"] = workers, capacity
+			}
+		}
+		fields["schema_version"], fields["roles"], fields["expiry"] = json.RawMessage("1"), marshal(t, policy.Roles), marshal(t, timers)
+	} else {
+		settings = &adminsettings.File{Defaults: timers, Projects: map[string]adminsettings.Project{
 			project: {RoleLimits: map[string]int{"worker": workers}, RoleCapacity: map[string]int{"worker": capacity}}}}
 	}
 	r := configureRehearsalWith(t, bin, hat, settings)
@@ -284,7 +290,37 @@ func (r *rehearsal) delivery(t *testing.T, work rehearsalAssignment) rehearsalDe
 
 type rehearsalSnapshot struct {
 	Snapshot string
-	Manifest struct{ SHA256 string }
+	Manifest struct {
+		SHA256   string
+		Settings struct{ SHA256 string } `json:"admin_settings"`
+	}
+}
+
+// restoreDigest is what a restore confirmation binds: the snapshot, its
+// settings, the live store and the live settings file. An absent one is null.
+// A binary from before the settings file binds two values, the snapshot and
+// the live store: the expectation follows the binary that runs the restore.
+func (r *rehearsal) restoreDigest(t *testing.T, snap rehearsalSnapshot) string {
+	t.Helper()
+	if r.twoValueConfirmation {
+		return fmt.Sprintf("%x", sha256.Sum256(marshal(t, [2]string{snap.Manifest.SHA256, fmt.Sprintf("%x", r.storeHash(t))})))
+	}
+	digest := func(name string) *string {
+		raw, err := os.ReadFile(filepath.Join(r.root, name))
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			t.Fatal("could not read a live file")
+		}
+		hash := fmt.Sprintf("%x", sha256.Sum256(raw))
+		return &hash
+	}
+	var settings *string
+	if snap.Manifest.Settings.SHA256 != "" {
+		settings = &snap.Manifest.Settings.SHA256
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(marshal(t, [4]*string{&snap.Manifest.SHA256, settings, digest("store.db"), digest(adminsettings.FileName)})))
 }
 
 func (r *rehearsal) snapshot(t *testing.T) rehearsalSnapshot {
@@ -314,9 +350,8 @@ func (r *rehearsal) confirmation(t *testing.T, snap rehearsalSnapshot, confirm .
 	}
 	code := contract.CodeConfirmationRequired
 	decodeData(t, r.operator.run(t, "probe restore confirmation", contract.ExitCode(code), code, args...), &data)
-	want := sha256.Sum256(marshal(t, [2]string{snap.Manifest.SHA256, fmt.Sprintf("%x", live)}))
-	if data.Digest != fmt.Sprintf("%x", want) || r.storeHash(t) != live {
-		t.Fatal("confirmation did not bind the snapshot and unchanged live bytes")
+	if data.Digest != r.restoreDigest(t, snap) || r.storeHash(t) != live {
+		t.Fatal("confirmation did not bind the snapshot, its settings and the unchanged live files")
 	}
 	return data.Digest
 }
@@ -495,6 +530,7 @@ func TestRestoreRehearsals(t *testing.T) {
 		{"replayed-attempt-creates-nothing", rehearsalReplay},
 		{"refusals-leave-store-unchanged", rehearsalRefusals},
 		{"rerun-after-interrupt", rehearsalRerun},
+		{"interrupted-restore-blocks-and-resumes", rehearsalInterrupted},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			r := setupRehearsal(t, bin, moduleRoot, 1, 2)
@@ -726,6 +762,77 @@ func rehearsalRefusals(t *testing.T, r *rehearsal, _ rehearsalAssignment) {
 		t.Fatal("foreign snapshot was not refused for hat without changing the store")
 	}
 	r.restart(t)
+}
+
+// Risk (AD-7, SC-006): the shipped binary lets a command run on a root whose
+// restore was interrupted, or cannot bring that root back without a manual
+// edit. The record is written by hand, as after a crash whose stage was lost:
+// the binary exposes no interruption hook. Every other command refuses with
+// the restore command. The restore asks for a confirmation, rebuilds the set,
+// puts the snapshot's settings back byte for byte, and the bus starts.
+func rehearsalInterrupted(t *testing.T, r *rehearsal, _ rehearsalAssignment) {
+	snap := r.snapshot(t)
+	stopRehearsal(t, r.server)
+	settings := filepath.Join(r.root, adminsettings.FileName)
+	saved := readRehearsalFile(t, settings)
+	edited := adminsettings.Default(r.hat)
+	edited.Defaults["join_intent_seconds"] = 900
+	if bytes.Equal(settingstest.Write(t, r.root, edited), saved) {
+		t.Fatal("fixture: the settings edit changed nothing")
+	}
+	// The store that the interrupted restore confirmed, in its backup.
+	live := readRehearsalFile(t, filepath.Join(r.root, "store.db"))
+	backup := "store.db.replaced-1-2026-01-02T03-04-05.678Z"
+	if err := platform.WriteAtomic(filepath.Join(r.root, backup), live, 0600); err != nil {
+		t.Fatal("could not write the store backup")
+	}
+	zero := strings.Repeat("0", 64)
+	record := fmt.Sprintf(`{"schema_version":1,"snapshot":{"name":%q,"sha256":%q,"settings_sha256":%q},`+
+		`"original":{"store":{"sha256":"%x","backup":%q},"settings":null},`+
+		`"stage":{"directory":"restore.stage-AAAAAAAAAAAAAAAAAAAAAAAAAA","store_sha256":%q,"settings_sha256":%q,"bearer_sha256":%q},`+
+		`"result":{"credentials_revoked":0,"registration_keys_revoked":0,"sessions_retired":0,"work_stalled":0,"alerts":0,"identity_epoch_fallback":false}}`+"\n",
+		snap.Snapshot, snap.Manifest.SHA256, snap.Manifest.Settings.SHA256, sha256.Sum256(live), backup, zero, zero, zero)
+	pending := filepath.Join(r.root, contract.RestorePendingFile)
+	if err := platform.WriteAtomic(pending, []byte(record), 0600); err != nil {
+		t.Fatal("could not write the pending record")
+	}
+	before := r.storeHash(t)
+	want := "agent-bus controller restore --root " + r.root + " --snapshot " + snap.Snapshot
+	conflict := contract.CodeStateConflict
+	for operation, args := range map[string][]string{
+		"controller.run":           {"controller", "run", "--root", r.root},
+		"controller.migrate":       {"controller", "migrate", "--root", r.root},
+		"controller.compact":       {"controller", "compact", "--root", r.root},
+		"controller.settings.init": {"controller", "settings", "init", "--root", r.root},
+	} {
+		ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+		cmd := r.operator.command(ctx, args...)
+		out, _ := cmd.Output()
+		cancel()
+		if cmd.ProcessState == nil {
+			t.Fatalf("%s could not start", operation)
+		}
+		checkReply(t, "command during a pending restore", operation, args, out, cmd.ProcessState.ExitCode(), contract.ExitCode(conflict), conflict)
+		var reply struct {
+			Data     struct{ Pending string }
+			NextStep struct{ Command string } `json:"next_step"`
+		}
+		if json.Unmarshal(out, &reply) != nil || reply.Data.Pending != "restore" || reply.NextStep.Command != want {
+			t.Fatalf("%s did not name the pending restore's command", operation)
+		}
+	}
+	if r.storeHash(t) != before || !bytes.Equal(readRehearsalFile(t, pending), []byte(record)) {
+		t.Fatal("a blocked command changed the store or the record")
+	}
+	r.activate(t, snap, r.confirmation(t, snap), 1, 1)
+	if !bytes.Equal(readRehearsalFile(t, settings), saved) {
+		t.Fatal("the restore did not put the snapshot's settings back byte for byte")
+	}
+	if _, err := os.Lstat(pending); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("the finished restore left its record")
+	}
+	r.restart(t)
+	r.rejoin(t)
 }
 
 func rehearsalRerun(t *testing.T, r *rehearsal, _ rehearsalAssignment) {

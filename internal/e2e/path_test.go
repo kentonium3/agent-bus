@@ -306,14 +306,7 @@ func fixtureExport(t *testing.T, moduleRoot string) string {
 		if len(selected) != 2 {
 			t.Fatal("project fixture did not supply both roles")
 		}
-		var expiry map[string]json.RawMessage
-		if err := json.Unmarshal(export["expiry"], &expiry); err != nil || expiry == nil {
-			t.Fatal("could not decode fixture expiry")
-		}
-		// Keep session expiry outside the test's wall-clock path.
-		expiry["session_lease_seconds"] = json.RawMessage("300")
-		expiry["retirement_seconds"] = json.RawMessage("600")
-		export["roles"], export["expiry"] = marshal(t, selected), marshal(t, expiry)
+		export["roles"] = marshal(t, selected)
 		return writeFile(t, "policy.json", marshal(t, export))
 	}
 	t.Fatal("project fixture has no governance.publish export")

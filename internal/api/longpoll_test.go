@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -13,6 +15,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
@@ -121,12 +124,12 @@ func TestLongPollMatchingCommitRacesSubscription(t *testing.T) {
 	}
 }
 
+// Risk (surfaces.md message.read, D109): a held read answers a caller whose
+// stop was confirmed during the hold with the away caller's empty page, so the
+// session never learns it must join again.
 func TestLongPollUnrelatedTrafficAndLeaseExpiry(t *testing.T) {
-	for _, expire := range []bool{false, true} {
-		name := "matching write"
-		if expire {
-			name = "lease expiry"
-		}
+	for _, state := range []string{"idle", "away", "gone"} {
+		name, expire := map[string]string{"idle": "matching write", "away": "lease expiry", "gone": "confirmed stop"}[state], state != "idle"
 		t.Run(name, func(t *testing.T) {
 			var match, expired atomic.Bool
 			var renewals atomic.Int32
@@ -150,6 +153,12 @@ func TestLongPollUnrelatedTrafficAndLeaseExpiry(t *testing.T) {
 				return core.SessionView{}, nil
 			}
 			refusal := contract.Refuse(contract.CodeSessionExpired).WithCommand("agent-bus session join").Committing()
+			gate.StateFunc = func(*storage.Tx, string) (string, bool, error) {
+				if expired.Load() {
+					return state, true, nil
+				}
+				return "idle", true, nil
+			}
 			gate.AuthorizeFunc = func(tx *storage.Tx, _ string, _ time.Time) (core.SessionView, error) {
 				if expired.Load() {
 					return core.SessionView{}, refusal
@@ -181,10 +190,16 @@ func TestLongPollUnrelatedTrafficAndLeaseExpiry(t *testing.T) {
 				t.Fatal("write could not complete during held read")
 			}
 			w := receive(t, done)
-			if expire {
-				assertRefusal(t, w, read.Name, refusal)
-				if renewals.Load() != 1 {
-					t.Fatal("expired session renewed")
+			if state == "gone" {
+				if w.Code != 401 || !strings.Contains(w.Body.String(), `"code":"session_expired"`) || !strings.Contains(w.Body.String(), `"command":"agent-bus session join"`) {
+					t.Fatalf("held read of a stopped caller: HTTP %d, want session_expired with the join command: %s", w.Code, w.Body)
+				}
+			} else if expire {
+				// A caller that went away during the hold gets the held empty
+				// page, not a refusal and not the match: its next request
+				// returns it and reads the match (D109).
+				if w.Code != 200 || !strings.Contains(w.Body.String(), `"items":[]`) || renewals.Load() != 1 {
+					t.Fatalf("held read of an away caller: HTTP %d, renewals %d: %s", w.Code, renewals.Load(), w.Body)
 				}
 			} else if w.Code != 200 || renewals.Load() != 2 {
 				t.Fatalf("successful held read: HTTP %d, renewals %d", w.Code, renewals.Load())
@@ -193,6 +208,8 @@ func TestLongPollUnrelatedTrafficAndLeaseExpiry(t *testing.T) {
 	}
 }
 
+// Risk (round-3 fix 1): the quiet timeout's snapshot runs as a first admission
+// and returns an away caller, so a background poll masks an absence.
 func TestLongPollDeadlineWithEmptyResult(t *testing.T) {
 	op := pollOperation(2*time.Second, func() []string { return []string{} })
 	store, app := fixture(t, op)
@@ -200,6 +217,10 @@ func TestLongPollDeadlineWithEmptyResult(t *testing.T) {
 	w := receive(t, startPoll(t, testHandler(store, app)))
 	if elapsed := time.Since(started); w.Code != 200 || elapsed < 2*time.Second || elapsed > 3*time.Second {
 		t.Fatalf("empty poll: HTTP %d after %s", w.Code, elapsed)
+	}
+	want := []membership.Admission{membership.FirstAdmission, membership.Recheck}
+	if kinds := app.SessionGate.(*fakeSessionGate).Kinds; !slices.Equal(kinds, want) {
+		t.Fatalf("admission kinds of a quiet poll = %v, want first admission then recheck", kinds)
 	}
 }
 
@@ -267,15 +288,15 @@ func (*leadPollClock) Finished(time.Time) error { return nil }
 
 // Exercises the 46 s poll and following 46 s wait of lx-lead-reads-renew
 // with the real authorization and renewal gate. Suppressing only the final
-// renewal must leave the next read beyond the 84 s lease.
+// renewal must leave the next read beyond the 60 s lease.
 func TestHeldLeadPollRequiresFinalRenewal(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		suppress bool
-		want     int
+		state    string
 	}{
-		{"renew", false, http.StatusOK},
-		{"suppress-final", true, http.StatusUnauthorized},
+		{"renew", false, "idle"},
+		{"suppress-final", true, "away"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -284,9 +305,6 @@ func TestHeldLeadPollRequiresFinalRenewal(t *testing.T) {
 				f.h.clock = clock
 				body, _ := f.publication(1)
 				export := body["export"].(map[string]any)
-				expiry := export["expiry"].(core.Expiry)
-				expiry.SessionLeaseSeconds = 84
-				export["expiry"] = expiry
 				var plan struct {
 					ProjectDigest string `json:"project_digest"`
 					Roles         []struct{ Digest string }
@@ -296,7 +314,7 @@ func TestHeldLeadPollRequiresFinalRenewal(t *testing.T) {
 				f.ok(f.post("governance/publish", wiringOperator, "held-read-publish", body), 200, nil)
 				f.digest = plan.Roles[0].Digest
 				const bearer = "example-held-session"
-				f.mint(f.join(bearer, "example-held-workspace"), bearer)
+				session := f.mint(f.join(bearer, "example-held-workspace"), bearer)
 				members := f.h.app.Membership
 				pollClock := &leadPollClock{
 					adjustableClock: clock,
@@ -340,12 +358,14 @@ func TestHeldLeadPollRequiresFinalRenewal(t *testing.T) {
 				f.ok(<-done, 200, nil)
 				f.h.app.SessionGate = members
 				clock.at = clock.at.Add(46 * time.Second)
-				next := respond(f.h, request("GET", "/v1/message/read?wait_seconds=0", "", bearer))
-				if tc.suppress {
-					assertRefusal(t, next, "message.read", contract.Refuse(contract.CodeSessionExpired).WithCommand("agent-bus session join"))
-				} else {
-					f.ok(next, tc.want, nil)
+				// Without the final renewal the session has lapsed by now: it is
+				// away (D109), and only the next read returns it.
+				if err := f.h.app.Sweeper.Sweep(clock.Now()); err != nil {
+					t.Fatal(err)
 				}
+				assertNoticeEpisodeSessionState(f, session, tc.state)
+				f.ok(respond(f.h, request("GET", "/v1/message/read?wait_seconds=0", "", bearer)), 200, nil)
+				assertNoticeEpisodeSessionState(f, session, "idle")
 			})
 		})
 	}

@@ -40,7 +40,6 @@
             "could_not_check",
             "prerequisite_missing",
             "busy",
-            "acknowledgement_required",
             "role_owner_ambiguous"
           ]
         }
@@ -77,6 +76,15 @@
                 "$ref": "urn:agent-bus:contract:common:1#/$defs/discard_result"
               }
             ]
+          },
+          "warnings": {
+            "items": {
+              "properties": {
+                "code": {
+                  "const": "acknowledgement_stale"
+                }
+              }
+            }
           }
         }
       },

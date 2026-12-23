@@ -10,6 +10,8 @@ import (
 type fakeSessions struct {
 	Sessions
 	CandidatesFunc func(tx *storage.Tx, project, role string) ([]core.SessionView, error)
+	EffectiveFunc  func(tx *storage.Tx, id string, now time.Time) (core.SessionView, bool, error)
+	listed         []core.SessionView
 	IdleSinceFunc  func(tx *storage.Tx, sessionID string) (*time.Time, error)
 	AgentFunc      func(tx *storage.Tx, agentID string) (core.AgentView, error)
 }
@@ -17,10 +19,25 @@ type fakeSessions struct {
 var _ Sessions = (*fakeSessions)(nil)
 
 func (f *fakeSessions) Candidates(tx *storage.Tx, project, role string) ([]core.SessionView, error) {
-	if f.CandidatesFunc != nil {
-		return f.CandidatesFunc(tx, project, role)
+	if f.CandidatesFunc == nil {
+		return f.Sessions.Candidates(tx, project, role)
 	}
-	return f.Sessions.Candidates(tx, project, role)
+	listed, err := f.CandidatesFunc(tx, project, role)
+	f.listed = listed
+	return listed, err
+}
+
+// EffectiveSession falls back to the last listed candidate: these fakes hold no deadlines.
+func (f *fakeSessions) EffectiveSession(tx *storage.Tx, id string, now time.Time) (core.SessionView, bool, error) {
+	if f.EffectiveFunc != nil {
+		return f.EffectiveFunc(tx, id, now)
+	}
+	for _, session := range f.listed {
+		if session.ID == id {
+			return session, true, nil
+		}
+	}
+	return core.SessionView{}, false, nil
 }
 func (f *fakeSessions) IdleSince(tx *storage.Tx, sessionID string) (*time.Time, error) {
 	if f.IdleSinceFunc != nil {

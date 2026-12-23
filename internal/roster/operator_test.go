@@ -31,6 +31,7 @@ func TestOperatorRoster(t *testing.T) {
 				Roles: &fakeRoles{RoleFunc: func(_ *storage.Tx, project, role string) (core.RoleEntry, bool, error) {
 					return core.RoleEntry{}, project == "target" && role == "worker", nil
 				}},
+				Sessions: &fakeSessions{CandidatesFunc: func(*storage.Tx, string, string) ([]core.SessionView, error) { return nil, nil }},
 				Selections: fakeSelections(func(_ *storage.Tx, project string) ([]WaitingSelection, error) {
 					if project != "target" {
 						t.Fatalf("waiting project = %q", project)

@@ -104,9 +104,51 @@
           }
         },
         "else": {
-          "properties": {
-            "data": {
-              "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          "if": {
+            "properties": {
+              "code": {
+                "const": "migration_required"
+              }
+            },
+            "required": [
+              "code"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "anyOf": [
+                  {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "from_version": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "command": {
+                        "type": "string",
+                        "minLength": 301,
+                        "maxLength": 10000,
+                        "description": "The whole migrate command when next_step.command cannot hold it."
+                      }
+                    },
+                    "required": [
+                      "command"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "data": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+              }
             }
           }
         }

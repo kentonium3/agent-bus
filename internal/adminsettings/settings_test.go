@@ -325,8 +325,8 @@ func TestLoadChecksOwnerOnlyFirst(t *testing.T) {
 		content string
 		want    []Failure
 	}{
-		{"group-readable valid file", 0640, body(""), []Failure{{"", ReasonUnsafeMode, map[string]any{"path": path}}}},
-		{"world-readable invalid file", 0644, `{"hat":`, []Failure{{"", ReasonUnsafeMode, map[string]any{"path": path}}}},
+		{"group-readable valid file", 0640, body(""), []Failure{{"", ReasonUnsafeMode, map[string]any{"path": platform.ToContractPath(path)}}}},
+		{"world-readable invalid file", 0644, `{"hat":`, []Failure{{"", ReasonUnsafeMode, map[string]any{"path": platform.ToContractPath(path)}}}},
 		{"owner-only invalid file", 0600, `{"schema_version":1,"hat":"other","x":1}`, []Failure{{"/hat", ReasonHatMismatch, map[string]any{"expected": testHat}}, {"/x", ReasonUnknownMember, nil}}},
 		{"owner-only valid file", 0600, body(""), nil},
 	} {
@@ -349,7 +349,7 @@ func TestLoadChecksOwnerOnlyFirst(t *testing.T) {
 	}
 	unreadable := func(name string) {
 		t.Helper()
-		want := []Failure{{"", ReasonUnreadable, map[string]any{"path": path}}}
+		want := []Failure{{"", ReasonUnreadable, map[string]any{"path": platform.ToContractPath(path)}}}
 		if settings, failures, err := Load(root, testHat); err != nil || settings != nil || !reflect.DeepEqual(failures, want) {
 			t.Errorf("%s: failures %+v, err %v, want unreadable", name, failures, err)
 		}

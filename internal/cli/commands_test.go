@@ -32,6 +32,8 @@ func TestCommandTable(t *testing.T) {
 		"controller.migrate root plan journal",
 		"controller.restore root snapshot confirm",
 		"controller.run root",
+		"controller.settings.check root",
+		"controller.settings.init root",
 		"controller.snapshot",
 		"controller.start root install-root wait-seconds restart",
 		"controller.status family after limit",
@@ -50,6 +52,7 @@ func TestCommandTable(t *testing.T) {
 		"identity.issue max-registrations expires-in-seconds secret-out",
 		"identity.register registration-secret-file provider model capability",
 		"identity.revoke agent registration-key",
+		"governance.convert export-file out root", // Risk: the converter is local; it must not gain a bearer, a route or a retry key.
 		"governance.plan export-file",
 		"governance.publish export-file digest expected-revision",
 		"project.configure project create approve-intent approve-workspace role",
@@ -81,6 +84,11 @@ func TestCommandTable(t *testing.T) {
 		"commitment.withdraw conversation commitment reason",                            // Risk: the operator withdraws by id alone, without --conversation.
 		"commitment.pause commitment reason",                                            // Risk: pause is operator only; no session or project option.
 		"commitment.resume commitment",                                                  // Risk: resume is operator only; no session or project option.
+		"wait.declare conversation project commitment request on ref reason deadline",   // Risk: the two subject options bind to different members.
+		"wait.renew conversation project wait deadline",                                 // Risk: --wait must identify the wait to extend.
+		"wait.clear conversation project wait reason decision-ref",                      // Risk: the operator must be able to record a decision.
+		"wait.list conversation project state kind",                                     // Risk: a filtered queue must preserve both selectors.
+		"event.report conversation ref",                                                 // Risk: reporting must select a session in the reporter's project.
 		"project.roster conversation project role machine provider capability",
 		"wake.configure conversation conduct wake wake-group-progress",
 		"wake.status conversation project session include-departed",
@@ -123,8 +131,8 @@ func TestCommandTable(t *testing.T) {
 			t.Errorf("%s options = %v, want %v", c.operation, names, expect)
 		}
 	}
-	if len(resultShapes) != 59 {
-		t.Errorf("got %d result shape rows, want 59", len(resultShapes))
+	if len(resultShapes) != 64 {
+		t.Errorf("got %d result shape rows, want 64", len(resultShapes))
 	}
 }
 

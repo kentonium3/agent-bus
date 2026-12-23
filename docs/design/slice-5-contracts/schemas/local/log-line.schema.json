@@ -87,6 +87,11 @@
         "commitment.withdraw",
         "commitment.pause",
         "commitment.resume",
+        "wait.declare",
+        "wait.renew",
+        "wait.clear",
+        "wait.list",
+        "event.report",
         "seat.configure",
         "seat.pause",
         "seat.questions",
@@ -143,7 +148,9 @@
         "internal_error",
         "unregistered",
         "operator_stopped",
-        "channel_not_ready"
+        "channel_not_ready",
+        "admin_settings_missing",
+        "admin_settings_invalid"
       ]
     },
     "rule": {
@@ -162,6 +169,7 @@
         "away_hold",
         "session_away",
         "seat_unready",
+        "wait_expired",
         "delivery_stalled",
         "handover_uncertain",
         "session_lease_floor",
