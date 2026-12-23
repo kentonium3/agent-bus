@@ -345,7 +345,7 @@ func (s *Service) configureSeat(c *op.Call) (contract.Result, error) {
 	case r.State != "vacant" && r.ID != "":
 		// Only a vacant seat changes. A bound conversation is never replaced.
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
-	case next.ConversationRef != nil && (r.ConversationRef == nil || *r.ConversationRef != *next.ConversationRef):
+	case next.ConversationRef != nil && (r.ConversationRef == nil || *r.ConversationRef != *next.ConversationRef || r.Project != next.Project || r.Role != next.Role):
 		if err := s.conversationUnowned(c.Tx, next.ID, *next.ConversationRef); err != nil {
 			return contract.Result{}, err
 		}

@@ -64,16 +64,17 @@ func TestConversationUniqueAtConfigureAndReserve(t *testing.T) {
 
 	// Codex WP05 round 1 finding 4: a vacant seat whose conversation joined
 	// in one project is moved to another. The conversation has still joined,
-	// so --new is refused and nothing is reserved.
+	// so the move is refused (agent-bus#225 post-merge F12: an accepted move
+	// left a seat no start could use), and --new still reserves nothing.
 	configureSeatOK(t, s, store, seatBody("moved", map[string]any{"role": "worker", "workspace": "/example", "conversation_ref": "conversation-e"}), contract.CodeOK)
 	moved := validSessionRecord(exampleID('s', 5), exampleTime)
 	moved.ConversationRef, moved.Seat = "conversation-e", new("moved")
 	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error { return s.saveSession(tx, &moved) })
-	configureSeatOK(t, s, store, seatBody("moved", map[string]any{"project": "other-project", "role": "worker", "workspace": "/example"}), contract.CodeOK)
+	refuseMembership(t, store, seatOperator, s.configureSeat, seatBody("moved", map[string]any{"project": "other-project", "role": "worker", "workspace": "/example"}), contract.CodeStateConflict, "", false)
 	_, err = start("moved", "new", lapsed)
 	requireRefusal(t, err, contract.CodeStateConflict, false)
-	if stored := storedSeat(t, s, store, "moved"); stored["reservation"] != nil {
-		t.Fatalf("--new reserved a joined conversation after a role change: %v", stored)
+	if stored := storedSeat(t, s, store, "moved"); stored["reservation"] != nil || stored["project"] != exampleProject {
+		t.Fatalf("a joined conversation was moved or reserved: %v", stored)
 	}
 
 	// A retirement's cause decides whether a start may replace the conversation.
@@ -142,5 +143,27 @@ func TestConversationHistoryIsConversationWide(t *testing.T) {
 	}
 	if stored := storedSeat(t, s, store, "masked"); stored["reservation"] != nil {
 		t.Fatalf("a start reserved a conversation with a live session: %v", stored)
+	}
+}
+
+// Risk guarded (agent-bus#225 post-merge F12): a stopped seat keeps the
+// conversation that joined under its old role, a role change is accepted, and
+// then neither a new start nor a resume can ever start the seat.
+func TestSeatRoleChangeKeepsJoinedConversationRefused(t *testing.T) {
+	s, store, _ := seatEntryStore(t)
+	configureSeatOK(t, s, store, seatBody("desk", map[string]any{"role": "worker", "workspace": "/example", "conversation_ref": "conversation-r"}), contract.CodeOK)
+	// The seat joined under worker and its session has stopped: the seat is vacant.
+	stopped := validSessionRecord(exampleID('s', 9), exampleTime.Add(-time.Hour))
+	stopped.ConversationRef, stopped.Seat = "conversation-r", new("desk")
+	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error { return s.saveSession(tx, &stopped) })
+	before := storedSeat(t, s, store, "desk")
+	refuseMembership(t, store, seatOperator, s.configureSeat, seatBody("desk", map[string]any{"role": "reviewer", "workspace": "/example"}), contract.CodeStateConflict, "", false)
+	if after := storedSeat(t, s, store, "desk"); !reflect.DeepEqual(after, before) || after["role"] != "worker" {
+		t.Fatalf("a refused role change wrote the seat: %v, was %v", after, before)
+	}
+	// The same role keeps its conversation, and a role change that clears it is accepted.
+	configureSeatOK(t, s, store, seatBody("desk", map[string]any{"role": "worker", "workspace": "/example", "autostart": true}), contract.CodeOK)
+	if view := configureSeatOK(t, s, store, seatBody("desk", map[string]any{"role": "reviewer", "workspace": "/example", "conversation_ref": nil}), contract.CodeOK); view["conversation_ref"] != nil {
+		t.Fatalf("cleared conversation = %v", view)
 	}
 }
