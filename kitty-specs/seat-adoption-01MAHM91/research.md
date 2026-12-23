@@ -34,6 +34,8 @@ Citations are to main at 0e6b638b, with paths under `internal/` unless they star
 
 ## R-2 Credential design: one recommended option, and the alternatives (for Kent's decision, C-003)
 
+**Decided 2026-12-23.** Kent decided 2026-12-23 (relayed by the lead, m-xy0l1ytzegceei1memz5pmxgc7): decision 1, credential design R as recommended; decision 2, the narrow C-003 scope as recommended. Needs beyond it are parked in kentonium3/agent-bus#352, not added to this slice.
+
 ### Recommended: R, the client stages a digest and the session bearer travels in a second header
 
 **In one line:** adoption reuses renewal's staging and reconciliation. The client generates the replacement, writes it durably into the seat's launch profile before the call, and sends only its digest. The server swaps the session's credential in one transaction and returns nothing secret. The session's current bearer proves possession through a new request header, which no journal records.
@@ -126,7 +128,7 @@ This is `replayRenewal`'s order (`cli/renew.go:32-59`, fallback at `:54-56`), ap
 - **Finding 4:** possession is proven by the real bearer, and its digest is never accepted.
 - **Finding 5:** nothing secret is returned, so no receipt or renderer can replay or print one. A lost reply leaves the staged copy durable, so the session is never left without a usable copy.
 
-### Scope decision for Kent: what C-003 and NFR-001 cover (added 2026-12-23 after post-plan round 1, finding 3)
+### Scope decision for Kent: what C-003 and NFR-001 cover (added 2026-12-23 after post-plan round 1, finding 3; decided 2026-12-23: Recommended, alternative parked in #352)
 
 C-003 and NFR-001 as written cover every secret on the adoption and first-start path. R keeps every **bearer** out of all outputs, but the first start runs slice 1's launch protocol unchanged, and that protocol carries two other secrets by design:
 - the launch-bound join puts its private `launch_proof` in the request body (`cli/join.go:146-147`). The intent digest hashes that field specially (`contract/intent.go:56`), but the attempt file stores the original body (`cli/attempts.go:489`);

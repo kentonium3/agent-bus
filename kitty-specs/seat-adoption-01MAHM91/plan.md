@@ -63,13 +63,13 @@ The lead confirmed these on 2026-12-23:
 - freeze row D122;
 - store format 8, leaving the attended vector parked, and the FR-006 amendment (m-1sey3ugtvul93g8jz8fxf5ydg3).
 
-The credential design (AD-2) is pending Kent's decision.
+The credential design (AD-2) was pending Kent's decision. Kent decided 2026-12-23 (relayed by the lead, m-xy0l1ytzegceei1memz5pmxgc7): R, with the narrow C-003 scope; launch-protocol hardening is parked in kentonium3/agent-bus#352.
 
 - **AD-1 Command.** The adoption command is `seat add --project P --role R --conversation C --workspace W [--provider-exited]`.
   - `--workspace` is required with `--conversation`, and `--repo` is not allowed with it.
   - `start --seat S [--provider-exited]` finishes a pending adoption.
   - The existing attended adoption (agent-bus#330) is unchanged (C-005).
-- **AD-2 Credential handover, option R (research R-2; Kent decides).**
+- **AD-2 Credential handover, option R (research R-2; Kent decided 2026-12-23: R).**
   - **What happens:** the CLI pins its attempt reference from the retry key, reconciles any staged candidate first, reads the source entry into memory only, saves a source proof, validates the seat profile, stages the replacement there, and records the intent with the digest only. It then sends `seat.adopt` (revised 2026-12-23 after post-plan round 1, findings 2 and 6):
     - the operator bearer in `Authorization`;
     - the session's current bearer in `Agent-Bus-Session-Authorization`;
