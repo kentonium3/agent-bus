@@ -34,6 +34,7 @@
   "purpose_context": "The declared-waits mission left non-blocking review follow-ups in agent-bus#301. The lead's triage keeps two behaviour fixes (non-extending renewals, saved-declaration replay), two lean cleanups, two doc fixes, cheap vector coverage and known-limit doc lines, and defers items touching seat lifecycle code until mission B merges.",
   "purpose_tldr": "Fix four small declared-wait defects, correct two doc lines, close cheap coverage gaps, and record known limits from the declared-waits reviews.",
   "slug": "waits-followups-01MAENFQ",
+  "status_phase": "1",
   "target_branch": "feat/waits-followups",
   "topology": "lanes_with_coord",
   "topology_decision": {
