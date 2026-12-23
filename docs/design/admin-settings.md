@@ -37,8 +37,8 @@ Every value the admin file would hold, by leaf. "Owning change" is the release t
 | `stall_inactive_seconds` | Policy, optional; default 3,600 (`internal/core/types.go:220-225`) | Controller | This design |
 | Five commitment thresholds | Policy, optional; 0 means unset, defaults 3,600 / 3 / 86,400 / 259,200 / 600 chosen at the use site (`internal/core/types.go:87`, `internal/manager/ladder.go:19-45`) | Controller | This design |
 | Program floors (`commitment_unresponsive_windows`, `lead_absent_seconds`) | `program configure`, optional, 1–100 and 1–31,536,000 (`internal/governance/shapes.go:92-120`) | Controller; highest floor wins (`internal/governance/programs.go:76-88`) | This design (decided 3) |
-| Away hold 72 h, resume window 7 d | Mission B constants | Controller | Mission B |
-| Declared-wait caps | #114 part 2 constants | Controller | #114 part 2 |
+| Away hold 72 h, resume window 7 d | Mission B constants | Controller | agent-bus#296 |
+| Declared-wait caps | #114 part 2 constants | Controller | agent-bus#296 |
 | Inbox and program long-poll cap, 60 s | Constants (`internal/messaging/read.go:15`, `program_read.go:15`) | Controller | Stay constants: a wire-contract bound, not tuning |
 | Notification channels, quiet hours | Not built (#114 Q5, Q9) | Controller | Those decisions |
 | Seats root, consent poll, autostart endpoint wait | Mission C constants | **Seat machine (client)** | Stay constants (decided 1) |
@@ -89,7 +89,7 @@ Every value the admin file would hold, by leaf. "Owning change" is the release t
 - **Timing combinations.** `heartbeat_seconds < session_lease_seconds` and `observation_interval_seconds <= heartbeat_seconds` are **warnings**, not failures. Today's export validation doesn't enforce them (`internal/governance/shapes.go:130`), so making them fatal could refuse a bus that runs today. `settings check` and `controller status` report each violating effective set as `combination_warning`, with its project and pointers. That includes the inherited `defaults`, checked even when no project exists.
 - **Role limits.** `projects.<id>.role_limits.<role>` is an integer, 1–64. A role the project's policy defines but the file doesn't list gets the built-in limit **1**. `controller status` lists each role running on that built-in default, so the fallback is visible. A `role_limits` entry for a role the policy doesn't define is reported under `admin_settings_unmatched`, like any other unmatched reference. How a changed limit takes effect is under Activation.
 - **Role capacity** (decided 13). `projects.<id>.role_capacity.<role>` is an integer, 0–64. Its built-in default is 0 when absent, which is today's lowest bound. Every role is copied at migration, so no role changes, and an unmatched entry is reported like any other. A changed capacity applies at the next admission of open work. Work already open stays.
-- **Groups.** There are no empty reserved groups. Mission B, #114 part 2 and the notification decisions each add their group, and remove their constant, in the same release.
+- **Groups.** There are no empty reserved groups. agent-bus#296 adds the group for the away hold, the resume window and the declared-wait caps, and the notification decisions add theirs. Each adds its group, and removes its constant, in the same release.
 - **Versioning.** A new optional leaf or group keeps version 1. A rename, a removal or a unit change is version 2, converted once by `controller migrate`, with no dual reader (charter P15).
 
 ### Validation and diagnostics

@@ -108,7 +108,10 @@ type Op struct {
 	OK         int
 	Shape      *contract.Shape
 	WriteQuery *contract.Shape
-	Handle     func(c *Call) (contract.Result, error)
+	// Obsolete reads the parsed body before Shape and refuses members that
+	// have left the request, all in one refusal.
+	Obsolete func(body any) *contract.Refusal
+	Handle   func(c *Call) (contract.Result, error)
 	// Explain completes a refusal that decoding raised, once the caller is
 	// authorized. It only reads: no write and no lease renewal.
 	Explain func(c *Call, refusal *contract.Refusal) error

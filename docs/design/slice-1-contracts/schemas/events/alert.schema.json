@@ -148,10 +148,10 @@
       "commitment": false,
       "project": false,
       "owner_unreachable": false,
-      "recipient_role": false,
-      "command": false,
       "session": false,
       "away": false,
+      "recipient_role": false,
+      "command": false,
       "cause": {
         "enum": [
           "join_deadline",

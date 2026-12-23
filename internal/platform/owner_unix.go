@@ -16,6 +16,13 @@ func ReadFile(path string) ([]byte, error) { return os.ReadFile(path) }
 // its identity for os.SameFile.
 func CaptureIdentity(path string) (os.FileInfo, error) { return os.Lstat(path) }
 
+// OwnedByCaller reports whether the entry at path, a final symlink not
+// followed, belongs to the calling account.
+func OwnedByCaller(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Sys().(*syscall.Stat_t).Uid == uint32(os.Getuid())
+}
+
 // CreateOwnerOnly creates a new regular file with mode 0600.
 func CreateOwnerOnly(path string) (*os.File, error) {
 	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0600)

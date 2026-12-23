@@ -367,6 +367,8 @@ func (s *Service) newJoin(c *op.Call, body joinBody, intents []intentRecord) (co
 	return joinResult(c, r, presentedPolicy(r, policy), nil), nil
 }
 
+// joinRoleOpen reports whether the menu offers the role (joinMenu's rule). The
+// admission itself is compared when the join is acknowledged.
 func (s *Service) joinRoleOpen(tx *storage.Tx, body joinBody) (bool, error) {
 	if body.Project == "" {
 		return false, nil
@@ -375,8 +377,8 @@ func (s *Service) joinRoleOpen(tx *storage.Tx, body joinBody) (bool, error) {
 	if err != nil || !ok {
 		return false, err
 	}
-	occupied, err := s.occupiedSlots(tx)
-	return occupied[core.IntentScope{Project: body.Project, Role: body.Role}] < role.Limit, err
+	occupied, err := s.occupancies(tx, "", tx.Now())
+	return occupied[core.IntentScope{Project: body.Project, Role: body.Role}].Holders < role.Limit, err
 }
 
 func (s *Service) pendingJoinResult(c *op.Call, r intentRecord) (contract.Result, error) {
@@ -560,16 +562,10 @@ func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, inte
 	}
 	var seat seatRecord
 	if body.LaunchID != "" {
+		// The session already holds its slot, so nothing is compared (FR-014).
 		seat, err = s.intentSeat(c, r, true)
 		if err != nil {
 			return contract.Result{}, err
-		}
-		open, err := s.seatSlot(c.Tx, seat, policy.Role.Limit, true)
-		if err != nil {
-			return contract.Result{}, err
-		}
-		if !open {
-			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 		}
 		// The predecessor's grant is consumed. An eligible resume launch on an
 		// approved seat gets its own, as a new launch does.

@@ -20,7 +20,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
-// Admin settings pending #252 (C-001): constants, never options.
+// Constants of the seat machine, never options and never admin settings.
 const (
 	seatsRootName = "agent-bus-seats"     // under the user's home
 	cloneURLBase  = "https://github.com/" // a full clone of the default branch

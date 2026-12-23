@@ -33,7 +33,9 @@
             "usage_invalid",
             "unsafe_location",
             "unsupported",
-            "internal_error"
+            "internal_error",
+            "admin_settings_invalid",
+            "admin_settings_missing"
           ]
         }
       }
@@ -336,7 +338,9 @@
                   },
                   "controller": {
                     "$ref": "urn:agent-bus:contract:cli.install.apply.response:1#/$defs/controller_restart"
-                  }
+                  },
+                  "superseded": {"$ref": "#/$defs/superseded"},
+                  "migration": {"$ref": "#/$defs/migration_refusal"}
                 },
                 "required": [
                   "reason"
@@ -469,7 +473,8 @@
                 },
                 "else": {"required": ["command"]},
                 "additionalProperties": false
-              }
+              },
+              "superseded": {"$ref": "#/$defs/superseded"}
             },
             "required": [
               "restart"
@@ -555,6 +560,8 @@
                   "controller": {
                     "$ref": "#/$defs/controller_restart"
                   },
+                  "superseded": {"$ref": "#/$defs/superseded"},
+                  "migration": {"$ref": "#/$defs/migration_refusal"},
                   "reason": {
                     "const": "active_release_invalid"
                   }
@@ -604,7 +611,8 @@
                 "properties": {
                   "controller": {
                     "$ref": "#/$defs/controller_restart"
-                  }
+                  },
+                  "superseded": {"$ref": "#/$defs/superseded"}
                 }
               },
               {
@@ -625,6 +633,18 @@
       }
     },
     {
+      "if": {"properties": {"code": {"const": "admin_settings_invalid"}}},
+      "then": {
+        "properties": {
+          "data": {"$ref": "urn:agent-bus:contract:common:1#/$defs/admin_refusal_data", "required": ["failures"], "properties": {"pending": false}}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"code": {"const": "admin_settings_missing"}}},
+      "then": {"properties": {"data": {"type": "object", "properties": {"path": {"type": "string", "minLength": 1, "maxLength": 4096}, "command": {"type": "string", "minLength": 301, "maxLength": 10000, "description": "The whole repair command when next_step.command cannot hold it."}}, "required": ["path"], "additionalProperties": false}}}
+    },
+    {
       "if": {
         "properties": {
           "code": {
@@ -642,6 +662,23 @@
     }
   ],
   "$defs": {
+    "superseded": {
+      "description": "Every settings file a migration moved aside in the bus root of this update. None is ever deleted.",
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"}
+    },
+    "migration_refusal": {
+      "description": "Why the update went back: the refusal of its own controller migrate run, with that command's code, data and next command.",
+      "type": "object",
+      "required": ["code", "data", "command"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {"$ref": "urn:agent-bus:contract:envelope:1#/properties/code"},
+        "data": {"type": ["object", "null"]},
+        "command": {"type": ["string", "null"]}
+      }
+    },
     "update_incomplete": {
       "type": "object",
       "properties": {
@@ -754,6 +791,7 @@
         "effects": {
           "$ref": "urn:agent-bus:contract:local.update-journal:1#/$defs/effects"
         },
+        "superseded": {"$ref": "#/$defs/superseded"},
         "command": {
           "description": "The full retained-installer recovery command when it exceeds 300 characters.",
           "type": "string",

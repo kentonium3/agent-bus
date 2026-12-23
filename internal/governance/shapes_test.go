@@ -37,7 +37,6 @@ func TestProgramRoleFilterRejectsAmbiguousOrForeignProjects(t *testing.T) {
 
 func TestShapeConformance(t *testing.T) {
 	shapes := map[string]*contract.Shape{
-		"input.governance-export:1":       exportShape,
 		"op.governance.plan.request:1":    planShape,
 		"op.governance.publish.request:1": publishShape,
 		"op.project.configure.request:1":  configureShape,
@@ -46,18 +45,16 @@ func TestShapeConformance(t *testing.T) {
 		"op.governance.status.request:1":  statusShape,
 	}
 	for name, shape := range shapes {
-		if name == "input.governance-export:1" {
-			continue
-		}
 		t.Run(name, func(t *testing.T) { shapetest.AssertMatches(t, shape, "urn:agent-bus:contract:"+name) })
 	}
 	t.Run("export and store", func(t *testing.T) {
 		const prefix = "urn:agent-bus:contract:"
 		export := fixtureExport(t)
 		compiled := compile(t, export)
-		steps := []any{shapeExample(prefix+"input.governance-export:1", export)}
-		var exportV2 map[string]any
-		if err := json.Unmarshal(export, &exportV2); err != nil {
+		const exportSchema = prefix + "input.governance-export:3"
+		steps := []any{shapeExample(exportSchema, export)}
+		var full map[string]any
+		if err := json.Unmarshal(export, &full); err != nil {
 			t.Fatal(err)
 		}
 		stamp := contract.FormatTime(sampleTime)
@@ -73,11 +70,30 @@ func TestShapeConformance(t *testing.T) {
 		steps = append(steps, shapeExample(configureSchema, createWithRole), shapeExample(configureSchema, workspaceWithRole))
 		exception := map[string]any{"scope": "role:lead", "name": "example-rule", "valid_until": stamp,
 			"rule": map[string]string{"grant": "send", "effect": "deny"}}
-		exportV2["schema_version"] = 2
-		exportV2["exceptions"] = []any{exception}
-		exportV2["programs"] = []any{map[string]any{"program": "example-program", "directives": []string{"Example directive."}}}
-		steps = append(steps, shapeExample(prefix+"input.governance-export:2", exportV2))
-		shapes["input.governance-export:2"] = exportShape
+		full["exceptions"] = []any{exception}
+		full["programs"] = []any{map[string]any{"program": "example-program", "directives": []string{"Example directive."}}}
+		full["repos"] = []any{map[string]any{"repo": "example/alpha", "agents_md": "AGENTS.md"}}
+		steps = append(steps, shapeExample(exportSchema, full))
+		// Risk: the shape and the schema disagree on an export from before
+		// D112, so one of them still accepts a timer, a limit or a capacity.
+		for name, change := range map[string]func(map[string]any){
+			"version 2":      func(old map[string]any) { old["schema_version"] = 2 },
+			"timers":         func(old map[string]any) { old["expiry"] = map[string]any{"session_lease_seconds": 90} },
+			"limit":          func(old map[string]any) { old["roles"].([]any)[0].(map[string]any)["limit"] = 1 },
+			"capacity":       func(old map[string]any) { old["roles"].([]any)[0].(map[string]any)["capacity"] = 0 },
+			"unknown member": func(old map[string]any) { old["floors"] = map[string]any{} },
+		} {
+			var old map[string]any
+			if err := json.Unmarshal(export, &old); err != nil {
+				t.Fatal(err)
+			}
+			change(old)
+			if _, refusal := contract.Decode(marshal(t, old), exportShape); refusal == nil {
+				t.Errorf("the export shape accepts an export with %s", name)
+			}
+			steps = append(steps, shapeExample(exportSchema, old))
+		}
+		shapes["input.governance-export:3"] = exportShape
 		fields := map[string]map[string]any{
 			"projects":   {"enabled": true},
 			"roles":      {"project": compiled.Project, "role": compiled.Roles[0]},
@@ -105,9 +121,14 @@ func TestShapeConformance(t *testing.T) {
 			steps = append(steps, shapeExample(prefix+suffix, example))
 			switch name {
 			case "policies":
-				policyV2 := maps.Clone(example)
-				policyV2["policy"] = exportV2
-				steps = append(steps, shapeExample(prefix+suffix, policyV2))
+				withAll := maps.Clone(example)
+				withAll["policy"] = full
+				steps = append(steps, shapeExample(prefix+suffix, withAll))
+			case "programs":
+				// Risk: a stored program still accepts floors.
+				floors := maps.Clone(example)
+				floors["floors"] = map[string]any{"lead_absent_seconds": 900}
+				steps = append(steps, shapeExample(prefix+suffix, floors))
 			case "approvals":
 				steps = append(steps, approvalShapeExamples(t, family.Shape, prefix+suffix, example)...)
 			}

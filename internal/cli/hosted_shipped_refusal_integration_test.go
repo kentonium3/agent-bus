@@ -291,7 +291,7 @@ func newShippedRefusalFixtureWith(t *testing.T, bin, driver string, clock clockw
 		// The end-to-end attach also reports wake readiness, which requires observe.
 		if export, ok := body["export"].(map[string]any); ok {
 			// Provision sends the same export to plan and publish; add the grant once.
-			if roles := export["roles"].([]core.RoleEntry); !slices.Contains(roles[0].Grants, "observe") {
+			if roles := export["roles"].([]fixture.ExportRole); !slices.Contains(roles[0].Grants, "observe") {
 				roles[0].Grants = append(roles[0].Grants, "observe")
 			}
 		}

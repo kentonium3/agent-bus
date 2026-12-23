@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/kentonium3/agent-bus/internal/governance"
 	"io"
 	"net/http"
 	"os"
@@ -109,11 +110,11 @@ func requireEnrollBoundary(t *testing.T, got enrollOutput, boundary string) {
 
 func publishEnrollRoles(t *testing.T, f *attachAcceptance, worker bool) {
 	t.Helper()
-	roles := []core.RoleEntry{{Role: "lead", Limit: 2, Capacity: 1, Instructions: "Lead instructions.", Grants: []string{"send", "observe"}}}
+	roles := []governance.PolicyRole{{Role: "lead", Instructions: "Lead instructions.", Grants: []string{"send", "observe"}}}
 	if worker {
-		roles = append(roles, core.RoleEntry{Role: "worker", Limit: 4, Capacity: 1, Instructions: "Worker instructions.", Grants: []string{"send", "observe"}})
+		roles = append(roles, governance.PolicyRole{Role: "worker", Instructions: "Worker instructions.", Grants: []string{"send", "observe"}})
 	}
-	export := map[string]any{"schema_version": 1, "source": map[string]string{"name": "spec-kitty", "revision": "2"}, "project": wiringProject, "expiry": attachExpiry, "roles": roles}
+	export := map[string]any{"schema_version": 3, "source": map[string]string{"name": "spec-kitty", "revision": "2"}, "project": wiringProject, "roles": roles}
 	var plan struct {
 		Digest string `json:"project_digest"`
 	}
@@ -166,7 +167,7 @@ func TestEnrollAdvanceBoundaries(t *testing.T) {
 	})
 	t.Run("c_wait_is_bounded_and_never_self_approves", func(t *testing.T) {
 		f := newAttachAcceptance(t)
-		f.publishRole(1, 4, true)
+		f.publishRole(1, true)
 		before := requestCount(f)
 		sleep := func(ctx context.Context, d time.Duration) error {
 			if d != time.Second {
@@ -203,7 +204,7 @@ func TestEnrollAdvanceBoundaries(t *testing.T) {
 	})
 	t.Run("d_unseen_policy_is_not_acknowledged", func(t *testing.T) {
 		f := newAttachAcceptance(t)
-		f.publishRole(1, 4, false)
+		f.publishRole(1, false)
 		first := runEnrollAdvance(t, f, attachConversation)
 		requireEnrollBoundary(t, first, "acknowledgement")
 		before := requestCount(f)
@@ -225,7 +226,7 @@ func TestEnrollAdvanceBoundaries(t *testing.T) {
 				return false
 			}
 			changed = true
-			newDigest = f.publishRole(2, 4, false)
+			newDigest = f.publishRole(2, false)
 			return false
 		}
 		before = requestCount(f)
@@ -240,7 +241,7 @@ func TestEnrollAdvanceBoundaries(t *testing.T) {
 	})
 	t.Run("e_three_commands_reach_fresh_readiness", func(t *testing.T) {
 		f := newAttachAcceptance(t)
-		f.publishRole(1, 4, false)
+		f.publishRole(1, false)
 		shown := runEnrollAdvance(t, f, attachConversation) // A1
 		requireEnrollBoundary(t, shown, "acknowledgement")
 		joined := runEnrollAdvance(t, f, attachConversation, "--digest", shown.Data.Instructions.Digest) // A6
@@ -269,7 +270,7 @@ func TestEnrollAdvanceBoundaries(t *testing.T) {
 	t.Run("g_secret_scanner_has_a_positive_control", func(t *testing.T) {
 		f := newAttachAcceptance(t)
 		attachMust(t, f.local.WriteNonce(attachConversation, enrollPlantedNonce))
-		f.publishRole(1, 4, false)
+		f.publishRole(1, false)
 		runEnrollAdvance(t, f, attachConversation)
 		raw, err := platform.ReadFile(filepath.Join(filepath.Dir(f.local.ConfigFile()), "bearers.json"))
 		attachMust(t, err)
@@ -292,7 +293,7 @@ func TestEnrollAdvanceBoundaries(t *testing.T) {
 		// remembered the saved scope may be an offer, so the run reads the
 		// pending intent once (review round 3) and sends nothing else.
 		f := newAttachAcceptance(t)
-		f.publishRole(1, 4, false)
+		f.publishRole(1, false)
 		shown := runEnrollAdvance(t, f, attachConversation)
 		before := requestCount(f)
 		got := runEnrollAdvance(t, f, attachConversation, "--project", wiringProject, "--role", "lead")
@@ -347,7 +348,7 @@ func TestEnrollAdvanceBoundaries(t *testing.T) {
 	t.Run("j_session_join_after_expiry_is_not_trapped_by_stale_pending", func(t *testing.T) {
 		// Risk: shared terminal cleanup leaves session join stuck on an expired candidate.
 		f := newAttachAcceptance(t)
-		f.publishRole(1, 4, false)
+		f.publishRole(1, false)
 		scope := &cli.JoinScope{Project: wiringProject, Role: "worker"}
 		first, err := f.client.Join(t.Context(), attachConversation, scope)
 		attachMust(t, err)
@@ -708,7 +709,7 @@ func publishLeadAndWorkerApproval(t *testing.T, f *attachAcceptance, previous, w
 		{Role: "lead", Limit: 1, Capacity: 1, Instructions: fmt.Sprintf("Lead instructions %d.", previous), Grants: []string{"send", "observe"}},
 		{Role: "worker", Limit: workers, Capacity: 1, NeedsApproval: approval, Instructions: fmt.Sprintf("Worker instructions %d.", previous), Grants: []string{"send", "observe"}},
 	}
-	export := map[string]any{"schema_version": 1, "source": map[string]string{"name": "spec-kitty", "revision": fmt.Sprint(previous + 1)}, "project": wiringProject, "expiry": attachExpiry, "roles": roles}
+	export := f.settingsExport(previous, roles...)
 	var plan struct {
 		Digest string `json:"project_digest"`
 	}
@@ -1838,8 +1839,8 @@ func TestEnrollKeepsTheRequestedRole(t *testing.T) {
 		requireEnrollBoundary(t, held, "acknowledgement")
 		requireEnrollBoundary(t, runBusCommand(t, f, *held.Data.Next), "channel")
 		f.ok(f.post("project/configure", wiringOperator, "kept-create-other", map[string]any{"action": "create", "project": "example-other"}), 200, nil)
-		export := map[string]any{"schema_version": 1, "source": map[string]string{"name": "spec-kitty", "revision": "1"}, "project": "example-other", "expiry": attachExpiry,
-			"roles": []core.RoleEntry{{Role: "worker", Limit: 4, Capacity: 1, Instructions: "Other worker instructions.", Grants: []string{"send", "observe"}}}}
+		export := f.projectExport("example-other", 0,
+			core.RoleEntry{Role: "worker", Limit: 4, Capacity: 1, Instructions: "Other worker instructions.", Grants: []string{"send", "observe"}})
 		var plan struct {
 			Digest string `json:"project_digest"`
 		}

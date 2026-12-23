@@ -15,6 +15,7 @@ import (
 // D110 assigns each native fixture to one owner. The vector supplies observations,
 // never a test selector, path or executable.
 var seatEntryDrivers = map[string]struct{ pkg, test string }{
+	"entry-admission":         {"internal/membership", "TestSeatEntryAdmission"},
 	"entry-attach-pointers":   {"internal/wake", "TestAttachRepoPointers"},
 	"entry-attended":          {"internal/cli", "TestAttendedSeatLifecycle"},
 	"entry-autostart-run":     {"internal/cli", "TestAutostartReconcileTable"},

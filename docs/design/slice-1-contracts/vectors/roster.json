@@ -918,7 +918,10 @@
                   "scope": null,
                   "deadline": "2000-01-01T00:00:00.000Z",
                   "launch_id": null
-                }
+                },
+                "limit": 1,
+                "occupancy": 1,
+                "source": "admin_settings"
               },
               "next_step": {
                 "text": "Re-run with one of the commands in data.choices.",
@@ -1558,6 +1561,15 @@
         "D108",
         "agent-bus#244"
       ],
+      "admin_settings": {
+        "projects": {
+          "example-project": {
+            "role_capacity": {
+              "reviewer": 1
+            }
+          }
+        }
+      },
       "steps": [
         {
           "http": {
@@ -2052,7 +2064,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-roster-waits"
@@ -2061,8 +2073,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -2077,8 +2087,6 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 1,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": [
@@ -2088,8 +2096,6 @@
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -2101,17 +2107,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               }
             }
           },
@@ -2169,7 +2165,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-roster-waits"
@@ -2178,8 +2174,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -2194,8 +2188,6 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 1,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": [
@@ -2205,8 +2197,6 @@
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -2218,17 +2208,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               },
               "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
               "expected_revision": 1

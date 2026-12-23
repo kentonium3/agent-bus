@@ -20,6 +20,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/contracttest/validate"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/governance"
 	"github.com/kentonium3/agent-bus/internal/launcher"
 	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/platform"
@@ -337,7 +338,7 @@ func TestSeatEntryWiring(t *testing.T) {
 	}
 	publication, _ := f.publication(1)
 	export := publication["export"].(map[string]any)
-	export["roles"].([]core.RoleEntry)[0].NeedsApproval = true
+	export["roles"].([]governance.PolicyRole)[0].NeedsApproval = true
 	var plan struct {
 		ProjectDigest string `json:"project_digest"`
 		Roles         []struct{ Digest string }

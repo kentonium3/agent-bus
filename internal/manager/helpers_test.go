@@ -118,24 +118,17 @@ func (f *fakeMembers) Session(tx *storage.Tx, id string) (core.SessionView, bool
 
 type fakePolicy struct {
 	Policy
+	FlooredExpiryFunc func(tx *storage.Tx, project string) (core.Expiry, error)
 	ProjectFunc       func(tx *storage.Tx, project string) (bool, error)
-	ExpiryFunc        func(tx *storage.Tx, project string) (core.Expiry, bool, error)
-	ProgramFloorsFunc func(tx *storage.Tx, project string) (int, int, error)
 }
 
 var _ Policy = (*fakePolicy)(nil)
 
-func (f *fakePolicy) Expiry(tx *storage.Tx, project string) (core.Expiry, bool, error) {
-	if f.ExpiryFunc != nil {
-		return f.ExpiryFunc(tx, project)
+func (f *fakePolicy) FlooredExpiry(tx *storage.Tx, project string) (core.Expiry, error) {
+	if f.FlooredExpiryFunc != nil {
+		return f.FlooredExpiryFunc(tx, project)
 	}
-	return f.Policy.Expiry(tx, project)
-}
-func (f *fakePolicy) ProgramFloors(tx *storage.Tx, project string) (int, int, error) {
-	if f.ProgramFloorsFunc != nil {
-		return f.ProgramFloorsFunc(tx, project)
-	}
-	return f.Policy.ProgramFloors(tx, project)
+	return f.Policy.FlooredExpiry(tx, project)
 }
 func (f *fakePolicy) Project(tx *storage.Tx, project string) (bool, error) {
 	if f.ProjectFunc != nil {

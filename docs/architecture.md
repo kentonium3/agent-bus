@@ -16,8 +16,8 @@ The terms used throughout:
 
 A few more terms recur:
 - **Bearer**: a credential sent in the `Authorization` header.
-- **Bus root**: the directory a control suite lives in, holding its store, its endpoint settings and its certificates ([deployment](deployment.md#files-in-the-bus-root)).
-- **Digest**: a SHA-256 hash over published governance. The operator approves the project digest, which covers the whole policy including timers; a session acknowledges its role's digest, which leaves timers out. Acknowledgement in a project is advisory ([concepts](concepts.md#where-definitions-live)).
+- **Bus root**: the directory a control suite lives in, holding its store, its endpoint settings, its bus settings file and its certificates ([deployment](deployment.md#files-in-the-bus-root)).
+- **Digest**: a SHA-256 hash over published governance. The operator approves the project digest, which covers the whole policy; a session acknowledges its role's digest. Timers, limits and capacities are bus settings, not governance, so no digest covers them. Acknowledgement in a project is advisory ([concepts](concepts.md#where-definitions-live)).
 - **Lease**: a session's time-limited hold on its membership, renewed by refreshes and reads ([concepts](concepts.md#a-sessions-life)).
 - **Obligation**: the open commitment a work request creates, closed only by a guarded finish or an authorized cancel ([concepts](concepts.md#work-obligations)).
 - **Seat**: an operator-defined slot that starts a session for a project and role on a given machine ([deployment](deployment.md#starting-sessions)).

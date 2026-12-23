@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
+	"github.com/kentonium3/agent-bus/internal/adminsettings/settingstest"
 	"net"
 	"os"
 	"os/exec"
@@ -213,10 +215,8 @@ func attachPointersThroughCandidate(t *testing.T, bin string) {
 	bus := startCandidateBus(t, bin)
 	const text = "Read the policy.\nKeep its formatting."
 	export := func(repos ...object) object {
-		export := object{"schema_version": 2, "source": object{"name": "written-by-hand", "revision": "1"}, "project": candidateProject,
-			"roles": []object{{"role": "worker", "limit": 3, "capacity": 1, "needs_approval": false, "instructions": text, "grants": []string{"observe", "wake"}}},
-			"expiry": object{"handover_lease_seconds": 4, "heartbeat_seconds": 2, "join_intent_seconds": 120, "launch_join_seconds": 4,
-				"observation_interval_seconds": 2, "retirement_seconds": 12, "session_lease_seconds": 6, "stall_not_begun_seconds": 8}}
+		export := object{"schema_version": 3, "source": object{"name": "written-by-hand", "revision": "1"}, "project": candidateProject,
+			"roles": []object{{"role": "worker", "needs_approval": false, "instructions": text, "grants": []string{"observe", "wake"}}}}
 		if repos != nil {
 			export["repos"] = repos
 		}
@@ -297,6 +297,11 @@ func startCandidateBus(t *testing.T, bin string) *candidateBus {
 	const origin, hat = "https://bus.example.test:8443", "example-hat"
 	root := filepath.Join(dir, "bus")
 	bus.ok(bus.operator, "controller", "configure", "--root", root, "--hat", hat, "--origin", origin, "--listen", listen)
+	// The timers and the role's limit and capacity are admin settings (D112).
+	settingstest.Write(t, root, adminsettings.File{Hat: hat, Projects: map[string]adminsettings.Project{candidateProject: {
+		Timers: adminsettings.Values{"handover_lease_seconds": 4, "heartbeat_seconds": 2, "join_intent_seconds": 120, "launch_join_seconds": 4,
+			"observation_interval_seconds": 2, "retirement_seconds": 12, "session_lease_seconds": 6, "stall_not_begun_seconds": 8},
+		RoleLimits: map[string]int{"worker": 3}, RoleCapacity: map[string]int{"worker": 1}}}})
 	server := bus.command(context.Background(), bus.operator, "controller", "run", "--root", root)
 	if err := server.Start(); err != nil {
 		t.Fatal(err)
