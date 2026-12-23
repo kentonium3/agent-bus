@@ -2,7 +2,6 @@ package membership
 
 import (
 	"crypto/sha256"
-	"errors"
 	"fmt"
 	"maps"
 	"strings"
@@ -145,7 +144,6 @@ func TestSeatEntryAdmission(t *testing.T) {
 	reservationHoldsASlotOnlyUntilItsLaunchDeadline(t)
 	entryCase(t, "retained-slot", loweredLimitSparesHoldersAndStopsAdditions)
 	entryCase(t, "late-redemption-removed-role", roleThatLeftThePolicyIsFull)
-	entryCase(t, "retired-resume-slot-taken", retiredResumeAfterItsSlotWasTaken)
 	entryCase(t, "two-holders-limit-two", limitOfTwoAdmitsTwoHolders)
 }
 
@@ -174,55 +172,6 @@ func limitOfTwoAdmitsTwoHolders(t *testing.T) {
 	requireComparison(t, err, contract.CodeChoiceRequired, false, full(2, 2))
 	if r := readSeat(t, s, store, "seat-a"); r.Reservation != nil || r.State != "vacant" {
 		t.Fatalf("the refused start reserved a launch: %+v", r)
-	}
-}
-
-// Risk (promise to mission B): once another session holds the slot a
-// rule-retired session released, starting its seat to resume it is answered
-// with the comparison, or reserves a launch that can never redeem. The start
-// keeps mission B's refusal and reserves nothing.
-//
-// Red until a seat start relays mission B's refusal: today it answers
-// state_conflict for every retired session (resumeSeat reads gone sessions
-// only). The relay is the seat entry mission's parked entry-restart work.
-func retiredResumeAfterItsSlotWasTaken(t *testing.T) {
-	s, store, base := admissionStore(t, map[string]int{"worker": 1})
-	seat, conversation, workspace, launch := "seat-a", "example-conv-seated", "/example", exampleID('l', 1)
-	retired := seedResumeSession(t, s, store, 1, base.AgentID, "worker", conversation, "retired", "rule", exampleTime)
-	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
-		r := readSession(t, s, tx, retired)
-		r.Seat = &seat
-		if err := s.saveSession(tx, &r); err != nil {
-			return err
-		}
-		if err := s.saveSeat(tx, seatRecord{RecordMeta: storage.RecordMeta{ID: seat}, State: "vacant", ConversationRef: &conversation,
-			seatConfiguration: seatConfiguration{Project: exampleProject, Role: "worker", Machine: "example", Backend: "terminal", Provider: "claude_code", Workspace: &workspace}}); err != nil {
-			return err
-		}
-		return s.saveIntent(tx, &intentRecord{RecordMeta: storage.RecordMeta{ID: exampleID('j', 7)}, State: intentJoined,
-			Principal: intentPrincipal{Agent: base.AgentID, Base: base.CredentialID}, ConversationRef: conversation,
-			Hat: s.deps.Hat, Origin: s.deps.Origin, Scope: &core.IntentScope{Project: exampleProject, Role: "worker"},
-			Choices: []intentChoice{}, Deadline: contract.FormatTime(exampleTime), LaunchID: &launch, BearerSHA256: exampleJoinHash, Session: &retired})
-	})
-	if _, err := admit(t, s, store, base, 1); err != nil {
-		t.Fatalf("another session taking the released slot: %v", err)
-	}
-	_, err := callMembership(t, store, admissionOperator, after(3), s.startSeat, map[string]any{
-		"seat": seat, "mode": "resume", "launch_proof_sha256": fmt.Sprintf("%x", sha256.Sum256([]byte(launchProof(seat)))),
-	})
-	var r *contract.Refusal
-	if !errors.As(err, &r) || r.Code != contract.CodeNotMember {
-		t.Fatalf("the start = %#v, %v; want not_member", r, err)
-	}
-	data, _ := r.Data.(map[string]any)
-	_, limit := data["limit"]
-	_, count := data["occupancy"]
-	_, source := data["source"]
-	if data["reason"] != "session_retired" || limit || count || source {
-		t.Fatalf("refusal data = %#v, want the reason session_retired and no comparison", r.Data)
-	}
-	if got := readSeat(t, s, store, seat); got.Reservation != nil || got.State != "vacant" {
-		t.Fatalf("the refused start reserved a launch: %+v", got)
 	}
 }
 

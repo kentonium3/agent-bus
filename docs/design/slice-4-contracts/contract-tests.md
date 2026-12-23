@@ -655,7 +655,7 @@ records whether the redeemed new-mode seat bound after one controller restart.
 | `entry-list` | List phases, counts and reachable processes. | WP10 |
 | `entry-unready` | Alert once for the launch and cause. | WP09 |
 | `entry-consent` | Send keys only to the visible detached prompt. | WP07 |
-| `entry-restart` | Restart through the existing conversation join. | WP11 |
+| `entry-restart` | Restart through the existing conversation join. The resume of a rule-retired session whose slot was taken keeps `not_member` with reason `session_retired` (case `retired-resume-slot-taken`, D112; the seat restart mission brings its test). | WP11 |
 | `entry-repo-unknown` | Refuse an unpublished repo before recording a seat. | WP06 |
 | `entry-foreign-directory` | Refuse an existing unmarked checkout. | WP06 |
 | `entry-live-adoption` | Refuse a live adopted identity. | WP04 |
@@ -665,4 +665,4 @@ records whether the redeemed new-mode seat bound after one controller restart.
 | `entry-question-busy` | Questions respect the same authenticated lockout as status. | WP10 |
 | `entry-seated-mismatch` | Refuse the wrong existing path on a bound seat. | WP06 |
 | `entry-terminal-required` | Return the exact remedy when stdin or stdout is not a terminal. | WP04 |
-| `entry-admission` | Count reservations and late redemptions against the role limit; a retained slot is never compared with it; a role removed from the policy is full with no holder; a role with limit 2 admits two holders and no third; the resume of a rule-retired session whose slot was taken keeps `not_member` with reason `session_retired`; the late-redemption command names the returned seat (admin settings, D112). | WP07 of the admin settings mission |
+| `entry-admission` | Count reservations and late redemptions against the role limit; a retained slot is never compared with it; a role removed from the policy is full with no holder; a role with limit 2 admits two holders and no third; the late-redemption command names the returned seat (admin settings, D112). | WP07 of the admin settings mission |

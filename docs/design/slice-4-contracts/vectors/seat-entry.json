@@ -687,6 +687,11 @@
                   "given": "A newer launch replaced the pinned launch or epoch",
                   "when": "Run the old restart choice",
                   "expect": "state_conflict. The newer provider is unchanged."
+                },
+                "retired-resume-slot-taken": {
+                  "given": "A rule-retired session whose released slot another session has taken, in a role with limit 1",
+                  "when": "The operator starts the seat to resume the retired session",
+                  "expect": "seat.start refuses not_member with reason session_retired, as the seat lifecycle mission ships it, with no limit, occupancy or source. Nothing is reserved."
                 }
               }
             }
@@ -1993,11 +1998,6 @@
                   "given": "A launch whose join deadline passed, for a role that has since left the published policy and has no holder",
                   "when": "The launched conversation joins with its launch id",
                   "expect": "state_conflict with reason role_full, the seat, occupancy 0 and source admin_settings: a role that left the policy counts as full. The command names the returned seat."
-                },
-                "retired-resume-slot-taken": {
-                  "given": "A rule-retired session whose released slot another session has taken, in a role with limit 1",
-                  "when": "The operator starts the seat to resume the retired session",
-                  "expect": "seat.start refuses not_member with reason session_retired, as the seat lifecycle mission ships it, with no limit, occupancy or source. Nothing is reserved."
                 },
                 "two-holders-limit-two": {
                   "given": "A role whose limit is 2 and two conversations that joined it and hold it",
