@@ -11,6 +11,7 @@ import (
 
 type Sessions interface {
 	Candidates(tx *storage.Tx, project, role string) ([]core.SessionView, error)
+	EffectiveSession(tx *storage.Tx, id string, now time.Time) (core.SessionView, bool, error)
 	IdleSince(tx *storage.Tx, sessionID string) (*time.Time, error)
 	Agent(tx *storage.Tx, agentID string) (core.AgentView, error)
 }
@@ -47,9 +48,11 @@ type SeatHolds interface {
 	SeatHold(tx *storage.Tx, sessionID string) (state string, held bool, err error)
 }
 
-// Commitments lists the active commitments a session owns: a fact, never an exclusion.
+// Commitments lists the active commitments a session owns and the open waits
+// held for it or declared by it: facts, never an exclusion.
 type Commitments interface {
 	Owned(tx *storage.Tx, project string, session core.SessionView) ([]string, error)
+	Waiting(tx *storage.Tx, project string, session core.SessionView) ([]string, error)
 }
 
 type Deps struct {

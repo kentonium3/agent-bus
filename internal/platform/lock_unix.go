@@ -41,11 +41,24 @@ func lock(path string, shared bool, timeout time.Duration) (func() error, error)
 	return sync.OnceValue(f.Close), nil
 }
 
+func probeShared(f *os.File) (held bool, err error) {
+	for {
+		err = unix.Flock(int(f.Fd()), unix.LOCK_SH|unix.LOCK_NB)
+		if errors.Is(err, unix.EWOULDBLOCK) {
+			return true, nil
+		}
+		if !errors.Is(err, unix.EINTR) {
+			return false, err
+		}
+	}
+}
+
 func openExistingLock(path string, shared bool) (*os.File, error) {
 	access := unix.O_RDWR
 	if shared {
 		access = unix.O_RDONLY
 	}
+	lockOpening(path)
 	return openOwnerOnly(path, access, false)
 }
 

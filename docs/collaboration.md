@@ -14,7 +14,7 @@ An **obligation** is the open promise that a request will be answered. A **deliv
 |---|---|---|
 | 1 | The current lead assigns work. This publishes a `request` message and opens an obligation. Only the lead with the `assign` grant may assign, and it cannot assign to itself. | `agent-bus work assign` (`internal/messaging`) |
 | 2 | The write is committed. Every committed write wakes the held long polls to re-read; the worker's wake-channel poll returns because the request's delivery is now visible to it. There is no separate "wake hint" record. | `internal/api` |
-| 3 | The worker's wake channel sees a pending delivery and posts a channel notice into the conversation: "new deliveries are pending; run agent-bus message read." | `agent-bus attach` (`internal/wake`) |
+| 3 | The worker's wake channel sees a pending delivery and posts a channel notice into the conversation: "agent-bus: new deliveries are pending; run agent-bus message read --conversation `<C>`" | `agent-bus attach` (`internal/wake`) |
 | 4 | The worker reads the request, then claims it. The claim moves the delivery from pending to leased. | `agent-bus message read`, `agent-bus work begin` |
 | 5 | The worker sends progress related to the request. It goes to the requester, and progress from the assignee on leased work resets the inactivity clock. At 267fc8d9 this step was refused by a CLI encoding bug, since fixed; see [Replies and work](#replies-and-work). | `agent-bus message send --relates-to` |
 | (lead) | A delivery to the lead wakes the lead's own wake channel, if that delivery is pending. | `internal/wake` |
@@ -89,10 +89,10 @@ The store knows ten kinds (`internal/messaging`). Who may create each, and where
 
 ## Replies and work
 
-- **Only a guarded `work finish` replies to a work request.** `message reply` naming a request is refused by design with `reply_target_invalid` and a next step of `agent-bus work finish` (`internal/messaging`). Related: see [issue 191](../../../issues/191).
+- **Only a guarded `work finish` replies to a work request.** `message reply` naming a request is refused by design with `reply_target_invalid`. If the caller received the request, the next step is `agent-bus work finish --conversation <C> --request m-<id> --outcome '<outcome>' --body-file -`; otherwise there is none (`internal/messaging`). Related: see [issue 191](../../../issues/191).
 - **The finish guards.** The obligation is open; the caller holds the claim; the delivery is leased, or stalled with recovery evidence; and the outcome `cancelled` is allowed only if cancellation was requested. The finish publishes a `reply` carrying the outcome (`completed`, `failed` or `cancelled`) and marks the delivery acknowledged.
 - **`message reply` to anything else.** It answers an eligible non-request message. In project scope it refuses alerts, messages the caller did not receive, and messages with no session author. In program scope it refuses alerts, `instruction_changed`, the caller's own messages, and authors who are no longer admitted to the program; an author whose program acknowledgement has gone stale can still be answered (`internal/messaging`).
-- **No other path closes work.** Acknowledging a request with `message ack` is refused with a next step of `agent-bus work begin`. Reads, progress, questions, blockers, alerts and wake notices never close an obligation.
+- **No other path closes work.** Acknowledging a request with `message ack` is refused with a next step of `agent-bus work begin --conversation <C> --delivery d-<id>`. Reads, progress, questions, blockers, alerts and wake notices never close an obligation.
 - **Related discussion.** The server accepts a `question`, `progress` or `blocker` with `relates_to` set to a request in the same project, and routes it to the other party of that request (see [Addressing](#addressing)). The discussion never closes the obligation (`internal/messaging`).
 
 **Fixed after the pinned commit.** At 267fc8d9 the CLI's `message send --relates-to` was refused: the CLI sent a flat `relates_to.request` member, the server expects a nested `relates_to` object, and the strict decoder refused the request as `request_invalid` (`unknown_member`) ([issue 217](../../../issues/217)). This was fixed on `main` by [pull request 219](../../../issues/219) after 267fc8d9: the CLI now nests the member (`internal/cli/grammar.go`, request builder). The MCP `message_send` tool takes `relates_to` as a request's message ID too.
@@ -124,9 +124,9 @@ The store knows ten kinds (`internal/messaging`). Who may create each, and where
 **What wakes.** Every committed write calls the server's notifier, and so do the manager's deadline sweeps. That wakes every held long poll to re-read (`internal/api`, `internal/manager`). A poll returns only when there is matching data for its reader, its wait expires, or an error occurs; after an unrelated write it goes back to waiting. There is no wake-hint record.
 
 **What the channel shows.** The wake channel long-polls `message read` with a 30-second wait (`internal/wake`):
-- For project deliveries it pushes one generic notice: "agent-bus: new deliveries are pending; run agent-bus message read."
+- For project deliveries it pushes one generic notice: "agent-bus: new deliveries are pending; run agent-bus message read --conversation `<C>`", where `<C>` is the bound conversation reference. The hint line ends with the conversation reference. The bus adds no punctuation.
 - For program deliveries it pushes the message text, marked as data and not an instruction, with a `decision_id` that the `reply_to_bus` tool can answer.
-- If the session's acknowledgement is stale in any scope, the read carries `acknowledgement_stale`. The channel then reads `session status` and adds one line per stale scope to its first notification: "agent-bus: instructions for `<scope>` changed; inspect them with `<command>`, then acknowledge." The wake still goes ahead as normal.
+- The first notification from a poll includes each `acknowledgement_stale` warning from the last inbox page. It prints the warning message followed by its inspect command. Running that command shows the instructions and the command to acknowledge their digest.
 
 **The handshake.** A new channel must prove it reaches the conversation:
 1. The channel pushes "Confirm this wake channel by running: agent-bus attach --conversation C --channel-nonce N".
@@ -161,9 +161,9 @@ The tools do not cover everything the CLI does:
 - `message_send` has no program option.
 - There is no MCP tool for `program read`.
 - There are no MCP tools for capacity proposals.
-- There are no MCP tools for commitments.
+- There are no MCP tools for commitments or waits.
 
-Use the CLI for program reads and sends, for `capacity request` and `capacity read`, and for commitments.
+Use the CLI for program reads and sends, for `capacity request` and `capacity read`, for commitments and for waits.
 
 ## Commitments and the absence ladder
 
@@ -177,9 +177,27 @@ Without counted progress, the commitment climbs a ladder. Each stage is entered 
 | unresponsive | still quiet N×W after that (`commitment_unresponsive_windows`, 3) | An operator step is recorded and the lead told. |
 | abandoned | still unresponsive A later (`commitment_abandoned_seconds`, 1 day) | The lead gets a reassignment proposal. |
 
-A program's `floors` can raise N and the lead-absence limit for its projects, never lower them. Only the operator pauses a commitment (`commitment pause` and `resume`) while its owner is away; a paused commitment does not go quiet, but is abandoned after the away limit (`commitment_away_limit_seconds`, 3 days). A project with no live lead for `lead_absent_seconds` (600 by default) while it owes work gets one operator step and one alert retained for the next lead. Lead alerts raised with no live lead wait for the next lead. Operator steps are recorded at a named seam (`OperatorChannel`); delivering them to the operator is separate work.
+The windows and limits in this section are admin-configurable for each project through its policy's `expiry` ([issue 252](../../../issues/252)); the table shows the defaults. A program's `floors` can raise N and the lead-absence limit for its projects, never lower them. Only the operator pauses a commitment (`commitment pause` and `resume`) while its owner is away; a paused commitment does not go quiet, but is abandoned after the away limit (`commitment_away_limit_seconds`, 3 days). A project with no live lead for `lead_absent_seconds` (600 by default) while it owes work gets one operator step and one alert retained for the next lead. Lead alerts raised with no live lead wait for the next lead. Operator steps are recorded at a named seam (`OperatorChannel`); delivering them to the operator is separate work.
 
 The bus records and alerts only. It never assigns, reassigns or changes work because of a commitment. The roster shows each eligible candidate's active commitments as a fact, not a stall.
+
+## Declared waits
+
+A **wait** records that someone is blocked on something the bus cannot see, so that waiting is not mistaken for a stall. It has a subject, an awaited event, a reason and a deadline:
+- **Subject.** A begun request, declared by the session holding it, or an active commitment, declared by its owner or the lead. The operator can declare on either.
+- **Awaited event.** One of four kinds: `operator` (a decision by the operator), `commitment` (another commitment ends), `obligation` (another request closes) or `external` (anything outside the bus, such as a CI run or a PR review). `--ref` names it.
+
+While a wait is open, its subject is held: a request raises no `inactive` alert, and a commitment does not go quiet. A wait ends in one of four ways:
+- **Met.** A member reports the external event (`agent-bus event report --ref R`), the awaited commitment is kept or the awaited request completes, or the operator clears an operator wait with a decision reference. A met wait counts as progress.
+- **Cleared.** The declaring seat, the request's holder, the commitment's owner or the lead, or the operator clears it (`agent-bus wait clear`), or its subject ends or is released.
+- **Expired.** The deadline passes. The request then raises its `inactive` alert, to the holder and the lead, and the commitment goes quiet.
+- **Failed.** The awaited commitment or request ends another way. The effect is the same as an expiry.
+
+Refs are opaque. The bus compares a reported ref with a wait's ref for exact equality within the project and never parses one: `pr:x#1` does not meet `pr:x#10`. The bus never polls an outside system, and it never assigns, reassigns, cancels or otherwise changes work because of a wait.
+
+A wait's deadline and its renewals (`agent-bus wait renew`) are limited. The limits are fixed defaults in the code until the admin configuration file of [issue 252](../../../issues/252) exists: no policy member, command or flag sets them. Only the operator can extend a wait past them. A refused declare or renew names the latest deadline or the command to run next.
+
+`agent-bus wait list --conversation C` shows a member its project's open waits, and `--state all` adds the ended ones. `--kind operator` narrows the list to the decisions that agents are waiting for. Without `--conversation` the command uses the operator's credential: `agent-bus wait list --kind operator` is the operator's queue across every project. A commitment's read, a request's `work read` and the roster each show the open waits that concern them, as a fact and never as a stall or an exclusion.
 
 ## Program messaging
 

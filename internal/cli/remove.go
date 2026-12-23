@@ -80,7 +80,10 @@ func (run *writeRun) verifyRemoval(ctx context.Context, reply Reply, view remove
 	_, sessions := probeSession(ctx, run.dst, run.bearer, view.Session.Project, view.Session.ID, true)
 	retired := false
 	for _, session := range sessions {
-		retired = retired || session.ID == view.Session.ID && session.State == "retired"
+		// Removing a rule-retired session is an effect (rule becomes deliberate),
+		// so only a deliberate retirement proves the removal applied.
+		retired = retired || session.ID == view.Session.ID && session.State == "retired" &&
+			session.Retirement != nil && session.Retirement.Cause == "deliberate"
 	}
 	for i := range view.Effects {
 		effect := &view.Effects[i]

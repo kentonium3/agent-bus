@@ -66,13 +66,17 @@ func TestDueAndApply(t *testing.T) {
 		if r := readSession(t, s, tx, first); r.State != "idle" || r.Revision != 2 {
 			t.Fatalf("stale expiry rewrote renewed session: %#v", r)
 		}
-		if r := readSession(t, s, tx, second); r.State != "gone" || r.Revision != 2 {
+		if r := readSession(t, s, tx, second); r.State != "away" || r.Revision != 2 {
 			t.Fatalf("lease apply = %#v", r)
 		}
 		if r := readSession(t, s, tx, gone); r.State != "retired" || r.Revision != 2 {
 			t.Fatalf("retirement apply = %#v", r)
 		}
-		return checkDue(s, tx, at.Add(time.Millisecond), intentDue, lease(later, at.Add(time.Millisecond)))
+		if err := checkDue(s, tx, at.Add(time.Millisecond), intentDue, lease(later, at.Add(time.Millisecond))); err != nil {
+			return err
+		}
+		hold := core.Due{Rule: core.RuleAwayHold, Deadline: at.Add(AwayHold), Subject: second, Owner: "membership"}
+		return checkDue(s, tx, hold.Deadline, intentDue, lease(later, at.Add(time.Millisecond)), lease(first, at.Add(90*time.Second)), hold)
 	})
 }
 

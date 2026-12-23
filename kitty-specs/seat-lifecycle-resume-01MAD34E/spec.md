@@ -29,6 +29,8 @@
 | **deliberate retirement** | Retirement by `session remove` or by revoking the base credential. | |
 | **admin setting** | A value the admin role installs and maintains (agent-bus#252). It is a code constant for now: no flag, no policy member, no skill text, no MCP tool. | "operator-configurable" |
 
+> **Correction, 2026-12-22 (lead m-6kh0h8hspsp6p22t2tw018v77n, Kent's 2026-12-21 ruling that these windows are admin-configurable).** In this release the away hold (72 h) and the resume window (7 d) are code constants in `internal/membership/windows.go`, not admin settings. Every place in this mission's planning artifacts that calls either window "an admin setting" (this table; spec.md :147; the decision record; the WP01, WP04 and WP10 prompts; analysis-report.md) means that. They move to `admin-settings.json` in agent-bus#296, after agent-bus#252's loader exists; that change adds their admin group and deletes `windows.go` together. Mission B adds no admin group.
+
 ## Lifecycle at a glance
 
 ```mermaid

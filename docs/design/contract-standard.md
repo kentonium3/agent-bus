@@ -85,7 +85,7 @@ second result shape.
 | `checks` | array | no | Verified facts the result depends on: `{ "name": string, "result": "true" \| "false" \| "could_not_check", "code": string or null }`. |
 | `scope` | object | for reads | What was examined: the bus root or origin, the project, the conversation. A read always names its scope, so "nothing found" and "looked in the wrong place" differ. |
 | `replayed` | boolean | no | `true` when a verified duplicate retry returned the original result. |
-| `attempt` | string | when `uncertain` after a write, and on every replay of an unresolved attempt that does not return `ok` | A short local attempt reference. Never the retry key. |
+| `attempt` | string | when `uncertain` after a write, and on every replay of an unresolved attempt that does not return `ok`, except a refusal that settles the attempt (slice 1 D117) | A short local attempt reference. Never the retry key. |
 | `retry_after_seconds` | integer | with `busy` | When a retry can help. |
 
 Rules:
@@ -656,14 +656,17 @@ agent-bus <command> [<subcommand>] [options] [--] [operands]
   `internal_error`) does not settle the attempt either: the commit is
   unverified, so the CLI keeps the record, key and intent, and the envelope
   carries the same `attempt` with a next step to re-run with `--attempt`.
-- After a lost reply, only `ok` settles the attempt. Every other replay
+- After a lost reply, only `ok` settles the attempt, apart from the D117 rule
+  below. Every other replay
   result keeps it pending, because the original write may have committed: a
   refusal for access (`not_member`, `forbidden`, `unauthenticated`,
   `session_expired`), `busy`, `uncertain` with `internal_error`, or another
   lost reply. The envelope carries the same `attempt`, and its next step is to
   re-run with `--attempt <attempt>`, after restoring access where that is the
   cause. When the bus's reply names the command that restores access, the
-  envelope keeps that command and the handle stays in `attempt`. The caller is never told to send again with a fresh key, which could
+  envelope keeps that command and the handle stays in `attempt`. One exception: the CLI's own `membership_changed` refusal carries the
+  `attempt`, a null command and `data.actor` `operator`, because a re-run
+  would meet the same refusal. The operator reconciles that attempt. The caller is never told to send again with a fresh key, which could
   duplicate the original. Where a catalogue next step says "send again" and the
   envelope carries an `attempt`, it means re-running with that attempt
   reference.
@@ -672,9 +675,18 @@ agent-bus <command> [<subcommand>] [options] [--] [operands]
   `replayed: true` and the seat's current state and readiness, with their
   observation times, in `data.current`, plus a warning when they differ from
   the original result.
-- A pending attempt ends without a replay only by `--attempt <attempt>
+- Apart from the D117 rule below, a pending attempt ends without a replay only by `--attempt <attempt>
   --discard`, a local operation the caller runs after reading the
   conversation. It changes nothing on the server.
+- One kind of record has its own rule ([slice 1 D117](slice-1-contracts/freeze.md)):
+  an unfinished acknowledgement of a first join is kept after a refused
+  replay unless the reply shows that its join is over, in which case it is
+  settled and the reply carries no `attempt`; it also ends without a replay
+  when a later reply shows that, when another acknowledgement of the join
+  saves the session, or when the conversation's session is live, which also
+  ends an unanswered `session.join` record of a first join; and it
+  can't be discarded while no session is saved. The slice 1
+  [join flow](slice-1-contracts/surfaces.md#join-flow) has the full rule.
 - Same key and a different intent: `retry_key_reused`.
 - Same key while the first attempt is still running: `busy` with a retry hint.
 - A lost reply is `outcome_unknown` with `attempt`. Re-running the same command
@@ -761,9 +773,11 @@ above that are easiest to get wrong:
    same re-run returns the original result with `replayed: true`, exit 0, and
    the conversation holds exactly one copy of the message. After a removal
    and a new membership of the conversation, the re-run is `not_member` with
-   reason `membership_changed`, sends nothing, and offers only `--discard`. The attempt also
-   stays pending, with the same next step, when the replay meets `forbidden`,
-   `busy` or `uncertain` with `internal_error`.
+   reason `membership_changed`, sends nothing, and returns the same `attempt`,
+   a null command and `data.actor` `operator`; the attempt is kept. When the
+   replay meets `forbidden`, `busy` or `uncertain` with `internal_error`, the
+   attempt also stays pending, and the next step is the command to re-run
+   `--attempt <attempt>`.
 2. **Destructive removal, preview then result.** The preview of a forced
    session removal lists three effects: the session record `will_apply`
    (removed), the session's access `will_apply` (revoked), and its addressed

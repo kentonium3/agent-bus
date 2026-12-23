@@ -62,6 +62,11 @@ func TestProgramEligibility(t *testing.T) {
 			lead.State = "gone"
 			f.sessions[leadID] = lead
 		}, false},
+		{"an away session receives program content", func(f *programAccessFixture) {
+			lead := f.sessions[leadID]
+			lead.State = "away"
+			f.sessions[leadID] = lead
+		}, false},
 		{"an expired-but-unswept holder receives or reads program content", func(f *programAccessFixture) {
 			lead := f.sessions[leadID]
 			lead.LeaseDeadline = contract.FormatTime(exampleTime)
@@ -129,7 +134,7 @@ func TestInstructionChangeBodiesContainOnlyUsableCommandsAndMetadata(t *testing.
 		{"program:example-program", `The instructions for program:example-program changed (digest ` + digest +
 			`). Run "agent-bus governance inspect --conversation example-conversation --scope program:example-program" to read them, then acknowledge with "agent-bus governance acknowledge --conversation example-conversation --scope program:example-program --digest ` + digest + `".`},
 		{"project", `The instructions for project changed (digest ` + digest +
-			`). Run "agent-bus governance inspect" to read them, then acknowledge with "agent-bus governance acknowledge".`},
+			`). Run "agent-bus governance inspect --conversation example-conversation" to read them, then acknowledge the digest that inspect shows.`},
 	} {
 		t.Run(tc.scope, func(t *testing.T) {
 			f.update(func(tx *storage.Tx) error {

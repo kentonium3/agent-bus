@@ -35,6 +35,7 @@ func TestRetireAllAndRefuseDepartedBearer(t *testing.T) {
 		seedSession(t, s, store, 1, "idle", "worker", deadline),
 		seedSession(t, s, store, 2, "working", "worker", deadline),
 		seedSession(t, s, store, 3, "gone", "worker", deadline),
+		seedSession(t, s, store, 6, "away", "worker", deadline), // restore ends an away hold at once (D109)
 	}
 	left := seedSession(t, s, store, 4, "idle", "worker", deadline)
 	retired := seedSession(t, s, store, 5, "retired", "worker", deadline)
