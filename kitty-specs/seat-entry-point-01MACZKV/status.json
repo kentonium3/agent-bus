@@ -344,7 +344,8 @@
       "last_transition_at": "2026-12-23T01:59:50.239827+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "19c8c6c3 docs (Fable 5.2); ledger, rows, audit and hand-in draft in the hand-back; live acceptance pending"
+        "19c8c6c3 docs (Fable 5.2); ledger, rows, audit and hand-in draft in the hand-back; live acceptance pending",
+        "97ae8d97 granted next-step fix plus review notes (Fable 5.2)"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
