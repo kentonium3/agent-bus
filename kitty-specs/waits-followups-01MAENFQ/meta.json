@@ -1,4 +1,19 @@
 {
+  "acceptance_history": [
+    {
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-23T05:38:54.455994+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "76af3976419aa48e46abe043d092f0730d258860",
+      "path_conventions_waived": {
+        "reason": "Go repository: code lives under cmd/ and internal/, tests beside the code (*_test.go) and contract vectors under docs/design; no src/ or tests/ by design (same waiver as declared-waits-01MACX25 and commitments-01MAB60T)"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-23T05:38:54.455994+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "76af3976419aa48e46abe043d092f0730d258860",
   "contracts": "none",
   "contracts_rationale": "The mission adds no interface: no schema, endpoint, CLI response, refusal reason or stored shape changes. The behaviour fixes are recorded as a dated clause in the existing D108 freeze row.",
   "coordination_branch": "kitty/mission-waits-followups-01MAENFQ",
