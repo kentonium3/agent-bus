@@ -48,7 +48,7 @@ func lapse(t *testing.T, s *Service, store *storage.Store, id string) {
 		return err
 	})
 	mustUpdate(t, store, lease, func(tx *storage.Tx) error {
-		return s.Apply(tx, core.Due{Deadline: lease, Rule: core.RuleSessionLease, Subject: id})
+		return lapseToGone(tx, s, id, lease)
 	})
 }
 

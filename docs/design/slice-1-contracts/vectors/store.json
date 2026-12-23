@@ -1314,7 +1314,7 @@
     },
     {
       "id": "st-a2",
-      "title": "V-a2: a refused replay changes no record; the replay after restored access counts once",
+      "title": "V-a2: a refused replay stores no replay record (the first refusal commits only the session's due transitions, and a repeat writes nothing); the replay after restored access counts once",
       "cites": [
         "V-a2",
         "A2",
@@ -1437,7 +1437,88 @@
           },
           "note": "Every lease ends within 6 s of this instant, so 72 h and 8 s later the worker is 2 s past its held_until and 10 s short of retirement. No heartbeat runs across the crossing."
         },
-        {"harness": {"action": "schedule", "args": {"inline": true, "at": "2000-01-01T00:00:00.000Z", "steps": [{"http": {"actor": "operator", "method": "GET", "path": "/v1/health/ready", "auth": null, "idempotency_key": null}, "expect": {"status": 200, "schema": "urn:agent-bus:contract:op.health.ready.response:1", "body": {"schema_version": 1, "operation": "health.ready", "status": "ok", "code": "ok", "message": "The operation completed.", "data": {"store": "ready", "generation": 1}, "next_step": null, "warnings": [], "exclusions": [], "scope": {"origin": "https://bus.example.test:8443"}}, "bind": {"/data/generation": "gen.before"}}}]}}, "subst": {"/harness/args/at": "t.past"}, "note": "Past the lease alone the worker would be away and the replay below would return it; the refusal needs a gone session."},
+        {"harness": {"action": "schedule", "args": {"inline": true, "at": "2000-01-01T00:00:00.000Z", "steps": [{"http": {"actor": "operator", "method": "GET", "path": "/v1/health/ready", "auth": null, "idempotency_key": null}, "expect": {"status": 200, "schema": "urn:agent-bus:contract:op.health.ready.response:1", "body": {"schema_version": 1, "operation": "health.ready", "status": "ok", "code": "ok", "message": "The operation completed.", "data": {"store": "ready", "generation": 1}, "next_step": null, "warnings": [], "exclusions": [], "scope": {"origin": "https://bus.example.test:8443"}}, "ignore": ["/data/generation"]}}]}}, "subst": {"/harness/args/at": "t.past"}, "note": "Past the lease alone the worker would be away and the replay below would return it; the refusal needs a gone session."},
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-st-a2",
+            "body": {
+              "schema_version": 1,
+              "kind": "question",
+              "to": [
+                "s-example0000000000000000020"
+              ],
+              "body": "Example question.",
+              "session": "s-example0000000000000000023",
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/to/0": "lead.session",
+            "/http/body/session": "worker.session"
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "refused",
+              "code": "session_expired",
+              "message": "The session's lease has ended.",
+              "data": null,
+              "next_step": {
+                "text": "Join again.",
+                "command": "agent-bus session join --conversation example-conv-worker"
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/health/ready",
+            "auth": null,
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.health.ready.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "health.ready",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "store": "ready",
+                "generation": 1
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443"
+              }
+            },
+            "bind": {
+              "/data/generation": "gen.before"
+            }
+          },
+          "note": "The first refusal commits the worker's due transitions (away, then gone, D109) in its own transaction. The generation is bound after it."
+        },
         {
           "http": {
             "actor": "worker",
@@ -1517,7 +1598,7 @@
               "/data/generation": "gen.before"
             }
           },
-          "note": "Not even the replay count was written."
+          "note": "The identical refused send wrote nothing: not even the replay count."
         },
         {
           "http": {

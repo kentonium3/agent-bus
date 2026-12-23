@@ -77,7 +77,7 @@ func TestReadinessTiming(t *testing.T) {
 		t.Fatal("readiness was reported before confirmation")
 	}
 	start := time.Now()
-	runCandidate(t, nonce)
+	runCandidate(t, nonce, accepted)
 	reports := f.await("observation.report", "wake_readiness", 2)
 	if first := reports[0].At.Sub(start); first > 360*time.Millisecond {
 		t.Fatalf("first readiness was delayed by %v", first)

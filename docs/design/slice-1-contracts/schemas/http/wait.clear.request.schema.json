@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.wait.clear.request:1",
+  "title": "wait.clear request body, version 1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "project": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "id": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/wait_id"
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "decision_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    }
+  },
+  "required": [
+    "schema_version",
+    "project",
+    "id"
+  ],
+  "additionalProperties": false
+}

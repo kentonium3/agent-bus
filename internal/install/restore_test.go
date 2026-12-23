@@ -883,6 +883,7 @@ func TestRestoreDepartedCredentials(t *testing.T) {
 	services := func(st *storage.Store) (*identity.Service, *membership.Service) {
 		identityService := identity.New(st.Owner("identity"), clock, identity.Deps{})
 		members := membership.New(st.Owner("membership"), clock, membership.Deps{
+			Credentials:   identityService,
 			Holds:         messaging.New(st.Owner("messaging"), clock, messaging.Deps{}),
 			Notifications: status.New(st.Owner("status"), clock, status.Deps{}),
 		})
@@ -992,11 +993,13 @@ func TestRestoreDepartedCredentials(t *testing.T) {
 	defer func() { maintenanceOK(t, st.Close()) }()
 	idService, members := services(st)
 	maintenanceOK(t, st.View(func(tx *storage.Tx) error {
-		for _, session := range sessions {
+		// The session that left is plainly not a member; the one the restore
+		// retired is told so (D109), since its base credential still stands.
+		for i, session := range sessions {
 			_, err := idService.Issuer().Lookup(tx, op.Session, session.bearer)
 			requireRefusal(t, err, contract.CodeUnauthenticated, nil)
-			_, err = members.Authorize(tx, session.id, clock.Now())
-			requireRefusal(t, err, contract.CodeNotMember, nil)
+			_, _, err = members.Authorize(tx, session.id, clock.Now(), membership.FirstAdmission)
+			requireRefusal(t, err, contract.CodeNotMember, []any{nil, map[string]any{"reason": "session_retired"}}[i])
 		}
 		return nil
 	}))

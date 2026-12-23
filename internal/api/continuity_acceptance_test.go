@@ -16,6 +16,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/launcher"
+	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/storage"
 	"github.com/kentonium3/agent-bus/internal/wake"
 )
@@ -86,7 +87,8 @@ func seedContinuity(t *testing.T, f *attachAcceptance) (original, oldHash, diges
 	if original == "" || oldHash == "" {
 		t.Fatal("initial acknowledgement did not mint the original session and bearer")
 	}
-	f.clock.step.Add(int64(attachExpiry.SessionLeaseSeconds + 1))
+	// Past the lease and the away hold, so the session is gone (D109).
+	f.clock.step.Add(int64(attachExpiry.SessionLeaseSeconds+1) + int64(membership.AwayHold/time.Second))
 	assertExpiredSession(t, f)
 	return original, oldHash, f.publishRole(2, false)
 }

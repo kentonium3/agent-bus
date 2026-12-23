@@ -96,11 +96,21 @@ func wire(store *storage.Store, membershipOwner *storage.Owned, clock platform.C
 	statusService.SetLaunchReadiness(memberService.ReadinessAllowed, memberService.ApplyLaunchReadiness)
 	identityService := identity.New(store.Owner("identity"), clock, identity.Deps{Agents: memberService})
 	notifier := &messaging.Notifier{}
+	acknowledgementStale := func(tx *storage.Tx, session string) ([]string, error) {
+		stale, err := memberService.StaleAcknowledgements(tx, session)
+		commands := make([]string, 0, len(stale))
+		for _, scope := range stale {
+			commands = append(commands, scope.NextStep)
+		}
+		return commands, err
+	}
 	messageService = messaging.New(store.Owner("messaging"), clock, messaging.Deps{
 		Members: memberService, Policy: governanceService, Notifier: notifier, ProviderProof: cfg.ProviderProof,
+		AcknowledgementStale: acknowledgementStale,
 	})
 	managerService := manager.New(store.Owner("manager"), clock, manager.Deps{Publisher: messageService, Leads: memberService,
-		Members: memberService, Policy: governanceService, Work: messageService})
+		Members: memberService, Policy: governanceService, Work: messageService, Requests: messageService,
+		AcknowledgementStale: acknowledgementStale})
 	if cfg.settings != nil {
 		statusService.SetSettings(settingsStatus(root, cfg.settings, governanceService, managerService))
 	}
@@ -125,7 +135,7 @@ func wire(store *storage.Store, membershipOwner *storage.Owned, clock platform.C
 	messageService.SetEligibility(rosterService)
 	messageService.SetStallHook(managerService)
 	messageService.SetCommitments(managerService)
-	messageService.SetCapacityStanding(memberService) // capacity only (#239 PP-2/PP-3; agent-bus#250)
+	messageService.SetWaits(managerService)
 	sweeper := manager.NewSweeper(store, managerService, memberService, messageService, manager.Ticker{}, notifier)
 	sweeper.BeforeWrite = func(tx *storage.Tx) error {
 		tx.OnCommitted(func() { logRules(logger, status.ComponentSweeper, tx.Rules()) })
@@ -157,7 +167,7 @@ type (
 	}
 )
 
-func (a membershipViews) SessionScope(tx *storage.Tx, id string) (string, string, string, bool, error) {
+func (a membershipViews) SessionScope(tx *storage.Tx, id string) (string, string, string, string, bool, error) {
 	return a.members.GovernanceScope(tx, id)
 }
 func (a membershipViews) Standing(tx *storage.Tx, project string) ([]governance.SessionStanding, error) {
@@ -237,6 +247,7 @@ var (
 	_ membership.Holds            = (*messaging.Service)(nil)
 	_ membership.AssigneeHolds    = (*messaging.Service)(nil)
 	_ membership.LeadHook         = (*manager.Service)(nil)
+	_ membership.AwayHook         = (*manager.Service)(nil)
 	_ membership.Notifications    = (*status.Service)(nil)
 	_ identity.Agents             = (*membership.Service)(nil)
 	_ governance.Intents          = (*membership.Service)(nil)
@@ -245,11 +256,13 @@ var (
 	_ messaging.Eligibility       = (*roster.Service)(nil)
 	_ messaging.StallHook         = (*manager.Service)(nil)
 	_ messaging.Commitments       = (*manager.Service)(nil)
+	_ messaging.Waits             = (*manager.Service)(nil)
 	_ roster.Sessions             = (*membership.Service)(nil)
 	_ roster.Roles                = (*governance.Service)(nil)
 	_ roster.Load                 = (*messaging.Service)(nil)
 	_ roster.Readiness            = (*status.Service)(nil)
 	_ manager.Publisher           = (*messaging.Service)(nil)
+	_ manager.Requests            = (*messaging.Service)(nil)
 	_ manager.WorkPublisher       = (*messaging.Service)(nil)
 	_ manager.Leads               = (*membership.Service)(nil)
 	_ manager.Members             = (*membership.Service)(nil)

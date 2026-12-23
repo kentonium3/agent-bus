@@ -1,0 +1,30 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-21T23:02:57.412955Z",
+      "decision_id": "01MADDG0M4NXX883F3YFS1BZFA",
+      "final_answer": "Until the acknowledgement settles, at most until the join intent expires",
+      "input_key": "wait_rule",
+      "mission_id": "01MADDFZ9YS005PYKBECJJV55K",
+      "mission_slug": "attach-adopt-race-01MADDFZ",
+      "opened_by": "cli",
+      "options": [
+        "Until the acknowledgement settles, at most until the join intent expires",
+        "A longer fixed time",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "When attach sees a conflict while this conversation's own acknowledgement is still in progress, how long should it wait before giving up?",
+      "rationale": null,
+      "resolved_at": "2026-12-21T23:06:38.820414Z",
+      "resolved_by": null,
+      "slot_key": "specify.behaviour.wait-rule",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MADDFZ9YS005PYKBECJJV55K",
+  "version": 1
+}

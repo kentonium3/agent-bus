@@ -898,10 +898,13 @@
               },
               "next_step": {
                 "text": "Correct the member named by data.pointer, then send again.",
-                "command": "agent-bus work assign"
+                "command": "agent-bus work assign --conversation example-conv-lead --assignee s-example0000000000000000023 --subject '<subject>' --body-file -"
               },
               "warnings": [],
               "exclusions": []
+            },
+            "templates": {
+              "/next_step/command": "agent-bus work assign --conversation example-conv-lead --assignee {worker.session} --subject '<subject>' --body-file -"
             }
           }
         }
@@ -960,7 +963,7 @@
               },
               "next_step": {
                 "text": "Correct the member named by data.pointer, then send again.",
-                "command": "agent-bus message reply"
+                "command": "agent-bus message reply --conversation example-conv-lead --reply-to '<message>' --body-file -"
               },
               "warnings": [],
               "exclusions": []
@@ -3575,10 +3578,13 @@
               "data": null,
               "next_step": {
                 "text": "Read the current state, decide, and send a new request.",
-                "command": "agent-bus work begin"
+                "command": "agent-bus work begin --conversation example-conv-worker --delivery d-example0000000000000000055"
               },
               "warnings": [],
               "exclusions": []
+            },
+            "templates": {
+              "/next_step/command": "agent-bus work begin --conversation example-conv-worker --delivery {d.r}"
             }
           }
         }
@@ -4128,10 +4134,13 @@
               "data": null,
               "next_step": {
                 "text": "Read the conversation and reply to an open request.",
-                "command": "agent-bus work finish"
+                "command": "agent-bus work finish --conversation example-conv-worker --request m-example0000000000000000054 --outcome '<outcome>' --body-file -"
               },
               "warnings": [],
               "exclusions": []
+            },
+            "templates": {
+              "/next_step/command": "agent-bus work finish --conversation example-conv-worker --request {m.r} --outcome '<outcome>' --body-file -"
             }
           }
         },
@@ -8814,7 +8823,56 @@
             "args": {
               "seconds": 8
             }
+          },
+          "note": "The worker lapses and is away; the lead and reviewer still beat."
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "reviewer"
+            }
           }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "lead"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "t.gone",
+              "offset_seconds": 259200
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "schedule",
+            "args": {
+              "inline": true,
+              "at": "2000-01-01T00:00:00.000Z",
+              "steps": [
+                {
+                  "harness": {
+                    "action": "wait",
+                    "args": {
+                      "seconds": 0
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "subst": {
+            "/harness/args/at": "t.gone"
+          },
+          "note": "D109: 72 hours on, the worker is past held_until and gone, so its delivery is stalled and can be reconciled. The lead, whose beat stopped 8 s later, is still away and returns in place with its next call."
         },
         {
           "http": {

@@ -1,6 +1,9 @@
 attach-ack-out-of-band
+attach-answer-not-consumed
+attach-answer-stale
 attach-channel-unconfirmed
 attach-duplicate-refused
+attach-handshake-timeout
 attach-last-notified
 attach-muted-replacement
 attach-readiness-timing
@@ -22,6 +25,8 @@ cli-acknowledgement-required
 cli-bearer-bound
 cli-credential-missing
 cli-discard
+cli-enroll-keeps-requested-role
+cli-enroll-scope-conflict
 cli-first-uncertain
 cli-insecure-endpoint
 cli-interrupted
@@ -63,6 +68,8 @@ commitment-pause
 commitment-progress
 commitment-quiet
 commitment-restart
+commitment-wait
+commitment-wait-tracked
 controller-cli-credential-missing
 controller-cli-unreachable
 dep-leave
@@ -287,6 +294,7 @@ roster-operator-empty
 roster-operator-waiting
 roster-project-guards
 roster-requirement
+roster-waits
 ses-refresh
 ses-remove
 ses-remove-dry-key
@@ -332,6 +340,9 @@ st-newer-format-3
 st-older-format
 st-program-record
 st-request-expiry
+wait-cli
+wait-end
+waits
 work-assign-guards
 work-assign-lead-only
 work-assign-not-ready
@@ -362,6 +373,7 @@ work-stalled-finish
 work-stalled-resume
 work-successor-lead
 work-two-open
+work-wait
 # slice 5
 # D-C (agent-bus#26): snap-busy-rehearsal retired and replaced by snap-busy-lockout.
 cmp-busy
@@ -663,6 +675,14 @@ msg-program-notice-project-stale
 msg-program-stale-recipient
 st-migrate-format-4-acknowledgements
 st-migrate-format-4-corrupt-acknowledgement
+# attach-adopt-race (D113)
+wake-status-ack-needs-action
+wake-status-ack-record-corrupt
+wake-status-ack-saving
+# d6-foundations (D107)
+join-full-role-reason
+join-outdated-answer-current-menu
+join-slot-opens-same-intent
 # seat-lifecycle-resume (D109)
 alert-session-away-lead-own
 alert-session-away-note

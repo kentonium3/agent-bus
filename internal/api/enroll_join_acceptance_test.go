@@ -5,11 +5,16 @@ import (
 	"context"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
 	"sync"
 	"testing"
 	"time"
@@ -375,4 +380,445 @@ func enrollDispatchGate(t *testing.T, f *attachAcceptance, gate http.HandlerFunc
 	attachMust(t, f.local.WriteConfig(cfg, root))
 	f.storeSeed["trust_root_sha256"] = wiringHash(string(root))
 	f.seedPending()
+}
+
+// enrollJoins counts the joins that the bus has stored.
+func enrollJoins(t *testing.T, f *attachAcceptance) int {
+	t.Helper()
+	n := 0
+	attachMust(t, f.store.View(func(tx *storage.Tx) error {
+		page, err := tx.InspectRecords("membership/join_intents", "", 100)
+		n = len(page.Items)
+		return err
+	}))
+	return n
+}
+
+// enrollEntries counts the client's pending entries.
+func enrollEntries(t *testing.T, f *attachAcceptance) int {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(filepath.Dir(f.local.ConfigFile()), "bearers.json"))
+	attachMust(t, err)
+	var store struct{ Pending []json.RawMessage }
+	attachMust(t, json.Unmarshal(raw, &store))
+	return len(store.Pending)
+}
+
+// Risk (agent-bus#298, D117): the bus names another open join than the one
+// that enrolment asks about, and every run repeats the same refusal. The join
+// may be this client's, after a lost reply, or another client's: then it must
+// never be continued, replaced or cancelled.
+func TestEnrollAdvanceFollowsTheCurrentJoin(t *testing.T) {
+	const joinPath = "/v1/session/join"
+	roles := func(x *enrollHold) {
+		x.publishRoles(1, core.RoleEntry{Role: "lead", Limit: 2, Capacity: 1, Instructions: "Lead text.", Grants: []string{"send", "observe"}},
+			core.RoleEntry{Role: attachRole, Limit: 4, Capacity: 1, Instructions: "Worker text.", Grants: []string{"send", "observe"}})
+	}
+	// other is a join that another client of this agent makes, with its own credential.
+	type other struct{ id, state, hash string }
+	read := func(x *enrollHold, key string, body map[string]any) other {
+		x.t.Helper()
+		body["conversation_ref"] = attachConversation
+		var reply struct{ Data attachResult }
+		attachMust(x.t, json.Unmarshal(x.post("session/join", wiringBase, key, body).Body.Bytes(), &reply))
+		return other{reply.Data.Intent.ID, reply.Data.Intent.State, body["bearer_sha256"].(string)}
+	}
+	// lostJoin lets this client's join expire, and leaves a new one open on
+	// the bus after a lost reply. With another scope, the new join has a new
+	// credential.
+	lostJoin := func(x *enrollHold, scope ...string) {
+		x.t.Helper()
+		x.clock.step.Add(61)
+		attachMust(x.t, x.h.app.Sweeper.Sweep(x.clock.Now()))
+		x.lose = joinPath
+		if code := x.command(append([]string{"session", "join", "--conversation", attachConversation}, scope...)...); code != contract.CodeOutcomeUnknown {
+			x.t.Fatalf("the join whose reply is lost returned %s", code)
+		}
+	}
+	lostRejoin := func(x *enrollHold) {
+		x.t.Helper()
+		roles(x)
+		requireEnrollBoundary(x.t, runEnrollAdvance(x.t, x.attachAcceptance, attachConversation), "acknowledgement")
+		lostJoin(x, "--project", wiringProject, "--role", attachRole)
+	}
+	lead := core.RoleEntry{Role: "lead", Limit: 2, Capacity: 1, Instructions: "Lead text.", Grants: []string{"send", "observe"}}
+	// firstClone maps another clone as the project's first, so this client's
+	// clone stops in the workspace step.
+	firstClone := func(x *enrollHold) { x.wiringFixture.join("example-first-clone", "example-first-workspace") }
+	// lostChoice leaves the role that this client chose from the menu open on the bus after a lost reply.
+	lostChoice := func(x *enrollHold) {
+		x.t.Helper()
+		x.publishRoles(1, lead)
+		requireEnrollBoundary(x.t, runEnrollAdvance(x.t, x.attachAcceptance, attachConversation), "role")
+		x.lose, x.pass = joinPath, 1
+		if got := runEnrollAdvance(x.t, x.attachAcceptance, attachConversation, "--role", "lead"); got.Code != contract.CodeOutcomeUnknown {
+			x.t.Fatalf("the role choice whose reply is lost returned %s", got)
+		}
+	}
+	// theirs makes another client's join current, in the given open state.
+	theirs := func(state string) func(*enrollHold) *other {
+		return func(x *enrollHold) *other {
+			x.t.Helper()
+			firstClone(x)
+			role := lead
+			role.NeedsApproval = state == "awaiting_approval"
+			x.publishRoles(1, role, core.RoleEntry{Role: attachRole, Limit: 4, Capacity: 1, Instructions: "Worker text.", Grants: []string{"send", "observe"}})
+			requireEnrollBoundary(x.t, runEnrollAdvance(x.t, x.attachAcceptance, attachConversation), "workspace")
+			body := map[string]any{"bearer_sha256": wiringHash("example-other-client")}
+			if state != "available" && state != "offered" {
+				body["project"], body["role"] = wiringProject, "lead"
+			}
+			if state != "choosing_workspace" {
+				body["workspace_ref"] = "example-first-workspace"
+			}
+			x.clock.step.Add(1)
+			made := read(x, "enroll-other-client", body)
+			if state == "offered" {
+				attachMust(x.t, x.store.View(func(tx *storage.Tx) error {
+					waiting, err := x.h.app.Membership.Waiting(tx, wiringProject)
+					if err != nil || len(waiting) != 1 {
+						return fmt.Errorf("%d agents wait for an offer: %w", len(waiting), err)
+					}
+					body = map[string]any{"selection": waiting[0].Handle, "project": wiringProject, "role": "lead"}
+					return nil
+				}))
+				x.ok(x.post("session/offer", wiringOperator, "enroll-other-offer", body), 200, nil)
+				made.state = state
+			}
+			if made.state != state {
+				x.t.Fatalf("the other client's join is %s, want %s", made.state, state)
+			}
+			return &made
+		}
+	}
+	// replaced lets another client replace the join after the bus named it and before the check.
+	replaced := func(x *enrollHold) *other {
+		var made other
+		pinned := 0
+		x.before = func(r *http.Request) {
+			raw, _ := io.ReadAll(r.Body)
+			r.Body = io.NopCloser(bytes.NewReader(raw))
+			var body struct {
+				Pin string `json:"from_intent"`
+			}
+			// The first pinned read asks about this client's older join. The second one is the check.
+			if r.URL.Path != joinPath || json.Unmarshal(raw, &body) != nil || body.Pin == "" {
+				return
+			}
+			if pinned++; pinned == 2 {
+				// Without a scope it replaces a join of any role; with the same role the bus would refuse it.
+				x.clock.step.Add(1)
+				made = read(x, "enroll-other-client", map[string]any{"bearer_sha256": wiringHash("example-other-client")})
+			}
+		}
+		return &made
+	}
+	for _, tc := range []struct {
+		name     string
+		setup    func(*enrollHold) *other
+		boundary string // empty: the first refusal stays
+		role     string
+	}{
+		{"a rejoin whose reply was lost", func(x *enrollHold) *other { lostRejoin(x); return nil }, "acknowledgement", attachRole},
+		{"a role choice whose reply was lost", func(x *enrollHold) *other { lostChoice(x); return nil }, "acknowledgement", "lead"},
+		{"a join in the workspace step", func(x *enrollHold) *other { firstClone(x); lostChoice(x); return nil }, "workspace", "lead"},
+		// A lost join with another scope has a new credential, which only its own entry holds.
+		{"a lost join without a role, with a new credential", func(x *enrollHold) *other {
+			x.publishRoles(1, lead)
+			x.command("session", "join", "--conversation", attachConversation, "--project", wiringProject, "--role", "lead")
+			lostJoin(x)
+			return nil
+		}, "role", ""},
+		{"a lost join for another role, with a new credential", func(x *enrollHold) *other {
+			roles(x)
+			x.command("session", "join", "--conversation", attachConversation, "--project", wiringProject, "--role", attachRole)
+			lostJoin(x, "--project", wiringProject, "--role", "lead")
+			return nil
+		}, "acknowledgement", "lead"},
+		// The newest unanswered join isn't the current one: its scope differs.
+		{"a lost rejoin, and then a join for another role that never arrived", func(x *enrollHold) *other {
+			lostRejoin(x)
+			x.hold = joinPath
+			if code := x.command("session", "join", "--conversation", attachConversation, "--project", wiringProject, "--role", "lead"); code != contract.CodeOutcomeUnknown {
+				x.t.Fatalf("the join that never arrives returned %s", code)
+			}
+			return nil
+		}, "acknowledgement", attachRole},
+		// This client's own join waits in the workspace step, where a plain read is refused.
+		{"this client's join in the workspace step", func(x *enrollHold) *other {
+			firstClone(x)
+			roles(x)
+			requireEnrollBoundary(x.t, runEnrollAdvance(x.t, x.attachAcceptance, attachConversation), "workspace")
+			return nil
+		}, "workspace", attachRole},
+		{"another client's menu", theirs("available"), "", ""},
+		{"another client's offer", theirs("offered"), "", ""},
+		{"another client's join in the workspace step", theirs("choosing_workspace"), "", ""},
+		{"another client's join that waits for approval", theirs("awaiting_approval"), "", ""},
+		{"another client's join that waits for acknowledgement", theirs("awaiting_acknowledgement"), "", ""},
+		{"the join was replaced between the refusal and the check", func(x *enrollHold) *other { lostRejoin(x); return replaced(x) }, "", ""},
+		{"the join was replaced before the check in the workspace step", func(x *enrollHold) *other { firstClone(x); lostChoice(x); return replaced(x) }, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			x := newEnrollHold(t)
+			made := tc.setup(x)
+			joins, before := enrollJoins(t, x.attachAcceptance), requestCount(x.attachAcceptance)
+			entries, unanswered := enrollEntries(t, x.attachAcceptance), len(enrollRecords(t, "session.join"))
+			got := runEnrollAdvance(t, x.attachAcceptance, attachConversation)
+			window := requestWindow(x.attachAcceptance, before)
+			if len(window) == 0 || window[0].path != joinPath || window[0].code != contract.CodeChoiceRequired {
+				t.Fatalf("the first read was not refused with choice_required (%d requests)", len(window))
+			}
+			named := window[0].data.Intent.ID
+			if x.before != nil && made.id != "" {
+				joins++ // the other client's join, made during the run
+			}
+			if tc.boundary == "" {
+				// A join in another scope than the remembered one gets D107's refusal.
+				want := contract.CodeChoiceRequired
+				if made != nil && made.state != "available" && x.before == nil {
+					want = contract.CodeStateConflict
+				}
+				// It never offers to cancel a join that isn't known to be ours.
+				cancels := strings.Contains(got.stdout, "session cancel --intent "+named)
+				if got.Code != want || want == contract.CodeStateConflict && cancels || want == contract.CodeChoiceRequired && !strings.Contains(got.stdout, named) {
+					t.Fatalf("the run did not return the first refusal: %s", got)
+				}
+			} else {
+				requireEnrollBoundary(t, got, tc.boundary)
+				if scope := got.Data.Intent.Scope; got.Data.Intent.ID != named || (scope == nil) != (tc.role == "") || scope != nil && scope.Role != tc.role {
+					t.Fatalf("the run did not continue the join that the bus named, for role %q: %s", tc.role, got)
+				}
+				state, err := x.local.ReadConversation(attachConversation)
+				if err != nil || state.Intent != got.Data.Intent.ID {
+					t.Fatalf("the client's entry doesn't name the join that the bus returned: %v", err)
+				}
+			}
+			// NFR-004: one request more. It is pinned to the join that the bus named, so it can't start one.
+			// A join in another scope than the remembered one isn't checked at all (D107).
+			if got.Code == contract.CodeStateConflict && len(window) != 1 ||
+				got.Code != contract.CodeStateConflict && (len(window) != 2 || window[1].path != joinPath || window[1].body.Pin != named) {
+				t.Fatalf("the run sent %d requests, want the read and one check that is pinned to the current join", len(window))
+			}
+			if after := enrollJoins(t, x.attachAcceptance); after != joins {
+				t.Fatalf("the bus has %d joins after the run, want %d: the run created or replaced one", after, joins)
+			}
+			if made != nil {
+				now := read(x, "enroll-other-state", map[string]any{"from_intent": made.id, "bearer_sha256": made.hash})
+				if after := enrollEntries(t, x.attachAcceptance); unanswered == 0 && after != entries {
+					t.Fatalf("the client has %d entries after the refused check, want %d", after, entries)
+				}
+				if made.id == "" || now.id != made.id || now.state != made.state {
+					t.Fatalf("the other client's join was %s and is %s, or another join is current", made.state, now.state)
+				}
+			}
+		})
+	}
+
+	// Risk (D107, D117): the lost join is for another role than the one that the
+	// agent named last, and the run continues it without being asked.
+	t.Run("a lost join for another role than the named one", func(t *testing.T) {
+		x := newEnrollHold(t)
+		roles(x)
+		requireEnrollBoundary(t, runEnrollAdvance(t, x.attachAcceptance, attachConversation, "--role", attachRole), "acknowledgement")
+		lostJoin(x, "--project", wiringProject, "--role", "lead")
+		before := requestCount(x.attachAcceptance)
+		got := runEnrollAdvance(t, x.attachAcceptance, attachConversation)
+		if n := requestCount(x.attachAcceptance) - before; got.Code != contract.CodeStateConflict || len(got.Data.Choices) == 0 || n != 1 {
+			t.Fatalf("the run sent %d requests and ended with %s, want the read and a refusal with choices", n, got)
+		}
+		requireEnrollBoundary(t, runBusCommand(t, x.attachAcceptance, *got.Data.Choices[0].Command), "acknowledgement")
+	})
+
+	// The same, but the lost join never reached the bus: the older join is still
+	// current, and naming the other role must not continue or replace it.
+	t.Run("a join for another role that never arrived", func(t *testing.T) {
+		x := newEnrollHold(t)
+		roles(x)
+		requireEnrollBoundary(t, runEnrollAdvance(t, x.attachAcceptance, attachConversation, "--role", attachRole), "acknowledgement")
+		x.hold = joinPath
+		x.command("session", "join", "--conversation", attachConversation, "--project", wiringProject, "--role", "lead")
+		x.hold = ""
+		joins := enrollJoins(t, x.attachAcceptance)
+		got := runEnrollAdvance(t, x.attachAcceptance, attachConversation, "--role", "lead")
+		if got.Code != contract.CodeStateConflict || len(got.Data.Choices) != 2 || !strings.HasSuffix(*got.Data.Choices[0].Command, " --role "+attachRole) || enrollJoins(t, x.attachAcceptance) != joins {
+			t.Fatalf("naming the other role did not end with the older join's choices: %s", got)
+		}
+		requireEnrollBoundary(t, runBusCommand(t, x.attachAcceptance, *got.Data.Choices[0].Command), "acknowledgement")
+	})
+
+	// Risk (D107, D117): the replies to two joins for different roles are lost,
+	// so no intent is saved. The run sends the older entry's role instead of the
+	// named one, and replaces the join that the agent asked for last.
+	t.Run("two lost joins for different roles", func(t *testing.T) {
+		x := newEnrollHold(t)
+		roles(x)
+		for _, role := range []string{attachRole, "lead"} {
+			x.clock.step.Add(1)
+			x.lose = joinPath
+			x.command("session", "join", "--conversation", attachConversation, "--project", wiringProject, "--role", role)
+		}
+		joins, before := enrollJoins(t, x.attachAcceptance), requestCount(x.attachAcceptance)
+		got := runEnrollAdvance(t, x.attachAcceptance, attachConversation, "--role", "lead")
+		for _, r := range requestWindow(x.attachAcceptance, before) {
+			if r.path == joinPath && r.body.Role == attachRole {
+				t.Fatalf("the run that named lead sent a join as %s: %s", attachRole, got)
+			}
+		}
+		requireEnrollBoundary(t, got, "acknowledgement")
+		if after := enrollJoins(t, x.attachAcceptance); after != joins {
+			t.Fatalf("the bus has %d joins, want %d: the run replaced the lost join", after, joins)
+		}
+	})
+
+	// Risk (D107): the agent named another project last. The guard compares only
+	// the role that this run names, and the lost join goes out in its own project.
+	t.Run("a lost join outside the last named project", func(t *testing.T) {
+		x := newEnrollHold(t)
+		roles(x)
+		for _, role := range []string{attachRole, "lead"} {
+			x.clock.step.Add(1)
+			x.lose = joinPath
+			x.command("session", "join", "--conversation", attachConversation, "--project", wiringProject, "--role", role)
+		}
+		runEnrollAdvance(t, x.attachAcceptance, attachConversation, "--project", "example-other")
+		before := requestCount(x.attachAcceptance)
+		got := runEnrollAdvance(t, x.attachAcceptance, attachConversation, "--role", "lead")
+		if n := requestCount(x.attachAcceptance) - before; got.Code != contract.CodeStateConflict || len(got.Data.Choices) != 2 || n != 0 {
+			t.Fatalf("the run sent %d requests, want the guard's refusal and none: %s", n, got)
+		}
+	})
+
+	// Risk (D117): a run that names only the project doesn't find the lost join
+	// there, and offers only the join in the other project.
+	t.Run("a lost join in the only named project", func(t *testing.T) {
+		x := newEnrollHold(t)
+		roles(x)
+		x.hold = joinPath
+		x.command("session", "join", "--conversation", attachConversation, "--project", "example-other", "--role", attachRole)
+		x.clock.step.Add(1)
+		x.hold, x.lose = "", joinPath
+		x.command("session", "join", "--conversation", attachConversation, "--project", wiringProject, "--role", attachRole)
+		x.clock.step.Add(1)
+		x.lose = joinPath
+		x.command("session", "join", "--conversation", attachConversation, "--project", wiringProject, "--role", "lead")
+		got := runEnrollAdvance(t, x.attachAcceptance, attachConversation, "--project", wiringProject)
+		requireEnrollBoundary(t, got, "acknowledgement")
+		if got.Data.Instructions.Role != "lead" {
+			t.Fatalf("the run did not send the newest lost join: %s", got)
+		}
+	})
+
+	// The longest run: the current join is this client's menu, and the agent
+	// already has the digest of the role that enrolment then chooses.
+	t.Run("a run that follows a menu stays within 5 requests", func(t *testing.T) {
+		x := newEnrollHold(t)
+		x.publishRoles(1, lead)
+		requireEnrollBoundary(t, runEnrollAdvance(t, x.attachAcceptance, attachConversation), "role")
+		x.clock.step.Add(1801) // a menu lasts 30 minutes
+		attachMust(t, x.h.app.Sweeper.Sweep(x.clock.Now()))
+		digest := x.publishText(2, "Text one.", false)
+		x.lose = joinPath
+		if code := x.command("session", "join", "--conversation", attachConversation); code != contract.CodeOutcomeUnknown {
+			t.Fatalf("the new menu whose reply is lost returned %s", code)
+		}
+		before := requestCount(x.attachAcceptance)
+		requireEnrollBoundary(t, runEnrollAdvance(t, x.attachAcceptance, attachConversation, "--role", attachRole, "--digest", digest), "channel")
+		if n := requestCount(x.attachAcceptance) - before; n != 5 {
+			t.Fatalf("the run sent %d requests, want 5: two reads, the menu answer, the acknowledgement and the session read", n)
+		}
+	})
+
+	// Risk: a refusal of the check that says nothing about the join, like busy,
+	// is hidden behind the older refusal, and the agent doesn't retry.
+	t.Run("the check is refused with busy", func(t *testing.T) {
+		x := newEnrollHold(t)
+		lostRejoin(x)
+		pinned := 0
+		x.intercept = func(w http.ResponseWriter, _ *http.Request, record attachRequest) bool {
+			if record.path != joinPath || record.body.Pin == "" {
+				return false
+			}
+			if pinned++; pinned != 2 {
+				return false
+			}
+			refusal := &contract.Refusal{Code: contract.CodeBusy, RetryAfter: 1}
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(contract.HTTPStatus(refusal.Code, 0))
+			_, _ = w.Write(contract.RefusalEnvelope("session.join", refusal))
+			return true
+		}
+		if got := runEnrollAdvance(t, x.attachAcceptance, attachConversation); got.Code != contract.CodeBusy || pinned != 2 {
+			t.Fatalf("the run did not return the check's own refusal (%d pinned reads): %s", pinned, got)
+		}
+	})
+
+	// Risk: while this client's join waits in the workspace step, another
+	// client opens a join. A workspace request that doesn't name our join
+	// starts a new one, which replaces theirs.
+	t.Run("another client's join opens during the wait for the workspace", func(t *testing.T) {
+		x := newEnrollHold(t)
+		firstClone(x)
+		roles(x)
+		var made other
+		sleep := func(ctx context.Context, _ time.Duration) error {
+			if x.clock.step.Add(1); made.id == "" {
+				made = read(x, "enroll-other-client", map[string]any{"project": wiringProject, "role": "lead",
+					"workspace_ref": "example-first-workspace", "bearer_sha256": wiringHash("example-other-client")})
+			}
+			return ctx.Err()
+		}
+		got := runEnrollAdvanceWithSleeper(t, x.attachAcceptance, attachConversation, sleep, "--wait", "2")
+		joins := enrollJoins(t, x.attachAcceptance)
+		now := read(x, "enroll-other-state", map[string]any{"from_intent": made.id, "bearer_sha256": made.hash})
+		if made.id == "" || now.id != made.id || now.state != made.state || got.Code == contract.CodeOK {
+			t.Fatalf("the other client's join was %s and is %s, or another join is current: %s", made.state, now.state, got)
+		}
+		// The menu, this client's join and the other client's, besides the first clone's.
+		if joins != 4 {
+			t.Fatalf("the bus has %d joins, want 4: the run started one", joins)
+		}
+	})
+
+	// Risk: the operator approves the clone while the run waits. The join moves
+	// on, the bus refuses the workspace choice, and the run ends in that refusal
+	// instead of the new step.
+	t.Run("the operator approves the clone during the wait", func(t *testing.T) {
+		x := newEnrollHold(t)
+		firstClone(x)
+		roles(x)
+		approved, before := false, 0
+		sleep := func(ctx context.Context, _ time.Duration) error {
+			if x.clock.step.Add(1); !approved {
+				state, err := x.local.ReadConversation(attachConversation)
+				attachMust(t, err)
+				x.approveWorkspace(core.IntentView{ID: state.Intent})
+				approved, before = true, requestCount(x.attachAcceptance)
+			}
+			return ctx.Err()
+		}
+		requireEnrollBoundary(t, runEnrollAdvanceWithSleeper(t, x.attachAcceptance, attachConversation, sleep, "--wait", "5"), "acknowledgement")
+		// The refused workspace poll, and one read of the same join without the choice.
+		if window := requestWindow(x.attachAcceptance, before); len(window) != 2 || window[1].body.Pin != window[0].body.Pin {
+			t.Fatalf("the run sent %d requests after the approval, want the refused poll and one read of the same join", len(window))
+		}
+	})
+
+	// The check itself can be lost. The bus may have carried it out, so the
+	// run doesn't repeat the older refusal, and the next run follows the join.
+	t.Run("the reply to the check is lost", func(t *testing.T) {
+		x := newEnrollHold(t)
+		lostRejoin(x)
+		joins := enrollJoins(t, x.attachAcceptance)
+		x.lose, x.pass = joinPath, 1
+		lost := runEnrollAdvance(t, x.attachAcceptance, attachConversation)
+		if lost.Code != contract.CodeOutcomeUnknown || lost.NextStep == nil || lost.NextStep.Command != "agent-bus enroll advance --conversation "+attachConversation+" --project "+wiringProject+" --role "+attachRole {
+			t.Fatalf("the run whose check is lost did not name itself as the way on: %s", lost)
+		}
+		requireEnrollBoundary(t, runEnrollAdvance(t, x.attachAcceptance, attachConversation), "acknowledgement")
+		if after := enrollJoins(t, x.attachAcceptance); after != joins {
+			t.Fatalf("the bus has %d joins, want %d", after, joins)
+		}
+	})
 }

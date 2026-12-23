@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"go.etcd.io/bbolt"
@@ -17,6 +18,11 @@ type Bolt struct {
 	unlock func() error
 }
 type boltTx struct{ *bbolt.Tx }
+
+var syncDisabled atomic.Bool
+
+// DisableSyncForTests makes later store opens use bbolt NoSync. Test binaries only; TestSyncHookCallers pins its callers (agent-bus#245).
+func DisableSyncForTests() { syncDisabled.Store(true) }
 
 var _ Engine = (*Bolt)(nil)
 var _ EngineTx = (*boltTx)(nil)
@@ -46,7 +52,7 @@ func openBolt(path string, timeout time.Duration, openFile func(string, int, os.
 	// only openFile knows.
 	var opened *os.File
 	size := int64(-1)
-	db, err := bbolt.Open(path, 0600, &bbolt.Options{Timeout: timeout, ReadOnly: readOnly, OpenFile: func(name string, flags int, mode os.FileMode) (*os.File, error) {
+	db, err := bbolt.Open(path, 0600, &bbolt.Options{NoSync: syncDisabled.Load(), Timeout: timeout, ReadOnly: readOnly, OpenFile: func(name string, flags int, mode os.FileMode) (*os.File, error) {
 		file, err := openFile(name, flags&^os.O_CREATE, mode)
 		if err != nil {
 			return nil, err

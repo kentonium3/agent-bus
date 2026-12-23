@@ -152,7 +152,7 @@ jobs:
           SECONDS=0
           trap 'printf "seconds=%s\n" "$SECONDS" >> "$GITHUB_OUTPUT"' EXIT
           gate_status=0
-          go run ./internal/buildgate/vectorgate --logical-time --bin "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" --secondary-format4-bin "$RUNNER_TEMP/agent-bus-format4$EXE" --select all-ci --require-zero-gaps docs/design/slice-1-contracts 2>&1 | tee "$log" || gate_status=$?
+          go run ./internal/buildgate/vectorgate --logical-time --bin "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" --secondary-format4-bin "$RUNNER_TEMP/agent-bus-format4$EXE" --select all-ci --require-zero-gaps --vector-timeout 15m docs/design/slice-1-contracts 2>&1 | tee "$log" || gate_status=$?
           if [[ -s "$log" ]]; then
             awk '
               /^passed \([0-9]+\)$/                 { group = "passed" }
@@ -413,7 +413,7 @@ jobs:
           export AGENT_BUS_4D_TEST_BIN="$RUNNER_TEMP/hosted-integration.test"
           export AGENT_BUS_4E2A_TAGGED_CANDIDATE_BIN="$RUNNER_TEMP/agent-bus-tagged"
           go run -mod=readonly ./internal/buildgate/vectorgate --logical-time --bin "$RUNNER_TEMP/agent-bus" --secondary-bin "$RUNNER_TEMP/agent-bus-format2" --select all-ci --require-zero-gaps --require-zero-exclusions --trace-steps docs/design/slice-4-contracts 2>&1 | tee "$RUNNER_TEMP/vectorgate-slice4.txt"
-          grep -Fx 'passed (84)' "$RUNNER_TEMP/vectorgate-slice4.txt"
+          grep -Fx 'passed (86)' "$RUNNER_TEMP/vectorgate-slice4.txt"
           grep -Fx 'product failures (0)' "$RUNNER_TEMP/vectorgate-slice4.txt"
           grep -Fx 'harness gaps (0)' "$RUNNER_TEMP/vectorgate-slice4.txt"
           grep -Fx 'declared OS exclusions (0)' "$RUNNER_TEMP/vectorgate-slice4.txt"
@@ -430,7 +430,7 @@ jobs:
               'ho-retry-same-key /vectors/3/steps/10' 'ho-retry-same-key /vectors/3/steps/11' \
               'ho-reconcile-scope /vectors/4/steps/5' 'ho-reconcile-scope /vectors/4/steps/6' \
               'ho-reconcile-scope /vectors/4/steps/13' 'ho-reconcile-scope /vectors/4/steps/14' \
-              'ho-reconcile-scope /vectors/4/steps/18' 'st-i /vectors/1/steps/9' 'sr-claim-paused /vectors/8/steps/2'; do
+              'ho-reconcile-scope /vectors/4/steps/18' 'st-i /vectors/1/steps/9' 'sr-claim-paused /vectors/9/steps/2'; do
             grep -Fx "step $step passed" "$RUNNER_TEMP/vectorgate-slice4.txt"
           done
       - name: Upload Slice-4 vector and step outcomes

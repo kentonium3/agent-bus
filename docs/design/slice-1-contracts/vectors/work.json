@@ -2856,6 +2856,18 @@
         },
         {
           "harness": {
+            "action": "heartbeat",
+            "args": {
+              "actor": "reviewer",
+              "refresh": true,
+              "readiness": null,
+              "every_seconds": 80
+            }
+          },
+          "note": "The reviewer stays live on an 80 s heartbeat so that only the worker lapses: the lead holds one away note, the worker's."
+        },
+        {
+          "harness": {
             "action": "schedule",
             "args": {
               "inline": true,
@@ -12688,7 +12700,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-lead2"
                 }
               ],
               "exclusions": [],
@@ -13468,7 +13481,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-lead"
                 }
               ],
               "exclusions": [],
@@ -13716,7 +13730,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-lead"
                 }
               ],
               "exclusions": [],

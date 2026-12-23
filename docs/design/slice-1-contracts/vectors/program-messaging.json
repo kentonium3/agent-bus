@@ -2519,7 +2519,7 @@
               },
               "next_step": {
                 "text": "Correct the member named by data.pointer, then send again.",
-                "command": "agent-bus work assign"
+                "command": "agent-bus work assign --conversation example-conv-lead --assignee '<assignee>' --subject '<subject>' --body-file -"
               },
               "warnings": [],
               "exclusions": []
@@ -4075,13 +4075,15 @@
                           "remove",
                           "reconcile",
                           "observe"
-                        ]
+                        ],
+                        "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-other-lead --scope program:example-program --digest 0000000000000000000000000000000000000000000000000000000000000000"
                       },
                       "next_step": null,
                       "warnings": [
                         {
                           "code": "acknowledgement_stale",
-                          "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                          "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                          "command": "agent-bus governance inspect --conversation example-conv-other-lead --scope program:example-program"
                         }
                       ],
                       "exclusions": [],
@@ -4096,6 +4098,9 @@
                     },
                     "vars": {
                       "/scope/session": "other_lead.session"
+                    },
+                    "templates": {
+                      "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-other-lead --scope program:example-program --digest {p.inspected}"
                     }
                   }
                 },
@@ -8741,7 +8746,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-other-lead"
                 }
               ],
               "exclusions": [],
@@ -9554,7 +9560,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-lead --scope program:example-program"
                 }
               ],
               "exclusions": [],
@@ -9912,13 +9919,15 @@
                   "remove",
                   "reconcile",
                   "observe"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-lead --scope program:example-program --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-lead --scope program:example-program"
                 }
               ],
               "exclusions": [],
@@ -9933,6 +9942,9 @@
             },
             "vars": {
               "/scope/session": "lead.session"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-lead --scope program:example-program --digest {p.notice-inspected}"
             }
           }
         },
@@ -11309,7 +11321,7 @@
               },
               "next_step": {
                 "text": "Correct the member named by data.pointer, then send again.",
-                "command": "agent-bus message send --program example-program"
+                "command": "agent-bus message send --conversation example-conv-lead --program example-program --kind question --body-file -"
               },
               "warnings": [],
               "exclusions": []
@@ -12091,7 +12103,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-third-lead --scope program:example-program"
                 }
               ],
               "exclusions": [],
@@ -13490,7 +13503,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker --scope program:example-program"
                 }
               ],
               "exclusions": [],
@@ -13665,7 +13679,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-other-lead --scope program:example-program"
                 }
               ],
               "exclusions": [],
@@ -13763,7 +13778,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-other-lead --scope program:example-program"
                 }
               ],
               "exclusions": [],
@@ -13851,7 +13867,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-third-lead --scope program:example-program"
                 }
               ],
               "exclusions": [],
@@ -14598,7 +14615,13 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-other-lead"
+                },
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-other-lead --scope program:example-program"
                 }
               ],
               "exclusions": [],
@@ -14618,7 +14641,7 @@
               "/scope/session": "other_lead.session"
             },
             "templates": {
-              "/data/items/0/message/body": "The instructions for project changed (digest {other.v2.lead.digest}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\".",
+              "/data/items/0/message/body": "The instructions for project changed (digest {other.v2.lead.digest}). Run \"agent-bus governance inspect --conversation example-conv-other-lead\" to read them, then acknowledge the digest that inspect shows.",
               "/data/items/1/message/body": "The instructions for program:example-program changed (digest {p.v2}). Run \"agent-bus governance inspect --conversation example-conv-other-lead --scope program:example-program\" to read them, then acknowledge with \"agent-bus governance acknowledge --conversation example-conv-other-lead --scope program:example-program --digest {p.v2}\"."
             },
             "ignore": [

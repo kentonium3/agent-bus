@@ -8,9 +8,6 @@
     },
     {
       "properties": {
-        "operation": {
-          "const": "governance.acknowledge"
-        },
         "code": {
           "enum": [
             "ok",
@@ -29,89 +26,13 @@
             "forbidden",
             "busy"
           ]
+        },
+        "operation": {
+          "const": "governance.acknowledge"
         }
       }
     },
     {
-      "if": {
-        "properties": {
-          "status": {
-            "const": "ok"
-          }
-        },
-        "required": [
-          "status"
-        ]
-      },
-      "then": {
-        "properties": {
-          "data": {
-            "oneOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "intent": {
-                    "$ref": "urn:agent-bus:contract:common:1#/$defs/intent_view"
-                  },
-                  "session": {
-                    "$ref": "urn:agent-bus:contract:common:1#/$defs/session_view"
-                  },
-                  "acknowledgement": {
-                    "type": "object",
-                    "properties": {
-                      "digest": {
-                        "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
-                      },
-                      "state": {
-                        "const": "current"
-                      },
-                      "acknowledged_at": {
-                        "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
-                      }
-                    },
-                    "required": [
-                      "digest",
-                      "state",
-                      "acknowledged_at"
-                    ],
-                    "additionalProperties": false
-                  }
-                },
-                "required": [
-                  "intent",
-                  "session",
-                  "acknowledgement"
-                ],
-                "additionalProperties": false
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "scope": {
-                    "$ref": "urn:agent-bus:contract:common:1#/$defs/acknowledgement_scope"
-                  },
-                  "digest": {
-                    "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
-                  },
-                  "state": {
-                    "const": "current"
-                  },
-                  "acknowledged_at": {
-                    "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
-                  }
-                },
-                "required": [
-                  "scope",
-                  "digest",
-                  "state",
-                  "acknowledged_at"
-                ],
-                "additionalProperties": false
-              }
-            ]
-          }
-        }
-      },
       "else": {
         "properties": {
           "data": {
@@ -132,19 +53,97 @@
             }
           }
         }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "acknowledgement": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "acknowledged_at": {
+                        "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+                      },
+                      "digest": {
+                        "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+                      },
+                      "state": {
+                        "const": "current"
+                      }
+                    },
+                    "required": [
+                      "digest",
+                      "state",
+                      "acknowledged_at"
+                    ],
+                    "type": "object"
+                  },
+                  "intent": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/intent_view"
+                  },
+                  "session": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/session_view"
+                  }
+                },
+                "required": [
+                  "intent",
+                  "session",
+                  "acknowledgement"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "acknowledged_at": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+                  },
+                  "digest": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+                  },
+                  "scope": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/acknowledgement_scope"
+                  },
+                  "state": {
+                    "const": "current"
+                  }
+                },
+                "required": [
+                  "scope",
+                  "digest",
+                  "state",
+                  "acknowledged_at"
+                ],
+                "type": "object"
+              }
+            ]
+          }
+        }
       }
     },
     {
+      "description": "An acknowledgement returns its intent to the available menu only when the role has no room, so the refusal states the comparison.",
       "if": {
         "properties": {
           "code": {
             "const": "choice_required"
           },
           "data": {
-            "type": "object",
             "properties": {
               "intent": {
-                "type": "object",
                 "properties": {
                   "state": {
                     "const": "available"
@@ -152,12 +151,14 @@
                 },
                 "required": [
                   "state"
-                ]
+                ],
+                "type": "object"
               }
             },
             "required": [
               "intent"
-            ]
+            ],
+            "type": "object"
           }
         },
         "required": [
@@ -175,8 +176,47 @@
             ]
           }
         }
+      }
+    },
+    {
+      "else": {
+        "properties": {
+          "data": {
+            "not": {
+              "required": [
+                "full_roles"
+              ],
+              "type": "object"
+            }
+          }
+        }
       },
-      "description": "An acknowledgement returns its intent to the available menu only when the role has no room, so the refusal states the comparison."
+      "if": {
+        "properties": {
+          "data": {
+            "properties": {
+              "intent": {
+                "properties": {
+                  "state": {
+                    "const": "available"
+                  }
+                },
+                "required": [
+                  "state"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "intent"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ]
+      }
     }
   ]
 }

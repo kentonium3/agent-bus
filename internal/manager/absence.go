@@ -120,26 +120,23 @@ func (s *Service) owesWork(tx *storage.Tx, project string) (bool, error) {
 	return s.deps.Work.OpenWork(tx, project)
 }
 
-// publishAbsentSteps delivers retained lead_absent step alerts; such an alert
-// waits for the next lead by design, so it is always current (research F-11).
-func (s *Service) publishAbsentSteps(tx *storage.Tx, prefix []any, at time.Time, recipient func(project string) (string, bool, error)) error {
-	var retained []OperatorStep
+// absentSteps adds the retained lead_absent step alerts to the waiting alerts;
+// such an alert waits for the next lead by design, so it is always current
+// (research F-11).
+func (s *Service) absentSteps(tx *storage.Tx, prefix []any, at time.Time, recipient func(project string) (string, bool, error), items []waiting) ([]waiting, error) {
 	err := s.owned.In(tx).Scan(stepsFamily, prefix, func(_ []any, raw []byte) error {
 		var step OperatorStep
 		err := json.Unmarshal(raw, &step)
-		if step.Cause == core.RuleLeadAbsent && step.LeadMessage == nil {
-			retained = append(retained, step)
+		if err == nil && step.Cause == core.RuleLeadAbsent && step.LeadMessage == nil {
+			items = append(items, waiting{commitment: true, rule: step.Cause, at: step.CreatedAt, subject: step.Subject, send: func() error {
+				lead, live, err := recipient(step.Project)
+				if err != nil || !live {
+					return err
+				}
+				return s.deliverStep(tx, step.Project, step.ID, lead, core.AlertEvent{Rule: step.Cause, Project: step.Subject, Episode: step.Episode}, at)
+			}})
 		}
 		return err
 	})
-	for _, step := range retained {
-		lead, live := "", false
-		if err == nil {
-			lead, live, err = recipient(step.Project)
-		}
-		if err == nil && live {
-			err = s.deliverStep(tx, step.Project, step.ID, lead, at)
-		}
-	}
-	return err
+	return items, err
 }

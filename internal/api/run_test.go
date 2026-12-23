@@ -29,6 +29,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/governance"
 	"github.com/kentonium3/agent-bus/internal/install"
+	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 	"github.com/kentonium3/agent-bus/internal/storage/stoppedstore"
@@ -763,5 +764,50 @@ func TestRestartAppliesSettingsToNewDeadlinesOnly(t *testing.T) {
 	check("a join after the edit", join(second), 2, presented(300, 9, 200), after(200))
 	if session := mint(pending.Intent, first); session.LeaseDeadline != after(300) {
 		t.Errorf("minted lease deadline %s, want the new lease %s", session.LeaseDeadline, after(300))
+	}
+}
+
+// Risk (NFR-005, D109): a restart shortens or extends an away hold, dates the
+// catch-up transitions from the restart, floors an away row, or applies a
+// transition twice. Downtime here crosses the hold's end and the retirement of
+// one away session, and the lease of one stored-live session.
+func TestStartupAppliesAwayHoldAndRetirementBeforeTheFloor(t *testing.T) {
+	f := newWakeSelfFixture(t)
+	lapse := f.deadline()
+	f.clock.at = f.clock.at.Add(30 * time.Second)
+	const liveBearer = "example-live-at-restart"
+	live := f.mint(f.join(liveBearer, "example-wake-self-workspace"), liveBearer)
+	if err := f.h.app.Sweeper.Sweep(lapse); err != nil {
+		t.Fatal(err)
+	}
+	assertNoticeEpisodeSessionState(f.wiringFixture, f.session, "away")
+	held := lapse.Add(membership.AwayHold)
+	retired := contract.FormatTime(held.Add(120 * time.Second)) // the fixture's retirement window
+	f.clock.at = held.Add(time.Hour)
+	for range 2 { // a second restart replays nothing
+		if err := f.h.app.start(f.store, f.clock); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.store.View(func(tx *storage.Tx) error {
+			away, _, err := f.h.app.Membership.Session(tx, f.session)
+			if err != nil {
+				return err
+			}
+			if away.State != "retired" || away.RetireDeadline == nil || *away.RetireDeadline != retired ||
+				away.Retirement == nil || *away.Retirement != (core.SessionRetirement{Cause: "rule", At: retired}) {
+				t.Fatalf("away session after restart = %+v, retirement %+v; want rule retirement at %s", away, away.Retirement, retired)
+			}
+			floored, _, err := f.h.app.Membership.Session(tx, live)
+			if err == nil && (floored.State != "idle" || floored.LeaseDeadline != contract.FormatTime(f.clock.at.Add(60*time.Second))) {
+				t.Fatalf("stored-live session after restart = %+v; want the restart floor", floored)
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var record struct{ Revision uint64 }
+	if err := json.Unmarshal(f.record(), &record); err != nil || record.Revision != 4 {
+		t.Fatalf("away session revision = %d (%v), want 4: one write per transition", record.Revision, err)
 	}
 }

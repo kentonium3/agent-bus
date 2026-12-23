@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -121,31 +122,79 @@ func TestWakeSelfNeverRenews(t *testing.T) {
 		t.Fatal("a read after an authentication failure changed the session record")
 	}
 
-	// (c) Past the deadline the read is refused and still changes nothing.
+	// (c) The seat lapses on schedule: the sweep at the original deadline makes
+	// the session away by rule (D109).
 	f.clock.at = deadline
-	w := respond(f.h, request(http.MethodGet, "/v1/wake/self", "", wakeSelfBearer))
-	assertRefusal(t, w, "wake.self", contract.Refuse(contract.CodeSessionExpired).WithCommand("agent-bus session join"))
-	if !bytes.Equal(f.record(), before) {
-		t.Fatal("an expired read changed the session record")
-	}
-
-	// (d) The seat lapses on schedule: the sweep at the original deadline ends
-	// the lease by rule.
 	if err := f.h.app.Sweeper.Sweep(deadline); err != nil {
 		t.Fatal(err)
 	}
 	var lapsed struct {
 		storage.RecordMeta
-		State          string  `json:"state"`
-		RetireDeadline *string `json:"retire_deadline"`
+		State     string  `json:"state"`
+		AwaySince *string `json:"away_since"`
 	}
 	if err := json.Unmarshal(f.record(), &lapsed); err != nil {
 		t.Fatal(err)
 	}
-	// The wiring fixture's project expiry retires a gone session after 120 s.
-	if lapsed.State != "gone" || lapsed.RetireDeadline == nil ||
-		*lapsed.RetireDeadline != contract.FormatTime(deadline.Add(120*time.Second)) ||
+	if lapsed.State != "away" || lapsed.AwaySince == nil || *lapsed.AwaySince != contract.FormatTime(deadline) ||
 		lapsed.LastChange != (storage.Change{By: "rule", Name: core.RuleSessionLease}) {
 		t.Fatalf("polled seat did not lapse at its original deadline: %s", f.record())
+	}
+
+	// (d) wake.self is a genuine request: within the hold it returns the away
+	// session in place (IC-07), and later reads still never renew it.
+	f.clock.at = deadline.Add(time.Hour)
+	f.ok(respond(f.h, request(http.MethodGet, "/v1/wake/self", "", wakeSelfBearer)), http.StatusOK, nil)
+	returned := f.record()
+	if err := json.Unmarshal(returned, &lapsed); err != nil {
+		t.Fatal(err)
+	}
+	if lapsed.State != "idle" || lapsed.AwaySince != nil {
+		t.Fatalf("pure read did not return the away session: %s", returned)
+	}
+	f.clock.at = f.clock.at.Add(10 * time.Second)
+	f.ok(respond(f.h, request(http.MethodGet, "/v1/wake/self", "", wakeSelfBearer)), http.StatusOK, nil)
+	if !bytes.Equal(f.record(), returned) {
+		t.Fatal("a read after the return changed the session record")
+	}
+}
+
+// Risk: a continuity join that arrives just after the lease deadline, before
+// the sweep, is judged by the stored live state and refused forbidden(base),
+// and the lapse never commits (review r1). A live caller is still refused.
+func TestContinuityJoinAppliesDueLapseBeforeTheGate(t *testing.T) {
+	f := newWakeSelfFixture(t)
+	join := func(key string) *httptest.ResponseRecorder {
+		return f.post("session/join", wakeSelfBearer, key, map[string]any{
+			"conversation_ref": wakeSelfBearer, "project": wiringProject, "role": "worker",
+			"workspace_ref": "example-wake-self-workspace", "bearer_sha256": wiringHash("example-wake-self-next"),
+		})
+	}
+	assertRefusal(t, join("live-join"), "session.join", forbidden("base"))
+	assertNoticeEpisodeSessionState(f.wiringFixture, f.session, "idle")
+
+	lapse := f.deadline()
+	f.clock.at = lapse.Add(time.Second)
+	w := join("lapsed-join")
+	var reply struct {
+		Code string
+		Data struct{ Capability string }
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil || reply.Code == string(contract.CodeForbidden) {
+		t.Fatalf("continuity join after an unswept lapse was judged live: HTTP %d %s (%v)", w.Code, w.Body, err)
+	}
+	if err := f.store.View(func(tx *storage.Tx) error {
+		view, _, err := f.h.app.Membership.Session(tx, f.session)
+		// The lapse commits, then the away session's own join resumes it with
+		// the next incarnation (A-4).
+		if err == nil && view.State == "idle" && view.Incarnation != 2 {
+			t.Fatalf("the lapse did not commit: %+v", view)
+		}
+		if err == nil && view.State == "away" && (view.Away == nil || view.Away.Since != contract.FormatTime(lapse)) {
+			t.Fatalf("away detail = %+v, want since %s", view.Away, contract.FormatTime(lapse))
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
 	}
 }

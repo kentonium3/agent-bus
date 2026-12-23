@@ -40,14 +40,23 @@ func TestInstructionsPromptGolden(t *testing.T) {
 (end of instructions)`
 	const command = "agent-bus governance acknowledge --conversation " + conversation +
 		" --intent " + scopedIntent + " --digest " + digest
+	// Risk guarded (R-16 item 9, K-11): wake builds the acknowledgement command
+	// itself and drifts from the bus. The continuity wait prints the returned
+	// choice's command byte for byte; this one has an order wake never built.
+	const returned = "agent-bus governance acknowledge --digest " + digest + " --intent " + scopedIntent + " --conversation " + conversation
 	policy := object{"digest": digest, "policy": object{"project": "example",
 		"role": object{"role": "worker", "instructions": instructions}}}
+	choices := staleAcknowledgementFixture(scopedIntent)
+	choices[1]["command"] = returned
 	reply := continuityReply(t, contract.CodeOK,
-		joinFixture(scopedIntent, "awaiting_acknowledgement", scopeFixture, nil, policy, nil))
+		joinFixture(scopedIntent, "awaiting_acknowledgement", scopeFixture, choices, policy, nil))
 	var joined joinResult
 	must(t, json.Unmarshal(reply.Data, &joined))
+	// A waiting receipt saved before D97 can carry no choice: no command is printed.
+	bare := continuityReply(t, contract.CodeOK,
+		joinFixture(scopedIntent, "awaiting_acknowledgement", scopeFixture, nil, policy, nil))
 
-	for _, path := range []string{"enrollment", "continuity"} {
+	for _, path := range []string{"enrollment", "continuity", "continuity without a choice"} {
 		t.Run(path, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			var wire, log bytes.Buffer
@@ -74,9 +83,14 @@ func TestInstructionsPromptGolden(t *testing.T) {
 				if got := s.instructions(ctx, joined); got != nonce {
 					t.Fatal("enrollment did not return the fixture nonce")
 				}
+			} else if path != "continuity" {
+				if got := s.continuityWait(ctx, bare); got != contract.CodeAcknowledgementRequired ||
+					log.String() != "agent-bus: the project policy changed. Acknowledge it to resume attach.\n" {
+					t.Fatalf("continuity wait without a choice returned %q and wrote %q", got, log.String())
+				}
 			} else if got := s.continuityWait(ctx, reply); got != contract.CodeAcknowledgementRequired {
 				t.Fatalf("continuity wait returned %q", got)
-			} else if log.String() != "agent-bus: the project policy changed. Acknowledge it to resume attach.\n"+command+"\n" {
+			} else if log.String() != "agent-bus: the project policy changed. Acknowledge it to resume attach.\n"+returned+"\n" {
 				t.Errorf("unexpected continuity diagnostic: %q", log.String())
 			}
 

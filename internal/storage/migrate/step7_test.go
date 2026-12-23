@@ -203,7 +203,7 @@ func TestFormat7CarriesTheNotifiedDigest(t *testing.T) {
 	store, policies, members := servedStore(t, root)
 	must(t, store.View(func(tx *storage.Tx) error {
 		for _, id := range []string{republishedAck, nextStateAck} {
-			project, role, base, _, err := members.GovernanceScope(tx, id)
+			project, role, base, _, _, err := members.GovernanceScope(tx, id)
 			must(t, err)
 			view, _, err := policies.EffectivePolicy(tx, project, role, base, time.Now())
 			must(t, err)

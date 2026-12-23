@@ -19,6 +19,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -99,6 +100,43 @@ func TestToolSchemaBundles(t *testing.T) {
 	}
 }
 
+// A client with the new tool schema can receive an inspect reply from either
+// server during rollout. Both warning wordings must validate.
+func TestInspectToolAcceptsOldAndNewStaleReplies(t *testing.T) {
+	index := slices.IndexFunc(advertisedTools, func(tool toolDescriptor) bool { return tool.Name == "governance_inspect" })
+	if index < 0 {
+		t.Fatal("governance_inspect tool missing")
+	}
+	schema := compileStandaloneToolSchema(t, advertisedTools[index].OutputSchema)
+	const oldMessage = "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+	const newMessage = "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows."
+	for _, tc := range []struct {
+		name, message string
+		commands      bool
+	}{
+		{"old server", oldMessage, false},
+		{"new server", newMessage, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := map[string]any{"project": "example", "role": "worker", "scope": "project", "digest": digest,
+				"directives": []string{"Example."}, "grants": []string{}}
+			warning := map[string]any{"code": "acknowledgement_stale", "message": tc.message}
+			if tc.commands {
+				warning["command"] = "agent-bus governance inspect --conversation " + conversation
+				data["acknowledge_command"] = "agent-bus governance acknowledge --conversation " + conversation + " --scope project --digest " + digest
+			}
+			reply := map[string]any{"schema_version": 1, "operation": "governance.inspect", "status": "ok",
+				"code": "ok", "message": contract.Message(contract.CodeOK), "data": data, "scope": map[string]any{"project": "example", "session": sessionID},
+				"next_step": nil, "exclusions": []any{}, "warnings": []any{warning}}
+			raw, err := json.Marshal(reply)
+			must(t, err)
+			instance, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
+			must(t, err)
+			must(t, schema.Validate(instance))
+		})
+	}
+}
+
 func TestToolSchemaDefinitionsMatchContracts(t *testing.T) {
 	type sourceSchema struct {
 		path string
@@ -135,8 +173,8 @@ func TestToolSchemaDefinitionsMatchContracts(t *testing.T) {
 
 	common := sources[strings.TrimSuffix(commonToolRef, "#/$defs/")]
 	frozenDefs, _ := common.doc["$defs"].(map[string]any)
-	if len(frozenDefs) != 83 || len(commonToolDefinitions) != len(frozenDefs) {
-		t.Fatalf("common schema has %d embedded definitions and %d frozen definitions, want 83 each",
+	if len(frozenDefs) != 89 || len(commonToolDefinitions) != len(frozenDefs) {
+		t.Fatalf("common schema has %d embedded definitions and %d frozen definitions, want 89 each",
 			len(commonToolDefinitions), len(frozenDefs))
 	}
 	keys := make([]string, 0, len(frozenDefs)+len(toolSchemaDefinitions))
@@ -526,7 +564,8 @@ func TestReplyToBus(t *testing.T) {
 			{"changed answer", contract.CodeRetryKeyReused, false},
 		}},
 		{name: "failed output", id: decision, register: true, want: contract.CodeReplyTargetInvalid},
-		{name: "project event", id: deliveryID, command: "agent-bus message reply", want: contract.CodeReplyTargetInvalid},
+		{name: "project event", id: deliveryID, want: contract.CodeReplyTargetInvalid,
+			command: "agent-bus message reply --conversation " + conversation + " --reply-to '<message>' --body-file -"},
 		{name: "unregistered", id: decision, want: contract.CodeReplyTargetInvalid},
 		{name: "rebound", id: decision, register: true, written: true, rebind: true, want: contract.CodeReplyTargetInvalid},
 		{name: "expired binding", id: decision, register: true, written: true, expired: true, want: contract.CodeNotMember},
@@ -594,6 +633,10 @@ func TestReplyToBus(t *testing.T) {
 					must(t, err)
 					if bytes.Contains(raw, []byte(wantKey)) {
 						t.Fatal("the reply result exposed the retry key")
+					}
+					// Risk: a refusal that echoes the caller's id sends caller text to a shell.
+					if tc.want == contract.CodeReplyTargetInvalid && bytes.Contains(raw, []byte(tc.id)) {
+						t.Fatal("the refusal repeated the id that was passed in")
 					}
 				}
 
@@ -675,7 +718,7 @@ func readToolCall(t *testing.T, p mcpPeer, name string, args any) rpcMessage {
 	t.Helper()
 	ctx, cancel := testContext(t, t.Context())
 	defer cancel()
-	p.out = make(chan outputLine, 1)
+	p.out, p.calls = make(chan outputLine, 1), new(toolCalls)
 	line := toolCallJSON(t, 1, name, args)
 	p.read(ctx, strings.NewReader(line+"\n"), func(int) {})
 	return awaitEvent(t, ctx, p.out, "MCP tools/call reply").message

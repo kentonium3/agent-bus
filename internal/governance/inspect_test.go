@@ -22,8 +22,8 @@ const (
 	readBaseID    = "c-00000000000000000000000001"
 )
 
-func (fakeSessions) SessionScope(_ *storage.Tx, id string) (string, string, string, bool, error) {
-	return "example-project", "worker", readBaseID, id == readSessionID, nil
+func (fakeSessions) SessionScope(_ *storage.Tx, id string) (string, string, string, string, bool, error) {
+	return "example-project", "worker", readBaseID, "example-conversation", id == readSessionID, nil
 }
 
 func (fakeSessions) Standing(_ *storage.Tx, project string) ([]SessionStanding, error) {
@@ -52,6 +52,7 @@ func TestInspectAndStatusAreReadOnly(t *testing.T) {
 		{"governance.inspect", "", op.Principal{Kind: op.Session, SessionID: session}, contract.Scope{Project: project, Session: session}, map[string]any{
 			"project": project, "role": "worker", "scope": "project", "digest": compiled.RoleDigests[2].Digest,
 			"directives": []string{compiled.Roles[2].Instructions}, "grants": compiled.Roles[2].Grants,
+			"acknowledge_command": "agent-bus governance acknowledge --conversation example-conversation --scope project --digest " + compiled.RoleDigests[2].Digest,
 		}, ""},
 		{"governance.inspect", "project=" + project + "&role=worker", op.Principal{Kind: op.Operator}, contract.Scope{Project: project}, map[string]any{
 			"project": project, "role": "worker", "scope": "project", "digest": compiled.RoleDigests[2].Digest,
@@ -150,6 +151,7 @@ func TestInspectBase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	delete(sessionView.Data.(map[string]any), "acknowledge_command")
 	t.Run("project_scope", func(t *testing.T) {
 		got, err := read(operator, operatorQuery+readBaseID)
 		if err != nil || got.Code != contract.CodeOK || !reflect.DeepEqual(got.Scope, &contract.Scope{Project: project}) ||
