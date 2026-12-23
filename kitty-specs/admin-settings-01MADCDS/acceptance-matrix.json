@@ -116,13 +116,13 @@
     },
     {
       "criterion_id": "FR-012",
-      "description": "Verify FR-012 is satisfied",
+      "description": "No renewal shortens a deadline",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "TestRenewalKeepsLaterStoredDeadline (7 paths incl. restart floor); TestReplayedRefreshRenewsThroughThePipeline; TestReplayedJoinStopsRenewingAfterCredentialRotation.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-sonnet-5-6:reviewer-renata",
+      "verified_at": "2026-12-23T14:07:18.297348+00:00",
+      "notes": "Checked at f64b2c72 on Linux, 2026-12-23. Windows and macOS: GitHub CI."
     },
     {
       "criterion_id": "FR-014",
