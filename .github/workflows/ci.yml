@@ -525,11 +525,12 @@ jobs:
         working-directory: format2-source
         shell: bash
         run: go build -o "$RUNNER_TEMP/agent-bus-format2$EXE" ./cmd/agent-bus
+      # Stopgap for #320, as in slice 1: ret-protected's 72 h jump takes 5 to 6 min on Windows.
       - name: Vector gate, slice 5 (require zero harness gaps)
         shell: bash
         run: |
           set -o pipefail
-          go run ./internal/buildgate/vectorgate --logical-time --bin "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" --select all-ci --require-zero-gaps docs/design/slice-5-contracts | tee "$RUNNER_TEMP/vectorgate-slice5.txt"
+          go run ./internal/buildgate/vectorgate --logical-time --bin "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" --select all-ci --require-zero-gaps --vector-timeout 15m docs/design/slice-5-contracts | tee "$RUNNER_TEMP/vectorgate-slice5.txt"
       - name: Run restore, migration, compaction, and strict reopen rehearsals
         shell: bash
         run: |
