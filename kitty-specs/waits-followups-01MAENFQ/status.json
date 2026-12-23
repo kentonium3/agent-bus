@@ -1,7 +1,7 @@
 {
-  "event_count": 31,
-  "last_event_id": "01MAGP7MNY58KMAJTZ4BW8P004",
-  "materialized_at": "2026-12-23T05:33:23.224497+00:00",
+  "event_count": 33,
+  "last_event_id": "01MAGPBMV97Q5QYH8N9GF2A958",
+  "materialized_at": "2026-12-23T05:35:34.762007+00:00",
   "mission_number": "",
   "mission_slug": "waits-followups-01MAENFQ",
   "mission_type": "software-dev",
@@ -13,8 +13,8 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 1,
-    "in_review": 0,
+    "in_progress": 0,
+    "in_review": 1,
     "planned": 0
   },
   "work_packages": {
@@ -126,16 +126,17 @@
     "WP04": {
       "actor": "claude",
       "agent": "claude",
-      "agent_profile": "implementer-ivan",
+      "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 1,
       "implementer_of_record": "claude",
-      "lane": "in_progress",
-      "last_event_id": "01MAGP7MNY58KMAJTZ4BW8P004",
-      "last_transition_at": "2026-12-23T05:33:23.224497+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAGPBMV97Q5QYH8N9GF2A958",
+      "last_transition_at": "2026-12-23T05:35:34.762007+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Ready for review: Holder seat dropped (FR-013); limits 1, 2, 3 documented, limit 8 found not real (FR-015); FR-014 dropped under C-006 (needs a second lead session); WP03's two stale-warning steps updated to D107 so the merged tree validates. Hand-in: ~/agent-bus-work/da71c6be/i301/wp04-out.md"
+        "Ready for review: Holder seat dropped (FR-013); limits 1, 2, 3 documented, limit 8 found not real (FR-015); FR-014 dropped under C-006 (needs a second lead session); WP03's two stale-warning steps updated to D107 so the merged tree validates. Hand-in: ~/agent-bus-work/da71c6be/i301/wp04-out.md",
+        "Cycle 2: known-limit wording per Codex review"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
@@ -145,15 +146,15 @@
         "reviewer": "codex",
         "verdict": "changes_requested"
       },
-      "role": "implementer",
-      "shell_pid": 888649,
-      "shell_pid_created_at": "1798003997.12",
+      "role": "reviewer",
+      "shell_pid": 922366,
+      "shell_pid_created_at": "1798004131.09",
       "subtasks": {
-        "T020": "planned",
-        "T021": "planned",
-        "T022": "planned",
-        "T023": "planned",
-        "T024": "planned"
+        "T020": "done",
+        "T021": "done",
+        "T022": "done",
+        "T023": "done",
+        "T024": "done"
       }
     }
   }
