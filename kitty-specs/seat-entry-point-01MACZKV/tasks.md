@@ -8,6 +8,17 @@
 **Ownership**: frontmatter is exclusive and authoritative. No two WPs own the same file, including wildcard expansion; no WP owns `kitty-specs/`. Unlike the older mission model's exception, out-of-map edits require planner reallocation first. Source shared by several concerns has one owner; that owner prepares the concrete existing-pattern hook/call site, and later WPs implement in disjoint files. No placeholders, new generic framework or duplicate state owner.
 **Task tracking**: subtask rows are references, not checkboxes. Runtime evidence belongs in existing status/hand-in channels. Commands in prompts are implementation instructions, not actions taken by this authoring pass.
 
+## Scope cut to vertical slice 1 (added 2026-12-22)
+
+By lead ruling m-yoiwkxeln7liathg6ne8opn3ji (Kent's scope reset, 2026-12-22) and m-hyvm4zi38ahwpsn4q97898n8az, mission C is cut to **vertical slice 1: adding a seat with one command**. On the seat's machine the operator runs `agent-bus seat add --project P --role R`. It creates the clone, the conversation, the wake config and the approval, and prints one launch line. Running that line brings the seat up joined, able to receive work and wake. This replaces #225's nine manual steps.
+
+- **Kept:** WP01–WP05 and WP07 (approved); WP06 (seat add and launch print, the core); and WP12, thinned to the seat-add quickstart and user docs plus manual acceptance. The acceptance is a live run, with the lead, that adds one real Office4 seat. WP12 depends on WP06 only.
+- **Deferred to later slices** (canceled in the workflow with this note; their task text is kept for reuse by a later mission; nothing is deleted): WP08 autostart; WP09 seat_unready alerts and the status page; WP10 derived questions, list and wake relay; WP11 restart through mission B. Adoption of an existing conversation (FR-013, `--conversation`) and the provider channel boundary (FR-014) are deferred with them. Their requirements are listed under "Deferred to later slices" in spec.md. Acceptance does not require them.
+- **WP06 under the cut:** slice 1 records autostart false, with no `--no-autostart` flag and no Windows autostart message; the field stays for WP08. `--conversation` adoption, Quickstart 17 and the adoption half of T031 are deferred. T030's golden formatting for server question consumers is dropped; the launch-line formatter stays.
+- **Vectors:** entry-repo-unknown, entry-foreign-directory and entry-seated-mismatch (slice 4) and cl-launch-seat-workspace (slice 1) pass through WP06. entry-live-adoption is deferred with adoption.
+- **Gates:** mission C does not accept or consolidate until every gate passes CI-faithfully (zero product failures) on the integrated tree (ruling m-tr32q95hwhwlfwmb3asokenc0x).
+- **Review bar** (Kent, 2026-12-22, m-ywlkz1akmpvh03a56882yv79wt): fix a finding only if normal operation reaches it, or if it loses data, kills a live provider, or overwrites a conversation or credential. Everything else is a one-line known limit.
+
 ## Subtask Index
 
 | ID | Description | WP | Parallel |
@@ -155,6 +166,8 @@ T025 Enforce server launch pins and return complete seat views (WP05)
 
 ### WP06 — Retry-safe seat add, operator rendering and launch print
 
+**Slice-1 cut (2026-12-22)** by lead ruling m-yoiwkxeln7liathg6ne8opn3ji (Kent's scope reset, 2026-12-22) and m-hyvm4zi38ahwpsn4q97898n8az: autostart is recorded false, with no `--no-autostart` flag and no Windows message. `--conversation` adoption, Quickstart 17 and T031's adoption half are deferred. T030's golden question formatting is dropped. The section "Scope cut to vertical slice 1" above governs.
+
 **Goal**: Resolve prerequisites before checkpointing, checkpoint before effects, create requested seat before clone, verify and mark before rename, and render one exact profile-prefixed launch line. **Priority**: P1. **Independent test**: owning tests for quickstart rows 1, 2, 3, 15, 17, 25.
 **Prompt**: `tasks/WP06-seat-add.md`
 
@@ -185,6 +198,8 @@ T035 Consolidate terminal dispatch and consent journal evidence (WP07)
 
 ### WP08 — Autostart service kind and one-shot reconciliation
 
+**Deferred to a later slice (2026-12-22)** by lead ruling m-yoiwkxeln7liathg6ne8opn3ji (Kent's scope reset, 2026-12-22) and m-hyvm4zi38ahwpsn4q97898n8az; canceled in the workflow with that note. The text below is kept for reuse.
+
 **Goal**: Apply the AD-6 state/hold/dispatch/boot/process table through the shared start decision, rereading after pinned stop; never infer readiness or wait for it. **Priority**: P2. **Independent test**: owning tests for quickstart rows 13, 14.
 **Prompt**: `tasks/WP08-autostart.md`
 
@@ -202,6 +217,8 @@ T040 Prove native survival and hand in rollout instructions (WP08)
 
 ### WP09 — Server seat_unready alerts and status page
 
+**Deferred to a later slice (2026-12-22)** by lead ruling m-yoiwkxeln7liathg6ne8opn3ji (Kent's scope reset, 2026-12-22) and m-hyvm4zi38ahwpsn4q97898n8az; canceled in the workflow with that note. The text below is kept for reuse.
+
 **Goal**: Raise one seat_unready per (seat, launch, cause) only for a missed launch deadline or exhausted B absence; project status from the owner API. **Priority**: P2. **Independent test**: owning tests for quickstart rows 9.
 **Prompt**: `tasks/WP09-seat-alert-status.md`
 
@@ -215,6 +232,8 @@ T044 Ratchet non-seat alerts and consolidate reboot controls (WP09)
 **Directive 6**: Raise one seat_unready per (seat, launch, cause) only for a missed launch deadline or exhausted B absence; project status from the owner API.
 
 ### WP10 — Derived seat questions, operator commands, list and wake relay
+
+**Deferred to a later slice (2026-12-22)** by lead ruling m-yoiwkxeln7liathg6ne8opn3ji (Kent's scope reset, 2026-12-22) and m-hyvm4zi38ahwpsn4q97898n8az; canceled in the workflow with that note. The text below is kept for reuse.
 
 **Goal**: Derive one stable question per source condition and return exact profile-prefixed, machine/shell-labelled, launch-pinned commands; answers stay with existing authorized operations. **Priority**: P2. **Independent test**: owning tests for quickstart rows 8, 10, 11, 12.
 **Prompt**: `tasks/WP10-seat-questions-list.md`
@@ -232,6 +251,8 @@ T050 Consolidate authority, first-answer and launch-race checks (WP10)
 
 ### WP11 — Widen resumeSeat and restart exclusively through mission B
 
+**Deferred to a later slice (2026-12-22)** by lead ruling m-yoiwkxeln7liathg6ne8opn3ji (Kent's scope reset, 2026-12-22) and m-hyvm4zi38ahwpsn4q97898n8az; canceled in the workflow with that note. The text below is kept for reuse.
+
 **Goal**: Resumability within the 7-day window comes from mission B's entry point; removal, revocation or a session past the window selects a fresh conversation on the same seat, and no question is asked (no past-window resume approval exists (Kent's decision, relayed by the lead, 2026-12-21, m-8ofdavaz5zp03r2ieemhz1ed69): past the 7-day window the restart enrols fresh). **Priority**: P2. **Independent test**: owning tests for quickstart rows 20.
 **Prompt**: `tasks/WP11-restart-via-mission-b.md`
 
@@ -247,6 +268,8 @@ T054 Run identity and adopted-seat integration after B (WP11)
 ## Phase 4 — Boundary, docs, acceptance and rollout
 
 ### WP12 — Provider channel boundary, skill, docs and acceptance
+
+**Thinned for slice 1 (2026-12-22)** by lead ruling m-yoiwkxeln7liathg6ne8opn3ji (Kent's scope reset, 2026-12-22) and m-hyvm4zi38ahwpsn4q97898n8az. WP12 depends on WP06 only and covers the seat-add quickstart, the user docs, the size reconciliation, the automated-row results, the lean audit, and the live Office4 acceptance that adds one real seat (run with the lead). T055 (provider channel boundary, FR-014), T056 (skill question relay) and T060 (real Windows flow) are deferred; their text is kept in the WP12 prompt.
 
 **Goal**: Select the channel boundary from the provider recorded on the join and mechanically verify all acceptance mappings and size; agents interpret real prompts only. **Priority**: P2. **Independent test**: owning tests for quickstart rows 19, 21, 23.
 **Prompt**: `tasks/WP12-boundary-docs-acceptance.md`
@@ -344,6 +367,42 @@ WP09 from the requested shape is split into WP09 (alert/status) and WP10 (questi
   - `entry-format-six` is parked again, "Expected red until WP05". WP02's test reads the binding through public seat.status; WP05 serves the three members and turns the vector on.
   - The pin allowance also covers future-format fixture inputs (current+1) and the generation operands that follow from the extra step, with their dependent expectations. The reviewer checks each such edit.
   - `st-newer-format-3`'s note cites D110.
+- Drift from main (lead ruling, 2026-12-22, m-sxhfu5cx3g8tzvd11ifw2havjq). be47e16e already conflicts with main (59923114) in 17 files. When mission B lands on main, the orchestrator merges main into `feat/seat-entry-point` straight away, as one reviewed merge like 36c026a8. It also does one at any natural pause before then if main gets another big merge (the waits mission is next). It tells the lead each time.
+- WP04 reopened for round 5 (lead ruling, 2026-12-22, m-cdnmnexhm7cz8gz4jvxq240eui). Codex's read-only review of the lane-d → lane-e merge (6e350bfa) found defects in WP04's own code. Round 5 fixes:
+  - finding 1, WP04's side: refuse an implicit start when session history is unknown; WP05 serves the projection;
+  - findings 2, 4, 5, 6, 7, 8 and 9;
+  - finding 3: the ci.yml vector-index pin, with the slice-4 count derived from the index if that is a small change, otherwise 91.
+  Each high fix (1, 2, 4) gets a test that fails first, and 4 is proven on macOS CI. Fable 5.2 builds; Codex high plus reviewer-renata on Opus 5.5 review. One build and one review, with no sixth round without a ruling. D110 records it. WP05 cannot start until WP04 is approved again (spec-kitty dependencies_not_satisfied).
+- WP03 attach repo pointers (lead ruling, 2026-12-22, m-7y1bo30md1l92nf9l2kjeh1ksy). The join result's `role_policy` had no `repos`, and slice 4a freezes join-result shapes, so T014 could not render pointers. WP03 gets a one-time contract amendment, recorded in D110: `role_policy` gains optional `repos` (export-v2 item shape), and join serves it. That covers common.schema.json and its mirrors, pins, the embedded schema map, core.PolicyView, presentedPolicy in join.go, EffectivePolicy, and joinResult in supervisor.go. Repos stay out of the acknowledgement fields, with a test that a repos-only change leaves the acknowledgement digest unchanged. Also granted: the parkedIDs edit in active_ids_test.go and the slice-4a parked list (to turn on entry-attach-pointers), and the slice-4 contract-tests.md row for entry-policy-repos. WP03 leaves ci.yml unchanged; WP04 round 5's derived count covers it. The reviewer checks the amendment against this list.
+- WP03 and WP04 round-5 rulings (lead ruling, 2026-12-22, m-yqiipxlhdx20lrcjo37b47t4uf):
+  - WP03's builder reverted ci.yml with a file-level `git checkout`, with the intended outcome. Accepted; noted in the review record.
+  - WP03's join-serving assertion in `internal/membership/acknowledge_test.go` is kept as a granted out-of-list file and recorded in D110. It was written after the implementation, so it is not a red-first test.
+  - WP04 F1's hosted exemption is temporary. WP05's definition of done removes it, with a failing-first test.
+  - WP04 at +901 against 744 is recorded in D110 for WP12's lean audit. Clear duplication a reviewer finds is trimmed in round 5.
+  - F4: if an old-format macOS journal could stop or duplicate a live provider, that blocks WP04. One extra harmless resume or refusal is a known limit.
+- WP04 round 6, the last (lead ruling, 2026-12-22, m-bo2s4oqoeieattyi60b6lqgxkp). Both round-5 reviewers (Codex high and reviewer-renata on Opus) asked for changes. Round 6 scope:
+  1. F4 upgrade: compare boot ids only when the recorded one is in the current format. A failing-first test uses a substituted readBootID to feed an old-format id against a live provider and asserts no second start. A native macOS regression is added only if cheap.
+  2. The unknown-history refusal applies only to vacant, unheld seats.
+  3. The residual F2 replay gaps: dispatched but unsettled, and an unreadable proof.
+  4. Codex's epoch race between the reread and the reservation.
+  5. jq `ci != false`, and the boot-id refusal moved after checkStart.
+  F5's relay and the F9 unknown case are recorded as known test limits. The hosted exemption stays in WP05, stated explicitly in D110. Fable builds; Codex high plus renata review. If round 6 still finds a blocker (a second provider, or a lost or stopped live provider), stop and bring the lead the choices. Anything else becomes a known limitation, and WP04 is approved.
+- WP03 approval accepted (lead ruling, 2026-12-22, m-2m080dqva4x00ds7jy234uyu48). WP03's round 3 went past the two-round review cap without a ruling; it is accepted after the fact, and any further round needs a ruling first. WP12's lean audit is granted a new shared test file to hold the test bus fixture duplicated in internal/governance/publish_test.go and internal/wake/confirm_test.go.
+- WP04 round 7 (lead ruling, 2026-12-22, m-rmfn07trkg87jtos3naq4np1sl). The round-6 reviewers split: reviewer-renata (Opus 5.5) approved; Codex high found a blocker, where a vanished tmux socket reads `absent` and start's explicit stop ends a live lease. Choice (B): start sends the explicit stop only when the bound session is not live; otherwise it refuses with the seat-status command. plan.md is amended. The test must fail first (terminal seat, live lease, socket file gone, provider running: start must not end the lease). Fable builds; Codex high plus renata review only this change. If it passes with no blocker, WP04 is approved; otherwise stop and return to the lead. D110 records every round-6 known limit, including that "UUID" means length 36 with four dashes and that the server refuses pinned starts until WP05 T025 (which gets the epoch-only fence meaning).
+- WP04 round 7, fail safe (lead ruling, 2026-12-22, m-w0j6s0gvzpqstegtox7la5g0l0): with a bound session, an unknown session_state counts as live. Start sends no explicit stop and refuses with the seat-status command, so a lease is never ended on uncertainty. A ready seat with a lapsed lease also gets the refusal; the seat-status command reconciles through the guarded report and releases it. This is added to round 7's change and test, in the same review with both reviewers told. No further round. WP05 narrows the rule once session_state is served (in WP05's definition of done, with a test).
+- WP04 round 7, final shape (lead ruling, 2026-12-22, m-0tu18oufish3f7eoh9t8wz3bvm). `seat status` does not reconcile a ready seat (reconcileSeat returns early unless uncertain or starting), so the fail-safe refusal names the explicit `session stop --seat S --launch L --epoch E`, with the warning to check the terminal first: is the provider still running? The operator confirms the release; the bus never ends a lease on uncertainty. If the server itself moves a ready seat with a lapsed lease to uncertain, the refusal says seat status will reconcile it. The rule moves into decideStart (shared by manual start and autostart). Absence proven by a boot-id change is exempt, so a real reboot still releases at once. WP08 step 2 and Quickstart 14 are amended. Tests: autostart with a live session and the socket gone gets no stop; a reboot still releases. The refusal text is improved (K3). D110 records (f), the guard reading unknown until WP05, and Codex's round-6 reverse-reboot limit. Review: renata plus Codex on this round's diff. This ends WP04's rounds; anything left that isn't a lost-provider blocker becomes a known limit.
+- WP04 approved (lead ruling, 2026-12-22, m-sctk3mp9fdeabejfta9ahz7120, choice A). The round-7 reviewers split: reviewer-renata on Opus 5.5 approved; Codex high found a bind-before-stop race. The race is recorded as limit (h) in D110 (one authorized commit, ec8b0fb1, with no further review round). WP05 T025 carries three must-fixes that block its approval; mission C cannot merge with any open.
+- Main merge timing corrected (lead, 2026-12-22, m-nc6si35xagpqj3uw7gxfdmzemo): this supersedes m-sxhfu5cx3g8tzvd11ifw2havjq for this mission. Main is not merged into the mission or lane branches while lanes are open. After consolidate, main is merged into feat/seat-entry-point once, before the post-merge fix pass and the whole-diff review, and every gate is rerun on the merged tree.
+- WP05 grants (lead ruling, 2026-12-22, m-omoqqtjiyi7f2i8foj10b0x347). All seven are granted, and the commit lists every file touched outside WP05's owned files.
+  1. Update 36 legacy seat-status and menu expectations in 21 ci:true slice-4 vectors, plus fixture vectors/fixtures/seated.json step 7, for the new members. Use exact values where deterministic; ignore pointers only for conversation_ref and session_state. hosted.json is edited in place, with no reformat.
+  2. The vectors accept-stop-lost-reply-replacement (step 1), accept-resume-capacity-and-title (step 8), hc-switch-disabled (step 7) and start-attempt (step 11), and internal/api TestSeatLifecycleReopensAndFences: change each one's setup or mode (a never-joined conversation, or --resume) so it keeps its purpose. Expect state_conflict only where new-over-joined is itself the purpose. Each change is recorded in the commit message.
+  3. Three Go tests that assert the old seat shape: gates seat_entry_test.go, membership TestSeatRecordKeepsFormat3Reservation, and migrate step6_test.go TestFormat6ShapeAgreement.
+  4. A client-side usage check in internal/cli, so entry-configure turns on in WP05.
+  5. entry-live-adoption step 0's expectation becomes session_state idle.
+  6. A basis field in internal/governance/project.go's approvalRecord, replacing the SeatPolicies wrapper.
+  7. "session_state": nil in the hosted fixture at internal/cli/hosted_create_integration_test.go.
+- WP05 round-2 grants (lead ruling, 2026-12-22, m-9qv0yjhbm07ad2bhbon84c5j7i): the seed stops in internal/api/hosted_admission_test.go and internal/membership/hosted_closeout_integration_test.go name their bound session; internal/cli/hosted_resume_integration.go sends an explicit bound_session null; the slice-4 vector stops name bound_session. D110 records two known limits: a client-side-only fresh-start fence, and the 7-day D109 resume window default (agent-bus#296).
+- WP05 round 3 (lead ruling, 2026-12-22, m-quk8kwjh3sp7385002tmocdykn): one final round fixes all six Codex round-2 findings, each with a test that fails first: (1) the stop witness is accepted only for an attended reservation and its own launch id; (2) start recovery never terminates a provider on an unconfirmed stop; (3) the in-window fence compares the attempted conversation's identity from the original decision; (4) the remaining menu ignore pointers become exact values; (5) configure checks joined history conversation-wide; (6) resume admission refuses if any matching session is live. Reuse of a proof preimage by a same-UID client is a D110 known limit (same-UID trust boundary, 2026-12-03), not single-use consumption. Up to +60 lines over the 456 allowance are granted; record the measured figure for the WP12 lean audit. A further provider-kill or conversation-overwrite finding after round 3 goes back to the lead; anything else becomes a known limit or a follow-up.
 
 **Model routing from 2026-12-21** (Kent's decision, relayed by the lead, m-yn7by57a0y9h5c7q3cgo4xvegl):
 
@@ -417,6 +476,8 @@ WP01 supplies black-box vectors and schema coverage for all changed surfaces but
 Lead runs the real checks before the PR leaves draft. Native Linux/macOS/Windows suite evidence is required; cross-compiling does not count as native execution. Use scratch environments; do not add host scripts or units to this repository.
 
 ## Requirement mapping
+
+**Slice-1 cut (2026-12-22):** the table below is the original mapping. Under lead ruling m-yoiwkxeln7liathg6ne8opn3ji (Kent's scope reset, 2026-12-22) and m-hyvm4zi38ahwpsn4q97898n8az, the rows served only by WP08–WP11, plus FR-013 and FR-014, are deferred (spec.md, "Deferred to later slices"); the other rows stand.
 
 The following covers every FR-001..FR-014, NFR-001..NFR-003 and C-001..C-005, plus SC-001..SC-006. Contract-delta C-1..C-17 are deliberately distinct from spec constraint C-001..C-005; only spec IDs enter frontmatter.
 

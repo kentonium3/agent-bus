@@ -803,7 +803,13 @@
                   "hold_epoch": 0,
                   "reservation": null,
                   "bound_session": null,
-                  "readiness": null
+                  "readiness": null,
+                  "autostart": false,
+                  "role_approval": null,
+                  "operator_profile": null,
+                  "phase": "requested",
+                  "conversation_ref": null,
+                  "session_state": null
                 }
               },
               "next_step": null,
@@ -1454,7 +1460,13 @@
                     "process": "unknown"
                   },
                   "bound_session": null,
-                  "readiness": null
+                  "readiness": null,
+                  "autostart": false,
+                  "role_approval": null,
+                  "operator_profile": null,
+                  "phase": "launched",
+                  "conversation_ref": null,
+                  "session_state": null
                 }
               },
               "next_step": null,
@@ -1790,7 +1802,13 @@
                     "process": "unknown"
                   },
                   "bound_session": null,
-                  "readiness": null
+                  "readiness": null,
+                  "autostart": false,
+                  "role_approval": null,
+                  "operator_profile": null,
+                  "phase": "uncertain",
+                  "conversation_ref": null,
+                  "session_state": null
                 }
               },
               "next_step": null,
@@ -3315,7 +3333,13 @@
                     "process": "unknown"
                   },
                   "bound_session": null,
-                  "readiness": null
+                  "readiness": null,
+                  "autostart": false,
+                  "role_approval": null,
+                  "operator_profile": null,
+                  "phase": "launched",
+                  "conversation_ref": null,
+                  "session_state": null
                 }
               },
               "next_step": null,

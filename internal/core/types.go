@@ -85,6 +85,15 @@ type PolicyView struct {
 	Role        RoleEntry
 	Expiry      Expiry
 	RoleDigests map[string]string // Published digests keyed by role name.
+	Repos       []RepoPointer     // Project repo pointers; in no acknowledgement digest (AD-11).
+}
+
+// RepoPointer names one project repo and where its instructions live. It
+// carries paths only: no repo fact is copied into the policy.
+type RepoPointer struct {
+	Repo     string `json:"repo"`
+	AgentsMD string `json:"agents_md"`
+	Charter  string `json:"charter,omitempty"`
 }
 type RoleEntry struct {
 	Role          string   `json:"role"`
@@ -160,7 +169,8 @@ type AlertEvent struct {
 	Commitment       string  `json:"commitment,omitempty"`
 	Project          string  `json:"project,omitempty"`
 	OwnerUnreachable bool    `json:"owner_unreachable,omitempty"`
-	// Commitment rules only: who is told, the exact read command, and why abandoned (seat_unready also uses Cause).
+	// Commitment rules: who is told, the exact read command, and why abandoned.
+	// Cause is shared with seat_unready, where it is why the seat is not ready.
 	RecipientRole string `json:"recipient_role,omitempty"`
 	Command       string `json:"command,omitempty"`
 	Cause         string `json:"cause,omitempty"`

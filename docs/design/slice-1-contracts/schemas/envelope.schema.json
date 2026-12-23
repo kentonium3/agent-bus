@@ -360,25 +360,25 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
+          "data": {
+            "type": "null"
           },
           "message": {
             "const": "The caller does not hold the current lease on this delivery."
           },
-          "data": {
-            "type": "null"
-          },
           "next_step": {
-            "type": "object",
             "properties": {
-              "text": {
-                "const": "Claim again; reconcile any external effect before repeating it."
-              },
               "command": {
                 "type": "null"
+              },
+              "text": {
+                "const": "Claim again; reconcile any external effect before repeating it."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -396,14 +396,14 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "ok"
-          },
           "message": {
             "const": "The operation completed."
           },
           "next_step": {
             "type": "null"
+          },
+          "status": {
+            "const": "ok"
           }
         }
       }
@@ -421,14 +421,14 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "ok"
-          },
           "message": {
             "const": "Already in the requested state; nothing changed."
           },
           "next_step": {
             "type": "null"
+          },
+          "status": {
+            "const": "ok"
           }
         }
       }
@@ -446,19 +446,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The command line is not valid for this command."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "agent-bus <command> --help for a resolved command path; agent-bus --help when the command is unresolved."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -476,19 +476,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The request does not match its schema."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Correct the member named by data.pointer, then send again."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -506,19 +506,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The request exceeds the size limit."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Reduce the request below data.limit_bytes."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -536,19 +536,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The contract or record version is not supported here."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Update the older of client and server to the same release."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -566,19 +566,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The route does not accept this method."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Use a method listed in the Allow header."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -596,19 +596,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "This build does not support the requested option, platform or provider."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Choose a supported value from data.supported."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -626,19 +626,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "This change needs confirmation, and none could be asked for."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Review the preview with --dry-run, then re-run with --confirm."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -656,19 +656,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "Interrupted before any request was sent; nothing changed."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Run the command again."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -686,19 +686,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "No credential is provisioned for this bus."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Ask the operator to provision a credential, then run setup."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -716,19 +716,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The bus origin failed TLS, trust-root or name checks; no credential was sent."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Check the configured origin and trust root with the operator."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -746,19 +746,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The T3 pairing is missing or no longer valid."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Re-pair with T3."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -776,19 +776,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The credential is not valid for this bus."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Ask the operator for a current credential."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -806,19 +806,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The session's lease has ended."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Join again."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -836,19 +836,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The credential does not allow this action on this resource."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Ask the operator or lead for the capability in data.capability."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -866,19 +866,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The session is not a member of this conversation."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Run next_step.command when one is given; otherwise stop and report it to the project lead."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -896,19 +896,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "No bus root exists at the path examined."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Check --root against scope.root_sha256, the SHA-256 of the path given; initialise a new root with setup."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -926,19 +926,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The named object does not exist in the scope examined."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "List the scope with the matching read command and check the id."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -956,19 +956,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The object's current state does not allow this change."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Read the current state, decide, and send a new request."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -986,19 +986,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "This retry key was already used for a different request."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Send the new request with a new retry key."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -1016,19 +1016,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "Another operation holds this resource."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Retry after retry_after_seconds."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -1046,19 +1046,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "A recipient is not known in this conversation."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "List the conversation's members and correct the recipient."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -1076,19 +1076,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "No session currently holds the addressed role."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Address the lead, or wait for the role to be assigned."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -1106,19 +1106,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The reply refers to a request that is unknown, closed or not addressed to the caller."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Read the conversation and reply to an open request."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -1136,19 +1136,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The approval does not match the current plan."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Plan again and ask for a fresh approval."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -1166,19 +1166,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The current instructions must be acknowledged before this operation."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -1195,54 +1195,54 @@
         ]
       },
       "then": {
-        "properties": {
-          "status": {
-            "const": "refused"
-          },
-          "message": {
-            "const": "A required program is missing or below its minimum version."
-          }
-        },
         "oneOf": [
           {
             "properties": {
+              "data": {
+                "required": [
+                  "program",
+                  "minimum"
+                ],
+                "type": "object"
+              },
               "next_step": {
-                "type": "object",
                 "properties": {
                   "text": {
                     "const": "Install data.program at version data.minimum or later."
                   }
-                }
-              },
-              "data": {
-                "type": "object",
-                "required": [
-                  "program",
-                  "minimum"
-                ]
+                },
+                "type": "object"
               }
             }
           },
           {
             "properties": {
+              "data": {
+                "type": "null"
+              },
               "next_step": {
-                "type": "object",
                 "properties": {
-                  "text": {
-                    "const": "Set the hosted model for the seat provider."
-                  },
                   "command": {
                     "pattern": "^agent-bus hosted pair --model (claude_code|codex)=<model>$",
                     "type": "string"
+                  },
+                  "text": {
+                    "const": "Set the hosted model for the seat provider."
                   }
-                }
-              },
-              "data": {
-                "type": "null"
+                },
+                "type": "object"
               }
             }
           }
-        ]
+        ],
+        "properties": {
+          "message": {
+            "const": "A required program is missing or below its minimum version."
+          },
+          "status": {
+            "const": "refused"
+          }
+        }
       }
     },
     {
@@ -1258,26 +1258,26 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
+          "data": {
+            "type": "null"
           },
           "message": {
             "const": "The feature is turned off by configuration."
           },
-          "data": {
-            "type": "null"
-          },
           "next_step": {
-            "type": "object",
             "properties": {
+              "command": {
+                "minLength": 1,
+                "type": "string"
+              },
               "text": {
                 "const": "Enable it with the command in `next_step.command`, if the operator agrees."
-              },
-              "command": {
-                "type": "string",
-                "minLength": 1
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -1295,19 +1295,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "A path is not safe to use: ownership, permissions, link or location."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Repair or move data.path, then re-run."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -1325,19 +1325,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "A stored record failed validation at its own version."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Stop writing; inspect, then restore the record from backup."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -1355,19 +1355,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "Stored records are at another version."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Run the migration for data.from_version."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -1384,46 +1384,46 @@
         ]
       },
       "then": {
-        "properties": {
-          "status": {
-            "const": "refused"
-          },
-          "message": {
-            "const": "A decision is needed before this can go ahead; no session or launch was created."
-          }
-        },
         "oneOf": [
           {
             "properties": {
               "next_step": {
-                "type": "object",
                 "properties": {
                   "text": {
                     "const": "Re-run with one of the commands in data.choices."
                   }
-                }
+                },
+                "type": "object"
               }
             }
           },
           {
             "properties": {
-              "next_step": {
-                "type": "object",
-                "properties": {
-                  "text": {
-                    "pattern": "^Create or select a T3 project for /.*[.]$"
-                  },
-                  "command": {
-                    "type": "null"
-                  }
-                }
-              },
               "data": {
                 "type": "null"
+              },
+              "next_step": {
+                "properties": {
+                  "command": {
+                    "type": "null"
+                  },
+                  "text": {
+                    "pattern": "^Create or select a T3 project for /.*[.]$"
+                  }
+                },
+                "type": "object"
               }
             }
           }
-        ]
+        ],
+        "properties": {
+          "message": {
+            "const": "A decision is needed before this can go ahead; no session or launch was created."
+          },
+          "status": {
+            "const": "refused"
+          }
+        }
       }
     },
     {
@@ -1439,19 +1439,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "uncertain"
-          },
           "message": {
             "const": "The request was sent and its outcome is not known."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Re-run the same command with --attempt <attempt>."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "uncertain"
           }
         }
       }
@@ -1469,19 +1469,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "uncertain"
-          },
           "message": {
             "const": "The bus could not be reached; nothing was checked."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Check the bus is running at the configured origin, then retry."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "uncertain"
           }
         }
       }
@@ -1499,19 +1499,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "uncertain"
-          },
           "message": {
             "const": "The bus's reply was not a valid envelope."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Check that client and server are the same release; report if they are."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "uncertain"
           }
         }
       }
@@ -1529,19 +1529,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The bus answered a read with a redirect, which the client never follows."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Check the configured origin."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -1559,19 +1559,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The reply exceeds the client's read limit."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Narrow the read with --limit."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -1589,19 +1589,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "uncertain"
-          },
           "message": {
             "const": "A check this result depends on could not run."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Run the inspect command in next_step.command, then retry."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "uncertain"
           }
         }
       }
@@ -1619,19 +1619,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "uncertain"
-          },
           "message": {
             "const": "An internal fault interrupted the operation; its outcome is unverified."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Inspect state before retrying any write; report with the operation."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "uncertain"
           }
         }
       }
@@ -1648,28 +1648,17 @@
         ]
       },
       "then": {
-        "properties": {
-          "status": {
-            "const": "ok"
-          },
-          "message": {
-            "const": "Applied and verified; it takes effect after a restart."
-          },
-          "next_step": {
-            "type": "object"
-          }
-        },
         "oneOf": [
           {
             "properties": {
               "next_step": {
                 "properties": {
+                  "command": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
                   "text": {
                     "const": "Run the restart command in next_step.command."
-                  },
-                  "command": {
-                    "type": "string",
-                    "minLength": 1
                   }
                 }
               }
@@ -1677,33 +1666,33 @@
           },
           {
             "properties": {
-              "next_step": {
-                "properties": {
-                  "text": {
-                    "const": "Run the restart command in data.restart.command."
-                  },
-                  "command": {
-                    "type": "null"
-                  }
-                }
-              },
               "data": {
-                "type": "object",
-                "required": [
-                  "restart"
-                ],
                 "properties": {
                   "restart": {
-                    "type": "object",
+                    "properties": {
+                      "command": {
+                        "minLength": 301,
+                        "type": "string"
+                      }
+                    },
                     "required": [
                       "command"
                     ],
-                    "properties": {
-                      "command": {
-                        "type": "string",
-                        "minLength": 301
-                      }
-                    }
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "restart"
+                ],
+                "type": "object"
+              },
+              "next_step": {
+                "properties": {
+                  "command": {
+                    "type": "null"
+                  },
+                  "text": {
+                    "const": "Run the restart command in data.restart.command."
                   }
                 }
               }
@@ -1711,54 +1700,65 @@
           },
           {
             "properties": {
-              "operation": {
-                "const": "install.apply"
-              },
-              "next_step": {
-                "properties": {
-                  "text": {
-                    "const": "Run the restart commands in data.restart.units."
-                  },
-                  "command": {
-                    "type": "null"
-                  }
-                }
-              },
               "data": {
-                "type": "object",
-                "required": [
-                  "restart"
-                ],
                 "properties": {
                   "restart": {
-                    "type": "object",
-                    "required": [
-                      "units"
-                    ],
                     "properties": {
                       "units": {
-                        "type": "array",
-                        "minItems": 2,
                         "items": {
-                          "type": "object",
+                          "properties": {
+                            "command": {
+                              "minLength": 1,
+                              "type": "string"
+                            }
+                          },
                           "required": [
                             "command"
                           ],
-                          "properties": {
-                            "command": {
-                              "type": "string",
-                              "minLength": 1
-                            }
-                          }
-                        }
+                          "type": "object"
+                        },
+                        "minItems": 2,
+                        "type": "array"
                       }
-                    }
+                    },
+                    "required": [
+                      "units"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "restart"
+                ],
+                "type": "object"
+              },
+              "next_step": {
+                "properties": {
+                  "command": {
+                    "type": "null"
+                  },
+                  "text": {
+                    "const": "Run the restart commands in data.restart.units."
                   }
                 }
+              },
+              "operation": {
+                "const": "install.apply"
               }
             }
           }
-        ]
+        ],
+        "properties": {
+          "message": {
+            "const": "Applied and verified; it takes effect after a restart."
+          },
+          "next_step": {
+            "type": "object"
+          },
+          "status": {
+            "const": "ok"
+          }
+        }
       }
     },
     {
@@ -1774,19 +1774,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "This plan needs operator approval."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Ask the operator to approve the plan digest in data.plan."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -1804,19 +1804,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The target is older than the current release or its rollback floor."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Choose a release at or above data.floor."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -1834,19 +1834,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "There is no previous release to roll back to."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "none needed; the current release stays active."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -1864,19 +1864,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The previous release is incomplete and cannot be restored."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Update to a complete release instead of rolling back."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -1894,19 +1894,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "A path in the install root tree or credential store lacks owner-only protection."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Repair ownership and owner-only permissions of data.path, then re-run."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -1924,19 +1924,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The release package failed verification."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Fetch the release again from its source; do not bypass verification."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -1954,19 +1954,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The release's digest does not match the operator's pin."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Check the pin with the release's publisher out of band; do not bypass it."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -1984,19 +1984,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The staged release failed verification; the current release is untouched."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Report it; the incomplete release is kept aside for inspection."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -2014,19 +2014,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The new release could not be written while staging; the current release is untouched."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Fix the cause in data.reason, then update again."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -2044,19 +2044,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "uncertain"
-          },
           "message": {
             "const": "Part of the update was applied and the operation stopped."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Re-run the identical command; it resumes the operation in data.operation_id."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "uncertain"
           }
         }
       }
@@ -2074,19 +2074,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The new release failed its check; the state before the update was restored and verified."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Report it; the failed release is kept aside for inspection."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -2104,19 +2104,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "uncertain"
-          },
           "message": {
             "const": "A rollback ran but did not finish or could not be verified."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Inspect the active release. If data.reason is interrupted or store_busy, re-run the identical command to finish the rollback. If it is snapshot_unusable, repair the snapshot, then re-run. If it is store_written, apply a forward fix."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "uncertain"
           }
         }
       }
@@ -2134,19 +2134,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The user's service manager could not be reached; nothing was registered or stopped."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Fix the cause in data.reason (on Linux, a user session or linger), then run the command again."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -2163,61 +2163,61 @@
         ]
       },
       "then": {
-        "properties": {
-          "status": {
-            "const": "uncertain"
-          },
-          "message": {
-            "const": "The service manager accepted the request, but the controller's state was not confirmed."
-          }
-        },
         "oneOf": [
           {
             "properties": {
               "next_step": {
-                "type": "object",
                 "properties": {
                   "text": {
                     "const": "Read data.observed and the log in data.log, then run the command again."
                   }
-                }
+                },
+                "type": "object"
               }
             }
           },
           {
             "properties": {
+              "data": {
+                "properties": {
+                  "command": {
+                    "minLength": 301,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "command"
+                ],
+                "type": "object"
+              },
+              "next_step": {
+                "properties": {
+                  "command": {
+                    "type": "null"
+                  },
+                  "text": {
+                    "const": "Read data.observed and the log in data.log, then run the recovery command in data.command."
+                  }
+                },
+                "type": "object"
+              },
               "operation": {
                 "enum": [
                   "install.apply",
                   "install.rollback"
                 ]
-              },
-              "next_step": {
-                "type": "object",
-                "properties": {
-                  "text": {
-                    "const": "Read data.observed and the log in data.log, then run the recovery command in data.command."
-                  },
-                  "command": {
-                    "type": "null"
-                  }
-                }
-              },
-              "data": {
-                "type": "object",
-                "required": [
-                  "command"
-                ],
-                "properties": {
-                  "command": {
-                    "type": "string",
-                    "minLength": 301
-                  }
-                }
               }
             }
           }
-        ]
+        ],
+        "properties": {
+          "message": {
+            "const": "The service manager accepted the request, but the controller's state was not confirmed."
+          },
+          "status": {
+            "const": "uncertain"
+          }
+        }
       }
     },
     {
@@ -2233,19 +2233,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "A controller for this bus root runs outside install's service unit; nothing was stopped or started."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Stop that controller where it was started, then run the command again."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -2263,19 +2263,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "uncertain"
-          },
           "message": {
             "const": "The release source could not be checked."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Check the source is reachable, then run the check again."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "uncertain"
           }
         }
       }
@@ -2293,19 +2293,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "No workspace is recorded for this seat, and the current directory is never used."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Re-run with --workspace naming the seat's workspace directory."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -2323,19 +2323,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The seat's workspace is not an existing directory."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Restore the directory at data.path, or re-run with --workspace naming the seat's workspace."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -2353,19 +2353,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The acknowledgement for this conversation is not finished on this machine."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Run the command if one is given. Otherwise wait. attach continues by itself."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -2394,24 +2394,24 @@
         ]
       },
       "then": {
-        "required": [
-          "code"
-        ],
         "properties": {
           "code": {
             "const": "busy"
           }
-        }
+        },
+        "required": [
+          "code"
+        ]
       }
     },
     {
       "if": {
         "properties": {
           "data": {
-            "type": "object",
             "required": [
               "fresh_conversation"
-            ]
+            ],
+            "type": "object"
           }
         },
         "required": [
@@ -2419,24 +2419,24 @@
         ]
       },
       "then": {
-        "required": [
-          "code"
-        ],
         "properties": {
           "code": {
             "const": "not_member"
           },
           "data": {
-            "required": [
-              "reason"
-            ],
             "properties": {
               "reason": {
                 "const": "session_retired"
               }
-            }
+            },
+            "required": [
+              "reason"
+            ]
           }
-        }
+        },
+        "required": [
+          "code"
+        ]
       }
     },
     {
@@ -2452,19 +2452,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The given workspace differs from the recorded seat workspace."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Run from the seat workspace, or drop --workspace."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -2482,19 +2482,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The target directory already exists."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Pass --workspace to use that directory, or remove it and rerun."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -2512,19 +2512,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The project lists no repos and no --workspace was given, or --repo names an unlisted repo."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Publish the repo, select a listed repo with --repo, or use --workspace instead."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -2542,19 +2542,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "This conversation still has a live provider."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Close the provider and rerun the start command once the session is away."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -2572,19 +2572,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The bus settings file is not valid."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Correct each entry in data.failures, then run next_step.command."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -2602,19 +2602,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The bus settings file does not exist."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Run next_step.command."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -2632,19 +2632,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "The request carries members that only the bus administrator sets."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Remove each member in data.members, then send again; run next_step.command when one is given."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }
@@ -2662,19 +2662,19 @@
       },
       "then": {
         "properties": {
-          "status": {
-            "const": "refused"
-          },
           "message": {
             "const": "A role can own a commitment only while it allows one holder and has at most one."
           },
           "next_step": {
-            "type": "object",
             "properties": {
               "text": {
                 "const": "Ask the bus administrator to allow one holder for the role, or wait until the role has one holder, as data shows; run next_step.command when one is given."
               }
-            }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
           }
         }
       }

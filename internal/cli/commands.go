@@ -82,9 +82,13 @@ func define(operation, method string, bearer bearerKind, status int, keyed bool,
 			o.member = ""
 		case "conversation":
 			o.member = ""
-			if operation == "session.join" {
+			if operation == "session.join" || operation == "seat.configure" {
 				o.member = "conversation_ref"
 			}
+		case "launch": // The optional launch pins (C-4).
+			o.member = "launch_id"
+		case "epoch":
+			o.member = "hold_epoch"
 		case "capability":
 			if operation == "identity.register" {
 				o.member = "capabilities_declared"
@@ -151,7 +155,7 @@ var classes = map[string]string{
 		"install.configure install.plan install.apply install.register install.remove install.repair install.status install.verify install.rollback " +
 		"identity.issue identity.revoke identity.list",
 	operator: "controller.status launch.print governance.plan governance.publish governance.convert project.configure program.configure " +
-		"seat.configure seat.pause seat.report seat.status seat.start session.stop commitment.pause commitment.resume",
+		"seat.add seat.configure seat.pause seat.report seat.status seat.start session.stop commitment.pause commitment.resume",
 	everyday: "attach status.line enroll.advance identity.register identity.renew governance.acknowledge governance.inspect governance.status " +
 		"session.join session.refresh session.leave session.status session.remove session.offer session.cancel " +
 		"message.send message.reply message.read message.ack message.plan message.delivery message.reconcile " +

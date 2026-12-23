@@ -16,6 +16,7 @@ const (
 func Handlers() cli.Handlers {
 	return cli.Handlers{
 		"launch.print":             launchPrint,
+		"seat.add":                 seatAdd,
 		"controller.start":         controllerStart,
 		"controller.stop":          controllerStop,
 		"controller.settings.init": settingsInit,

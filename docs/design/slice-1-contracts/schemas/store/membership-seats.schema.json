@@ -235,7 +235,10 @@
     "hold_epoch",
     "reservation",
     "bound_session",
-    "conversation_ref"
+    "conversation_ref",
+    "autostart",
+    "role_approval",
+    "operator_profile"
   ],
   "additionalProperties": false,
   "allOf": [

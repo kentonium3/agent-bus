@@ -1015,7 +1015,13 @@
                     "observed_at": "2000-01-01T00:00:00.000Z",
                     "received_at": "2000-01-01T00:00:00.000Z",
                     "fresh": true
-                  }
+                  },
+                  "autostart": false,
+                  "role_approval": null,
+                  "operator_profile": null,
+                  "phase": "enrolled",
+                  "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                  "session_state": "idle"
                 }
               },
               "next_step": null,
@@ -1033,6 +1039,7 @@
               "/data/seat/readiness/received_at"
             ],
             "vars": {
+              "/data/seat/conversation_ref": "launch.1.conv",
               "/data/seat/workspace": "workspace.dir",
               "/data/seat/reservation/launch_id": "launch.1",
               "/data/seat/reservation/conversation_ref": "launch.1.conv",
@@ -1498,7 +1505,13 @@
                     "observed_at": "2000-01-01T00:00:00.000Z",
                     "received_at": "2000-01-01T00:00:00.000Z",
                     "fresh": false
-                  }
+                  },
+                  "autostart": false,
+                  "role_approval": null,
+                  "operator_profile": null,
+                  "phase": "paused",
+                  "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                  "session_state": "away"
                 }
               },
               "next_step": null,
@@ -1516,6 +1529,7 @@
               "/data/seat/readiness/received_at"
             ],
             "vars": {
+              "/data/seat/conversation_ref": "launch.1.conv",
               "/data/seat/workspace": "workspace.dir",
               "/data/seat/reservation/launch_id": "launch.1",
               "/data/seat/reservation/conversation_ref": "launch.1.conv",
@@ -1606,7 +1620,13 @@
                     "observed_at": "2000-01-01T00:00:00.000Z",
                     "received_at": "2000-01-01T00:00:00.000Z",
                     "fresh": false
-                  }
+                  },
+                  "autostart": false,
+                  "role_approval": null,
+                  "operator_profile": null,
+                  "phase": "uncertain",
+                  "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                  "session_state": "gone"
                 }
               },
               "next_step": null,
@@ -1624,6 +1644,7 @@
               "/data/seat/readiness/received_at"
             ],
             "vars": {
+              "/data/seat/conversation_ref": "launch.1.conv",
               "/data/seat/workspace": "workspace.dir",
               "/data/seat/reservation/launch_id": "launch.1",
               "/data/seat/reservation/conversation_ref": "launch.1.conv",

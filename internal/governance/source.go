@@ -13,12 +13,13 @@ import (
 // policyExport is a project's team rules. It holds no timer, limit or
 // capacity: those are admin settings (D112).
 type policyExport struct {
-	Version    int               `json:"schema_version"`
-	Source     ExportSource      `json:"source"`
-	Project    string            `json:"project"`
-	Roles      []PolicyRole      `json:"roles"`
-	Exceptions []policyException `json:"exceptions,omitzero"`
-	Programs   []exportProgram   `json:"programs,omitzero"`
+	Version    int                `json:"schema_version"`
+	Source     ExportSource       `json:"source"`
+	Project    string             `json:"project"`
+	Roles      []PolicyRole       `json:"roles"`
+	Exceptions []policyException  `json:"exceptions,omitzero"`
+	Programs   []exportProgram    `json:"programs,omitzero"`
+	Repos      []core.RepoPointer `json:"repos,omitzero"`
 }
 
 // PolicyRole is a role as the team rules state it. Digests and stored
@@ -78,7 +79,15 @@ func (SpecKittyExport) Compile(raw json.RawMessage) (Compiled, error) {
 			return Compiled{}, invalid(fmt.Sprintf("/export/exceptions/%d/valid_until", i), "format")
 		}
 	}
+	listed := make(map[string]bool, len(policy.Repos))
+	for i, pointer := range policy.Repos {
+		if listed[pointer.Repo] {
+			return Compiled{}, invalid(fmt.Sprintf("/export/repos/%d/repo", i), "format")
+		}
+		listed[pointer.Repo] = true
+	}
 	slices.SortFunc(policy.Roles, func(a, b PolicyRole) int { return strings.Compare(a.Role, b.Role) })
+	slices.SortFunc(policy.Repos, func(a, b core.RepoPointer) int { return strings.Compare(a.Repo, b.Repo) })
 	projectDigest, roleDigests, err := policyDigests(policy)
 	if err != nil {
 		return Compiled{}, err

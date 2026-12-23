@@ -540,6 +540,9 @@
         },
         "expiry": {
           "$ref": "urn:agent-bus:contract:common:1#/$defs/expiry"
+        },
+        "repos": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/repos"
         }
       },
       "required": [
@@ -1611,6 +1614,17 @@
             "retired"
           ]
         },
+        "session_retirement": {
+          "description": "The retirement of the session whose state is served, to operator readers. Null or absent when it is not retired. A rule retirement past the resume window starts fresh; a deliberate one, or a retired session with none, leaves the seat.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/session_retirement"
+            }
+          ]
+        },
         "conversation_ref": {
           "oneOf": [
             {
@@ -2044,11 +2058,11 @@
                 "qualified_role_required",
                 "unknown",
                 "session_retired",
-                "terminal_required",
                 "deadline_too_far",
                 "renewal_limit",
                 "client_directory",
-                "unfinished_join"
+                "unfinished_join",
+                "terminal_required"
               ]
             },
             "fresh_conversation": {

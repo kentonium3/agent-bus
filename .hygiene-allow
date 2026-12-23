@@ -6,3 +6,6 @@ kitty-specs/slice-4d-hosted-transport-01M8YJG8/spec.md credential_path
 # it, and 88ad8946 renamed the constant. The range scan still reads those
 # two commits.
 internal/install/controller_service_test.go api_token
+# WP02 commit 19067ef9 named the all-zero fixture "c-00000000000000000000000001" seatCredential;
+# af21c579 renamed it. The format cannot pin a value or commit (lead ruling m-gryhgedxulqhtu88luwjs3dvk6).
+internal/storage/migrate/step6_test.go api_token

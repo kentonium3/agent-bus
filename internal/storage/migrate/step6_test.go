@@ -266,11 +266,16 @@ func TestFormat6MigrateReopenRestore(t *testing.T) {
 				}
 			}
 		}
-		// The public seat.status operation still serves the binding. WP05 adds
-		// the three members to that response and asserts them there.
+		// The public seat.status operation still serves the binding, and reports
+		// the three format-6 members at their migrated defaults.
 		status := seatStatus(t, root, boundSeat)
 		if status["bound_session"] != assignee || status["state"] != "ready" || status["workspace"] != seatWorkspace || status["backend"] != "terminal" {
 			t.Errorf("seat.status = %v", status)
+		}
+		for member, value := range format6SeatDefaults {
+			if got, present := status[member]; !present || !reflect.DeepEqual(got, value) {
+				t.Errorf("seat.status %s = %v (present: %t), want %v", member, got, present, value)
+			}
 		}
 		// Rerunning is a no-op, and the format-5 reader no longer opens the store.
 		upgraded := read(t, storePath)
@@ -353,12 +358,8 @@ func TestFormat6ShapeAgreement(t *testing.T) {
 	for _, tc := range []struct {
 		name, family, fields string
 		format5, format6     bool
-		// legacy marks a seat without the three members: the stored seat
-		// schema's root, and so the live reader, still reads it; strict
-		// format-6 reopen does not.
-		legacy bool
 	}{
-		{name: "format-5 seat", family: "membership/seats", fields: seat + `"backend":"terminal","workspace":"/srv/example"`, format5: true, legacy: true},
+		{name: "format-5 seat", family: "membership/seats", fields: seat + `"backend":"terminal","workspace":"/srv/example"`, format5: true},
 		{name: "defaults", family: "membership/seats", fields: seat + `"backend":"terminal","workspace":"/srv/example",` + defaults, format5: false, format6: true},
 		{name: "attended", family: "membership/seats", fields: seat + `"backend":"attended","workspace":"C:\\work\\example",` + defaults, format5: false, format6: true},
 		{name: "terminal with a Windows workspace", family: "membership/seats", fields: seat + `"backend":"terminal","workspace":"C:\\work\\example",` + defaults, format5: false, format6: false},
@@ -369,7 +370,7 @@ func TestFormat6ShapeAgreement(t *testing.T) {
 		{name: "approval without a time", family: "membership/seats", fields: seat + `"backend":"hosted","workspace":null,"autostart":false,"role_approval":{"by":"` + seatLauncher +
 			`"},"operator_profile":null`, format5: false, format6: false},
 		{name: "null autostart", family: "membership/seats", fields: seat + `"backend":"terminal","workspace":null,"autostart":null,"role_approval":null,"operator_profile":null`, format5: false, format6: false},
-		{name: "no operator_profile", family: "membership/seats", fields: seat + `"backend":"terminal","workspace":null,"autostart":false,"role_approval":null`, legacy: true},
+		{name: "no operator_profile", family: "membership/seats", fields: seat + `"backend":"terminal","workspace":null,"autostart":false,"role_approval":null`},
 
 		{name: "scoped grant", family: "governance/approvals", fields: grant + `"approved_by":"` + seatLauncher + `","project":"example","role":"worker"`, format5: true, format6: true},
 		{name: "seat grant", family: "governance/approvals", fields: grant + `"approved_by":"` + seatLauncher + `","project":"example","role":"worker",` + basis, format5: false, format6: true},
@@ -395,9 +396,9 @@ func TestFormat6ShapeAgreement(t *testing.T) {
 			t.Fatalf("no live %s family", tc.family)
 		}
 		for name, shape := range shapes {
-			want := tc.format6 || tc.legacy && name == "live"
-			if _, refused := contract.Decode(raw, shape); (refused == nil) != want {
-				t.Errorf("%s, %s format-6 shape: refusal = %v, want valid = %t", tc.name, name, refused, want)
+			// The live shape has no exception: it requires what format 6 requires.
+			if _, refused := contract.Decode(raw, shape); (refused == nil) != tc.format6 {
+				t.Errorf("%s, %s format-6 shape: refusal = %v, want valid = %t", tc.name, name, refused, tc.format6)
 			}
 		}
 		if _, refused := contract.Decode(raw, frozenShape(t, 5, tc.family)); (refused == nil) != tc.format5 {

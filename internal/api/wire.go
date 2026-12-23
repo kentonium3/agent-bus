@@ -148,14 +148,14 @@ func wire(store *storage.Store, membershipOwner *storage.Owned, clock platform.C
 		}
 		statusService.Beat(beat)
 	}
-	return &components{
+	return wireSeatEntry(&components{
 		Governance: governanceService, Identity: identityService, Membership: memberService, Hosted: cfg.Hosted,
 		Messaging: messageService, Manager: managerService, Status: statusService, Logger: logger,
 		Authenticator: identityService.Issuer(), SessionGate: memberService, Notifier: notifier, Sweeper: sweeper,
 		Ops: slices.Concat(identityService.Ops(), governanceService.Ops(), memberService.Ops(),
 			messageService.Ops(), rosterService.Ops(), managerService.Ops(), statusService.Ops(),
 			[]op.Op{statusService.StatusOp(), statusService.SnapshotOp()}),
-	}
+	})
 }
 
 type (

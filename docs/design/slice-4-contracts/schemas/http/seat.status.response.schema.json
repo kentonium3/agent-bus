@@ -181,6 +181,9 @@
         "session_state": {
           "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_view/properties/session_state"
         },
+        "session_retirement": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_view/properties/session_retirement"
+        },
         "conversation_ref": {
           "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_view/properties/conversation_ref"
         },

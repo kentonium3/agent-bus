@@ -733,6 +733,7 @@ entry-foreign-directory
 entry-format-six
 entry-list
 entry-live-adoption
+entry-live-new
 entry-mode
 entry-pins
 entry-policy-repos

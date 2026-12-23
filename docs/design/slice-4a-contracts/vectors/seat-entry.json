@@ -12,7 +12,7 @@
         "D110",
         "C-9"
       ],
-      "ci": false,
+      "ci": true,
       "setup": "",
       "steps": [
         {
@@ -30,7 +30,7 @@
           }
         }
       ],
-      "note": "Run each named case through the public surface in an isolated fixture. WP03 owns the candidate check. Expected red until WP03."
+      "note": "Run each named case through the public surface in an isolated fixture. WP03 owns the candidate check."
     },
     {
       "id": "entry-wake-questions",

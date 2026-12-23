@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
@@ -19,12 +20,55 @@ var (
 	seatTimeShape = contract.PatternedString(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$`)
 	seatPath      = &contract.Shape{Kind: contract.String, HasMaxLen: true, MaxLen: 4096,
 		Pattern: contract.PatternedString(`^/[^\r\n\x{2028}\x{2029}]*$`).Pattern}
+	// The attended backend takes a native path; a server-launched seat a POSIX one.
+	seatNativePath = &contract.Shape{Kind: contract.String, HasMaxLen: true, MaxLen: 4096,
+		Pattern: contract.PatternedString(`^(/|[A-Za-z]:[\\/]|\\\\[^\\/\r\n\x{2028}\x{2029}]+[\\/])[^\r\n\x{2028}\x{2029}]*$`).Pattern}
 	seatQuery = object(contract.Member{Name: "seat", Shape: slugShape}, contract.Member{Name: "menu", Shape: strEnum("true")},
 		contract.Member{Name: "project", Shape: &contract.Shape{Kind: contract.String, HasMaxLen: true, MaxLen: 256}},
 		contract.Member{Name: "role", Shape: &contract.Shape{Kind: contract.String, HasMaxLen: true, MaxLen: 256}})
 )
 
 var configureHostedReport func(*Service, *op.Op)
+
+// Later seat packages add their operations and fill their status members from
+// their own files (WP10: seat.questions, the question count and reach).
+var (
+	seatEntryOps        func(*Service) []op.Op
+	seatEntryProjection func(*Service, *op.Call, seatRecord, *seatEntry)
+)
+
+// seatConfigureShape is the closed seat.configure request (C-2). Only a
+// terminal seat autostarts, and only an attended seat has a non-POSIX workspace.
+var seatConfigureShape = func() *contract.Shape {
+	shape := versioned(seatMember, contract.RequiredMember("project", slugShape), contract.RequiredMember("role", slugShape),
+		contract.RequiredMember("machine", slugShape), contract.RequiredMember("backend", strEnum("terminal", "hosted", "attended")), contract.RequiredMember("provider", strEnum("claude_code", "codex")),
+		contract.Member{Name: "workspace", Shape: seatNativePath}, contract.Member{Name: "remove", Shape: boolShape},
+		contract.Member{Name: "autostart", Shape: boolShape}, contract.Member{Name: "role_approval", Shape: boolShape},
+		contract.Member{Name: "operator_profile", Shape: nullable(object(contract.RequiredMember("config_home", seatNativePath), contract.RequiredMember("state_home", seatNativePath)))},
+		contract.Member{Name: "conversation_ref", Shape: nullable(contract.PatternedString(`^[A-Za-z0-9._:-]{1,128}$`))})
+	shape.Check = func(o *contract.Object) *contract.Refusal {
+		backend, _ := o.Get("backend")
+		if autostart, _ := o.Get("autostart"); autostart == true && backend != "terminal" {
+			return invalidSeatField("/autostart", "not_allowed")
+		}
+		if path, _ := o.Get("workspace"); backend != "attended" && path != nil && !seatPath.Pattern.MatchString(path.(string)) {
+			return invalidSeatField("/workspace", "format")
+		}
+		return nil
+	}
+	return shape
+}()
+
+// given records that a request named a member, so null differs from omitted.
+type given[T any] struct {
+	Set   bool
+	Value T
+}
+
+func (g *given[T]) UnmarshalJSON(raw []byte) error {
+	g.Set = true
+	return json.Unmarshal(raw, &g.Value)
+}
 
 func (s *Service) seatOps() []op.Op {
 	post := func(name string, shape *contract.Shape, handle func(*op.Call) (contract.Result, error)) op.Op {
@@ -41,14 +85,16 @@ func (s *Service) seatOps() []op.Op {
 	stop.Replay = s.replaySeatResult
 	start := post("seat.start", seatStartShape, s.startSeat)
 	start.Scope, start.Replay = seatStartScope, s.replaySeatResult
-	return []op.Op{
-		post("seat.configure", versioned(seatMember, contract.RequiredMember("project", slugShape), contract.RequiredMember("role", slugShape),
-			contract.RequiredMember("machine", slugShape), contract.RequiredMember("backend", strEnum("terminal", "hosted")), contract.RequiredMember("provider", strEnum("claude_code", "codex")),
-			contract.Member{Name: "workspace", Shape: seatPath}, contract.Member{Name: "remove", Shape: boolShape}), s.configureSeat),
+	ops := []op.Op{
+		post("seat.configure", seatConfigureShape, s.configureSeat),
 		post("seat.pause", versioned(seatMember, contract.Member{Name: "release", Shape: boolShape}), s.pauseSeat),
 		report, renew, stop, start,
 		{Name: "seat.status", Method: "GET", Bearers: op.Operator | op.Session, OK: 200, PureRead: true, Shape: seatQuery, Handle: s.seatStatus},
 	}
+	if seatEntryOps != nil {
+		ops = append(ops, seatEntryOps(s)...)
+	}
+	return ops
 }
 
 type seatConfiguration struct {
@@ -89,6 +135,108 @@ type seatView struct {
 	Launch    *seatLaunchView     `json:"reservation"`
 	Bound     *string             `json:"bound_session"`
 	Readiness *core.ReadinessView `json:"readiness"`
+	// Set by status, the menu and an entry configure. A launch result keeps
+	// the earlier response and leaves it nil.
+	*seatEntry
+}
+
+// seatEntry is the seat entry members of a seat view (C-2). Phase and the
+// session members are derived on each read; nothing stores them.
+type seatEntry struct {
+	Autostart       bool                    `json:"autostart"`
+	RoleApproval    *seatApproval           `json:"role_approval"`
+	OperatorProfile *operatorProfile        `json:"operator_profile"`
+	Conversation    *string                 `json:"conversation_ref"`
+	Phase           string                  `json:"phase"`
+	Session         *string                 `json:"session_state"`
+	Retirement      *core.SessionRetirement `json:"session_retirement,omitempty"`
+	Questions       any                     `json:"questions,omitempty"`
+	Reach           any                     `json:"reach,omitempty"`
+}
+
+var seatPhases = map[string]string{"vacant": "requested", "starting": "launched", "ready": "enrolled"}
+
+func (s *Service) seatEntryView(c *op.Call, r seatRecord) (seatView, error) {
+	v := s.seatView(c, r)
+	v.seatEntry = &seatEntry{Autostart: r.Autostart, RoleApproval: r.RoleApproval, OperatorProfile: r.OperatorProfile,
+		Conversation: r.ConversationRef, Phase: cmp.Or(seatPhases[r.State], r.State)}
+	session, found, err := s.seatSession(c.Tx, r)
+	if err != nil {
+		return v, err
+	}
+	if found {
+		// The state a reader sees is the effective one (D109); nothing is written.
+		if _, err := s.effective(c.Tx, &session, c.Now); err != nil {
+			return v, err
+		}
+		v.Session = new(session.State)
+		// The retirement cause is the operator's to read: it decides a fresh start.
+		if c.Principal.Kind == op.Operator {
+			v.Retirement = session.Retirement
+		}
+	}
+	if seatEntryProjection != nil {
+		seatEntryProjection(s, c, r, v.seatEntry)
+	}
+	return v, nil
+}
+
+// seatSession is the session whose history the seat carries: the newest one
+// that holds the seat's recorded conversation in its project and role, bound
+// here or, for an adopted conversation, not seated anywhere. That is what the
+// seat discloses and adopts.
+func (s *Service) seatSession(tx *storage.Tx, r seatRecord) (sessionRecord, bool, error) {
+	if r.ConversationRef == nil {
+		return sessionRecord{}, false, nil
+	}
+	sessions, err := s.sessions(tx, func(session sessionRecord) bool {
+		return session.ConversationRef == *r.ConversationRef && session.Project == r.Project && session.Role == r.Role &&
+			(session.Seat == nil || *session.Seat == r.ID)
+	})
+	if err != nil || len(sessions) == 0 {
+		return sessionRecord{}, false, err
+	}
+	return slices.MaxFunc(sessions, func(a, b sessionRecord) int { return cmp.Compare(a.CreatedAt, b.CreatedAt) }), true, nil
+}
+
+// conversationJoined answers admission, which asks anywhere: a conversation
+// that has joined in any project, role or seat has joined, and it is live
+// while any of those sessions is, whichever is newest.
+func (s *Service) conversationJoined(c *op.Call, r seatRecord) (joined, live bool, err error) {
+	if r.ConversationRef == nil {
+		return false, false, nil
+	}
+	sessions, err := s.sessions(c.Tx, func(session sessionRecord) bool { return session.ConversationRef == *r.ConversationRef })
+	// Live is judged by effective state (D109): a lapsed lease is away, not
+	// live, even before the lease rule has recorded it. Nothing is written.
+	for i := 0; err == nil && !live && i < len(sessions); i++ {
+		_, err = s.effective(c.Tx, &sessions[i], c.Now)
+		live = sessions[i].live()
+	}
+	return len(sessions) != 0, live, err
+}
+
+// conversationUnowned refuses a conversation that another seat owns: one a
+// non-retired seat records, or one an outstanding reservation holds (C-3).
+func (s *Service) conversationUnowned(tx *storage.Tx, seat, conversation string) error {
+	return s.scanSeats(tx, func(other seatRecord) error {
+		if other.ID != seat && other.State != "retired" && (other.ConversationRef != nil && *other.ConversationRef == conversation ||
+			other.Reservation != nil && other.Reservation.Conversation == conversation) {
+			return contract.Refuse(contract.CodeStateConflict).WithData(map[string]string{"seat": other.ID})
+		}
+		return nil
+	})
+}
+
+// SeatApproval answers governance's seat grant check: the seat's standing
+// role approval and its outstanding, unbound launch. A resume launch is asked
+// for only after its session's resume window is checked.
+func (s *Service) SeatApproval(tx *storage.Tx, seat string) (by, at, launch, conversation string, scope core.IntentScope, err error) {
+	r, err := s.seat(tx, seat)
+	if err != nil || r.RoleApproval == nil || r.Reservation == nil || r.BoundSession != nil {
+		return
+	}
+	return r.RoleApproval.By, r.RoleApproval.At, r.Reservation.ID, r.Reservation.Conversation, core.IntentScope{Project: r.Project, Role: r.Role}, nil
 }
 
 func (s *Service) seat(tx *storage.Tx, id string) (seatRecord, error) {
@@ -126,8 +274,12 @@ func (s *Service) seatResult(c *op.Call, r seatRecord, code contract.Code) (cont
 func (s *Service) configureSeat(c *op.Call) (contract.Result, error) {
 	var body struct {
 		seatConfiguration
-		Seat   string
-		Remove bool
+		Seat            string
+		Remove          bool
+		Autostart       *bool
+		RoleApproval    *bool                   `json:"role_approval"`
+		OperatorProfile given[*operatorProfile] `json:"operator_profile"`
+		Conversation    given[*string]          `json:"conversation_ref"`
 	}
 	if err := json.Unmarshal(c.Body, &body); err != nil {
 		return contract.Result{}, err
@@ -136,7 +288,7 @@ func (s *Service) configureSeat(c *op.Call) (contract.Result, error) {
 	if err != nil {
 		return contract.Result{}, err
 	}
-	_, exists, err := s.deps.Policies.Role(c.Tx, body.Project, body.Role)
+	role, exists, err := s.deps.Policies.Role(c.Tx, body.Project, body.Role)
 	if err != nil {
 		return contract.Result{}, err
 	}
@@ -146,29 +298,78 @@ func (s *Service) configureSeat(c *op.Call) (contract.Result, error) {
 	if body.Provider != "claude_code" && !(body.Backend == "hosted" && body.Provider == "codex") {
 		return contract.Result{}, contract.Refuse(contract.CodeUnsupported).WithData(map[string]any{"supported": []string{"claude_code"}})
 	}
-	if r.ID == "" {
-		r = seatRecord{RecordMeta: storage.RecordMeta{ID: body.Seat}, seatConfiguration: body.seatConfiguration, State: "vacant"}
-	} else {
-		config := r.seatConfiguration
-		config.Workspace = body.Workspace
-		match := config == body.seatConfiguration && (body.Workspace == nil || r.Workspace == nil || *r.Workspace == *body.Workspace)
-		switch {
-		case !match || body.Remove && r.State != "vacant":
-			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
-		case body.Remove:
-			r.State = "retired"
-		case body.Workspace == nil || r.Workspace != nil:
-			return s.seatResult(c, r, contract.CodeUnchanged)
-		case r.State != "vacant":
-			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
-		default:
-			r.Workspace = body.Workspace
+	// Machine, backend and provider are fixed. Omitted members keep their values.
+	next := r
+	switch {
+	case r.ID == "":
+		next = seatRecord{RecordMeta: storage.RecordMeta{ID: body.Seat}, seatConfiguration: body.seatConfiguration, State: "vacant"}
+	case r.Machine != body.Machine || r.Backend != body.Backend || r.Provider != body.Provider ||
+		r.Workspace != nil && body.Workspace != nil && *r.Workspace != *body.Workspace:
+		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+	default:
+		if r.Project != body.Project || r.Role != body.Role {
+			next.RoleApproval = nil // an approval is for one project and role
+		}
+		next.seatConfiguration = body.seatConfiguration
+		if body.Workspace == nil {
+			next.Workspace = r.Workspace
 		}
 	}
-	if err := s.saveSeat(c.Tx, r); err != nil {
+	if body.Autostart != nil {
+		next.Autostart = *body.Autostart
+	}
+	if body.OperatorProfile.Set {
+		next.OperatorProfile = body.OperatorProfile.Value
+	}
+	if body.Conversation.Set {
+		next.ConversationRef = body.Conversation.Value
+	}
+	// The request carries a flag. The author and time are the authenticated
+	// operator credential and the server clock, never supplied.
+	switch {
+	case body.RoleApproval == nil:
+	case !*body.RoleApproval || !role.NeedsApproval:
+		next.RoleApproval = nil
+	case next.RoleApproval == nil:
+		next.RoleApproval = &seatApproval{By: c.Principal.CredentialID, At: contract.FormatTime(c.Now)}
+	}
+	entry := body.Autostart != nil || body.RoleApproval != nil || body.OperatorProfile.Set || body.Conversation.Set
+	switch {
+	case body.Remove && (r.State != "vacant" || r.Project != body.Project || r.Role != body.Role):
+		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+	case body.Remove:
+		next = r
+		next.State = "retired"
+	case r.ID != "" && reflect.DeepEqual(r, next):
+		return s.configureResult(c, r, contract.CodeUnchanged, entry)
+	case r.State != "vacant" && r.ID != "":
+		// Only a vacant seat changes. A bound conversation is never replaced.
+		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+	case next.ConversationRef != nil && (r.ConversationRef == nil || *r.ConversationRef != *next.ConversationRef):
+		if err := s.conversationUnowned(c.Tx, next.ID, *next.ConversationRef); err != nil {
+			return contract.Result{}, err
+		}
+		// A conversation that has joined anywhere is taken only by attended
+		// adoption, in the project and role it joined in.
+		joined, _, err := s.conversationJoined(c, next)
+		if _, eligible, scoped := s.seatSession(c.Tx, next); err != nil || scoped != nil || joined && !(eligible && next.Backend == "attended") {
+			return contract.Result{}, cmp.Or(err, scoped, error(contract.Refuse(contract.CodeStateConflict)))
+		}
+	}
+	if err := s.saveSeat(c.Tx, next); err != nil {
 		return contract.Result{}, err
 	}
-	return s.seatResult(c, r, contract.CodeOK)
+	return s.configureResult(c, next, contract.CodeOK, entry)
+}
+
+// configureResult serves the entry members to a request that names one. A
+// request without them keeps the earlier response.
+func (s *Service) configureResult(c *op.Call, r seatRecord, code contract.Code, entry bool) (contract.Result, error) {
+	if !entry {
+		return s.seatResult(c, r, code)
+	}
+	view, err := s.seatEntryView(c, r)
+	return contract.Result{Code: code, Data: map[string]any{"seat": view}}, err
 }
 
 func (s *Service) pauseSeat(c *op.Call) (contract.Result, error) {
@@ -231,7 +432,10 @@ func (s *Service) seatStatus(c *op.Call) (contract.Result, error) {
 			return contract.Result{}, seatForbidden("roster")
 		}
 	}
-	view := s.seatView(c, r)
+	view, err := s.seatEntryView(c, r)
+	if err != nil {
+		return contract.Result{}, err
+	}
 	data := map[string]any{"seat": view}
 	if r.Backend == "hosted" && r.Reservation != nil {
 		launch := *view.Launch
@@ -276,7 +480,11 @@ func (s *Service) seatMenu(c *op.Call) (contract.Result, error) {
 	choices := make([]map[string]any, 0, len(seats))
 	for _, seat := range seats {
 		if !valid || seat.Project == project && seat.Role == role {
-			choices = append(choices, map[string]any{"number": len(choices) + 1, "seat": s.seatView(c, seat)})
+			view, err := s.seatEntryView(c, seat)
+			if err != nil {
+				return contract.Result{}, err
+			}
+			choices = append(choices, map[string]any{"number": len(choices) + 1, "seat": view})
 		}
 	}
 	return contract.Result{Code: contract.CodeOK, Data: map[string]any{"fallback": !valid, "choices": choices}}, nil

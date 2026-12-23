@@ -78,6 +78,7 @@ type Deps struct {
 	Notifier         Notifier
 	// Settings is the admin settings value loaded at start. Nil gives the built-ins.
 	Settings *adminsettings.Settings
+	Seats    Seats
 }
 
 type Service struct {
@@ -137,3 +138,4 @@ func (s *Service) SetBases(bases Bases)                         { s.deps.Bases =
 func (s *Service) SetAcknowledgements(acks Acknowledgements)    { s.deps.Acknowledgements = acks }
 func (s *Service) SetProgramStanding(standing ProgramStanding)  { s.deps.ProgramStanding = standing }
 func (s *Service) SetNotifier(notifier Notifier)                { s.deps.Notifier = notifier }
+func (s *Service) SetSeats(seats Seats)                         { s.deps.Seats = seats }

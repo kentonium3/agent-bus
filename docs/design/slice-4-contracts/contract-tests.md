@@ -649,7 +649,7 @@ records whether the redeemed new-mode seat bound after one controller restart.
 | `entry-pins` | Fence stop and resume against a newer launch. | WP04 |
 | `entry-provision` | Publish a verified local Git checkout and recover it. | WP06 |
 | `entry-profile` | Render the launch line for the recorded profile. | WP06 |
-| `entry-policy-repos` | Publish pointers without changing acknowledgements. | WP03 |
+| `entry-policy-repos` | Publish pointers without changing acknowledgements. | WP03 (active in CI) |
 | `entry-questions` | Return stable questions and exact commands. | WP10 |
 | `entry-credential` | Recover the operator command with an own-seat read. | WP10 |
 | `entry-list` | List phases, counts and reachable processes. | WP10 |
@@ -659,6 +659,7 @@ records whether the redeemed new-mode seat bound after one controller restart.
 | `entry-repo-unknown` | Refuse an unpublished repo before recording a seat. | WP06 |
 | `entry-foreign-directory` | Refuse an existing unmarked checkout. | WP06 |
 | `entry-live-adoption` | Refuse a live adopted identity. | WP04 |
+| `entry-live-new` | Refuse a new start while the seat's conversation is live. | WP06 |
 | `entry-attended-preflight` | Reject JSON and noninteractive starts before reservation. | WP04 |
 | `entry-question-access` | Only the operator and bound session can read the seat. | WP10 |
 | `entry-question-busy` | Questions respect the same authenticated lockout as status. | WP10 |

@@ -197,10 +197,23 @@
       },
       "then": {
         "required": [
-          "pid",
-          "process_start",
           "boot_id"
-        ]
+        ],
+        "if": {
+          "properties": {
+            "target": {
+              "required": [
+                "backend"
+              ]
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "pid",
+            "process_start"
+          ]
+        }
       }
     }
   ]

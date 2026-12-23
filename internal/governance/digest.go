@@ -19,9 +19,13 @@ func policyDigests(policy policyExport) (string, []RoleDigest, error) {
 		}
 		roles = append(roles, RoleDigest{Role: role.Role, Digest: digest})
 	}
-	// The project digest binds the operator's approval of every role.
+	// The project digest binds the operator's approval of every role and of the
+	// repo list (AD-11). The repo list enters no acknowledgement digest.
 	delete(fields, "role")
 	fields["roles"] = policy.Roles
+	if len(policy.Repos) != 0 {
+		fields["repos"] = policy.Repos
+	}
 	digest, err := digestOf(fields)
 	return digest, roles, err
 }
