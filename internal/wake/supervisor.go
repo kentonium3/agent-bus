@@ -40,6 +40,9 @@ type supervisor struct {
 	hinted         map[string]bool
 	dispatch       ProviderDispatch
 	fallbackLogged bool
+	// terminalStep, when set, takes the place of the catalogue next step in the
+	// terminal report: the replay command of an expired acknowledgement wait (D113).
+	terminalStep string
 
 	wakesForPrinted bool
 
@@ -58,11 +61,15 @@ type joinResult struct {
 		Scope     *cli.JoinScope
 	}
 	Choices []struct {
+		Number   int
+		Label    string
 		Command  *string
 		Approver string
 	}
-	Session *sessionView
-	Policy  *struct {
+	// FullRoles is absent from an older server and outside a menu: read as empty.
+	FullRoles []struct{ Message, Command, Approver string } `json:"full_roles"`
+	Session   *sessionView
+	Policy    *struct {
 		Digest string
 		Policy struct {
 			Project string
@@ -83,10 +90,10 @@ type sessionView struct {
 	adopted, currentChallenge bool
 }
 
-func (s *supervisor) run(ctx context.Context) contract.Code {
+func (s *supervisor) run(ctx context.Context) terminal {
 	state, err := s.local.ReadConversation(s.conversation)
 	if err != nil {
-		return codeOf(cli.Reply{}, err)
+		return terminal{code: codeOf(cli.Reply{}, err)}
 	}
 	var reply cli.Reply
 	var session sessionView
@@ -100,7 +107,7 @@ func (s *supervisor) run(ctx context.Context) contract.Code {
 	} else {
 		liveCtx, err = s.client.BindSession(ctx, s.conversation, state.Session)
 		if err != nil {
-			return codeOf(cli.Reply{}, err)
+			return terminal{code: codeOf(cli.Reply{}, err)}
 		}
 		reply = s.retry(liveCtx, s.cachedHeartbeat(), func(ctx context.Context) (cli.Reply, error) {
 			return s.client.AttachRecover(ctx, s.conversation)
@@ -113,19 +120,19 @@ func (s *supervisor) run(ctx context.Context) contract.Code {
 			if s.launch != "" && reply.Operation == "session.join" && json.Unmarshal(reply.Data, &prior) == nil &&
 				prior.Intent.LaunchID != "" && (prior.Intent.State == "awaiting_approval" || prior.Intent.State == "awaiting_acknowledgement") {
 				if prior.Intent.LaunchID != s.launch {
-					return contract.CodeStateConflict
+					return terminal{code: contract.CodeStateConflict}
 				}
 				recoveryCtx = cli.WithLaunch(liveCtx, s.launch)
 			}
-			var code contract.Code
-			reply, code = s.resumeContinuity(ctx, recoveryCtx, state.Session, reply)
-			if code != "" || ctx.Err() != nil {
-				return code
+			var end terminal
+			reply, end = s.resumeContinuity(ctx, recoveryCtx, state.Session, reply)
+			if end.code != "" || ctx.Err() != nil {
+				return end
 			}
 			useCurrentChallenge = reply.Operation == "session.join" && reply.Code == contract.CodeOK
 			liveCtx, err = s.client.BindSession(ctx, s.conversation, state.Session)
 			if err != nil {
-				return codeOf(cli.Reply{}, err)
+				return terminal{code: codeOf(cli.Reply{}, err)}
 			}
 		}
 		if reply.Code == "" || reply.Code == contract.CodeOK {
@@ -141,20 +148,23 @@ func (s *supervisor) run(ctx context.Context) contract.Code {
 			rejoin := func(ctx context.Context) (cli.Reply, error) {
 				return s.client.AttachRejoin(ctx, s.conversation)
 			}
-			reply = s.retry(joinCtx, s.cachedHeartbeat(), rejoin)
-			if s.reconnectHint(reply) {
+			next := s.retry(joinCtx, s.cachedHeartbeat(), rejoin)
+			if s.reconnectHint(next) {
 				joinCtx = cli.WithSeatedReconnect(liveCtx)
-				reply = s.retry(joinCtx, s.cachedHeartbeat(), rejoin)
+				next = s.retry(joinCtx, s.cachedHeartbeat(), rejoin)
 			}
 			original := session.ID
 			if original == "" {
 				original = state.Session
 			}
-			var code contract.Code
-			reply, code = s.resumeContinuity(ctx, joinCtx, original, reply)
-			if code != "" || ctx.Err() != nil {
-				return code
+			next, end := s.resumeContinuity(ctx, joinCtx, original, next)
+			if end.code != "" || ctx.Err() != nil {
+				return end
 			}
+			if next.Code == "" {
+				continue // The saved wait is settled. Rejoin the expired session.
+			}
+			reply = next
 			session, policy, nonce, needsBind = sessionView{}, nil, "", true
 			useCurrentChallenge = true
 		}
@@ -165,31 +175,31 @@ func (s *supervisor) run(ctx context.Context) contract.Code {
 		}
 		if session.ID == "" {
 			if reply.Code != contract.CodeOK {
-				return reply.Code
+				return stopped(reply, nil)
 			}
 			var result struct{ Session sessionView }
 			if json.Unmarshal(reply.Data, &result) != nil || result.Session.ID == "" {
-				return contract.CodeResponseInvalid
+				return terminal{code: contract.CodeResponseInvalid}
 			}
 			session = result.Session
 			if !needsBind && session.ID != state.Session {
-				return contract.CodeNotMember
+				return terminal{code: contract.CodeNotMember}
 			}
 		}
 		if needsBind {
 			liveCtx, err = s.client.BindSession(ctx, s.conversation, session.ID)
 			if err != nil {
-				return codeOf(cli.Reply{}, err)
+				return terminal{code: codeOf(cli.Reply{}, err)}
 			}
 			needsBind = false
 			if session.adopted {
 				refresh := s.retry(liveCtx, s.cachedHeartbeat(), s.refreshWrite())
 				var joined struct{ Session sessionView }
 				if refresh.Code != contract.CodeOK {
-					return refresh.Code
+					return stopped(refresh, nil)
 				}
 				if json.Unmarshal(refresh.Data, &joined) != nil || joined.Session.ID != session.ID {
-					return contract.CodeResponseInvalid
+					return terminal{code: contract.CodeResponseInvalid}
 				}
 				session = joined.Session
 				if current := replyExpiry(refresh); current != nil {
@@ -198,26 +208,28 @@ func (s *supervisor) run(ctx context.Context) contract.Code {
 			}
 		}
 		if session.Seat != nil {
-			seat, code := s.readSeat(liveCtx, session)
-			if code != contract.CodeOK {
-				return code
+			seat, end := s.readSeat(liveCtx, session)
+			if end.code != contract.CodeOK {
+				return end
 			}
 			session.launch = seat.Reservation.ID
 			session.currentChallenge = useCurrentChallenge
 			nonce = "" // The enrollment nonce precedes seat binding.
 		} else if s.launch != "" {
-			return contract.CodeStateConflict
+			return terminal{code: contract.CodeStateConflict}
 		}
 		// Recovery after this binding uses ordinary continuity.
 		s.launch = ""
 
-		code := s.live(liveCtx, session, s.intervals(policy), nonce)
-		if code != contract.CodeSessionExpired {
-			return code
+		// A session_expired binding joins again; its command passes through
+		// only when the loop stops.
+		end := s.live(liveCtx, session, s.intervals(policy), nonce)
+		if end.code != contract.CodeSessionExpired {
+			return end
 		}
-		reply = cli.Reply{Code: code}
+		reply = cli.Reply{Code: end.code}
 	}
-	return ""
+	return terminal{}
 }
 
 func (s *supervisor) reconnectHint(reply cli.Reply) bool {
@@ -231,43 +243,34 @@ func (s *supervisor) reconnectHint(reply cli.Reply) bool {
 		data.Launch.ID == s.launch && data.Launch.Conversation == s.conversation
 }
 
-func (s *supervisor) resumeContinuity(parent, bound context.Context, sessionID string, reply cli.Reply) (cli.Reply, contract.Code) {
+func (s *supervisor) resumeContinuity(parent, bound context.Context, sessionID string, reply cli.Reply) (cli.Reply, terminal) {
 	var joined joinResult
 	if reply.Code != contract.CodeOK || reply.Status != "ok" || reply.Operation != "session.join" ||
 		json.Unmarshal(reply.Data, &joined) != nil || joined.Intent.State != "awaiting_acknowledgement" && !s.approvalPending(joined) {
-		return reply, ""
+		return reply, terminal{}
 	}
 	if reply.Replayed && joined.Intent.State == "awaiting_acknowledgement" {
-		// A waiting receipt saved before D97: the replay settled it and kept
-		// the pending bearer. Present it once and exit 2 (acknowledge, then
-		// restart attach to complete the rotation). The notice is bounded like
-		// the terminal report; if it stalls, stderr still gets the command.
-		ctx, cancel := context.WithTimeout(parent, terminalNoticeSeconds*s.second)
-		defer cancel()
-		code := s.continuityWait(ctx, reply)
-		if code == "" && parent.Err() == nil {
-			s.log.write("the project policy changed. Acknowledge it, then restart attach.\n" +
-				s.continuityCommand(joined.Intent.ID, joined.Policy.Digest))
-			code = contract.CodeAcknowledgementRequired
+		if !validContinuityWait(joined) {
+			return cli.Reply{}, terminal{code: contract.CodeResponseInvalid}
 		}
-		return cli.Reply{}, code
+		// Replay kept the pending bearer. Resume under D97 without presenting
+		// the saved digest (D105).
+		return cli.Reply{}, terminal{}
 	}
 	deadline, err := contract.ParseTime(joined.Intent.Deadline)
 	if err != nil || !s.continuityPending(joined) || joined.Intent.Scope == nil {
-		return reply, contract.CodeResponseInvalid
+		return reply, terminal{code: contract.CodeResponseInvalid}
 	}
 	id, scope := joined.Intent.ID, *joined.Intent.Scope
 	pollCtx, cancel := s.boundIntent(cli.WithAttachIntent(bound, id), deadline)
 	defer cancel()
 	presented := make(map[string]bool)
-	var digest string
+	var ack string // the acknowledgement choice last returned, on its own line
 	var approvalShown bool
-	terminal := func(message string, code contract.Code) (cli.Reply, contract.Code) {
-		if digest != "" {
-			message += "\n" + s.continuityCommand(id, digest)
-		}
-		s.log.write(message)
-		return cli.Reply{}, code
+	// A refusal's own command goes to the terminal report with the code.
+	stop := func(message string, code contract.Code) (cli.Reply, terminal) {
+		s.log.write(message + ack)
+		return cli.Reply{}, terminal{code, stopped(reply, nil).command}
 	}
 	heartbeat := s.cachedHeartbeat()
 	floor := s.continuityPollFloor
@@ -280,10 +283,10 @@ func (s *supervisor) resumeContinuity(parent, bound context.Context, sessionID s
 	var finalPoll bool
 	for parent.Err() == nil {
 		if pollCtx.Err() != nil || s.intentRemaining(deadline) <= 0 {
-			return terminal("the continuity intent expired.", contract.CodeSessionExpired)
+			return stop("the continuity intent expired.", contract.CodeSessionExpired)
 		}
 		if joined.Intent.State == "awaiting_approval" {
-			digest = ""
+			ack = ""
 			if !approvalShown {
 				s.log.write("resume is waiting for operator approval.")
 				for _, choice := range joined.Choices {
@@ -294,14 +297,15 @@ func (s *supervisor) resumeContinuity(parent, bound context.Context, sessionID s
 				approvalShown = true
 			}
 		} else {
-			digest = joined.Policy.Digest
+			digest := joined.Policy.Digest
+			ack = acknowledgeLine(joined)
 			if !presented[digest] {
 				code := s.continuityWait(pollCtx, reply)
 				if code != contract.CodeAcknowledgementRequired {
 					if pollCtx.Err() != nil {
 						continue
 					}
-					return cli.Reply{}, code
+					return cli.Reply{}, terminal{code: code}
 				}
 				presented[digest] = true
 			}
@@ -309,9 +313,9 @@ func (s *supervisor) resumeContinuity(parent, bound context.Context, sessionID s
 		delay, final := intentPollDelay(s.intentRemaining(deadline), floor, heartbeat, finalPoll)
 		if !wait(pollCtx, delay) || finalPoll {
 			if parent.Err() != nil {
-				return cli.Reply{}, ""
+				return cli.Reply{}, terminal{}
 			}
-			return terminal("the continuity intent expired.", contract.CodeSessionExpired)
+			return stop("the continuity intent expired.", contract.CodeSessionExpired)
 		}
 		finalPoll = final
 		if s.onContinuityPoll != nil {
@@ -325,25 +329,25 @@ func (s *supervisor) resumeContinuity(parent, bound context.Context, sessionID s
 		_ = json.Unmarshal(reply.Data, &joined)
 		if reply.Code == contract.CodeNotMember || joined.Intent.ID != "" && joined.Intent.ID != id ||
 			joined.Session != nil && joined.Session.ID != sessionID || joined.Intent.State == "superseded" {
-			return terminal("the continuity intent or membership was replaced.", contract.CodeNotMember)
+			return stop("the continuity intent or membership was replaced.", contract.CodeNotMember)
 		}
 		switch {
 		case reply.Code == contract.CodeSessionExpired || joined.Intent.State == "expired":
-			return terminal("the continuity intent expired.", contract.CodeSessionExpired)
+			return stop("the continuity intent expired.", contract.CodeSessionExpired)
 		case joined.Intent.State == "cancelled":
-			return terminal("the continuity intent was cancelled.", contract.CodeStateConflict)
+			return stop("the continuity intent was cancelled.", contract.CodeStateConflict)
 		case reply.Code != contract.CodeOK:
-			return reply, reply.Code
+			return reply, stopped(reply, nil)
 		case joined.Intent.ID != id:
-			return reply, contract.CodeResponseInvalid
+			return reply, terminal{code: contract.CodeResponseInvalid}
 		case joined.Intent.State == "joined" && joined.Session != nil:
-			return reply, ""
+			return reply, terminal{}
 		case !s.continuityPending(joined) ||
 			joined.Intent.Scope == nil || *joined.Intent.Scope != scope:
-			return reply, contract.CodeResponseInvalid
+			return reply, terminal{code: contract.CodeResponseInvalid}
 		}
 	}
-	return cli.Reply{}, ""
+	return cli.Reply{}, terminal{}
 }
 
 func (s *supervisor) approvalPending(joined joinResult) bool {
@@ -362,8 +366,16 @@ func validContinuityWait(joined joinResult) bool {
 		policyIntent.MatchString(joined.Intent.ID) && policyDigest.MatchString(joined.Policy.Digest)
 }
 
-func (s *supervisor) continuityCommand(id, digest string) string {
-	return fmt.Sprintf("agent-bus governance acknowledge --conversation %s --intent %s --digest %s", s.conversation, id, digest)
+// acknowledgeLine is the acknowledgement choice the bus returned, on its own
+// line. A reply without one (a receipt saved before D97) gives "": wake never
+// builds the command (R-16 item 9).
+func acknowledgeLine(joined joinResult) string {
+	for _, choice := range joined.Choices {
+		if choice.Approver == "agent" && choice.Command != nil && strings.HasPrefix(*choice.Command, "agent-bus governance acknowledge ") {
+			return "\n" + *choice.Command
+		}
+	}
+	return ""
 }
 
 // continuityWait presents the policy and reports that the intent still needs acknowledgement.
@@ -383,13 +395,13 @@ func (s *supervisor) continuityWait(ctx context.Context, reply cli.Reply) contra
 	if !s.peer.notify(ctx, content, map[string]string{"intent": joined.Intent.ID, "digest": digest}) {
 		return ""
 	}
-	s.log.write("the project policy changed. Acknowledge it to resume attach.\n" + s.continuityCommand(joined.Intent.ID, digest))
+	s.log.write("the project policy changed. Acknowledge it to resume attach." + acknowledgeLine(joined))
 	return contract.CodeAcknowledgementRequired
 }
 
 func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionView, cli.Reply, *expiry, string) {
 	var policy *expiry
-	var nonce, lastMenu, lastMenuIntent string
+	var nonce, lastMenu string
 	var currentPresentation [2]string
 	defer s.peer.tools.clearPresentation()
 	pin := state.Intent
@@ -400,9 +412,17 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 	var deadline time.Time
 	var deadlineIntent string
 	var finalPoll bool
+	// ended is the exit after a reply that is not ok, or after the poll ran out.
+	// The session can be saved after the last read: a saved session wins.
+	ended := func(reply func() cli.Reply) (sessionView, cli.Reply, *expiry, string) {
+		if current, err := s.local.ReadConversation(s.conversation); err == nil && current.Session != "" {
+			return sessionView{ID: current.Session, adopted: true}, cli.Reply{}, policy, nonce
+		}
+		return sessionView{}, reply(), nil, ""
+	}
 	for ctx.Err() == nil {
 		if !deadline.IsZero() && s.intentRemaining(deadline) <= 0 {
-			return sessionView{}, s.expiredJoin(), nil, ""
+			return ended(s.expiredJoin)
 		}
 		var localSession string
 		reply, retrySession := s.retryJoin(pollCtx, replayable(s.client, func(ctx context.Context) (cli.Reply, error) {
@@ -417,14 +437,8 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 				}
 				if pin == "" {
 					pin, state = current.Intent, current
-				} else if current.Intent != "" && current.Intent != pin && current.Project != "" && current.Role != "" {
-					adopted, err := s.local.AdoptJoinCandidate(s.conversation, current.Intent, "", pin)
-					if err != nil {
-						return cli.Reply{}, err
-					}
-					if adopted {
-						pin = current.Intent
-					}
+				} else if pin, err = s.adoptNewer(pin, current); err != nil {
+					return cli.Reply{}, err
 				}
 			}
 			if pin != "" {
@@ -433,6 +447,13 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 			var scope *cli.JoinScope
 			if state.Project != "" && state.Role != "" {
 				scope = &cli.JoinScope{Project: state.Project, Role: state.Role}
+				// The last named scope guards attach's first join too (D107).
+				if commands, err := s.local.NamedRoleConflict(s.conversation, *scope); err != nil {
+					if len(commands) == 2 {
+						s.log.write("the saved join is in " + state.Project + " as " + state.Role + ", not the scope last named. Run one of:\n" + commands[0] + "\n" + commands[1])
+					}
+					return cli.Reply{}, err
+				}
 			}
 			return s.client.AttachJoin(ctx, s.conversation, scope)
 		}))
@@ -443,14 +464,14 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 			return sessionView{ID: localSession, adopted: true}, cli.Reply{}, policy, nonce
 		}
 		if pollCtx.Err() == context.DeadlineExceeded && ctx.Err() == nil {
-			return sessionView{}, s.expiredJoin(), nil, ""
+			return ended(s.expiredJoin)
 		}
 		var joined joinResult
 		decoded := json.Unmarshal(reply.Data, &joined) == nil
 		id := joined.Intent.ID
 		if decoded && id != "" {
-			if !isJoinMenu(joined.Intent.State) {
-				lastMenu, lastMenuIntent = "", ""
+			if !isJoinMenu(joined.Intent.State) && joined.Intent.State != "awaiting_approval" {
+				lastMenu = ""
 			}
 			if currentPresentation[0] != "" && (joined.Intent.State != "awaiting_acknowledgement" || currentPresentation[0] != id) {
 				s.peer.tools.clearPresentation()
@@ -468,12 +489,14 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 				pin, cancellationRestart = "", false
 				continue
 			}
-			s.log.write("the join was cancelled. Run session join to start a new join.")
+			s.log.write("the join was cancelled.") // the reply's command follows in the terminal report
 			return sessionView{}, reply, nil, ""
 		case mintConflict(reply, joined):
-			current, err := s.waitForMint(ctx, s.second)
-			if err != nil {
-				return sessionView{}, cli.Reply{Code: codeOf(cli.Reply{}, err)}, nil, ""
+			// The session may be saved late: wait on this conversation's unfinished
+			// acknowledgement, if there is one (D113).
+			current, code := s.awaitMint(ctx, pin, joined, deadline, deadlineIntent)
+			if code != "" {
+				return sessionView{}, cli.Reply{Code: code}, nil, ""
 			}
 			if current != "" {
 				return sessionView{ID: current, adopted: true}, cli.Reply{}, policy, nonce
@@ -505,16 +528,18 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 				return sessionView{}, reply, policy, nonce
 			case "cancelled":
 				return sessionView{}, cli.Reply{}, nil, ""
-			case "available", "offered", "choosing_workspace":
-				menu := joinMenu(joined)
-				if menu != lastMenu || id != lastMenuIntent {
+			case "available", "offered", "choosing_workspace", "awaiting_approval":
+				// Approval is shown like a menu but keeps the heartbeat
+				// interval: menuCadence above decides polling, not this (R2-9).
+				menu, shown := joinMenu(joined)
+				if shown != lastMenu {
 					s.peer.notify(ctx, menu, map[string]string{"intent": id})
 				}
-				lastMenu, lastMenuIntent = menu, id
+				lastMenu = shown
 			case "awaiting_acknowledgement":
 				if joined.Policy == nil {
 					if reply.Code == contract.CodeChoiceRequired {
-						return sessionView{}, reply, nil, ""
+						return ended(func() cli.Reply { return reply })
 					}
 					return sessionView{}, cli.Reply{Code: contract.CodeResponseInvalid}, nil, ""
 				}
@@ -524,12 +549,11 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 					currentPresentation = key
 					nonce = s.instructions(ctx, joined)
 				}
-			case "awaiting_approval":
 			default:
-				return sessionView{}, cli.Reply{Code: contract.CodeStateConflict}, nil, ""
+				return ended(func() cli.Reply { return cli.Reply{Code: contract.CodeStateConflict} })
 			}
 		default:
-			return sessionView{}, reply, nil, ""
+			return ended(func() cli.Reply { return reply })
 		}
 		cancellationRestart = false
 		delay := s.cachedHeartbeat()
@@ -549,7 +573,7 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 		if !deadline.IsZero() {
 			remaining := s.intentRemaining(deadline)
 			if remaining <= 0 {
-				return sessionView{}, s.expiredJoin(), nil, ""
+				return ended(s.expiredJoin)
 			}
 			delay, finalPoll = intentPollDelay(remaining, s.second, delay, finalPoll)
 		} else {
@@ -563,7 +587,7 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 			return sessionView{ID: session, adopted: true}, cli.Reply{}, policy, nonce
 		}
 		if ctx.Err() == nil && (stopAfterWait || pollCtx.Err() == context.DeadlineExceeded) {
-			return sessionView{}, s.expiredJoin(), nil, ""
+			return ended(s.expiredJoin)
 		}
 	}
 	return sessionView{}, cli.Reply{}, nil, ""
@@ -578,21 +602,41 @@ func isJoinMenu(state string) bool {
 	return state == "available" || state == "offered" || state == "choosing_workspace"
 }
 
-func joinMenu(joined joinResult) string {
+// joinMenu renders the notification, and what decides whether to send it
+// again: the intent, its state and scope, and the ordered choices. A full
+// role's holder count is left out, so it alone never wakes a seat (FR-011).
+func joinMenu(joined joinResult) (menu, shown string) {
+	var scope cli.JoinScope // An offer always has one.
+	if joined.Intent.Scope != nil {
+		scope = *joined.Intent.Scope
+	}
 	title := "agent-bus: choose a role by running one of these commands."
+	if len(joined.Choices) == 1 && joined.Choices[0].Command == nil {
+		title = "agent-bus: join choices." // No role is open: the only choice is to wait.
+	}
 	switch joined.Intent.State {
 	case "offered":
-		title = "agent-bus: accept or decline the offer."
+		title = "agent-bus: accept or decline the offer of " + scope.Role + " in " + scope.Project + "."
 	case "choosing_workspace":
 		title = "agent-bus: choose a workspace."
+	case "awaiting_approval":
+		title = "agent-bus: this join is waiting for operator approval."
 	}
 	lines := []string{title}
 	for _, choice := range joined.Choices {
+		lines = append(lines, fmt.Sprintf("%d. %s (%s)", choice.Number, choice.Label, choice.Approver))
 		if choice.Command != nil {
 			lines = append(lines, *choice.Command)
 		}
 	}
-	return strings.Join(lines, "\n")
+	shown = strings.Join(append([]string{joined.Intent.ID, joined.Intent.State, scope.Project, scope.Role}, lines[1:]...), "\n")
+	for _, role := range joined.FullRoles {
+		lines = append(lines, role.Message+" ("+role.Approver+")")
+		if role.Command != "" {
+			lines = append(lines, role.Command)
+		}
+	}
+	return strings.Join(lines, "\n"), shown
 }
 
 func mintConflict(reply cli.Reply, joined joinResult) bool {
@@ -671,11 +715,11 @@ func (s *supervisor) pollJoin(ctx context.Context, intent string) (cli.Reply, er
 	return s.client.Call(ctx, req)
 }
 
-func (s *supervisor) live(ctx context.Context, session sessionView, timing intervals, nonce string) contract.Code {
+func (s *supervisor) live(ctx context.Context, session sessionView, timing intervals, nonce string) terminal {
 	ctx, cancel := context.WithCancel(ctx)
 	s.peer.tools.bind(ctx)
 	defer s.peer.tools.bind(nil)
-	failures := make(chan contract.Code)
+	failures := make(chan terminal)
 	changes := make(chan expiry)
 	var heartbeat, poll, readiness *worker
 	defer func() {
@@ -702,18 +746,14 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 	if session.launch != "" {
 		var code contract.Code
 		if challenge, code = s.launchChallenge(ctx, session, timing.heartbeat); code != "" {
-			return code
+			return terminal{code: code}
 		}
 	}
 
 	var preferences preferenceCache
 	check := func(timing intervals) {
-		candidate, found, err := s.local.TakeNonce(s.conversation)
-		if err != nil {
+		if err := s.local.CompareNonce(s.conversation, s.confirm.answer); err != nil {
 			s.log.write("could not read the channel confirmation candidate.")
-		}
-		if found && err == nil {
-			s.confirm.answer(candidate)
 		}
 		if s.confirm.confirmed {
 			s.confirm.checked = true
@@ -745,9 +785,9 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 	for {
 		select {
 		case <-ctx.Done():
-			return ""
-		case code := <-failures:
-			return code
+			return terminal{}
+		case end := <-failures:
+			return end
 		case next := <-changes:
 			// Changed timers (AD-10): stop heartbeat and readiness before their
 			// replacements start, so no heartbeat doubles; a restarted readiness
@@ -843,9 +883,9 @@ func (s *supervisor) logTransport(ctx context.Context, episode *bool, code contr
 	*episode = true
 }
 
-func reportFailure(ctx context.Context, failures chan<- contract.Code, code contract.Code) {
+func reportFailure(ctx context.Context, failures chan<- terminal, end terminal) {
 	select {
-	case failures <- code:
+	case failures <- end:
 	case <-ctx.Done():
 	}
 }

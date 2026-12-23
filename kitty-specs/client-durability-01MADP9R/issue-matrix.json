@@ -1,0 +1,89 @@
+{
+  "rows": {
+    "#119": {
+      "evidence_ref": "Cited in C-006 as out of scope. No work owed.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "Seat hardening against hostile same-UID processes",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#273": {
+      "evidence_ref": "Cited in C-006 as out of scope. No work owed; the issue stays open.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "Keep the acknowledgement record until its session is saved",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#277": {
+      "evidence_ref": "FR-001, FR-002, FR-005, FR-007 to FR-010. Tests pass on Windows, macOS and Linux, CI run 50984459239. Closed by the mission's PR.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Windows: a new secret file and recovery proofs can be reported durable when they are not",
+      "verdict": "fixed",
+      "wp": "WP02"
+    },
+    "#278": {
+      "evidence_ref": "FR-003 to FR-006, FR-011 to FR-014, FR-017. CI run 50984459239. Closed by the mission's PR.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Client can delete an attempt record too early, or suggest one it already deleted, after a failed save",
+      "verdict": "fixed",
+      "wp": "WP03"
+    },
+    "#279": {
+      "evidence_ref": "Merged pull request that this mission builds on (C-002).",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "Save attempt records and the credential store durably on Windows",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#281": {
+      "evidence_ref": "<auto-classified: no action required>",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<auto-classified: pr_or_commit_ref>",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#283": {
+      "evidence_ref": "FR-015 and FR-016. CI run 50984459239. Closed by the mission's PR.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Client can delete an attempt record that another process already replayed",
+      "verdict": "fixed",
+      "wp": "WP03"
+    }
+  },
+  "schema_version": 1
+}

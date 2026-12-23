@@ -109,7 +109,7 @@ func TestAcknowledgeGuards(t *testing.T) {
 						stored.Approval == nil || approval.State != "approved" || len(stored.Choices) != 3 {
 						t.Fatalf("slot refusal stored intent/approval: %#v, %#v", stored, approval)
 					}
-					if !reflect.DeepEqual(r.Data, map[string]any{"intent": stored.view(), "choices": stored.Choices}) {
+					if !reflect.DeepEqual(r.Data, map[string]any{"intent": stored.view(), "choices": stored.Choices, "full_roles": []fullRole{wantFullRole("lead", 1, 1)}}) {
 						t.Fatalf("slot refusal data = %#v", r.Data)
 					}
 					return checkDeadline(t, s, tx, core.RuleIntentDeadline, stored.ID, stored.Deadline, true)
@@ -180,7 +180,7 @@ func TestAcknowledgeMint(t *testing.T) {
 				view.Role != role || view.Project != exampleProject || view.State != "idle" || view.Presence != "idle" ||
 				view.Incarnation != 1 || view.Seat != nil || view.RetireDeadline != nil || view.LastNotifiedAt != nil ||
 				view.LeaseDeadline != contract.FormatTime(at.Add(time.Minute)) ||
-				!slices.Equal(result.Warnings, []contract.Code{contract.WarnWakeNotObserved}) ||
+				!slices.Equal(result.Warnings, []contract.Warning{{Code: contract.WarnWakeNotObserved}}) ||
 				!slices.Equal(result.Warnings, acknowledgementWarnings(nil, data)) {
 				t.Fatalf("mint result: %#v", result)
 			}
@@ -283,7 +283,7 @@ func TestJoinRejoinContinuity(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustUpdate(t, store, lease, func(tx *storage.Tx) error {
-		return s.Apply(tx, core.Due{Deadline: lease, Rule: core.RuleSessionLease, Subject: view.ID})
+		return lapseToGone(tx, s, view.ID, lease)
 	})
 	body := joinRequest("lead")
 	body["bearer_sha256"] = exampleOtherHash
@@ -436,7 +436,7 @@ func TestContinuityResolvesWorkspace(t *testing.T) {
 				t.Fatal(err)
 			}
 			mustUpdate(t, store, lease, func(tx *storage.Tx) error {
-				return s.Apply(tx, core.Due{Deadline: lease, Rule: core.RuleSessionLease, Subject: session.ID})
+				return lapseToGone(tx, s, session.ID, lease)
 			})
 			sessionPrincipal := base
 			sessionPrincipal.Kind, sessionPrincipal.SessionID, sessionPrincipal.CredentialID = op.Session, session.ID, exampleID('c', 10)
@@ -478,5 +478,82 @@ func TestContinuityResolvesWorkspace(t *testing.T) {
 				return nil
 			})
 		})
+	}
+}
+
+// Risk: a base-bearer join that names an away holder's conversation mints a
+// second session there, and the holder can still return in place (review r1).
+func TestMintRefusesConversationOfAwayHolder(t *testing.T) {
+	s, store, p := joinStore(t)
+	intent, _ := mustJoin(t, s, store, p, 1, joinRequest("lead"))
+	enableApproval(t, s, store, intent.Intent.ID)
+	enableMint(s)
+	s.deps.LeadHook = &fakeLeadHook{LeadArrivedFunc: func(*storage.Tx, string, string, time.Time) error { return nil }}
+	view := mustAcknowledge(t, s, store, p, intent.Intent.ID).Data.(map[string]any)["session"].(core.SessionView)
+	lease, err := contract.ParseTime(view.LeaseDeadline)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conversations := func() (ids []string) {
+		mustView(t, store, func(tx *storage.Tx) error {
+			return s.owned.In(tx).Scan("session_by_conversation", []any{view.Agent, exampleConversation}, func(_ []any, raw []byte) error {
+				var index sessionByConversationRecord
+				err := json.Unmarshal(raw, &index)
+				ids = append(ids, index.Target)
+				return err
+			})
+		})
+		return ids
+	}
+	sessionCount := func() (n int) {
+		mustView(t, store, func(tx *storage.Tx) error {
+			records, err := s.sessions(tx, func(sessionRecord) bool { return true })
+			n = len(records)
+			return err
+		})
+		return n
+	}
+	for _, c := range []struct {
+		name  string
+		swept bool
+	}{{"stored live, lease lapsed, unswept", false}, {"stored away", true}} {
+		if c.swept {
+			mustUpdate(t, store, lease, func(tx *storage.Tx) error {
+				return s.Apply(tx, core.Due{Deadline: lease, Rule: core.RuleSessionLease, Subject: view.ID})
+			})
+		}
+		body := joinRequest("worker")
+		body["bearer_sha256"] = exampleOtherHash
+		result, err := callMembership(t, store, p, lease.Add(time.Second), s.join, body)
+		if err != nil {
+			// The join itself may refuse; then nothing can be minted.
+			requireRefusal(t, err, contract.CodeStateConflict, false)
+			continue
+		}
+		pending := result.Data.(joinData)
+		_, err = callMembership(t, store, p, lease.Add(2*time.Second), s.acknowledge, ackRequest(pending.Intent.ID))
+		refusal := requireRefusal(t, err, contract.CodeStateConflict, false)
+		if want := core.LeaveCommand(exampleConversation); refusal.Command != want {
+			t.Fatalf("%s: command = %q, want %q", c.name, refusal.Command, want)
+		}
+		if got := conversations(); len(got) != 1 || got[0] != view.ID || sessionCount() != 1 {
+			t.Fatalf("%s: conversation index = %v, sessions = %d; want only %s", c.name, got, sessionCount(), view.ID)
+		}
+	}
+
+	// Past held_until, unswept: the holder is effectively gone and no longer
+	// blocks a fresh session in another role, as before the away state.
+	body := joinRequest("worker")
+	body["bearer_sha256"] = exampleOtherHash
+	at := lease.Add(AwayHold + time.Second)
+	result, err := callMembership(t, store, p, at, s.join, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := callMembership(t, store, p, at, s.acknowledge, ackRequest(result.Data.(joinData).Intent.ID)); err != nil {
+		t.Fatalf("mint beside an effectively gone holder: %v", err)
+	}
+	if sessionCount() != 2 {
+		t.Fatalf("sessions = %d, want the gone holder and the new one", sessionCount())
 	}
 }

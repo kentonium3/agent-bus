@@ -10,6 +10,8 @@ import (
 type fakeMembers struct {
 	Members
 	SessionFunc     func(tx *storage.Tx, id string) (core.SessionView, bool, error)
+	EffectiveFunc   func(tx *storage.Tx, id string, now time.Time) (core.SessionView, bool, error)
+	ReturnedAtFunc  func(tx *storage.Tx, id string) (time.Time, bool, error)
 	CurrentLeadFunc func(tx *storage.Tx, sessionID, project string, at time.Time) (bool, error)
 	LiveInRoleFunc  func(tx *storage.Tx, project, role string) ([]string, error)
 	ActivityFunc    func(tx *storage.Tx, sessionID string, presence *string, at time.Time) (core.SessionView, error)
@@ -22,6 +24,20 @@ func (f *fakeMembers) Session(tx *storage.Tx, id string) (core.SessionView, bool
 		return f.SessionFunc(tx, id)
 	}
 	return f.Members.Session(tx, id)
+}
+
+// EffectiveSession falls back to the stored view: these fakes hold no deadlines.
+func (f *fakeMembers) EffectiveSession(tx *storage.Tx, id string, now time.Time) (core.SessionView, bool, error) {
+	if f.EffectiveFunc != nil {
+		return f.EffectiveFunc(tx, id, now)
+	}
+	return f.Session(tx, id)
+}
+func (f *fakeMembers) ReturnedAt(tx *storage.Tx, id string) (time.Time, bool, error) {
+	if f.ReturnedAtFunc != nil {
+		return f.ReturnedAtFunc(tx, id)
+	}
+	return time.Time{}, false, nil
 }
 func (f *fakeMembers) CurrentLead(tx *storage.Tx, sessionID, project string, at time.Time) (bool, error) {
 	if f.CurrentLeadFunc != nil {

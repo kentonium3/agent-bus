@@ -1511,7 +1511,7 @@
                   "operator_profile": null,
                   "phase": "paused",
                   "conversation_ref": "00000000-0000-4000-8000-000000000033",
-                  "session_state": "gone"
+                  "session_state": "away"
                 }
               },
               "next_step": null,
@@ -1625,8 +1625,8 @@
                   "role_approval": null,
                   "operator_profile": null,
                   "phase": "uncertain",
-                  "conversation_ref": null,
-                  "session_state": null
+                  "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                  "session_state": "gone"
                 }
               },
               "next_step": null,
@@ -1644,6 +1644,7 @@
               "/data/seat/readiness/received_at"
             ],
             "vars": {
+              "/data/seat/conversation_ref": "launch.1.conv",
               "/data/seat/workspace": "workspace.dir",
               "/data/seat/reservation/launch_id": "launch.1",
               "/data/seat/reservation/conversation_ref": "launch.1.conv",

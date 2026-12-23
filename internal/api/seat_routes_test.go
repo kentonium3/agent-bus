@@ -250,7 +250,7 @@ func TestPinnedSeatMutation(t *testing.T) {
 		// Once the lease has lapsed the served state is not live, and the same
 		// report releases the seat.
 		clock.at = clock.at.Add(61 * time.Second)
-		if view := f.seatStatus(seat); view["session_state"] != "gone" || view["bound_session"] != session {
+		if view := f.seatStatus(seat); view["session_state"] != "away" || view["bound_session"] != session {
 			t.Fatalf("a lapsed lease is served as live: %v", view)
 		}
 		f.ok(f.post("seat/report", wiringOperator, "report-lapsed", evidence(seat, launch, "completed", "absent", nil)), 200, nil)

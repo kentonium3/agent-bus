@@ -1,0 +1,159 @@
+{
+  "mission_slug": "keep-join-recovery-01MAEFH1",
+  "mission_number": "30",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "An unfinished acknowledgement stays after any refused replay unless the join is over",
+      "proof_type": "automated_test",
+      "evidence": "TestEnrollRecoverKeepsTheRecordOnEveryRefusal, TestEnrollAdvanceRecoversAfterARefusedReplay. Green on Linux at 674ad255, go test ./... ; macOS and Windows follow in the PR's CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T16:33:34.403402+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Only the bus's own statement that a join is over, in a fresh reply, removes its record",
+      "proof_type": "automated_test",
+      "evidence": "TestOnlyFreshFactsRemoveAnOlderJoinsRecord. Green on Linux at 674ad255, go test ./... ; macOS and Windows follow in the PR's CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T16:33:36.461477+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Each record keeps its own credential copy, and both go together",
+      "proof_type": "automated_test",
+      "evidence": "TestRecordAndCopyGoTogether, TestKeepRecoveryAfterAStop. Green on Linux at 674ad255, go test ./... ; macOS and Windows follow in the PR's CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T16:33:38.484990+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "The record stays recognizable without the join's own entry",
+      "proof_type": "automated_test",
+      "evidence": "TestFirstJoinRecordIsRecognizedWithoutItsJoinEntry. Green on Linux at 674ad255, go test ./... ; macOS and Windows follow in the PR's CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T16:33:40.494767+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "enroll advance replays every record of the join acknowledged last",
+      "proof_type": "automated_test",
+      "evidence": "TestEnrollAdvanceReplaysEveryRecordOfOneJoin, the row with the older of two records. Green on Linux at 674ad255, go test ./... ; macOS and Windows follow in the PR's CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T16:33:42.741659+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "An older join's record is removed when the bus names a newer open join, and is never replayed",
+      "proof_type": "automated_test",
+      "evidence": "TestEnrollAdvanceReplaysEveryRecordOfOneJoin, the row with an older join's record; TestOnlyFreshFactsRemoveAnOlderJoinsRecord; TestEnrollRecoverStopsWhenANewerJoinAppears. Green on Linux at 674ad255, go test ./... ; macOS and Windows follow in the PR's CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T16:33:44.764865+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Saved and live sessions remove what first joins left",
+      "proof_type": "automated_test",
+      "evidence": "TestSavedSessionRemovesTheJoinsOtherRecords, TestLiveSessionRemovesWhatFirstJoinsLeft, TestEnrollAdvanceCleansUpWhenTheSessionIsLive. Green on Linux at 674ad255, go test ./... ; macOS and Windows follow in the PR's CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T16:33:46.899415+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "enroll advance reports the join's real step while a record is kept",
+      "proof_type": "automated_test",
+      "evidence": "TestEnrollAdvanceRecoversAfterARefusedReplay, TestEnrollAdvanceFollowsTheCurrentJoin. Green on Linux at 674ad255, go test ./... ; macOS and Windows follow in the PR's CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T16:33:49.063521+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "A discard that can lose a session is refused, with session cancel as the way out",
+      "proof_type": "automated_test",
+      "evidence": "TestDiscardThatCanLoseASessionIsRefused, TestRefusedCancelNamesTheWayOn, TestDiscardIsNotAllowedByAnUnreadableStore. Green on Linux at 674ad255, go test ./... ; macOS and Windows follow in the PR's CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T16:33:51.160393+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Every other discard works as before",
+      "proof_type": "automated_test",
+      "evidence": "TestDiscardThatCanLoseASessionIsRefused, the allowed rows. Green on Linux at 674ad255, go test ./... ; macOS and Windows follow in the PR's CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T16:33:53.167656+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "enroll advance follows the current join when this client holds its credential",
+      "proof_type": "automated_test",
+      "evidence": "TestEnrollAdvanceFollowsTheCurrentJoin, the rows with this client's join. Green on Linux at 674ad255, go test ./... ; macOS and Windows follow in the PR's CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T16:33:55.215807+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Another client's current join is refused and stays as it is",
+      "proof_type": "automated_test",
+      "evidence": "TestEnrollAdvanceFollowsTheCurrentJoin, the rows with another client's join. Green on Linux at 674ad255, go test ./... ; macOS and Windows follow in the PR's CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T16:33:57.351679+00:00",
+      "notes": "A plain first join without a named intent can still replace one, as before (known limit in D117)."
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "Every command removes the entry of a join that a newer join replaced",
+      "proof_type": "automated_test",
+      "evidence": "TestReplacedEntryGoesWhenItsRecordIsGone. Green on Linux at 674ad255, go test ./... ; macOS and Windows follow in the PR's CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T16:33:59.342624+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "An attach that waits on a kept record picks up the session, and stops when the join is over",
+      "proof_type": "automated_test",
+      "evidence": "TestAttachWaitsOnARecordThatARefusalKept (fails when a refused replay deletes the record), TestAttachWaitStatus, TestKeptRecordIsWhatAttachWaitsOn. Green on Linux at 5fea2ffd, go test ./... ; macOS and Windows follow in the PR's CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T16:45:03.189019+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-015",
+      "description": "Contract, help and operator docs state the rules",
+      "proof_type": "automated_test",
+      "evidence": "Row D117 with its pin, contract-test validate, the freeze gate, help_test.go, docs/operator/unreachable-bus.md. Green on Linux at 674ad255, go test ./... ; macOS and Windows follow in the PR's CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T16:34:01.395029+00:00",
+      "notes": ""
+    }
+  ],
+  "negative_invariants": []
+}

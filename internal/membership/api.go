@@ -17,6 +17,9 @@ type Credentials interface {
 	CreateSession(tx *storage.Tx, hash, agent, sessionID string) (string, error)
 	ReplaceSession(tx *storage.Tx, oldCredID, hash string) (string, error)
 	RevokeSession(tx *storage.Tx, credID string) error
+	// BaseRevoked reports whether the agent's base credential is revoked. A
+	// session bearer outlives that revocation, so the resume decision asks.
+	BaseRevoked(tx *storage.Tx, agent string) (bool, error)
 }
 
 // Policies.Current returns the project's published policy and per-role digests.

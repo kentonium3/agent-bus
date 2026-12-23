@@ -18,11 +18,12 @@ func TestPendingBeforeGroups(t *testing.T) {
 	working := f.sessions[otherID]
 	working.State = "working"
 	f.sessions[otherID] = working
-	for i, state := range []string{"gone", "left", "retired"} {
+	// Risk: an away recipient is nagged as if it were present (D109): like gone, it is not grouped.
+	for i, state := range []string{"gone", "left", "retired", "away"} {
 		id := exampleID('s', 5+i)
 		f.sessions[id] = core.SessionView{ID: id, State: state}
 	}
-	missing := exampleID('s', 8)
+	missing := exampleID('s', 9)
 	calls := map[string]int{}
 	members := f.service.deps.Members.(*fakeMembers)
 	session := members.SessionFunc
@@ -46,6 +47,7 @@ func TestPendingBeforeGroups(t *testing.T) {
 			{exampleID('s', 5), oldest, false},
 			{exampleID('s', 6), oldest, false},
 			{exampleID('s', 7), oldest, false},
+			{exampleID('s', 8), oldest, false},
 			{missing, oldest, false},
 			{missing, oldest, false},
 		} {
@@ -78,8 +80,8 @@ func TestPendingBeforeGroups(t *testing.T) {
 		if err != nil || !slices.Equal(got, want) {
 			t.Fatalf("PendingBefore = %+v, %v, want %+v", got, err, want)
 		}
-		if len(calls) != 7 {
-			t.Fatalf("looked up %d recipients, want 7", len(calls))
+		if len(calls) != 8 {
+			t.Fatalf("looked up %d recipients, want 8", len(calls))
 		}
 		for _, count := range calls {
 			if count != 1 {

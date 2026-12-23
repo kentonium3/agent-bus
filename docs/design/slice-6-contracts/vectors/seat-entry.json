@@ -177,7 +177,10 @@
               },
               "warnings": [],
               "exclusions": []
-            }
+            },
+            "ignore": [
+              "/next_step/command"
+            ]
           }
         },
         {
@@ -225,7 +228,7 @@
           }
         }
       ],
-      "note": "Expected red until WP08."
+      "note": "Expected red until WP08. The first refusal's next_step command is ignored: autostart is deferred to kentonium3/agent-bus#225. Drop the ignore when `autostart run` lands."
     }
   ]
 }

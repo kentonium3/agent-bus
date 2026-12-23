@@ -284,16 +284,9 @@ func (c *Client) freshStart(ctx context.Context, w writeCommand, decided retirem
 	return reply, err
 }
 
-// sessionRetired recognises mission B's refusal for a session that cannot
-// resume (A-6), as the start reply relays it from the session join.
-func sessionRetired(reply Reply) bool {
-	var data struct{ Reason string }
-	return reply.Code == contract.CodeNotMember && json.Unmarshal(reply.Data, &data) == nil && data.Reason == "session_retired"
-}
-
 // resumeWindow is the resume window (D109): seven days from a rule
 // retirement, inclusive. It is an admin setting that no view serves yet, so
-// this is its default.
+// this is its default (kentonium3/agent-bus#337, excused in the window gate).
 const resumeWindow = 7 * 24 * time.Hour
 
 // retirementView is the part of the seat view a fresh start is decided on.

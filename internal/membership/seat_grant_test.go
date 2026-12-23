@@ -256,7 +256,7 @@ func TestSeatRoleApprovalGrant(t *testing.T) {
 				t.Fatalf("sessions = %+v, %v", sessions, err)
 			}
 			session = sessions[0]
-			return f.s.retire(tx, &session, f.at.Add(8*24*time.Hour))
+			return f.s.retire(tx, &session, f.at.Add(8*24*time.Hour), true)
 		})
 		f.at = f.at.Add(8 * 24 * time.Hour)
 		// The old identity neither resumes nor is replaced on the seat approval.

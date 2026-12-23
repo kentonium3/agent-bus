@@ -18,6 +18,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/contracttest/clockwire"
 	"github.com/kentonium3/agent-bus/internal/hostedtransport/t3double"
+	"github.com/kentonium3/agent-bus/internal/membership"
 )
 
 func TestHostedMaintain(t *testing.T) {
@@ -56,9 +57,9 @@ func TestHostedMaintain(t *testing.T) {
 	})
 	for _, tc := range []struct{ name, risk, decision string }{
 		{"idle", "An idle attached seat could expire despite healthy T3.", "renewed"},
-		{"deleted", "A deleted thread could retain its lease or strand its seat.", "skipped:missing"},
-		{"archived", "An archived thread could keep its lease indefinitely.", "skipped:archived"},
-		{"unreachable", "A T3 outage could extend the lease or release a live thread.", "skipped:could_not_check"},
+		{"deleted", "A deleted thread could retain its lease, lose its seat before the away hold ends or strand it after.", "skipped:missing"},
+		{"archived", "An archived thread could keep its lease, or its seat past the away hold.", "skipped:archived"},
+		{"unreachable", "A T3 outage could extend the lease, change the seat during the away hold or release a live thread after it.", "skipped:could_not_check"},
 		{"stopped_status", "Status reconciliation could revive an inconclusive stop.", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -154,6 +155,19 @@ func TestHostedMaintain(t *testing.T) {
 						t.Fatal("negative probe advanced the lease")
 					}
 					sweep(initial.Add(time.Millisecond))
+					// The lapse makes the session away and leaves the seat alone (AD-5, D109).
+					f.call(bin, nil, contract.CodeOK, "seat", "status", "--seat", seat)
+					status("ready", bound)
+					var away struct {
+						Sessions []struct{ State string }
+					}
+					raw := f.request(http.MethodGet, "session/status?project=fixture-project&session="+bound, "", f.operator, nil, contract.CodeOK)
+					shippedMust(t, json.Unmarshal(raw, &away))
+					if len(away.Sessions) != 1 || away.Sessions[0].State != "away" {
+						t.Fatal("lapsed session is not away")
+					}
+					// The seat follows the session at held_until; reconciliation starts then.
+					sweep(initial.Add(membership.AwayHold + time.Millisecond))
 					if tc.name == "unreachable" {
 						f.call(bin, nil, contract.CodeCouldNotCheck, "seat", "status", "--seat", seat)
 						status("uncertain", bound)

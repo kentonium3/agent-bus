@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agent-bus:contract:event.alert:1",
   "title": "Alert event carried by a message of kind alert, version 1",
-  "description": "Delivery rules require delivery. The commitment ladder rules require commitment, lead_absent requires project, and session_away requires session and away; all three have request null. owner_unreachable appears only on commitment_quiet.",
+  "description": "Delivery rules require delivery. The commitment ladder rules require commitment, lead_absent requires project, and session_away requires session and away; all three have request null. Only the commitment ladder rules carry recipient_role, command, owner_unreachable (quiet and unresponsive) and cause (abandoned); each is omitted when it has no value, never null, and alerts published before D108 lack them. seat_unready (D110) requires seat, launch_id, cause and since, and has no delivery, request or episode. cause is rule-specific: join_deadline or absence_exhausted on seat_unready, no_progress or away_limit on commitment_abandoned.",
   "type": "object",
   "properties": {
     "rule": {
@@ -47,7 +47,27 @@
     },
     "owner_unreachable": {
       "const": true,
-      "description": "Present on the lead's commitment_quiet alert when the owner had no live session."
+      "description": "Present on the lead's commitment_quiet and commitment_unresponsive alerts when the owner had no live session to prompt at quiet."
+    },
+    "recipient_role": {
+      "enum": [
+        "owner",
+        "lead"
+      ],
+      "description": "Whether this copy was sent to the commitment's owner or to the project lead. A lead that also owns the commitment gets the lead copy only."
+    },
+    "command": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/command_line",
+      "description": "The recipient's exact agent-bus commitment read command for this commitment."
+    },
+    "cause": {
+      "enum": [
+        "no_progress",
+        "away_limit",
+        "join_deadline",
+        "absence_exhausted"
+      ],
+      "description": "commitment_abandoned: why the commitment was abandoned (no_progress, or away_limit when a pause or a wait spell passed the away limit). seat_unready: why the seat is not ready (join_deadline or absence_exhausted). The rule fixes which values are allowed."
     },
     "session": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id",
@@ -95,12 +115,6 @@
     "launch_id": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/launch_id"
     },
-    "cause": {
-      "enum": [
-        "join_deadline",
-        "absence_exhausted"
-      ]
-    },
     "since": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
     }
@@ -134,8 +148,16 @@
       "commitment": false,
       "project": false,
       "owner_unreachable": false,
+      "recipient_role": false,
+      "command": false,
       "session": false,
-      "away": false
+      "away": false,
+      "cause": {
+        "enum": [
+          "join_deadline",
+          "absence_exhausted"
+        ]
+      }
     }
   },
   "else": {
@@ -165,6 +187,9 @@
         "commitment": false,
         "project": false,
         "owner_unreachable": false,
+        "recipient_role": false,
+        "command": false,
+        "cause": false,
         "session": false,
         "away": false
       }
@@ -191,7 +216,10 @@
         "properties": {
           "commitment": false,
           "project": false,
-          "owner_unreachable": false
+          "owner_unreachable": false,
+          "recipient_role": false,
+          "command": false,
+          "cause": false
         }
       },
       "else": {
@@ -212,7 +240,10 @@
           ],
           "properties": {
             "commitment": false,
-            "owner_unreachable": false
+            "owner_unreachable": false,
+            "recipient_role": false,
+            "command": false,
+            "cause": false
           }
         },
         "else": {
@@ -225,13 +256,24 @@
           "if": {
             "properties": {
               "rule": {
-                "const": "commitment_quiet"
+                "const": "commitment_abandoned"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "owner_unreachable": false,
+              "cause": {
+                "enum": [
+                  "no_progress",
+                  "away_limit"
+                ]
               }
             }
           },
           "else": {
             "properties": {
-              "owner_unreachable": false
+              "cause": false
             }
           }
         }
@@ -240,7 +282,6 @@
     "properties": {
       "seat": false,
       "launch_id": false,
-      "cause": false,
       "since": false
     }
   }

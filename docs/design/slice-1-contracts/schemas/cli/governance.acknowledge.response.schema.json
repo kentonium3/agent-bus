@@ -136,6 +136,46 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "intent": {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "const": "available"
+                  }
+                },
+                "required": [
+                  "state"
+                ]
+              }
+            },
+            "required": [
+              "intent"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "not": {
+              "type": "object",
+              "required": [
+                "full_roles"
+              ]
+            }
+          }
+        }
+      }
     }
   ]
 }

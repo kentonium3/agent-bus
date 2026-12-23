@@ -23,6 +23,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
@@ -80,12 +81,18 @@ func (r unreadableSeatReadiness) ReadinessForLaunch(tx *storage.Tx, session, _ s
 }
 
 func TestSeatLifecycleReopensAndFences(t *testing.T) {
-	t.Run("stop", func(t *testing.T) { testSeatLifecycleReopensAndFences(t, "session/stop", "completed", false, "") })
-	t.Run("approval", func(t *testing.T) { testSeatLifecycleReopensAndFences(t, "session/stop", "completed", true, "") })
-	t.Run("abandonment", func(t *testing.T) { testSeatLifecycleReopensAndFences(t, "seat/report", "abandoned", false, "") })
+	t.Run("stop", func(t *testing.T) {
+		testSeatLifecycleReopensAndFences(t, "session/stop", "completed", false, "", false)
+	})
+	t.Run("approval", func(t *testing.T) { testSeatLifecycleReopensAndFences(t, "session/stop", "completed", true, "", false) })
+	t.Run("abandonment", func(t *testing.T) { testSeatLifecycleReopensAndFences(t, "seat/report", "abandoned", false, "", false) })
+	// Risk (FR-011): wake restarts on a bound launch after its session was
+	// retired by rule, gets no hint to take ordinary continuity, and stops
+	// with state_conflict although the session can still resume.
+	t.Run("retired", func(t *testing.T) { testSeatLifecycleReopensAndFences(t, "session/stop", "completed", false, "", true) })
 }
 
-func testSeatLifecycleReopensAndFences(t *testing.T, releasePath, dispatch string, requireResumeApproval bool, base string) {
+func testSeatLifecycleReopensAndFences(t *testing.T, releasePath, dispatch string, requireResumeApproval bool, base string, retired bool) {
 	t.Helper()
 	var root string
 	var store *storage.Store
@@ -691,10 +698,13 @@ func testSeatLifecycleReopensAndFences(t *testing.T, releasePath, dispatch strin
 	atExpiry := reserve("first", "resume", proof)
 	atExpiry["probe"] = map[string]any{"launch_id": resumed.ID, "hold_epoch": 4, "outcome": "alive", "observed_at": contract.FormatTime(clock.at)}
 	code("could_not_check", 503, "seat/start", wiringOperator, "probe-at-expiry", atExpiry)
+	// Past the away hold the session is gone (D109). The pure read is refused,
+	// and its admission commits the lapse and the hold's end in one write.
+	clock.at = clock.at.Add(membership.AwayHold)
 	beforeExpired := generation()
 	expired := respond(f.h, request(http.MethodGet, "/v1/seat/status?seat=first", "", "example-revived-session"))
 	f.ok(expired, 401, nil)
-	if !strings.Contains(expired.Body.String(), `"code":"session_expired"`) || generation() != beforeExpired {
+	if !strings.Contains(expired.Body.String(), `"code":"session_expired"`) || generation() != beforeExpired+1 {
 		t.Fatalf("expired pure read = %s", expired.Body)
 	}
 
@@ -722,6 +732,22 @@ func testSeatLifecycleReopensAndFences(t *testing.T, releasePath, dispatch strin
 		"conversation_ref": resumed.Conversation, "bearer_sha256": wiringHash("example-reconnected-session"),
 		"project": wiringProject, "role": "worker", "workspace_ref": "example-unmapped-workspace-ref",
 	})
+	if retired {
+		// Retirement by rule, inside the resume window: the same restart gets
+		// the same hint, and the ordinary rejoin below resumes the session.
+		var gone struct{ Sessions []core.SessionView }
+		f.ok(respond(f.h, request(http.MethodGet, "/v1/session/status?project="+wiringProject+"&session="+*bound.Seat.Bound, "", wiringOperator)), 200, &gone)
+		if len(gone.Sessions) != 1 || gone.Sessions[0].State != "gone" || gone.Sessions[0].RetireDeadline == nil {
+			t.Fatalf("expected the gone session, got %+v", gone.Sessions)
+		}
+		clock.at, err = contract.ParseTime(*gone.Sessions[0].RetireDeadline)
+		attachMust(t, err)
+		reconnectBody["launch_proof"] = proof
+		hint, _ := code("state_conflict", 409, "session/join", "example-revived-session", "retired-launch", reconnectBody)["data"].(map[string]any)
+		if hintedLaunch, _ := hint["launch"].(map[string]any); hintedLaunch["launch_id"] != resumed.ID || hintedLaunch["conversation_ref"] != resumed.Conversation {
+			t.Fatalf("a resumable retired session got no hint to ordinary continuity: %v", hint)
+		}
+	}
 	t.Run("ordinary-attach-rejoin", func(t *testing.T) {
 		dir := physicalTempDir(t)
 		t.Chdir(physicalTempDir(t)) // The fixture's mapped workspace belongs to a different clone.

@@ -49,9 +49,9 @@ func TestConversationUniqueAtConfigureAndReserve(t *testing.T) {
 			t.Fatalf("%s on a live adopted session: %+v", mode, refusal)
 		}
 	}
-	// Once its lease has lapsed the session is not live, and it is still never replaced.
+	// Once its lease has lapsed the session is away, not live, and it is still never replaced.
 	lapsed := exampleTime.Add(2 * time.Minute)
-	if view := seatStatusView(t, s, store, "adopted", lapsed); view["session_state"] != "gone" {
+	if view := seatStatusView(t, s, store, "adopted", lapsed); view["session_state"] != "away" {
 		t.Fatalf("lapsed session_state = %v", view["session_state"])
 	}
 	_, err := start("adopted", "new", lapsed)

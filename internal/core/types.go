@@ -152,13 +152,22 @@ type DeliveryState struct {
 	Episode          uint64
 	Project, Request string
 }
+type WaitAwaited struct {
+	Kind string `json:"kind"`
+	Ref  string `json:"ref"`
+}
+type WaitSummary struct {
+	ID       string      `json:"id"`
+	Awaited  WaitAwaited `json:"awaited"`
+	Deadline string      `json:"deadline"`
+	Renewals int         `json:"renewals"`
+}
 
 const RuleSeatUnready = "seat_unready"
 
 type AlertEvent struct {
 	Seat             string  `json:"seat,omitempty"`
 	LaunchID         string  `json:"launch_id,omitempty"`
-	Cause            string  `json:"cause,omitempty"`
 	Since            string  `json:"since,omitempty"`
 	Rule             string  `json:"rule"`
 	Delivery         string  `json:"delivery,omitempty"`
@@ -167,6 +176,23 @@ type AlertEvent struct {
 	Commitment       string  `json:"commitment,omitempty"`
 	Project          string  `json:"project,omitempty"`
 	OwnerUnreachable bool    `json:"owner_unreachable,omitempty"`
+	// Commitment rules: who is told, the exact read command, and why abandoned.
+	// Cause is shared with seat_unready, where it is why the seat is not ready.
+	RecipientRole string `json:"recipient_role,omitempty"`
+	Command       string `json:"command,omitempty"`
+	Cause         string `json:"cause,omitempty"`
+	// session_away (D109): the session and its detail, in place of Delivery.
+	Session string    `json:"session,omitempty"`
+	Away    *AwayNote `json:"away,omitempty"`
+}
+
+// AwayNote is the subject of a session_away alert, captured at the lapse.
+type AwayNote struct {
+	Project   string  `json:"project"`
+	Role      string  `json:"role"`
+	Seat      *string `json:"seat"`
+	Since     string  `json:"since"`
+	HeldUntil string  `json:"held_until"`
 }
 
 // Seat alerts have no delivery, request or numeric episode.
@@ -275,4 +301,34 @@ func InactiveSeconds(e Expiry, found bool) int {
 		return 3600
 	}
 	return e.StallInactiveSeconds
+}
+
+// conversationOption renders --conversation for a command the bus returns
+// (D109): the one rule every builder below shares. A reference that starts
+// with "-" is attached with "=", so the CLI reads it as the value, not an option.
+func conversationOption(conversation string) string {
+	if conversation != "" && conversation[0] == '-' {
+		return "--conversation=" + conversation
+	}
+	return "--conversation " + conversation
+}
+
+// JoinCommand is the session_expired next step.
+func JoinCommand(conversation string) string {
+	return "agent-bus session join " + conversationOption(conversation)
+}
+
+// EnrolCommand is the session_retired next step: a fresh enrolment (A-6).
+func EnrolCommand(conversation, project, role string) string {
+	return "agent-bus enroll advance " + conversationOption(conversation) + " --project " + project + " --role " + role
+}
+
+// LeaveCommand is the next step when a live session holds the conversation.
+func LeaveCommand(conversation string) string {
+	return "agent-bus session leave " + conversationOption(conversation)
+}
+
+// AwayStatusCommand is the away note's last line, for the lead that reads it.
+func AwayStatusCommand(project, conversation, session string) string {
+	return "agent-bus session status --project " + project + " " + conversationOption(conversation) + " --session " + session + " --include-departed"
 }

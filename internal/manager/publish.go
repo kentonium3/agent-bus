@@ -1,8 +1,11 @@
 package manager
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/core"
@@ -44,7 +47,9 @@ func (s *Service) publishQueued(tx *storage.Tx, queue *alertQueue, at *time.Time
 		}
 		// A membership expiry and a continuity return can occur in one call.
 		// Check the final episode before publishing its queued departure alert.
-		if _, tracksWork := s.deps.Publisher.(WorkPublisher); tracksWork {
+		// An away note has no work episode: it is published whatever the
+		// session's state is now.
+		if _, tracksWork := s.deps.Publisher.(WorkPublisher); tracksWork && record.Rule != ruleSessionAway {
 			state, err := s.deps.Publisher.DeliveryState(tx, record.Subject)
 			if err != nil {
 				return err
@@ -76,9 +81,11 @@ func (s *Service) publish(tx *storage.Tx, record alertRecord, project, lead stri
 	previous := tx.CurrentChange()
 	defer tx.Change(previous)
 	tx.Change(storage.Change{By: "rule", Name: record.Rule})
-	messageID, err := s.deps.Publisher.PublishAlert(tx, project, lead, core.AlertEvent{
-		Rule: record.Rule, Delivery: record.Subject, Request: request, Episode: record.Episode,
-	}, at)
+	event := core.AlertEvent{Rule: record.Rule, Delivery: record.Subject, Request: request, Episode: record.Episode}
+	if record.Rule == ruleSessionAway {
+		event = core.AlertEvent{Rule: record.Rule, Episode: record.Episode, Session: record.Subject, Away: record.Away}
+	}
+	messageID, err := s.deps.Publisher.PublishAlert(tx, project, lead, event, at)
 	if err != nil {
 		return err
 	}
@@ -91,59 +98,95 @@ func (s *Service) LeadArrived(tx *storage.Tx, project, sessionID string, at time
 	recipient := func(alertProject string) (string, bool, error) {
 		return sessionID, alertProject == project, nil
 	}
-	return errors.Join(s.publishOpen(tx, at, recipient), s.publishRetained(tx, []any{project}, at, recipient), s.endAbsence(tx, project))
+	return errors.Join(s.publishWaiting(tx, []any{project}, at, recipient), s.endAbsence(tx, project))
 }
 
 func (s *Service) PublishOpenAlerts(tx *storage.Tx, at time.Time) error {
-	recipient := func(project string) (string, bool, error) {
+	return s.publishWaiting(tx, nil, at, func(project string) (string, bool, error) {
 		return s.deps.Leads.LiveLeadAt(tx, project, at)
-	}
-	return errors.Join(s.publishOpen(tx, at, recipient), s.publishRetained(tx, nil, at, recipient))
+	})
 }
 
-func (s *Service) publishOpen(tx *storage.Tx, at time.Time, recipient func(project string) (string, bool, error)) error {
-	var undelivered []alertRecord
+// waiting is one alert held for a lead, with its place in the publish order.
+type waiting struct {
+	commitment        bool // a commitment or absence alert, after the request rules (research F-11)
+	rule, at, subject string
+	send              func() error
+}
+
+// publishWaiting sends every alert held for a lead in one fixed order, not in
+// random record-id order (WP10, lead ruling m-oxnb97be7bnymzmg9wfr97hwbr):
+// request rules and away notes, then commitments and absence; within each,
+// by rule, the alert's own time (fixed width) and subject id.
+func (s *Service) publishWaiting(tx *storage.Tx, prefix []any, at time.Time, recipient func(project string) (string, bool, error)) error {
+	items, err := s.openAlerts(tx, at, recipient)
+	if err == nil {
+		items, err = s.retainedAlerts(tx, prefix, at, recipient, items)
+	}
+	slices.SortStableFunc(items, func(a, b waiting) int {
+		if a.commitment != b.commitment {
+			return map[bool]int{true: -1, false: 1}[b.commitment]
+		}
+		return cmp.Or(strings.Compare(a.rule, b.rule), strings.Compare(a.at, b.at), strings.Compare(a.subject, b.subject))
+	})
+	for _, item := range items {
+		if err == nil {
+			err = item.send()
+		}
+	}
+	return err
+}
+
+func (s *Service) openAlerts(tx *storage.Tx, at time.Time, recipient func(project string) (string, bool, error)) ([]waiting, error) {
+	var items []waiting
 	err := s.owned.In(tx).Scan(alertsFamily, nil, func(_ []any, raw []byte) error {
 		var record alertRecord
 		if err := json.Unmarshal(raw, &record); err != nil {
 			return err
 		}
-		if record.Message == nil && record.Rule != "handover_uncertain" {
-			undelivered = append(undelivered, record)
+		if record.Message != nil || record.Rule == "handover_uncertain" {
+			return nil
 		}
+		item := waiting{rule: record.Rule, at: record.RaisedAt, subject: record.Subject, send: func() error { return s.publishOpen(tx, record, at, recipient) }}
+		if record.Away != nil {
+			item.at = record.Away.Since
+		}
+		items = append(items, item)
 		return nil
 	})
+	return items, err
+}
+
+func (s *Service) publishOpen(tx *storage.Tx, record alertRecord, at time.Time, recipient func(project string) (string, bool, error)) error {
+	// An away note carries its own subject and stays open until it is
+	// published, even after the session has returned (D109).
+	if record.Rule == ruleSessionAway {
+		lead, ok, err := recipient(record.Away.Project)
+		if err == nil && ok {
+			err = s.publish(tx, record, record.Away.Project, lead, nil, at)
+		}
+		return err
+	}
+	state, err := s.deps.Publisher.DeliveryState(tx, record.Subject)
 	if err != nil {
 		return err
 	}
-	for _, record := range undelivered {
-		state, err := s.deps.Publisher.DeliveryState(tx, record.Subject)
-		if err != nil {
-			return err
-		}
-		episode, current, err := s.workStallState(tx, record.Subject, state, record.Rule)
-		if err != nil {
-			return err
-		}
-		if episode != record.Episode || !episodeOpen(record.Rule, state.Consumption, current) {
-			continue
-		}
-		lead, ok, err := recipient(state.Project)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			continue
-		}
-		var request *string
-		if state.Request != "" {
-			request = &state.Request
-		}
-		if err := s.publish(tx, record, state.Project, lead, request, at); err != nil {
-			return err
-		}
+	episode, current, err := s.workStallState(tx, record.Subject, state, record.Rule)
+	if err != nil {
+		return err
 	}
-	return nil
+	if episode != record.Episode || !episodeOpen(record.Rule, state.Consumption, current) {
+		return nil
+	}
+	lead, ok, err := recipient(state.Project)
+	if err != nil || !ok {
+		return err
+	}
+	var request *string
+	if state.Request != "" {
+		request = &state.Request
+	}
+	return s.publish(tx, record, state.Project, lead, request, at)
 }
 
 func episodeOpen(rule, consumption string, current bool) bool {

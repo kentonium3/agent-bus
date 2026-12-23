@@ -1,0 +1,179 @@
+{
+  "mission_slug": "client-durability-01MADP9R",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "identity issue reports success only after the secret file is saved durably",
+      "proof_type": "automated_test",
+      "evidence": "TestWindowsSaveRefusesOpenDestination and TestWindowsSaveWaitsForReader, the issued secret row. Red on Windows in CI run 50960175344, before the change. Green on Linux, macOS and Windows at 6859cf02, CI run 50984459239.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T06:00:02.480134+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Recovery proofs are saved durably before the request is sent",
+      "proof_type": "automated_test",
+      "evidence": "TestWindowsSaveRefusesOpenDestination and TestWindowsSaveWaitsForReader, the proof rows. Red on Windows in CI run 50960175344, before the change. Green on Linux, macOS and Windows at 6859cf02, CI run 50984459239.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T06:00:04.508993+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "A credential already in place is confirmed before its recovery record is deleted",
+      "proof_type": "automated_test",
+      "evidence": "TestRecoveryFlushesUnchangedStore, TestDiscardConfirmsRenewedCredentialFirst. Unix-only test, green on Linux and macOS at 6859cf02, CI run 50984459239.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T06:00:06.794014+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Installing the operator credential again confirms the save",
+      "proof_type": "automated_test",
+      "evidence": "TestInstallOperatorFlushesUnchangedStore. Unix-only test, green on Linux and macOS at 6859cf02, CI run 50984459239.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T06:00:08.911403+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Recovery of an issued secret relies on a confirmed file (folded into FR-001)",
+      "proof_type": "automated_test",
+      "evidence": "The recovery part of TestWindowsSaveRefusesOpenDestination, TestIssueCrashPublications. Green on Linux, macOS and Windows at 6859cf02, CI run 50984459239.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T06:00:11.049701+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "A join candidate is retired only after the deletion of its record is confirmed",
+      "proof_type": "automated_test",
+      "evidence": "TestCandidateStaysUntilRecordDeletionIsFlushed (Unix-only), TestSweepKeepsEntryWhileAttemptsFolderIsMissing. Green on Linux, macOS and Windows at 6859cf02, CI run 50984459239.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T06:00:12.953541+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "--secret-out inside a client folder is refused before anything is sent or recorded",
+      "proof_type": "automated_test",
+      "evidence": "TestIssueRefusesClientFolders. Green on Linux, macOS and Windows at 6859cf02, CI run 50984459239.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T06:00:14.942811+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "The same check runs on recovery and keeps the attempt",
+      "proof_type": "automated_test",
+      "evidence": "TestIssueRecoveryRefusesClientFolder. Green on Linux, macOS and Windows at 6859cf02, CI run 50984459239.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T06:00:17.068089+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "The refusal gives the reason and an allowed place",
+      "proof_type": "automated_test",
+      "evidence": "TestIssueRefusesClientFolders and TestIssueRecoveryRefusesClientFolder check data.reason and data.choices. Two rare links lose the reason, see the known limits in plan.md. Green on Linux, macOS and Windows at 6859cf02, CI run 50984459239.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T06:00:19.104061+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Every other destination stays accepted",
+      "proof_type": "automated_test",
+      "evidence": "TestIssueRefusesClientFolders, accepted rows. The Opus reviewer also compared the check before and after the last fix on 72,000 generated paths, with no difference. One rare Windows folder is a known limit in plan.md. Green on Linux, macOS and Windows at 6859cf02, CI run 50984459239.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T06:00:21.219244+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "A saved result is reported as success when only clean-up failed",
+      "proof_type": "automated_test",
+      "evidence": "TestFinishedCommandOffersNoDeletedAttempt. Unix-only test, green on Linux and macOS at 6859cf02, CI run 50984459239.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T06:00:23.550787+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "A failed discard can be run again",
+      "proof_type": "automated_test",
+      "evidence": "TestDiscardFailsSafeAtEachStep. Unix-only test, green on Linux and macOS at 6859cf02, CI run 50984459239.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T06:00:25.719931+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "The client's copy stays until the deletion of its record is confirmed",
+      "proof_type": "automated_test",
+      "evidence": "TestAttemptUnlinkSyncsBeforeDroppingSecret, TestCandidateStaysUntilRecordDeletionIsFlushed. Unix-only test, green on Linux and macOS at 6859cf02, CI run 50984459239.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T06:00:28.089121+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "A discarded record is never sent",
+      "proof_type": "automated_test",
+      "evidence": "TestMarkedRecordIsNeverSent, TestDiscardFailsSafeAtEachStep (Unix-only). Green on Linux, macOS and Windows at 6859cf02, CI run 50984459239.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T06:00:30.334754+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-015",
+      "description": "A command holds its record's lock from before the record is visible",
+      "proof_type": "automated_test",
+      "evidence": "TestConcurrentAttemptWaitsForFirstCommand. Green on Linux, macOS and Windows at 6859cf02, CI run 50984459239.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T06:00:32.705735+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-016",
+      "description": "Enrolment replays and settles an acknowledgement under one lock",
+      "proof_type": "automated_test",
+      "evidence": "TestEnrollRecoverSettlesOnlyConclusiveRefusals. The lock came with PR 286; this mission added the discarded record. Green on Linux, macOS and Windows at 6859cf02, CI run 50984459239.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T06:00:34.833357+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-017",
+      "description": "Registering again keeps a pending session renewal",
+      "proof_type": "automated_test",
+      "evidence": "TestRegisterKeepsPendingSessionRenewal. Green on Linux, macOS and Windows at 6859cf02, CI run 50984459239.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-6:orchestrator",
+      "verified_at": "2026-12-22T06:00:36.885005+00:00",
+      "notes": ""
+    }
+  ],
+  "negative_invariants": []
+}

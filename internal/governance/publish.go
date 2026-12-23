@@ -161,7 +161,7 @@ func (s *Service) notifyRepublication(c *op.Call, record policyRecord) error {
 		if s.deps.Sessions == nil {
 			return "", errors.New("governance session owner is not wired")
 		}
-		sessionProject, sessionRole, base, exists, err := s.deps.Sessions.SessionScope(c.Tx, session)
+		sessionProject, sessionRole, base, _, exists, err := s.deps.Sessions.SessionScope(c.Tx, session)
 		if err != nil {
 			return "", err
 		}

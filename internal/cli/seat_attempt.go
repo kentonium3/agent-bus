@@ -57,7 +57,7 @@ func (run *writeRun) startChildInput(view seatView, mode string) launcher.ChildI
 // the session cannot take is settled in one place (refusedResume).
 func (c *Client) seatWrite(ctx context.Context, w writeCommand) (Reply, error) {
 	reply, err := c.seatAttempt(ctx, w)
-	if _, decided := w.Options[decidedOption]; err == nil && decided && w.Options["resume"] != "" && sessionRetired(reply) {
+	if _, decided := w.Options[decidedOption]; err == nil && decided && w.Options["resume"] != "" && sessionRetired(reply.Code, reply.Data) {
 		return c.refusedResume(ctx, w, reply)
 	}
 	return reply, err
@@ -132,6 +132,10 @@ func (c *Client) seatAttempt(ctx context.Context, w writeCommand) (Reply, error)
 	} else {
 		if a.Operation != w.Request.Operation || a.Scope.Origin != cfg.Origin {
 			return Reply{}, contract.Refuse(contract.CodeInsecureEndpoint)
+		}
+		// Confirm the saved record on disk before it is sent again (AD-3).
+		if err := c.local.confirmAttempt(ref); err != nil {
+			return Reply{}, err
 		}
 		run.attempt = a
 		if _, decided := w.Options[decidedOption]; decided {
@@ -232,7 +236,7 @@ func (c *Client) seatAttempt(ctx context.Context, w writeCommand) (Reply, error)
 					return Reply{}, err
 				}
 			}
-			if err := c.local.settle(ref, false, false); err != nil {
+			if err := c.local.settle(ref, false); err != nil {
 				return Reply{}, err
 			}
 			if proofFile != "" && unlinkAttempt(proofFile) != nil {
@@ -666,7 +670,7 @@ func settledStartReply(reply Reply, showCurrent bool) Reply {
 	_ = json.Unmarshal(reply.Data, &fields)
 	_ = json.Unmarshal(fields["current"], &currentFields)
 	fields["seat"], fields["launch"] = fields["current"], currentFields["reservation"]
-	reply.Warnings = slices.DeleteFunc(reply.Warnings, func(code contract.Code) bool { return code == contract.WarnSeatStateChanged })
+	reply.Warnings = slices.DeleteFunc(reply.Warnings, func(w Warning) bool { return w.Code == contract.WarnSeatStateChanged })
 	fields["current"] = jsonValue(nil)
 	reply.Data, reply.Raw, reply.Replayed = jsonValue(fields), nil, false
 	return reply

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"reflect"
 	"slices"
-	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -166,7 +165,11 @@ func (s *Service) seatEntryView(c *op.Call, r seatRecord) (seatView, error) {
 		return v, err
 	}
 	if found {
-		v.Session = new(session.stateAt(c.Now))
+		// The state a reader sees is the effective one (D109); nothing is written.
+		if _, err := s.effective(c.Tx, &session, c.Now); err != nil {
+			return v, err
+		}
+		v.Session = new(session.State)
 		// The retirement cause is the operator's to read: it decides a fresh start.
 		if c.Principal.Kind == op.Operator {
 			v.Retirement = session.Retirement
@@ -204,21 +207,18 @@ func (s *Service) conversationJoined(c *op.Call, r seatRecord) (joined, live boo
 		return false, false, nil
 	}
 	sessions, err := s.sessions(c.Tx, func(session sessionRecord) bool { return session.ConversationRef == *r.ConversationRef })
-	return len(sessions) != 0, slices.ContainsFunc(sessions, func(session sessionRecord) bool { return session.live() && session.stateAt(c.Now) != "gone" }), err
-}
-
-// stateAt is the session state a reader sees. A lease that has lapsed is not
-// live, even before the lease rule has recorded it.
-func (r sessionRecord) stateAt(now time.Time) string {
-	if deadline, err := contract.ParseTime(r.LeaseDeadline); r.live() && err == nil && !deadline.After(now) {
-		return "gone"
+	// Live is judged by effective state (D109): a lapsed lease is away, not
+	// live, even before the lease rule has recorded it. Nothing is written.
+	for i := 0; err == nil && !live && i < len(sessions); i++ {
+		_, err = s.effective(c.Tx, &sessions[i], c.Now)
+		live = sessions[i].live()
 	}
-	return r.State
+	return len(sessions) != 0, live, err
 }
 
-// conversationFree refuses a conversation that another seat owns: one a
+// conversationUnowned refuses a conversation that another seat owns: one a
 // non-retired seat records, or one an outstanding reservation holds (C-3).
-func (s *Service) conversationFree(tx *storage.Tx, seat, conversation string) error {
+func (s *Service) conversationUnowned(tx *storage.Tx, seat, conversation string) error {
 	return s.scanSeats(tx, func(other seatRecord) error {
 		if other.ID != seat && other.State != "retired" && (other.ConversationRef != nil && *other.ConversationRef == conversation ||
 			other.Reservation != nil && other.Reservation.Conversation == conversation) {
@@ -346,7 +346,7 @@ func (s *Service) configureSeat(c *op.Call) (contract.Result, error) {
 		// Only a vacant seat changes. A bound conversation is never replaced.
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 	case next.ConversationRef != nil && (r.ConversationRef == nil || *r.ConversationRef != *next.ConversationRef):
-		if err := s.conversationFree(c.Tx, next.ID, *next.ConversationRef); err != nil {
+		if err := s.conversationUnowned(c.Tx, next.ID, *next.ConversationRef); err != nil {
 			return contract.Result{}, err
 		}
 		// A conversation that has joined anywhere is taken only by attended
@@ -521,7 +521,7 @@ func (s *Service) HostedSeatSnapshot(tx *storage.Tx) ([]core.HostedSeat, error) 
 			if err != nil || !found || session.Seat == nil || *session.Seat != seat.ID {
 				return nil, errors.New("cannot verify hosted session binding")
 			}
-			row.Live = session.live()
+			row.Live, row.Away = session.live(), session.State == "away"
 		}
 		out = append(out, row)
 	}

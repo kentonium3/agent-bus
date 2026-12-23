@@ -1,0 +1,52 @@
+{
+  "accept_commit": "837a78c4ad133f3551f9c4e13eaa52089c1beb39",
+  "acceptance_history": [
+    {
+      "accept_commit": "837a78c4ad133f3551f9c4e13eaa52089c1beb39",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-21T20:20:25.526672+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "72355ad3aaf20c38f3d4df4aa54acae412423e31",
+      "path_conventions_waived": {
+        "reason": "Go module: code is in cmd/ and internal/, tests sit beside the code (open-kitty/spec-kitty#2330)"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-21T20:20:25.526672+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "72355ad3aaf20c38f3d4df4aa54acae412423e31",
+  "baseline_merge_commit": "218db5506eb0c79b94e8ec4179a0628713f6fe15",
+  "change_mode": "bulk_edit",
+  "contracts": "none",
+  "contracts_rationale": "No new interface. The mission amends the frozen slice-1 and slice-4a contract packages in docs/design: one fixed warning text, three prose paragraphs, one vector's numbers and one freeze row.",
+  "create_return_branch": "feat/mission-a-followups",
+  "created_at": "2026-12-21T19:24:36.909505+00:00",
+  "flattened": false,
+  "friendly_name": "Mission A follow-ups",
+  "merged_at": "2026-12-21T20:20:37.025840+00:00",
+  "merged_commit": "192dc62aaa3bd01e864388124dc4657a22eacd96",
+  "mid8": "01MAD107",
+  "mission_base_sha": "d5e63b37cb2ab620bc919b9b8b7db64cfb34a29c",
+  "mission_id": "01MAD1074828RHT2ACQEAK5DYM",
+  "mission_number": 27,
+  "mission_slug": "mission-a-followups-01MAD107",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "The seat-lifecycle mission deferred two low-priority review findings and exposed one timing-sensitive wake test on Windows. This mission makes the two operator-facing instructions lead to a command that works, and removes the timing race so that the Windows check fails only on a real defect.",
+  "purpose_tldr": "Fix three small defects left after the seat-lifecycle mission: a stale acknowledge command, an incomplete warning command and a flaky wake test.",
+  "slug": "mission-a-followups-01MAD107",
+  "status_phase": "1",
+  "target_branch": "feat/mission-a-followups",
+  "topology": "single_branch",
+  "topology_decision": {
+    "code_lane_count": 2,
+    "from": "single_branch",
+    "rule": "wp_count_le_2",
+    "target_protected": false,
+    "to": "single_branch",
+    "wp_count": 2
+  },
+  "topology_settled": true,
+  "topology_source": "default"
+}

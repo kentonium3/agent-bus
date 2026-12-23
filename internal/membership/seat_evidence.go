@@ -98,8 +98,12 @@ func (s *Service) applySeatEvidence(c *op.Call, stop bool) (contract.Result, err
 		process = *report.Process
 		launch.Process = process
 	}
+	// A hosted report comes only from the reserving launcher (hostedEvidenceGate)
+	// and reads the T3 run projection, so it may release an uncertain hosted seat,
+	// as before WP05. Any other unwitnessed report cannot release a current-lease
+	// uncertain seat (m-sctk3mp9fdeabejfta9ahz7120 must-fix 2).
 	if lostHandle || (process == "absent" && (dispatch == "completed" || dispatch == "abandoned") &&
-		(stop || r.State == "starting" || !s.seatLeaseCurrent(c, r))) {
+		(stop || r.State == "starting" || r.State == "uncertain" && r.Backend == "hosted" || !s.seatLeaseCurrent(c, r))) {
 		if err := s.releaseLaunch(c, &r, launch); err != nil {
 			return contract.Result{}, err
 		}
@@ -129,10 +133,11 @@ func (s *Service) releaseLaunch(c *op.Call, r *seatRecord, launch *seatLaunch) e
 		if err != nil {
 			return err
 		}
-		if session.live() {
-			if _, err := s.endLease(c.Tx, &session, c.Now, true); err != nil {
-				return err
-			}
+		// The stop judges the session as it stands at the evidence time, not
+		// as stored. A rule transition that ends the hold marks the seat
+		// uncertain first; the release below settles it in this transaction.
+		if err := s.stop(c.Tx, &session, c.Now); err != nil {
+			return err
 		}
 	}
 	r.State, r.BoundSession = "vacant", nil
