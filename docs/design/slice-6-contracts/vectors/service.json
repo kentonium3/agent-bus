@@ -1281,7 +1281,7 @@
               "--install-root",
               "/example/path",
               "--wait-seconds",
-              "3",
+              "15",
               "--json"
             ],
             "env": {
@@ -1309,7 +1309,7 @@
                 },
                 "action": "start",
                 "observed": "activating",
-                "waited_seconds": 3,
+                "waited_seconds": 15,
                 "log": null
               },
               "next_step": {
