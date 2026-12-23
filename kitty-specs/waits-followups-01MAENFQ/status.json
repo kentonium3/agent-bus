@@ -134,6 +134,9 @@
       "last_event_id": "01MAGP31VMK1S9B5D4AN0YKAJ7",
       "last_transition_at": "2026-12-23T05:30:53.172981+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Ready for review: Holder seat dropped (FR-013); limits 1, 2, 3 documented, limit 8 found not real (FR-015); FR-014 dropped under C-006 (needs a second lead session); WP03's two stale-warning steps updated to D107 so the merged tree validates. Hand-in: ~/agent-bus-work/da71c6be/i301/wp04-out.md"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 159827,
