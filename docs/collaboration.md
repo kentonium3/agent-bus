@@ -62,7 +62,7 @@ Each surface presents it differently:
 | 2 | `refused` | The server or the client refused it. |
 | 3 | `uncertain` | The outcome is not known, for example `outcome_unknown` after a lost reply. |
 
-**Retry keys and attempts.** Writes carry an `Idempotency-Key`. The one exception is the wake channel's observation report, which refuses the header and takes its retry key from the observation's own id (`internal/status`). A retry with the same key replays the saved result instead of acting twice (`internal/api`). The CLI keeps a local attempt record for each write. If it cannot tell whether a write landed, it reports `outcome_unknown` with a next step that names `--attempt`, so the same write can be retried safely (`internal/cli`).
+**Retry keys and attempts.** Writes carry an `Idempotency-Key`. The one exception is the wake channel's observation report, which refuses the header and takes its retry key from the observation's own id (`internal/status`). A retry with the same key replays the saved result instead of acting twice (`internal/api`). The CLI keeps a local attempt record for each write. If it cannot tell whether a write landed, it reports `outcome_unknown` with a next step that names `--attempt`, so the same write can be retried safely (`internal/cli`). Running a command again with the same retry key is not that retry: it is refused with `retry_key_reused` when the request differs, as it does for a `+DURATION` deadline, which is worked out again on each run. Use `--attempt` to retry the original write.
 
 ## Message kinds
 
@@ -188,7 +188,7 @@ A **wait** records that someone is blocked on something the bus cannot see, so t
 - **Awaited event.** One of four kinds: `operator` (a decision by the operator), `commitment` (another commitment ends), `obligation` (another request closes) or `external` (anything outside the bus, such as a CI run or a PR review). `--ref` names it.
 
 While a wait is open, its subject is held: a request raises no `inactive` alert, and a commitment does not go quiet. A wait ends in one of four ways:
-- **Met.** A member reports the external event (`agent-bus event report --ref R`), the awaited commitment is kept or the awaited request completes, or the operator clears an operator wait with a decision reference. A met wait counts as progress.
+- **Met.** A member reports the external event (`agent-bus event report --conversation C --ref R`), the awaited commitment is kept or the awaited request completes, or the operator clears an operator wait with a decision reference. A met wait counts as progress.
 - **Cleared.** The declaring seat, the request's holder, the commitment's owner or the lead, or the operator clears it (`agent-bus wait clear`), or its subject ends or is released.
 - **Expired.** The deadline passes. The request then raises its `inactive` alert, to the holder and the lead, and the commitment goes quiet.
 - **Failed.** The awaited commitment or request ends another way. The effect is the same as an expiry.
@@ -196,6 +196,11 @@ While a wait is open, its subject is held: a request raises no `inactive` alert,
 Refs are opaque. The bus compares a reported ref with a wait's ref for exact equality within the project and never parses one: `pr:x#1` does not meet `pr:x#10`. The bus never polls an outside system, and it never assigns, reassigns, cancels or otherwise changes work because of a wait.
 
 A wait's deadline and its renewals (`agent-bus wait renew`) are limited. The limits are fixed defaults in the code until the admin configuration file of [issue 252](../../../issues/252) exists: no policy member, command or flag sets them. Only the operator can extend a wait past them. A refused declare or renew names the latest deadline or the command to run next.
+
+Known limits:
+- A report or a renewal that lands after the deadline but before the next expiry sweep wins over the expiry. Listing waits is a read and does not renew a session's lease.
+- When a request has several assignees, the first obligation to close decides the outcome of a wait on that request.
+- A conversation ref that starts with `--` breaks the generated `--conversation <ref>` command; `--conversation=<ref>` avoids it. Refs that a host generates do not start with `--`.
 
 `agent-bus wait list --conversation C` shows a member its project's open waits, and `--state all` adds the ended ones. `--kind operator` narrows the list to the decisions that agents are waiting for. Without `--conversation` the command uses the operator's credential: `agent-bus wait list --kind operator` is the operator's queue across every project. A commitment's read, a request's `work read` and the roster each show the open waits that concern them, as a fact and never as a stall or an exclusion.
 
