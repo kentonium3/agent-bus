@@ -2,10 +2,12 @@
 
 **Mission Branch**: `feat/seat-entry-point` (spec-kitty working branch `kitty/mission-seat-entry-point-01MACZKV`)
 **Created**: 2026-12-21
-**Status**: Draft
+**Status**: Draft (cut to vertical slice 1 on 2026-12-22; see the note under Intent Summary)
 **Input**: Lead assignment m-nszg37cmxon7ah3ly5us34azyf (2026-12-21), Mission C of the seat-lifecycle plan in agent-bus#225 (plan comment 7896025758). The requirement set was confirmed by the lead on the bus on 2026-12-21 (m-i3qjk9novth8dh2jh1fndulzgk, decision 01MAD09CK573RAZ3GE9XMST0YP). The lead decided the four scope questions in the same message (decisions 01MAD09GHHXYAWJMN5NWETFG64, 01MAD09MHKNVZN91J3Z9TX8PMX, 01MAD09RKWCMVQAWD9T57FG98P, 01MAD09WHMKZ3KJX41WABY9NJ7), and the operator can overrule them on the decisions page.
 
 ## Intent Summary
+
+> **Scope cut to vertical slice 1 (2026-12-22).** By lead ruling m-yoiwkxeln7liathg6ne8opn3ji (Kent's scope reset, 2026-12-22) and m-hyvm4zi38ahwpsn4q97898n8az, this mission delivers slice 1: the operator adds a seat with one command (`agent-bus seat add --project P --role R` on the seat's machine). That command creates the clone, the conversation, the wake config and the approval, and prints one launch line; running it brings the seat up joined, able to receive work and wake. The requirements that need autostart, alerts and the status page, questions and the seat list, restart, adoption or the provider channel boundary have moved, unchanged, to **Deferred to later slices** below. Acceptance does not require them.
 
 **Primary actors**:
 - The **operator**: the human who runs agents and makes decisions. The operator adds, starts and restarts seats and answers the questions they raise.
@@ -69,6 +71,8 @@ On the machine where the seat will run, the operator runs one command naming the
 
 ### User Story 2 - See where every seat is, and no false alerts (Priority: P1)
 
+*Deferred to a later slice on 2026-12-22 (lead ruling m-yoiwkxeln7liathg6ne8opn3ji); kept unchanged below.*
+
 The operator and the lead can see each seat's state: requested, launched, enrolled, paused, uncertain or retired. The operator also sees whether a seat is waiting on a question, and how to reach it. The health check alerts only on seats that should be up and are not.
 
 **Why this priority**: the false "Unhealthy sessions" alert in #225, and the operator's report after a reboot (2026-12-17) of seeing no sign that anything was running.
@@ -84,6 +88,8 @@ The operator and the lead can see each seat's state: requested, launched, enroll
 ---
 
 ### User Story 3 - Seats start themselves at boot (Priority: P2)
+
+*Deferred to a later slice on 2026-12-22 (lead ruling m-yoiwkxeln7liathg6ne8opn3ji); kept unchanged below.*
 
 On a Linux or macOS machine, seats marked for autostart start after a reboot or login without the operator doing anything. The Claude dev-channels startup prompt is confirmed for them.
 
@@ -101,6 +107,8 @@ On a Linux or macOS machine, seats marked for autostart start after a reboot or 
 
 ### User Story 4 - Restart and re-enrol through the same flow (Priority: P2)
 
+*Deferred to a later slice on 2026-12-22 (lead ruling m-yoiwkxeln7liathg6ne8opn3ji); kept unchanged below.*
+
 A seat that stopped (machine off, conversation gone, or retired after a long absence) is restarted through the same flow. Its identity, claims and assignments carry over through mission B's resume. When B needs the operator's confirmation (past the resume window), B raises it as the existing join approval intent, and the control suite asks it as a numbered question. A seat whose session was removed or revoked starts a fresh session instead.
 
 **Why this priority**: #231 recorded a 1.5-hour shutdown that ended in a new identity and lost claims.
@@ -117,6 +125,8 @@ A seat that stopped (machine off, conversation gone, or retired after a long abs
 ---
 
 ### User Story 5 - Answer the operator's questions where the operator is (Priority: P2)
+
+*Deferred to a later slice on 2026-12-22 (lead ruling m-yoiwkxeln7liathg6ne8opn3ji); kept unchanged below.*
 
 Every decision the flow needs from the operator is a numbered question served by the control suite. The operator can answer from the control-suite CLI, and the seat's session shows the same question. When an answer needs operator authority, the session shows the exact operator command and the operator runs it with the `!` prefix.
 
@@ -167,17 +177,9 @@ Every decision the flow needs from the operator is a numbered question served by
 | FR-001 | One command adds a seat | As the operator, I want one command, run on the seat's machine with a project and role, that creates the seat record, a conversation id, the workspace, the wake config and (where supported) the autostart entry, records my workspace approval and prints one launch line, retry-safe, so that adding a seat stops being nine manual steps. | High | Open | [build] | no — on a fixture with no seat, the check requires all six effects and one printed line |
 | FR-002 | The bus carries the enrol prompt | As the operator, I want a seat started from its record to enrol with nothing pasted: its first attach delivers its instructions and the acknowledgement step over the channel, so that I never write or paste an enrol prompt. | High | Open | [build] | no — the fixture starts a seat with an empty first prompt and requires it to reach enrolled |
 | FR-003 | No workspace or approval stop | As the operator, I want a seat started from its record never to stop at a workspace or approval boundary, because `seat add` recorded the approval, so that enrolment does not wait on a second operator step. | High | Open | [build] | no — the same fixture without the recorded approval stops at a workspace boundary today (positive control) |
-| FR-004 | Seat states the bus can see | As the operator or lead, I want seat status, the seat list and the status page to show requested, launched and enrolled (the operator-facing names of vacant, starting and ready) alongside paused, uncertain and retired, so that I can see where each seat is. | High | Open | [build] | no — the check reads each named state from three seats in three states |
-| FR-005 | No alert for a never-launched seat | As the operator, I want the health check to alert only on a launched seat that missed its enrol deadline or an enrolled seat whose session went gone and was not resumed, never on a requested seat, so that alerts mean something is wrong. | High | Open | [build] | no — the same fixture has a launched-and-late seat that must alert (positive control) |
-| FR-006 | Go autostart component | As the operator, I want a Go component of the suite, installed through the suite's service adapters, to start every autostart seat on its Linux or macOS machine at boot or login through the same start path, and to own the seat health check, so that the host Python autostart script and its unit can be deleted. | High | Open | [build] | no — the check restarts the component and requires the seats to reach launched |
 | FR-007 | Launcher confirms the dev-channels prompt | As the operator, I want the launcher to confirm the provider's dev-channels startup prompt for the seats it starts, so that no keystroke helper script is needed. | Medium | Open | [build] | no — the stub provider blocks on the prompt until it is confirmed |
-| FR-008 | Restart through mission B's resume | As the operator, I want `seat restart` to resume an existing seat through mission B's resume entry point (seam agreed with lab-worker-b, m-08e3j00tjzqtnjtpypbjax6glt as corrected by m-f19zd39ku1129o8ikic8tzzhpx) with the same identity; when B needs my confirmation past the resume window, to serve B's join approval intent as a numbered question answered only through `project configure --approve-intent`; and, for a session retired by removal or revocation, to start a fresh session on the same seat, so that a pause never costs the seat its identity, claims or assignments. Built last; depends on mission B. | High | Open | [build] | no — the check compares the session identity before and after the restart |
-| FR-009 | Numbered questions served by the control suite | As the operator, I want each pending decision for a seat served as numbered choices, each naming the authority it needs and its exact command, listable from the control-suite CLI and shown in the seat's session, with operator-authority answers only through the operator command, so that I can answer where I am without an agent self-approving. | High | Open | [build] | no — the check requires a session credential to be refused on an operator-authority answer and the operator command to succeed |
-| FR-010 | Operator seat list | As the operator, I want to list seats from any machine holding the operator credential, showing state, any pending question and how to reach each seat, so that after a reboot I can see what is up without knowing tmux commands. | Medium | Open | [build] | no — the check lists seats in different states and requires a reach line for each |
 | FR-011 | `launch print` refuses a mismatched workspace | As the operator, I want `launch print` to treat a seat's recorded workspace as authoritative and refuse an explicit `--workspace` that differs with `workspace_mismatch` (catalogued code, seat-slice vector, freeze row), so that a seat can't be launched in the wrong place (#238). | Medium | Open | [build] | no — a matching `--workspace` on the same fixture succeeds (positive control) |
 | FR-012 | Structured repo list in project instructions | As the operator, I want project instructions to carry a list of the project's repos, each with the repo and the paths to its AGENTS.md and charter, authored by hand or from a file without spec-kitty, with the charter export optional and no repo facts copied, so that instructions hold only team-level rules and `seat add` knows which repo to clone (#232). | Medium | Open | [build] | no — the check publishes a hand-written file with no export and reads the list back |
-| FR-013 | Adopt an existing conversation | As the operator, I want `seat add --conversation <existing>` to make an existing unseated conversation a seat without a new identity, so that today's seats can restart through the same flow. | Medium | Open | [build] | no — the check compares the session identity before and after adoption |
-| FR-014 | Skill and docs follow the flow | As the operator, I want the `/agent-bus` skill to present seat questions and drop the hand steps, and the deployment docs to replace RESUME files, launch sheets and hand-kept wake configs with the flow, so that nobody needs the lead's private notes to start an agent. | Medium | Open | [build] | no — a skill-text test asserts the question instructions and the absence of the removed hand steps |
 
 **Amendments, 2026-12-21** (lead rulings on the plan-review report, m-2kmng21i8tyx2piimou66u3u1m; the rows above are kept as first registered):
 
@@ -194,7 +196,6 @@ Every decision the flow needs from the operator is a numbered question served by
 | ID | Title | Requirement | Category | Priority | Status |
 |----|-------|-------------|----------|----------|--------|
 | NFR-001 | Steps to add a seat | Adding a seat takes 1 operator command plus at most 1 launch line, against 9 manual steps measured on 2026-12-15. | Usability | High | Open |
-| NFR-002 | No false alerts across a reboot | Across a reboot test with at least 1 requested (never launched) seat and at least 1 autostart seat, 0 alerts name the requested seat and the autostart seat reaches enrolled within its enrol deadline. | Reliability | High | Open |
 | NFR-003 | Lean budget | The plan gives a size estimate in lines for each component and records the host script lines the mission makes deletable (about 1,340 lines of the Python autostart script plus the keystroke helper); the shipped Go additions stay within the plan's estimate plus 20%, or the overrun is recorded with its reason. | Maintainability | Medium | Open |
 
 ### Constraints
@@ -232,6 +233,32 @@ Every decision the flow needs from the operator is a numbered question served by
 
 - **SC-001**: The operator adds a seat with 1 command and at most 1 launch line, with no file edited by hand. — [build] · no-op passable: no
 - **SC-002**: A seat started from its record reaches enrolled with 0 pasted prompts and 0 workspace or approval stops. — [build] · no-op passable: no
+
+## Deferred to later slices
+
+Moved here on 2026-12-22 by lead ruling m-yoiwkxeln7liathg6ne8opn3ji (Kent's scope reset, 2026-12-22) and m-hyvm4zi38ahwpsn4q97898n8az. The text is unchanged. These belong to later slices (slice 2 is likely restart through mission B) and will be reused by later missions; this mission's acceptance does not require them. FR-004 is partly served already: WP05 serves `session_state` on the seat view. The list and the status page are deferred.
+
+### Deferred functional requirements
+
+| ID | Title | User Story | Priority | Status | Delivery | No-op passable? |
+|----|-------|------------|----------|--------|----------|-----------------|
+| FR-004 | Seat states the bus can see | As the operator or lead, I want seat status, the seat list and the status page to show requested, launched and enrolled (the operator-facing names of vacant, starting and ready) alongside paused, uncertain and retired, so that I can see where each seat is. | High | Open | [build] | no — the check reads each named state from three seats in three states |
+| FR-005 | No alert for a never-launched seat | As the operator, I want the health check to alert only on a launched seat that missed its enrol deadline or an enrolled seat whose session went gone and was not resumed, never on a requested seat, so that alerts mean something is wrong. | High | Open | [build] | no — the same fixture has a launched-and-late seat that must alert (positive control) |
+| FR-006 | Go autostart component | As the operator, I want a Go component of the suite, installed through the suite's service adapters, to start every autostart seat on its Linux or macOS machine at boot or login through the same start path, and to own the seat health check, so that the host Python autostart script and its unit can be deleted. | High | Open | [build] | no — the check restarts the component and requires the seats to reach launched |
+| FR-008 | Restart through mission B's resume | As the operator, I want `seat restart` to resume an existing seat through mission B's resume entry point (seam agreed with lab-worker-b, m-08e3j00tjzqtnjtpypbjax6glt as corrected by m-f19zd39ku1129o8ikic8tzzhpx) with the same identity; when B needs my confirmation past the resume window, to serve B's join approval intent as a numbered question answered only through `project configure --approve-intent`; and, for a session retired by removal or revocation, to start a fresh session on the same seat, so that a pause never costs the seat its identity, claims or assignments. Built last; depends on mission B. | High | Open | [build] | no — the check compares the session identity before and after the restart |
+| FR-009 | Numbered questions served by the control suite | As the operator, I want each pending decision for a seat served as numbered choices, each naming the authority it needs and its exact command, listable from the control-suite CLI and shown in the seat's session, with operator-authority answers only through the operator command, so that I can answer where I am without an agent self-approving. | High | Open | [build] | no — the check requires a session credential to be refused on an operator-authority answer and the operator command to succeed |
+| FR-010 | Operator seat list | As the operator, I want to list seats from any machine holding the operator credential, showing state, any pending question and how to reach each seat, so that after a reboot I can see what is up without knowing tmux commands. | Medium | Open | [build] | no — the check lists seats in different states and requires a reach line for each |
+| FR-013 | Adopt an existing conversation | As the operator, I want `seat add --conversation <existing>` to make an existing unseated conversation a seat without a new identity, so that today's seats can restart through the same flow. | Medium | Open | [build] | no — the check compares the session identity before and after adoption |
+| FR-014 | Skill and docs follow the flow | As the operator, I want the `/agent-bus` skill to present seat questions and drop the hand steps, and the deployment docs to replace RESUME files, launch sheets and hand-kept wake configs with the flow, so that nobody needs the lead's private notes to start an agent. | Medium | Open | [build] | no — a skill-text test asserts the question instructions and the absence of the removed hand steps |
+
+### Deferred non-functional requirement
+
+| ID | Title | Requirement | Category | Priority | Status |
+|----|-------|-------------|----------|----------|--------|
+| NFR-002 | No false alerts across a reboot | Across a reboot test with at least 1 requested (never launched) seat and at least 1 autostart seat, 0 alerts name the requested seat and the autostart seat reaches enrolled within its enrol deadline. | Reliability | High | Open |
+
+### Deferred success criteria
+
 - **SC-003**: Across a reboot, 0 alerts name a seat that was never launched, and every autostart seat on a Linux or macOS machine reaches enrolled with no operator action beyond answering any pending question. — [build] · no-op passable: no
 - **SC-004**: A seat restarted within the resume window comes back with the same identity in 100% of test runs. — [build] · no-op passable: no
 - **SC-005**: From any machine with the operator credential, the operator can see every seat's state and pending question in 1 command. — [build] · no-op passable: no
