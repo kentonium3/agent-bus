@@ -117,12 +117,12 @@
     {
       "criterion_id": "FR-012",
       "description": "Verify FR-012 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "proof_type": "manual_and_automated",
+      "evidence": "Stage A step 7 (results ~/agent-bus-go/slice1-acceptance/results-stage-a.md); WP02/WP03 tests",
+      "pass_fail": "pass",
+      "verified_by": "lab-worker-c",
+      "verified_at": "2026-12-23T02:50:34.299898+00:00",
+      "notes": "v2 export with repos published and read back; seat add cloned the listed repo"
     },
     {
       "criterion_id": "FR-013",
