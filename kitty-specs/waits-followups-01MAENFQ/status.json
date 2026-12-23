@@ -125,7 +125,7 @@
     },
     "WP04": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": "claude:claude-sonnet-5-5:reviewer-renata",
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 1,
@@ -136,7 +136,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "Ready for review: Holder seat dropped (FR-013); limits 1, 2, 3 documented, limit 8 found not real (FR-015); FR-014 dropped under C-006 (needs a second lead session); WP03's two stale-warning steps updated to D107 so the merged tree validates. Hand-in: ~/agent-bus-work/da71c6be/i301/wp04-out.md",
-        "Cycle 2: known-limit wording per Codex review"
+        "Cycle 2: known-limit wording per Codex review",
+        "Cycle 2 review passed (reviewer-renata on Sonnet 5.5, budget fallback for a doc-only round per Kent 12-22; implementer Fable 5.2; cycle 1 was Codex gpt-6.2-astra medium): known-limit wording resolves cycle-1 findings 1-2; conditions verified against waits.go/publish.go/owned.go. Slice-6 opt-in gate: CI is the gate (Office4 lacks the service manager)."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
