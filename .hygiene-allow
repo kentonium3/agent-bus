@@ -1,3 +1,6 @@
 # Path-scoped hygiene exemptions: one path glob and one detector per line.
 # Secret-value detectors and the private pattern list still run on these files.
 kitty-specs/slice-4d-hosted-transport-01M8YJG8/spec.md credential_path
+# WP02 commit 19067ef9 named the all-zero fixture "c-00000000000000000000000001" seatCredential;
+# af21c579 renamed it. The format cannot pin a value or commit (lead ruling m-gryhgedxulqhtu88luwjs3dvk6).
+internal/storage/migrate/step6_test.go api_token

@@ -82,9 +82,13 @@ func define(operation, method string, bearer bearerKind, status int, keyed bool,
 			o.member = ""
 		case "conversation":
 			o.member = ""
-			if operation == "session.join" {
+			if operation == "session.join" || operation == "seat.configure" {
 				o.member = "conversation_ref"
 			}
+		case "launch": // The optional launch pins (C-4).
+			o.member = "launch_id"
+		case "epoch":
+			o.member = "hold_epoch"
 		case "capability":
 			if operation == "identity.register" {
 				o.member = "capabilities_declared"

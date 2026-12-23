@@ -13,6 +13,32 @@ import (
 
 // D63, D69–D71, D74 and D79 pin the Slice 4 vectors to their exact suites.
 var sliceFourVectors = map[string]string{
+	"seat-entry.json": `
+		entry-format-six
+		entry-configure
+		entry-role-grant
+		entry-attended
+		entry-process
+		entry-mode
+		entry-pins
+		entry-provision
+		entry-profile
+		entry-policy-repos
+		entry-questions
+		entry-credential
+		entry-list
+		entry-unready
+		entry-consent
+		entry-restart
+		entry-repo-unknown
+		entry-foreign-directory
+		entry-live-adoption
+		entry-live-new
+		entry-attended-preflight
+		entry-question-access
+		entry-question-busy
+		entry-seated-mismatch
+		entry-terminal-required`,
 	"hosted.json": `
 		hc-seat-configure-reopen hc-switch-disabled hc-switch-refused hc-switch-unsafe hc-status-reopen hc-hosted-preflight
 		hc-hosted-transport-pairing hc-hosted-pairing-restore hc-launch-lost-reply hc-launch-lookup-reopen hc-hosted-create-closed-control
@@ -41,7 +67,23 @@ var sliceFourVectors = map[string]string{
 	"wake-wait.json":  "wake-status-ack-saving", // D113: the saving state needs the relay request barrier, which only this slice's vector schema allows.
 }
 
-var parkedSliceFourVectors []string
+var parkedSliceFourVectors = strings.Fields(`
+	entry-attended
+	entry-mode
+	entry-pins
+	entry-provision
+	entry-profile
+	entry-questions
+	entry-credential
+	entry-list
+	entry-unready
+	entry-consent
+	entry-restart
+	entry-live-adoption
+	entry-attended-preflight
+	entry-question-access
+	entry-question-busy
+`)
 
 type vectorLocation struct {
 	path string

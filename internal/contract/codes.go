@@ -53,6 +53,10 @@ const (
 
 	CodeWorkspaceUnknown     Code = "workspace_unknown"
 	CodeWorkspaceMissing     Code = "workspace_missing"
+	CodeWorkspaceMismatch    Code = "workspace_mismatch"
+	CodeWorkspaceExists      Code = "workspace_exists"
+	CodeRepoUnknown          Code = "repo_unknown"
+	CodeSessionLive          Code = "session_live"
 	CodeInternalError        Code = "internal_error"
 	WarnScopeNotFound        Code = "scope_not_found"
 	WarnKindSynonym          Code = "kind_synonym"

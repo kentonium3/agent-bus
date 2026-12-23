@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:local.seat-provision:1",
+  "title": "Seat provisioning checkpoint",
+  "type": "object",
+  "properties": {
+    "bus_origin": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/origin"
+    },
+    "seat": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "project": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "role": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "machine": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "backend": {
+      "enum": [
+        "terminal",
+        "attended"
+      ]
+    },
+    "autostart": {
+      "type": "boolean"
+    },
+    "repo": {
+      "type": "string",
+      "minLength": 1
+    },
+    "workspace": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"
+    },
+    "conversation": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref"
+    },
+    "operator_profile": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/operator_profile"
+        }
+      ]
+    },
+    "retry_keys": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "uniqueItems": true
+    },
+    "step": {
+      "enum": [
+        "resolved",
+        "requested",
+        "workspace_ready",
+        "approved"
+      ]
+    }
+  },
+  "required": [
+    "bus_origin",
+    "seat",
+    "project",
+    "role",
+    "machine",
+    "backend",
+    "autostart",
+    "conversation",
+    "operator_profile",
+    "retry_keys",
+    "step"
+  ],
+  "additionalProperties": false,
+  "oneOf": [
+    {
+      "required": [
+        "repo"
+      ]
+    },
+    {
+      "required": [
+        "workspace"
+      ]
+    }
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "autostart": {
+            "const": true
+          }
+        },
+        "required": [
+          "autostart"
+        ]
+      },
+      "then": {
+        "properties": {
+          "backend": {
+            "const": "terminal"
+          }
+        }
+      }
+    }
+  ]
+}

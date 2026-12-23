@@ -46,9 +46,13 @@ func TestFrozenCurrentFormatMatchesLiveFamilies(t *testing.T) {
 		if got.Kind != want.Kind {
 			t.Errorf("%s kind = %v, want %v", want.Name, got.Kind, want.Kind)
 		}
+		// No exception for membership/seats (D110, Mission C WP05): the live seat
+		// shape requires the three format-6 members, as format 6 does. A live
+		// shape that reads a seat without them fails here.
 		assertSameShape(t, want.Name, got.Shape, want.Shape)
 		if want.Name == "governance/approvals" {
-			assertSameShape(t, "format 2 "+want.Name, frozenShape(t, 2, want.Name), want.Shape)
+			// Scoped intent approvals kept one shape from format 2 until the format-6 seat grant basis.
+			assertSameShape(t, "format 2 "+want.Name, frozenShape(t, 2, want.Name), frozenShape(t, 5, want.Name))
 		}
 	}
 	for name := range byName {

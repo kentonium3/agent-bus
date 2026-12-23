@@ -144,6 +144,13 @@
             }
           ],
           "description": "SHA-256 of that file's content at the first send; a retry re-reads the file and refuses when it is missing or differs."
+        },
+        "decided_identity": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The seat identity an implicit start was decided on: local, never sent. Optional; a same-key retry compares against it, and an attempt without it replaces no conversation."
         }
       },
       "required": [

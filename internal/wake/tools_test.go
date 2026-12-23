@@ -173,8 +173,8 @@ func TestToolSchemaDefinitionsMatchContracts(t *testing.T) {
 
 	common := sources[strings.TrimSuffix(commonToolRef, "#/$defs/")]
 	frozenDefs, _ := common.doc["$defs"].(map[string]any)
-	if len(frozenDefs) != 82 || len(commonToolDefinitions) != len(frozenDefs) {
-		t.Fatalf("common schema has %d embedded definitions and %d frozen definitions, want 82 each",
+	if len(frozenDefs) != 87 || len(commonToolDefinitions) != len(frozenDefs) {
+		t.Fatalf("common schema has %d embedded definitions and %d frozen definitions, want 87 each",
 			len(commonToolDefinitions), len(frozenDefs))
 	}
 	keys := make([]string, 0, len(frozenDefs)+len(toolSchemaDefinitions))

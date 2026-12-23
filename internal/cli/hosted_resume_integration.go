@@ -48,9 +48,10 @@ func resumeHosted(ctx context.Context, run *writeRun, path, seat string, launch 
 	}
 	if len(paused) != 0 {
 		// Send a case-2 stop to release the still-unbound reservation without touching T3.
+		// It names that expectation: no bound session.
 		stop, _ := commandFor("session.stop")
 		body := jsonValue(map[string]any{"schema_version": 1, "seat": seat, "launch_id": launch.ID,
-			"hold_epoch": journal.Epoch, "dispatch": "unknown", "process": "unknown"})
+			"hold_epoch": journal.Epoch, "dispatch": "unknown", "process": "unknown", "bound_session": nil})
 		_ = send(ctx, run.dst, request{method: stop.method, path: stop.route, bearer: run.bearer, retryKey: rand.Text(), body: body})
 		refusal := contract.Refuse(contract.CodeStateConflict).WithData(map[string]any{"reason": "t3_paused_work", "paused": paused})
 		reply := withAttempt(localReply("seat.start", refusal), run.cmd, run.attempt.Ref, false)

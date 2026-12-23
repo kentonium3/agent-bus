@@ -20,6 +20,7 @@ const seatStartOp = "seat.start"
 const hostedPlaceholderDigest = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
 var seatStartShape = versioned(seatMember, contract.RequiredMember("mode", strEnum("new", "resume")), contract.RequiredMember("launch_proof_sha256", shaShape),
+	contract.Member{Name: "launch_id", Shape: launchIDShape}, contract.Member{Name: "hold_epoch", Shape: epochShape},
 	contract.Member{Name: "probe", Shape: object(contract.RequiredMember("launch_id", launchIDShape), contract.RequiredMember("hold_epoch", epochShape),
 		contract.RequiredMember("outcome", strEnum("alive", "absent", "unknown")), contract.RequiredMember("observed_at", seatTimeShape))})
 
@@ -50,7 +51,9 @@ func (s *Service) startSeat(c *op.Call) (contract.Result, error) {
 func (s *Service) startSeatWithAdmission(c *op.Call, admitted bool) (contract.Result, error) {
 	var body struct {
 		Seat, Mode string
-		Proof      string `json:"launch_proof_sha256"`
+		Proof      string  `json:"launch_proof_sha256"`
+		Launch     string  `json:"launch_id"`
+		Epoch      *uint64 `json:"hold_epoch"`
 		Probe      *seatProbe
 	}
 	if err := json.Unmarshal(c.Body, &body); err != nil {
@@ -61,6 +64,13 @@ func (s *Service) startSeatWithAdmission(c *op.Call, admitted bool) (contract.Re
 		return contract.Result{}, missingSeat(err)
 	}
 	data := map[string]string{"seat": r.ID}
+	// A pinned start names the launch and hold epoch its caller decided on.
+	// An epoch alone fences a seat that was vacant at that epoch.
+	stale := body.Epoch != nil && *body.Epoch != r.HoldEpoch || body.Epoch != nil && body.Launch == "" && r.State != "vacant" ||
+		body.Launch != "" && (r.Reservation == nil || r.Reservation.ID != body.Launch)
+	if stale {
+		return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithData(data).WithCommand("agent-bus seat status --seat " + r.ID)
+	}
 	if r.Hold {
 		return contract.Result{}, contract.Refuse(contract.CodeOperatorStopped).WithData(data).
 			WithCommand("agent-bus seat pause --seat " + r.ID + " --release")
@@ -71,6 +81,21 @@ func (s *Service) startSeatWithAdmission(c *op.Call, admitted bool) (contract.Re
 	role, ok, err := s.deps.Policies.Role(c.Tx, r.Project, r.Role)
 	if err != nil || !ok {
 		return contract.Result{}, missingSeat(err)
+	}
+	// A joined conversation is never replaced, and never run by two providers.
+	// A hosted start that is not admitted yet is answered by its admission
+	// first: a backend that is off says so whatever the conversation holds.
+	handover := r.Backend == "hosted" && (!admitted || !core.HostedLaunchAllowed(runtime.GOOS, r.Provider))
+	joined, live, err := s.conversationJoined(c, r)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	if !handover && (live || joined && body.Mode == "new") {
+		code := contract.CodeStateConflict
+		if live {
+			code = contract.CodeSessionLive
+		}
+		return contract.Result{}, contract.Refuse(code).WithCommand("agent-bus start --seat " + r.ID)
 	}
 	var resume sessionRecord
 	var predecessor intentRecord
@@ -88,7 +113,7 @@ func (s *Service) startSeatWithAdmission(c *op.Call, admitted bool) (contract.Re
 	case r.Workspace == nil:
 		command := fmt.Sprintf("agent-bus seat configure --seat %s --project %s --role %s --machine %s --backend %s --provider %s --workspace <workspace>", r.ID, r.Project, r.Role, r.Machine, r.Backend, r.Provider)
 		return contract.Result{}, seatChoice(r.ID, wait, &command, "Operator approves a workspace for this seat: run the command with the approved absolute directory", "operator")
-	case role.NeedsApproval && body.Mode == "new":
+	case role.NeedsApproval && body.Mode == "new" && r.RoleApproval == nil:
 		command := fmt.Sprintf("agent-bus session join --conversation %s --project %s --role %s", contract.NewConversationRef(), r.Project, r.Role)
 		return contract.Result{}, seatChoice(r.ID, wait, &command, "Join interactively; this role needs operator approval per conversation", "agent")
 	}
@@ -108,7 +133,7 @@ func (s *Service) startSeatWithAdmission(c *op.Call, admitted bool) (contract.Re
 		return contract.Result{}, missingSeat(err)
 	}
 	if r.Backend == "hosted" {
-		if !admitted || !core.HostedLaunchAllowed(runtime.GOOS, r.Provider) {
+		if handover {
 			c.HostedStartSeat = r.ID
 			c.HostedStartProvider = r.Provider
 			return contract.Result{}, nil
@@ -125,9 +150,19 @@ func (s *Service) startSeatWithAdmission(c *op.Call, admitted bool) (contract.Re
 	if err != nil {
 		return contract.Result{}, err
 	}
+	// A new start uses the seat's recorded, never-joined conversation (AD-10).
+	// The reservation rechecks that no other seat owns it.
 	conversation := resume.ConversationRef
-	if conversation == "" {
+	switch {
+	case conversation == "" && r.ConversationRef == nil:
 		conversation = contract.NewConversationRef()
+	case conversation == "":
+		conversation = *r.ConversationRef
+		fallthrough
+	default:
+		if err := s.conversationUnowned(c.Tx, r.ID, conversation); err != nil {
+			return contract.Result{}, err
+		}
 	}
 	at := c.Now.Add(time.Duration(policy.Expiry.LaunchJoinSeconds) * time.Second)
 	launch := seatLaunch{seatLaunchView: seatLaunchView{ID: id, Conversation: conversation, Mode: body.Mode,

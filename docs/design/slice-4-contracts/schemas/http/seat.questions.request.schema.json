@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.seat.questions.request:1",
+  "title": "Seat questions query",
+  "type": "object",
+  "properties": {
+    "seat": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    }
+  },
+  "required": [
+    "seat"
+  ],
+  "additionalProperties": false
+}

@@ -1,7 +1,9 @@
 package membership
 
 import (
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"strings"
 	"time"
@@ -15,10 +17,14 @@ import (
 func seatEvidenceShape(stop bool) *contract.Shape {
 	process := contract.Member{Name: "process", Shape: strEnum("alive", "absent", "unknown"), Required: stop}
 	dispatch := contract.Member{Name: "dispatch", Shape: strEnum("outstanding", "completed", "abandoned")}
+	shape := versioned(seatMember, contract.RequiredMember("launch_id", launchIDShape), contract.RequiredMember("hold_epoch", epochShape), dispatch, process)
 	if stop {
 		dispatch.Shape, dispatch.Required = strEnum("completed", "abandoned", "unknown"), true
+		// The binding an unwitnessed stop decided on (a session, or none), and the
+		// launch proof that witnesses the attended launcher's foreground exit.
+		shape = versioned(seatMember, contract.RequiredMember("launch_id", launchIDShape), contract.RequiredMember("hold_epoch", epochShape), dispatch, process,
+			contract.Member{Name: "bound_session", Shape: nullable(sessionIDShape)}, contract.Member{Name: "launch_proof", Shape: contract.PatternedString(`^[A-Za-z0-9_-]{43}$`)})
 	}
-	shape := versioned(seatMember, contract.RequiredMember("launch_id", launchIDShape), contract.RequiredMember("hold_epoch", epochShape), dispatch, process)
 	shape.Check = func(obj *contract.Object) *contract.Refusal {
 		if !obj.Has("dispatch") && !obj.Has("process") {
 			return invalidSeatField("/dispatch", "missing")
@@ -40,6 +46,8 @@ func (s *Service) applySeatEvidence(c *op.Call, stop bool) (contract.Result, err
 	var body struct {
 		Seat string
 		core.SeatReport
+		Bound given[*string] `json:"bound_session"`
+		Proof string         `json:"launch_proof"`
 	}
 	if err := json.Unmarshal(c.Body, &body); err != nil {
 		return contract.Result{}, err
@@ -59,7 +67,14 @@ func (s *Service) applySeatEvidence(c *op.Call, stop bool) (contract.Result, err
 		}
 	}
 	launch := r.Reservation
-	body.Applied = launch != nil && launch.ID == body.LaunchID && r.HoldEpoch == body.HoldEpoch
+	// Only the attended launcher's witnessed exit, proven by its own credential
+	// and the launch proof it reserved with, stops whatever session is bound.
+	// Any other stop applies to the binding it names, or, naming none, only
+	// where no lease is current.
+	digest := sha256.Sum256([]byte(body.Proof))
+	witnessed := launch != nil && r.Backend == "attended" && launch.Launcher == c.Principal.CredentialID && body.Proof != "" && subtle.ConstantTimeCompare([]byte(launch.Proof), []byte(hex.EncodeToString(digest[:]))) == 1
+	body.Applied = launch != nil && launch.ID == body.LaunchID && r.HoldEpoch == body.HoldEpoch && (!stop || witnessed ||
+		body.Bound.Set && sameString(body.Bound.Value, r.BoundSession) || !body.Bound.Set && !s.seatLeaseCurrent(c, r))
 	// The seat report format has no "unknown" dispatch enum. A stop without
 	// dispatch-end evidence records no dispatch fact.
 	report := body.SeatReport
@@ -83,8 +98,12 @@ func (s *Service) applySeatEvidence(c *op.Call, stop bool) (contract.Result, err
 		process = *report.Process
 		launch.Process = process
 	}
+	// A hosted report comes only from the reserving launcher (hostedEvidenceGate)
+	// and reads the T3 run projection, so it may release an uncertain hosted seat,
+	// as before WP05. Any other unwitnessed report cannot release a current-lease
+	// uncertain seat (m-sctk3mp9fdeabejfta9ahz7120 must-fix 2).
 	if lostHandle || (process == "absent" && (dispatch == "completed" || dispatch == "abandoned") &&
-		(stop || r.State == "starting" || r.State == "uncertain" || !s.seatLeaseCurrent(c, r))) {
+		(stop || r.State == "starting" || r.State == "uncertain" && r.Backend == "hosted" || !s.seatLeaseCurrent(c, r))) {
 		if err := s.releaseLaunch(c, &r, launch); err != nil {
 			return contract.Result{}, err
 		}

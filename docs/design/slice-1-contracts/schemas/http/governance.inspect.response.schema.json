@@ -72,6 +72,9 @@
               "acknowledge_command": {
                 "type": "string",
                 "maxLength": 400
+              },
+              "repos": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/repos"
               }
             },
             "required": [

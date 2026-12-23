@@ -75,6 +75,7 @@ type Deps struct {
 	Acknowledgements Acknowledgements
 	ProgramStanding  ProgramStanding
 	Notifier         Notifier
+	Seats            Seats
 }
 
 type Service struct {
@@ -136,3 +137,4 @@ func (s *Service) SetBases(bases Bases)                         { s.deps.Bases =
 func (s *Service) SetAcknowledgements(acks Acknowledgements)    { s.deps.Acknowledgements = acks }
 func (s *Service) SetProgramStanding(standing ProgramStanding)  { s.deps.ProgramStanding = standing }
 func (s *Service) SetNotifier(notifier Notifier)                { s.deps.Notifier = notifier }
+func (s *Service) SetSeats(seats Seats)                         { s.deps.Seats = seats }

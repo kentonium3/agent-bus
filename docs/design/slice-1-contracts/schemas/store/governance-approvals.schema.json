@@ -93,6 +93,26 @@
     },
     "workspace_ref": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/workspace_reference"
+    },
+    "basis": {
+      "type": "object",
+      "properties": {
+        "seat": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "launch_id": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/launch_id"
+        },
+        "approved_at": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        }
+      },
+      "required": [
+        "seat",
+        "launch_id",
+        "approved_at"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [
@@ -132,7 +152,8 @@
           "state": {
             "const": "approved"
           },
-          "role": false
+          "role": false,
+          "basis": false
         }
       },
       "else": {
@@ -141,10 +162,37 @@
           "workspace_ref": false
         },
         "dependentRequired": {
-          "project": ["role"],
-          "role": ["project"]
+          "project": [
+            "role"
+          ],
+          "role": [
+            "project"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "basis"
+        ]
+      },
+      "then": {
+        "properties": {
+          "kind": {
+            "const": "intent"
+          },
+          "approved_by": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/bearer_id"
+          }
         }
       }
     }
-  ]
+  ],
+  "dependentRequired": {
+    "basis": [
+      "project",
+      "role"
+    ]
+  }
 }

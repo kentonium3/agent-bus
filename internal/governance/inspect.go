@@ -80,6 +80,11 @@ func (s *Service) inspect(c *op.Call) (contract.Result, error) {
 		"project": project, "role": role, "scope": scope, "digest": digest,
 		"directives": directives, "grants": append([]string{}, view.Role.Grants...),
 	}
+	// Repo pointers are a project fact, served beside the instructions and
+	// outside every acknowledgement digest (AD-11).
+	if len(view.Repos) != 0 {
+		data["repos"] = view.Repos
+	}
 	if c.Principal.Kind == op.Session {
 		data["acknowledge_command"] = "agent-bus governance acknowledge --conversation " + conversation + " --scope " + scope + " --digest " + digest
 	}

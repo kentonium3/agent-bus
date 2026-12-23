@@ -75,6 +75,10 @@ type joinResult struct {
 			Project string
 			Role    struct{ Role, Instructions string }
 			Expiry  expiry
+			Repos   []struct {
+				Repo, Charter string
+				AgentsMD      string `json:"agents_md"`
+			}
 		}
 	}
 }
