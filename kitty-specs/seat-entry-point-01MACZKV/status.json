@@ -224,7 +224,8 @@
       "notes": [
         "d4437a47 (Fable 5.2), slice-1 cut; grants m-fcgvgnb88rfkay1mje9o59vgmo, m-m3br9y6gz8wz476di5i4ptf4v6",
         "Round 2 c619dc3a (Fable 5.2): six fixes plus terminal-only (m-19azrydssr8ybp7rklgrt1gjw4)",
-        "Round 3 (final) by Fable 5.2; ruling m-mqarx5try63luzo41t1osf3w5w"
+        "Round 3 (final) by Fable 5.2; ruling m-mqarx5try63luzo41t1osf3w5w",
+        "Round 3 d8a270a3 confirmed by reviewer-renata (Sonnet 5.5, budget fallback per m-mqarx5try63luzo41t1osf3w5w); rounds 1-2 Codex gpt-6.2-astra medium; CI-faithful gates show no WP06-attributed failures"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
