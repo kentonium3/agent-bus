@@ -2045,6 +2045,11 @@ delivery and checks any supplied delivery against it. An operator declaration on
 a request requires exactly one leased, open obligation. A subject or awaited
 record in another project, or a project outside the caller's membership,
 returns `not_found`. A retry rechecks the same authority.
+For a saved declaration that is membership, the subject in the caller's
+project, the owner or current lead for a commitment subject and the caller's
+lease for a request subject, not the commitment's state or the awaited event:
+an authorized retry after keep, withdraw or the awaited event's end returns
+the saved receipt.
 
 A new declaration that awaits a commitment that is no longer active, or a
 request with no open obligation left, is `state_conflict`: the bus has already
@@ -2089,6 +2094,9 @@ cap. That command names the operator's credential by design: it is a handoff.
 While the budget remains, a session renewal to a future deadline past the cap,
 refused with `deadline_too_far`, carries the complete command `agent-bus wait renew --conversation C --wait ID
 --deadline D`, where D is `data.latest_deadline`.
+A session renewal of an open wait to a future deadline at or before its
+current one returns the wait unchanged and charges nothing: a renewal cannot
+shorten a wait, and `wait.clear` ends one early.
 The budget also binds `wait.declare`. A session's new declaration for the
 same project, subject and awaited event with a deadline later than the latest
 deadline already given to any of those waits, open or ended, is a renewal.
@@ -2153,7 +2161,7 @@ operator's wait needs only the lease):
 |---|---|---|
 | `met` | progress, as related progress from the holder: the end time becomes the last activity, any recorded stall is cleared and a new episode opens; no deadline is armed | the same, and the inactive window restarts at the end time |
 | `cleared` | nothing | the inactive window restarts at the end time in the same episode; nothing is raised then. If that episode's stall was already raised, the window's end raises no second alert and `stall.since` keeps its original value |
-| `expired`, `failed` | nothing | the `inactive` stall and alert are raised at once in a new episode (`since` and the alert time are the wait's deadline for `expired`, the end time for `failed`). The holder is sent its own copy of the alert, once, as well as the lead; a holder that is the live lead gets one. No new deadline is armed until the holder's next activity |
+| `expired`, `failed` | nothing | the `inactive` stall and alert are raised at once in a new episode (`since` and the alert time are the wait's deadline for `expired`, the end time for `failed`). The holder is sent its own copy of the alert, once, as well as the lead; a holder that is the live lead gets one. No new deadline is armed until the holder's next activity. If the holder is away (D109), nothing is raised and no deadline is armed (wording corrected 2026-12-23, lead ruling m-1vnk4tyquot33nf3wbspuf5hvx: `Raise` returns early for an away holder) |
 
 Ordinary `inactive` alerts, raised by the window with no wait involved, still
 go to the lead only.

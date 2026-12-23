@@ -137,13 +137,13 @@ func (s *Service) RequestEnded(tx *storage.Tx, request, session string) (ended b
 }
 
 // Holder resolves a session's obligation or, for an operator, the single leased open obligation.
-func (s *Service) Holder(tx *storage.Tx, request, session string) (delivery, seat string, leasedOpen bool, err error) {
+func (s *Service) Holder(tx *storage.Tx, request, session string) (delivery string, leasedOpen bool, err error) {
 	m, found, err := s.loadMessageByID(tx, request)
 	if err != nil {
-		return "", "", false, err
+		return "", false, err
 	}
 	if !found || m.Kind != "request" {
-		return "", "", false, contract.Refuse(contract.CodeNotFound)
+		return "", false, contract.Refuse(contract.CodeNotFound)
 	}
 	if session == "" {
 		err := s.scanObligations(tx, []any{request}, func(o obligationRecord) error {
@@ -161,31 +161,31 @@ func (s *Service) Holder(tx *storage.Tx, request, session string) (delivery, sea
 			return nil
 		})
 		if err != nil {
-			return "", "", false, err
+			return "", false, err
 		}
 		if delivery == "" {
-			return "", "", false, contract.Refuse(contract.CodeStateConflict)
+			return "", false, contract.Refuse(contract.CodeStateConflict)
 		}
 	}
 	member, found, err := s.deps.Members.Session(tx, session)
 	if err != nil {
-		return "", "", false, err
+		return "", false, err
 	}
 	if !found || m.Conversation != member.Project {
-		return "", "", false, contract.Refuse(contract.CodeNotFound)
+		return "", false, contract.Refuse(contract.CodeNotFound)
 	}
 	if delivery != "" {
-		return delivery, waitSeat(member), true, nil
+		return delivery, true, nil
 	}
 	o, found, err := s.loadObligation(tx, request, session)
 	if err != nil {
-		return "", "", false, err
+		return "", false, err
 	}
 	if !found {
-		return "", "", false, contract.Refuse(contract.CodeForbidden).WithData(data{"capability": "owner"})
+		return "", false, contract.Refuse(contract.CodeForbidden).WithData(data{"capability": "owner"})
 	}
 	d, err := s.obligationDelivery(tx, o)
-	return o.Delivery, waitSeat(member), o.State == "open" && d.Consumption == "leased" && heldBy(d, session), err
+	return o.Delivery, o.State == "open" && d.Consumption == "leased" && heldBy(d, session), err
 }
 
 func waitSeat(member core.SessionView) string {
