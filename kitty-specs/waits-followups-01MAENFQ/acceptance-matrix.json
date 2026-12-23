@@ -18,10 +18,10 @@
       "criterion_id": "FR-002",
       "description": "Verify FR-002 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "WP01: replay keeps authority recheck (lease on request subjects, lead option A) and skips commitment state/awaited end; operator replay step example-key-wait-end-pm-09 kills waitCaller mutant; Codex high approve",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-23T05:38:04.481474+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
