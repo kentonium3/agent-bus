@@ -102,6 +102,31 @@ func TestRequireNamesTheOwnerRepair(t *testing.T) {
 	}
 }
 
+// Risk: the root is given as "." and the printed repair, pasted in another
+// folder, changes the access of a file somewhere else or of none. The command
+// names the file by its absolute path.
+func TestRequireNamesAnAbsoluteFileToRepair(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX file mode")
+	}
+	t.Chdir(t.TempDir())
+	root, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Replace(".", Encode(Default("example"))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(Path("."), 0644); err != nil {
+		t.Fatal(err)
+	}
+	_, err = Require(".", "example", ".")
+	refusal, _ := requireRefusal(t, err, contract.CodeAdminSettingsInvalid)
+	if want := "chmod 600 " + Path(root); refusal.Command != want {
+		t.Errorf("command = %q, want %q", refusal.Command, want)
+	}
+}
+
 // Risk: a pasted repair command runs something else, or is cut off at the
 // envelope's 300 characters. Arguments are quoted only where a shell needs
 // it, and a long command moves whole into data.command.

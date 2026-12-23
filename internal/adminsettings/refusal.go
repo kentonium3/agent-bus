@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strconv"
@@ -34,11 +35,18 @@ func Require(root, hat, requested string) (*Settings, error) {
 	for i, failure := range failures {
 		if failure.Reason == ReasonUnsafeMode {
 			failures[i].Data["expected"] = ownerOnly
-			repair = modeRepair(runtime.GOOS == "windows", Path(root))
-			if !ownedByCaller(Path(root)) {
+			// The file is named by its absolute path, with no symlink
+			// resolved, so the command works from any folder. The path stays
+			// as it is when the working folder is unknown.
+			path := Path(root)
+			if abs, err := filepath.Abs(path); err == nil {
+				path = abs
+			}
+			repair = modeRepair(runtime.GOOS == "windows", path)
+			if !ownedByCaller(path) {
 				// chmod cannot repair a file another account owns. The owner
 				// must be the account that runs this, by its number.
-				repair = sequence(false, commandLine(false, "sudo", "chown", strconv.Itoa(os.Getuid()), Path(root)), repair)
+				repair = sequence(false, commandLine(false, "sudo", "chown", strconv.Itoa(os.Getuid()), path), repair)
 			}
 		}
 	}
