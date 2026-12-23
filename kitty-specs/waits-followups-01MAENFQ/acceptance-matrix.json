@@ -78,10 +78,10 @@
       "criterion_id": "FR-008",
       "description": "Verify FR-008 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "WP03 ce5f4ea0: waits.json steps 55-57 (assignee arm), mutant m1 killed at step 57; Codex high approve",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-23T05:38:23.223522+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
