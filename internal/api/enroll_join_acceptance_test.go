@@ -9,7 +9,6 @@ import (
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"io"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -71,7 +70,14 @@ func TestEnrollAdvanceOneJoinPerConversation(t *testing.T) {
 		if menu.data.Intent.State != "available" {
 			t.Fatal("attach did not start at menu")
 		}
-		shown := runEnrollAdvance(t, f, attachConversation)
+		// The server has answered, but attach may not have saved its join yet.
+		// Once a join is known, a missing role is asked for, not defaulted (D107).
+		f.until("attach to save its join", func() bool {
+			state, err := f.local.ReadConversation(attachConversation)
+			return err == nil && state.Intent == menu.data.Intent.ID
+		})
+		requireEnrollBoundary(t, runEnrollAdvance(t, f, attachConversation), "role")
+		shown := runEnrollAdvance(t, f, attachConversation, "--role", "worker")
 		requireEnrollBoundary(t, shown, "acknowledgement")
 		p.instructions(shown.Data.Intent.ID, shown.Data.Instructions.Digest)
 		p.stop()
@@ -397,7 +403,7 @@ func enrollJoins(t *testing.T, f *attachAcceptance) int {
 // enrollEntries counts the client's pending entries.
 func enrollEntries(t *testing.T, f *attachAcceptance) int {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(filepath.Dir(f.local.ConfigFile()), "bearers.json"))
+	raw, err := platform.ReadFile(filepath.Join(filepath.Dir(f.local.ConfigFile()), "bearers.json"))
 	attachMust(t, err)
 	var store struct{ Pending []json.RawMessage }
 	attachMust(t, json.Unmarshal(raw, &store))
