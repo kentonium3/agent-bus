@@ -37,7 +37,7 @@
       "wp": null
     },
     "#225": {
-      "evidence_ref": "Mission seat-entry-point-01MACZKV; contracts approved in WP01 (e6edd175), behaviour in WP02 to WP12",
+      "evidence_ref": "Slice 1 delivered seat add (Stage A PASS); remainder continues in slice 2 under kentonium3/agent-bus#225; lead ruling m-ff3uu9realt1jihzmd3dy09oos",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -45,7 +45,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "Seat lifecycle, mission C: seat entry point",
-      "verdict": "in-mission",
+      "verdict": "deferred-with-followup",
       "wp": null
     },
     "#231": {
