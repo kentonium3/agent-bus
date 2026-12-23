@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"github.com/kentonium3/agent-bus/internal/governance"
 	"io"
 	"net"
 	"net/http"
@@ -20,6 +21,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -128,7 +130,9 @@ type attachAcceptance struct {
 	local                  *cli.Local
 	client                 *cli.Client
 	responseTimeoutSeconds int
-	expiry                 core.Expiry // what publishRole publishes
+	expiry                 core.Expiry          // the timers the next publishRole needs in force
+	inForce                core.Expiry          // the timers the settings state now
+	roles                  map[[2]string][2]int // by project and role: the limit and capacity a publish set otherwise
 	storeSeed              map[string]any
 	intercept              func(http.ResponseWriter, *http.Request, attachRequest) bool
 	unreceived             func(attachRequest) bool // requests the server never sees
@@ -222,9 +226,87 @@ func newAttachAcceptanceWithIntercept(t *testing.T, intercept func(http.Response
 
 func newAttachAcceptanceWithTimeout(t *testing.T, responseTimeoutSeconds int, intercept func(http.ResponseWriter, *http.Request, attachRequest) bool) *attachAcceptance {
 	t.Helper()
+	return newAttachAcceptanceWithLimit(t, responseTimeoutSeconds, intercept, 4)
+}
+
+// attachSettings is the admin settings value of the exports the attach tests
+// publish: the attach timers and the attach role's limit, then change.
+func attachSettings(t *testing.T, limit int, change func(*adminsettings.File)) *adminsettings.Settings {
+	t.Helper()
+	return settingsWith(t, func(file *adminsettings.File) {
+		file.Defaults["heartbeat_seconds"], file.Defaults["observation_interval_seconds"] = attachExpiry.HeartbeatSeconds, attachExpiry.ObservationIntervalSeconds
+		roles := file.Projects[wiringProject]
+		roles.RoleLimits[attachRole], roles.RoleLimits["lead"], roles.RoleCapacity[attachRole] = limit, 2, 1
+		if change != nil {
+			change(file)
+		}
+	})
+}
+
+// attachWiring is the shared fixture on the attach settings, on a store it
+// can reopen.
+func attachWiring(t *testing.T, limit int) wiringFixture {
+	t.Helper()
+	root := t.TempDir()
+	store, err := storage.Create(root, storage.Meta{Hat: "example", BusOrigin: testOrigin}, Families(), nil)
+	attachMust(t, err)
+	t.Cleanup(func() { _ = store.Close() })
+	f := newWiringFixtureWithConfig(t, store, Config{
+		Root: root, Clock: fixedClock(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)), settings: attachSettings(t, limit, nil),
+	})
+	f.root, f.limit = root, limit
+	return f
+}
+
+// expiryValues is expiry as the settings file names its timers.
+func expiryValues(t *testing.T, expiry core.Expiry) map[string]int {
+	t.Helper()
+	raw, err := json.Marshal(expiry)
+	attachMust(t, err)
+	values := map[string]int{}
+	attachMust(t, json.Unmarshal(raw, &values))
+	return values
+}
+
+// restart reopens the store with the attach settings after change has edited
+// them: an admin edit followed by the restart that applies it. No request may
+// be in flight.
+func (f *attachAcceptance) restart(change func(*adminsettings.File)) {
+	f.t.Helper()
+	attachMust(f.t, f.store.Close())
+	store, err := storage.Open(f.root, Families(), storage.Options{})
+	attachMust(f.t, err)
+	f.t.Cleanup(func() { _ = store.Close() })
+	f.store = store
+	settings := attachSettings(f.t, f.limit, func(file *adminsettings.File) {
+		// Only what a test set differently from the attach timers.
+		for name, value := range expiryValues(f.t, f.expiry) {
+			if f.expiry != (core.Expiry{}) && value != expiryValues(f.t, attachExpiry)[name] {
+				file.Defaults[name] = value
+			}
+		}
+		for key, values := range f.roles {
+			roles, ok := file.Projects[key[0]]
+			if !ok {
+				roles = adminsettings.Project{RoleLimits: map[string]int{}, RoleCapacity: map[string]int{}}
+				file.Projects[key[0]] = roles
+			}
+			roles.RoleLimits[key[1]], roles.RoleCapacity[key[1]] = values[0], values[1]
+		}
+		if change != nil {
+			change(file)
+		}
+	})
+	f.inForce = f.expiry
+	app := wire(store, store.Owner("membership"), f.clock, testOrigin, "example", nil, f.root, Config{settings: settings})
+	f.h = (Config{Clock: f.clock}).newHandler(store, testOrigin, app)
+}
+
+func newAttachAcceptanceWithLimit(t *testing.T, responseTimeoutSeconds int, intercept func(http.ResponseWriter, *http.Request, attachRequest) bool, limit int) *attachAcceptance {
+	t.Helper()
 	f := &attachAcceptance{
-		wiringFixture: newWiringFixture(t), changed: make(chan struct{}, 1), intercept: intercept,
-		responseTimeoutSeconds: responseTimeoutSeconds, expiry: attachExpiry,
+		wiringFixture: attachWiring(t, limit), changed: make(chan struct{}, 1), intercept: intercept,
+		responseTimeoutSeconds: responseTimeoutSeconds, expiry: attachExpiry, inForce: attachExpiry,
 	}
 	f.clock = &attachClock{start: f.h.clock.Now()}
 	f.h.clock = f.clock
@@ -368,29 +450,65 @@ func (f *attachAcceptance) record(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(result.Body.Bytes())
 }
 
-func (f *attachAcceptance) publishRole(previous, limit int, approval bool) string {
+func (f *attachAcceptance) publishRole(previous int, approval bool) string {
 	f.t.Helper()
-	return f.publishRoleWithExpiry(previous, limit, approval, f.expiry)
-}
-
-func (f *attachAcceptance) publishRoleWithExpiry(previous, limit int, approval bool, expiry core.Expiry) string {
-	f.t.Helper()
-	f.digest = f.publishRoles(previous, limit, approval, expiry, attachRole)[attachRole]
+	f.digest = f.publishRoles(previous, approval, attachRole)[attachRole]
 	return f.digest
 }
 
+// useLimit gives the attach roles another limit: an admin edit and the
+// restart that applies it. No request may be in flight.
+func (f *attachAcceptance) useLimit(limit int) {
+	f.t.Helper()
+	f.limit = limit
+	f.restart(nil)
+}
+
+// settingsExport returns the version 3 export of the given roles. Such an
+// export states no timer, limit or capacity: f.expiry and each role's limit
+// and capacity are admin settings. Where they are not in force yet they are
+// applied first, as an admin edit and a restart. No request may be in flight
+// then.
+func (f *attachAcceptance) settingsExport(previous int, entries ...core.RoleEntry) map[string]any {
+	f.t.Helper()
+	return f.projectExport(wiringProject, previous, entries...)
+}
+
+func (f *attachAcceptance) projectExport(project string, previous int, entries ...core.RoleEntry) map[string]any {
+	f.t.Helper()
+	pending := f.expiry != f.inForce
+	var roles []governance.PolicyRole
+	for _, entry := range entries {
+		roles = append(roles, governance.PolicyRole{Role: entry.Role, NeedsApproval: entry.NeedsApproval,
+			Instructions: entry.Instructions, Grants: entry.Grants})
+		key, want := [2]string{project, entry.Role}, [2]int{entry.Limit, entry.Capacity}
+		switch has, set := f.roles[key]; {
+		case set && has == want, !set && key == [2]string{wiringProject, attachRole} && want == [2]int{f.limit, 1},
+			!set && key == [2]string{wiringProject, "lead"} && want == [2]int{2, 1}:
+			continue
+		case f.roles == nil:
+			f.roles = map[[2]string][2]int{}
+		}
+		f.roles[key], pending = want, true
+	}
+	if pending {
+		f.restart(nil)
+	}
+	return map[string]any{
+		"schema_version": 3, "source": map[string]string{"name": "spec-kitty", "revision": fmt.Sprint(previous + 1)},
+		"project": project, "roles": roles,
+	}
+}
+
 // publishRoles publishes the named roles alike and returns each role's digest.
-func (f *attachAcceptance) publishRoles(previous, limit int, approval bool, expiry core.Expiry, names ...string) map[string]string {
+func (f *attachAcceptance) publishRoles(previous int, approval bool, names ...string) map[string]string {
 	f.t.Helper()
 	var roles []core.RoleEntry
 	for _, name := range names {
-		roles = append(roles, core.RoleEntry{Role: name, Limit: limit, Capacity: 1, NeedsApproval: approval,
+		roles = append(roles, core.RoleEntry{Role: name, Limit: f.limit, Capacity: 1, NeedsApproval: approval,
 			Instructions: fmt.Sprintf("Attach instructions for revision %d.", previous+1), Grants: []string{"send", "observe"}})
 	}
-	export := map[string]any{
-		"schema_version": 1, "source": map[string]string{"name": "spec-kitty", "revision": fmt.Sprint(previous + 1)},
-		"project": wiringProject, "expiry": expiry, "roles": roles,
-	}
+	export := f.settingsExport(previous, roles...)
 	var plan struct {
 		Digest string `json:"project_digest"`
 		Roles  []struct{ Role, Digest string }
@@ -895,7 +1013,7 @@ const readinessPhaseDelay = 4500 * time.Millisecond
 func TestFirstAttachReadinessWaitsForBothResponses(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := &attachAcceptance{
-			wiringFixture: newWiringFixture(t), changed: make(chan struct{}, 1), responseTimeoutSeconds: 6,
+			wiringFixture: attachWiring(t, 4), changed: make(chan struct{}, 1), responseTimeoutSeconds: 6,
 			intercept: func(http.ResponseWriter, *http.Request, attachRequest) bool {
 				time.Sleep(readinessPhaseDelay)
 				return false
@@ -942,7 +1060,7 @@ func TestFirstAttachReadinessUsesCompletionCutoff(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				f := &attachAcceptance{
-					wiringFixture: newWiringFixture(t), changed: make(chan struct{}, 1), responseTimeoutSeconds: 4,
+					wiringFixture: attachWiring(t, 4), changed: make(chan struct{}, 1), responseTimeoutSeconds: 4,
 				}
 				p := &runningAttach{f: f, drained: make(chan struct{})}
 				cutoff := p.readinessCutoff(time.Now())
@@ -1091,12 +1209,12 @@ var attachScenarios = []struct {
 }{
 	{"approval_after_demotion", func(t *testing.T, f *attachAcceptance, start func() *runningAttach) attachMint {
 		f.mapWorkspace()
-		before := f.publishRole(1, 4, false)
+		before := f.publishRole(1, false)
 		intent := f.agentJoin("seed", "", "")
 		p := start()
 		p.instructions(intent.ID, before)
 
-		after := f.publishRole(2, 4, true)
+		after := f.publishRole(2, true)
 		read := p.joinRead(p.joinState(2, intent.ID, "awaiting_approval"))
 		if read.code != contract.CodeOK || read.data.Policy != nil {
 			t.Fatalf("pinned attach read did not expose demotion without policy, got %s", read.code)
@@ -1109,7 +1227,7 @@ var attachScenarios = []struct {
 
 	{"requirement_drop", func(t *testing.T, f *attachAcceptance, start func() *runningAttach) attachMint {
 		f.mapWorkspace()
-		f.publishRole(1, 4, true)
+		f.publishRole(1, true)
 		intent := f.agentJoin("seed", "", "")
 		p := start()
 		keys := map[string]bool{}
@@ -1130,7 +1248,7 @@ var attachScenarios = []struct {
 			}
 		}
 
-		digest := f.publishRole(2, 4, false)
+		digest := f.publishRole(2, false)
 		firstCurrent := p.joinState(3, intent.ID, "awaiting_acknowledgement")
 		for n := 1; n <= firstCurrent+1; n++ {
 			read := p.joinRead(n)
@@ -1146,8 +1264,9 @@ var attachScenarios = []struct {
 	}},
 
 	{"slot_loss_and_same_scope_offer", func(t *testing.T, f *attachAcceptance, start func() *runningAttach) attachMint {
+		f.useLimit(1)
 		f.mapWorkspace()
-		digest := f.publishRole(1, 1, true)
+		digest := f.publishRole(1, true)
 		intent := f.agentJoin("seed", "", "")
 		grantID := f.approve(intent.ID)
 		p := start()
@@ -1242,7 +1361,7 @@ var attachScenarios = []struct {
 
 	{"role_selection_hands_off_pin", func(t *testing.T, f *attachAcceptance, start func() *runningAttach) attachMint {
 		f.mapWorkspace()
-		digest := f.publishRole(1, 4, false)
+		digest := f.publishRole(1, false)
 		p := start()
 		first := p.joinRead(1)
 		a := first.data.Intent.ID
@@ -1334,7 +1453,7 @@ func TestRunningAttachAcceptance(t *testing.T) {
 	t.Run("restart_pins_despite_stale_scope", func(t *testing.T) {
 		f := newAttachAcceptance(t)
 		f.mapWorkspace()
-		digest := f.publishRole(1, 4, true)
+		digest := f.publishRole(1, true)
 		candidate, err := cli.GenerateSecret()
 		attachMust(t, err)
 		var seeded attachResult

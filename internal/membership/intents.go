@@ -127,9 +127,19 @@ func (s *Service) newIntent(c *op.Call, body joinBody) (intentRecord, error) {
 	}, nil
 }
 
-func (s *Service) createIntent(c *op.Call, r *intentRecord, policy core.PolicyView) error {
-	seconds := core.ExpirySeconds(policy.Expiry.JoinIntentSeconds, 1800, r.Scope != nil && policy.Expiry.JoinIntentSeconds != 0)
-	deadline := c.Now.Add(time.Duration(seconds) * time.Second)
+// createIntent saves a new intent with its deadline. The time allowed comes
+// from the admin settings: the scope's project, or the defaults for an intent
+// with no scope yet.
+func (s *Service) createIntent(c *op.Call, r *intentRecord, _ core.PolicyView) error {
+	project := ""
+	if r.Scope != nil {
+		project = r.Scope.Project
+	}
+	expiry, _, err := s.deps.Policies.Expiry(c.Tx, project)
+	if err != nil {
+		return err
+	}
+	deadline := c.Now.Add(time.Duration(expiry.JoinIntentSeconds) * time.Second)
 	r.Deadline = contract.FormatTime(deadline)
 	if err := s.saveIntent(c.Tx, r); err != nil {
 		return err
@@ -306,4 +316,24 @@ func (s *Service) ApproveWorkspace(tx *storage.Tx, intentID, mappingID string, _
 		return core.IntentView{}, err
 	}
 	return r.view(), nil
+}
+
+// changedDigestCommand is the next command of a pending join whose digest is
+// not the presented one (FR-020): the join read that shows the replacement.
+// A launched conversation reads its join with its launch proof, which no
+// command carries, so its refusal names the seat's status.
+func changedDigestCommand(r intentRecord, seat seatRecord) string {
+	if r.LaunchID != nil {
+		return "agent-bus seat status --seat " + seat.ID
+	}
+	return *readPolicyChoice(r).Command
+}
+
+// hostedReRead reports a redeemed launch reading its own pending intent again
+// (FR-020). joinLaunch has compared the proof that the redemption returned,
+// checked that the named intent is the conversation's pending one for this
+// launch with the same bearer and base, and, for a resume, that the caller is
+// the session being resumed. A proof alone never stands in for the handle.
+func hostedReRead(launch *seatLaunch, body joinBody) bool {
+	return body.FromIntent != "" && hostedAttachOpened != nil && hostedAttachOpened(launch)
 }

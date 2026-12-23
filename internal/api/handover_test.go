@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"github.com/kentonium3/agent-bus/internal/governance"
 	"io"
 	"net/http/httptest"
 	"path/filepath"
@@ -44,9 +45,9 @@ func newHandoverFixture(t *testing.T, clock platform.Clock, seated bool) handove
 	f := newWiringFixtureWithConfig(t, store, Config{Root: root, Clock: clock})
 	policy, _ := f.publication(1)
 	export := policy["export"].(map[string]any)
-	roles := export["roles"].([]core.RoleEntry)
+	roles := export["roles"].([]governance.PolicyRole)
 	roles[0].Grants = []string{"send", "wake", "work"}
-	export["roles"] = append(roles, core.RoleEntry{Role: "lead", Limit: 1, Capacity: 1, Instructions: "Assign work.", Grants: []string{"send", "assign"}})
+	export["roles"] = append(roles, governance.PolicyRole{Role: "lead", Instructions: "Assign work.", Grants: []string{"send", "assign"}})
 	var plan struct {
 		ProjectDigest string `json:"project_digest"`
 		Roles         []struct{ Role, Digest string }

@@ -88,7 +88,6 @@ func controllerService(ctx context.Context, options map[string]string, action st
 	} else if err != nil {
 		return result, err
 	}
-
 	rec, err := service.Lookup(root, bus)
 	if err != nil {
 		return result, err
@@ -139,7 +138,7 @@ func controllerService(ctx context.Context, options map[string]string, action st
 	if action == "stop" {
 		return stopController(ctx, m, unit, info, state, registered)
 	}
-	return launchController(ctx, m, unit, info, rec, state, options["restart"] != "")
+	return launchController(ctx, m, unit, info, rec, state, options["restart"] != "", givenRoot, options["install-root"])
 }
 
 func controllerUnit(root, bus string) (service.Unit, error) {
@@ -243,10 +242,19 @@ func serviceRunning(state service.State) bool {
 }
 
 func launchController(ctx context.Context, m service.Manager, unit service.Unit, info map[string]string,
-	rec *service.Record, state service.State, restart bool) (contract.Result, error) {
+	rec *service.Record, state service.State, restart bool, givenRoot, givenInstall string) (contract.Result, error) {
 	var result contract.Result
 	var err error
 	deadline, _ := ctx.Deadline()
+	// An unfinished restore comes before every check of the store or the
+	// settings: the controller would refuse to run on a mixed set. A service
+	// that is activating may be one that keeps failing on it; the root lock is
+	// left to that controller. An active controller has no unfinished restore.
+	if state != service.Active {
+		if err := refusePendingRestore(unit.BusRoot, commandRoot(givenRoot, unit.BusRoot), !serviceRunning(state)); err != nil {
+			return result, err
+		}
+	}
 	if !serviceRunning(state) {
 		if err := probeServiceStore(unit.BusRoot); err != nil {
 			return result, err
@@ -268,10 +276,20 @@ func launchController(ctx context.Context, m service.Manager, unit service.Unit,
 	}
 	digest := releaseDigest(content)
 	refresh := rec == nil || rec.ContentSHA256 != digest || state == service.Absent
+	unchanged := serviceRunning(state) && !refresh && !restart
+	if !unchanged {
+		// This call will start, stop or replace the controller. The store's
+		// format and the settings file are settled before any of that, so a
+		// refusal leaves a running controller running. A plain start of a
+		// running, unchanged unit changes nothing and reads neither.
+		if err := requireStartSettings(ctx, unit.BusRoot, givenRoot, givenInstall); err != nil {
+			return result, err
+		}
+	}
 	code, registered := contract.CodeOK, "current"
 	var observation service.Observed
 	var baseline *string
-	if serviceRunning(state) && !refresh && !restart {
+	if unchanged {
 		code = contract.CodeUnchanged
 		observation, err = service.WaitReady(ctx, m, unit.Name, unit.BusRoot, nil, deadline)
 	} else {

@@ -49,7 +49,7 @@ type installRehearsal struct {
 
 func newInstallRehearsal(t *testing.T, format2, format3, moduleRoot string, workers, capacity int) *installRehearsal {
 	t.Helper()
-	r := setupRehearsal(t, format2, moduleRoot, workers, capacity)
+	r := setupHistoricalRehearsal(t, format2, moduleRoot, workers, capacity)
 	return &installRehearsal{
 		rehearsal: r, rootDir: filepath.Join(physicalTempDir(t), "install root"), moduleRoot: moduleRoot,
 		installer: actor{format3, r.operator.home}, previous: format2, head: format3,

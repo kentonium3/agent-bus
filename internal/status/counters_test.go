@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -299,4 +300,19 @@ func TestDisabledCounterSurvivesCarryAndStoreReopen(t *testing.T) {
 	s = New(f.store.Owner("status"), nil, deps)
 	checkCounter(t, f.store, s, disabled, 2)
 	checkCounter(t, f.store, s, unknown, 0)
+}
+
+// Risk: a request refused with one of the admin settings codes is not
+// counted, so status cannot show how often it happens.
+func TestAdminSettingsRefusalsAreCounted(t *testing.T) {
+	f := newStatusFixture(t)
+	s := New(f.store.Owner("status"), nil, Deps{Root: f.root})
+	names := []string{"codes." + string(contract.CodeAdminSettingInExport), "codes." + string(contract.CodeRoleOwnerAmbiguous)}
+	for _, name := range names {
+		s.Count(name, 1)
+	}
+	requireNoStatusError(t, f.store.Update(func(tx *storage.Tx) error { return writeWithCounters(s, tx) }))
+	for _, name := range names {
+		checkCounter(t, f.store, s, name, 1)
+	}
 }

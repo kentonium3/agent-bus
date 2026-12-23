@@ -93,7 +93,11 @@ func TestAcknowledgeGuards(t *testing.T) {
 					t.Fatalf("pending join after role filled: %#v", repeat)
 				}
 			}
-			r := refuseMembership(t, store, p, s.acknowledge, body, code, "", name == "slot" || name == "approval")
+			command := ""
+			if name == "digest" {
+				command = fmt.Sprintf(readPolicyCommand, exampleConversation, exampleProject, "lead")
+			}
+			r := refuseMembership(t, store, p, s.acknowledge, body, code, command, name == "slot" || name == "approval")
 			switch name {
 			case "awaiting approval":
 				if !reflect.DeepEqual(r.Data, map[string]any{"intent": intent.Intent, "choices": intent.Choices}) {
@@ -109,7 +113,8 @@ func TestAcknowledgeGuards(t *testing.T) {
 						stored.Approval == nil || approval.State != "approved" || len(stored.Choices) != 3 {
 						t.Fatalf("slot refusal stored intent/approval: %#v, %#v", stored, approval)
 					}
-					if !reflect.DeepEqual(r.Data, map[string]any{"intent": stored.view(), "choices": stored.Choices, "full_roles": []fullRole{wantFullRole("lead", 1, 1)}}) {
+					if !reflect.DeepEqual(r.Data, map[string]any{"intent": stored.view(), "choices": stored.Choices, "full_roles": []fullRole{wantFullRole("lead", 1, 1)},
+						"limit": 1, "occupancy": 1, "source": "admin_settings"}) {
 						t.Fatalf("slot refusal data = %#v", r.Data)
 					}
 					return checkDeadline(t, s, tx, core.RuleIntentDeadline, stored.ID, stored.Deadline, true)
@@ -250,7 +255,7 @@ func TestMintAcknowledgesEffectivePolicy(t *testing.T) {
 		t.Fatalf("presented repos = %s", got)
 	}
 	body := ackRequest(intent.Intent.ID)
-	refuseMembership(t, store, base, s.acknowledge, body, contract.CodeStateConflict, "", false)
+	refuseMembership(t, store, base, s.acknowledge, body, contract.CodeStateConflict, fmt.Sprintf(readPolicyCommand, exampleConversation, exampleProject, "worker"), false)
 	body["digest"] = exampleOtherHash
 	result, err := callMembership(t, store, base, exampleTime.Add(2*time.Second), s.acknowledge, body)
 	if err != nil {

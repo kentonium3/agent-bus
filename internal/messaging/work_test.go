@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings/settingstest"
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/contract/shapetest"
@@ -26,8 +27,9 @@ func newWorkTest(t *testing.T) *workTest {
 	f.service.deps.Eligibility = &fakeEligibility{CheckFunc: func(_ *storage.Tx, _ string, _ string, _ core.EligibilityOptions) ([]string, error) {
 		return nil, nil
 	}}
+	// Governance serves every timer; with no settings file, the built-ins.
 	f.service.deps.Policy.(*fakePolicy).ExpiryFunc = func(_ *storage.Tx, _ string) (core.Expiry, bool, error) {
-		return core.Expiry{}, false, nil
+		return settingstest.BuiltIn(), true, nil
 	}
 	f.service.deps.Members.(*fakeMembers).ActivityFunc = func(_ *storage.Tx, id string, presence *string, at time.Time) (core.SessionView, error) {
 		f.activities = append(f.activities, presence)

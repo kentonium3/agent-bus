@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings/settingstest"
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
@@ -31,8 +32,7 @@ func awayService(t *testing.T, now *time.Time, covered, away *bool) (*storage.St
 			OwnerAwayFunc: func(*storage.Tx, string, string, string, time.Time) (bool, error) { return *away, nil },
 		},
 		Policy: &fakePolicy{
-			ExpiryFunc:        func(*storage.Tx, string) (core.Expiry, bool, error) { return core.Expiry{}, true, nil },
-			ProgramFloorsFunc: func(*storage.Tx, string) (int, int, error) { return 0, 0, nil },
+			FlooredExpiryFunc: func(*storage.Tx, string) (core.Expiry, error) { return settingstest.BuiltIn(), nil },
 			ProjectFunc:       func(*storage.Tx, string) (bool, error) { return true, nil },
 		},
 	})

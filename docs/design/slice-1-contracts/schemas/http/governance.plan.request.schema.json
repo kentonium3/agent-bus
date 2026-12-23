@@ -8,14 +8,7 @@
       "const": 1
     },
     "export": {
-      "oneOf": [
-        {
-          "$ref": "urn:agent-bus:contract:input.governance-export:1"
-        },
-        {
-          "$ref": "urn:agent-bus:contract:input.governance-export:2"
-        }
-      ]
+      "$ref": "urn:agent-bus:contract:input.governance-export:3"
     }
   },
   "required": [

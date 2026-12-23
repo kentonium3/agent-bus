@@ -127,13 +127,25 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 				return invalid("pointer", "", "not_allowed")
 			}
 			queryShape = operation.Shape
-		} else if _, refusal := contract.Decode(input.body, operation.Shape); refusal != nil {
-			if operation.Explain != nil {
-				if err := operation.Explain(call, refusal); err != nil {
-					return err
+		} else {
+			if operation.Obsolete != nil {
+				// Syntax and duplicate members are refused first, as for any body.
+				parsed, refusal := contract.Decode(input.body, anyBody)
+				if refusal == nil {
+					refusal = operation.Obsolete(parsed)
+				}
+				if refusal != nil {
+					return refusal
 				}
 			}
-			return refusal
+			if _, refusal := contract.Decode(input.body, operation.Shape); refusal != nil {
+				if operation.Explain != nil {
+					if err := operation.Explain(call, refusal); err != nil {
+						return err
+					}
+				}
+				return refusal
+			}
 		}
 		if get || queryShape != nil {
 			query, refusal := contract.DecodeQuery(input.rawQuery, queryShape)
@@ -227,6 +239,9 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 	}
 	return out, err
 }
+
+// anyBody parses a body without judging its members.
+var anyBody = &contract.Shape{Kind: contract.Any}
 
 var noRetry = op.Policy{Header: op.HeaderForbidden, Key: op.KeyNone, Renew: op.RenewNever}
 

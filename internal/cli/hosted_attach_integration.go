@@ -66,7 +66,7 @@ func dispatchHostedAttach(ctx context.Context, run *writeRun, path, seat string,
 		return unsafeLocation("attempts")
 	}
 	journal.HostedTurn = turn
-	text := "Run agent-bus hosted attach " + launch.Conversation + " " + launch.ID + " with this handle on stdin:\n" + data.Handle
+	text := HostedAttachInstruction(launch.Conversation, launch.ID, data.Handle)
 	_, err = env.Dispatch(ctx, credential, t3.DispatchInput{ThreadID: thread,
 		CommandID: journal.HostedTurn.Command, MessageID: journal.HostedTurn.Message, Text: text})
 	return err
@@ -78,7 +78,7 @@ func hostedAttachMain(args []string, stdin io.Reader, stdout io.Writer) int {
 	fail := func(err error) int { return render(stdout, operation, Reply{}, err, asJSON) }
 	if stdin == nil || len(args) != 2 && (len(args) != 3 || args[2] != "--json") {
 		return fail(contract.Refuse(contract.CodeUsageInvalid).
-			WithCommand("agent-bus hosted attach CONVERSATION LAUNCH_ID < HANDLE_FILE"))
+			WithCommand(HostedAttachUsage))
 	}
 	conversation, launch, thread := args[0], args[1], os.Getenv("T3CODE_THREAD_ID")
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -126,22 +126,11 @@ func hostedAttachMain(args []string, stdin io.Reader, stdout io.Writer) int {
 	if err := hostedAttachReply(reply, err); err != nil {
 		return fail(err)
 	}
-	var joined struct {
-		membershipView
-		Proof  string `json:"launch_proof"`
-		Policy struct {
-			Digest string
-			Policy struct {
-				Expiry  core.Expiry
-				Project string
-				Role    struct{ Role, Instructions string }
-			}
-		}
-	}
+	var joined hostedJoin
 	if json.Unmarshal(reply.Data, &joined) != nil {
 		return fail(contract.Refuse(contract.CodeResponseInvalid))
 	}
-	pending := joined.Intent.State == "awaiting_acknowledgement" && hexDigest.Pattern.MatchString(joined.Policy.Digest)
+	pending := joined.pending()
 	if !pending && (mode != continuityAttachJoin || joined.Intent.State != "joined") {
 		return fail(contract.Refuse(contract.CodeResponseInvalid))
 	}
@@ -156,14 +145,41 @@ func hostedAttachMain(args []string, stdin io.Reader, stdout io.Writer) int {
 	}
 	member, expiry := joined.membershipView, joined.Policy.Policy.Expiry
 	if pending {
-		policy := joined.Policy.Policy
-		if _, err := io.WriteString(os.Stderr, instructions.Quote(policy.Role.Role, policy.Project, policy.Role.Instructions)+"\n"); err != nil {
-			return fail(contract.Refuse(contract.CodeCouldNotCheck))
+		// The instructions can change between the join and its
+		// acknowledgement (FR-020). The handle is spent, so the saved proof
+		// reads the same pending intent again, once. Whatever is acknowledged
+		// has been shown first.
+		for read := 0; ; read++ {
+			policy := joined.Policy.Policy
+			if _, err := io.WriteString(os.Stderr, instructions.Quote(policy.Role.Role, policy.Project, policy.Role.Instructions)+"\n"); err != nil {
+				return fail(contract.Refuse(contract.CodeCouldNotCheck))
+			}
+			reply, err = c.Acknowledge(ctx, conversation, joined.Intent.ID, joined.Policy.Digest, nil)
+			if err != nil || reply.Code != contract.CodeStateConflict && reply.Code != contract.CodeChoiceRequired {
+				break
+			}
+			changed := hostedChanged(reply)
+			if read == 1 {
+				return fail(changed)
+			}
+			reply, err = c.join(WithLaunch(ctx, launch), conversation, nil, joined.Intent.ID, mode)
+			if err == nil && reply.Code != contract.CodeOK {
+				return fail(hostedChanged(reply))
+			}
+			if err != nil {
+				return fail(err)
+			}
+			var again hostedJoin
+			if json.Unmarshal(reply.Data, &again) != nil || !again.pending() || again.Intent.ID != joined.Intent.ID ||
+				again.Policy.Digest == joined.Policy.Digest {
+				return fail(changed)
+			}
+			joined.Policy = again.Policy
 		}
-		reply, err = c.Acknowledge(ctx, conversation, joined.Intent.ID, joined.Policy.Digest, nil)
 		if err := hostedAttachReply(reply, err); err != nil {
 			return fail(err)
 		}
+		expiry = joined.Policy.Policy.Expiry
 		err = json.Unmarshal(reply.Data, &member)
 	} else {
 		expiry, err = local.ReadPolicy(conversation)
@@ -181,6 +197,12 @@ func hostedAttachMain(args []string, stdin io.Reader, stdout io.Writer) int {
 	}
 	var channel map[string]json.RawMessage
 	_ = json.Unmarshal(reply.Data, &channel)
+	// The confirmation carries the timers that are current now; the ones read
+	// at the join can be older (AD-5).
+	var current core.Expiry
+	if json.Unmarshal(channel["expiry"], &current) == nil && current.ObservationIntervalSeconds > 0 {
+		expiry = current
+	}
 	challenge := fieldString(channel, "readiness_challenge")
 	if !retryKey.Pattern.MatchString(challenge) {
 		return fail(contract.Refuse(contract.CodeResponseInvalid))
@@ -203,9 +225,52 @@ func hostedAttachMain(args []string, stdin io.Reader, stdout io.Writer) int {
 	return fail(contract.Refuse(contract.CodeChannelNotReady))
 }
 
+// hostedJoin is the part of a join reply that hosted attach reads.
+type hostedJoin struct {
+	membershipView
+	Proof  string `json:"launch_proof"`
+	Policy struct {
+		Digest string
+		Policy struct {
+			Expiry  core.Expiry
+			Project string
+			Role    struct{ Role, Instructions string }
+		}
+	}
+}
+
+// hostedFull is what a full-role refusal says, and all of a refusal's data
+// that hosted attach prints.
+type hostedFull struct {
+	Reason    *string `json:"reason,omitempty"`
+	Seat      *string `json:"seat,omitempty"`
+	Limit     *int    `json:"limit,omitempty"`
+	Occupancy *int    `json:"occupancy,omitempty"`
+	Source    *string `json:"source,omitempty"`
+}
+
+// hostedChanged keeps a refusal's code, of its data only the members of a
+// full-role refusal and, of its next step, only the seat's status command.
+// Everything else a reply carries is dropped: it can hold a launch proof.
+func hostedChanged(reply Reply) *contract.Refusal {
+	refusal := &contract.Refusal{Code: reply.Code, RetryAfter: reply.RetryAfter}
+	if strings.HasPrefix(reply.Command, "agent-bus seat status --seat ") {
+		refusal.Command = reply.Command
+	}
+	var full hostedFull
+	if json.Unmarshal(reply.Data, &full) == nil && full != (hostedFull{}) {
+		refusal.Data = full
+	}
+	return refusal
+}
+
+func (j hostedJoin) pending() bool {
+	return j.Intent.State == "awaiting_acknowledgement" && hexDigest.Pattern.MatchString(j.Policy.Digest)
+}
+
 func hostedAttachReply(reply Reply, err error) error {
 	if err == nil && reply.Code != contract.CodeOK {
-		return &contract.Refusal{Code: reply.Code, RetryAfter: reply.RetryAfter}
+		return hostedChanged(reply)
 	}
 	return err
 }

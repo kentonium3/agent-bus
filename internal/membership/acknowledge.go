@@ -91,8 +91,11 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 	if r.State == intentApproval {
 		return contract.Result{}, choiceRequired(r, approvalChoices(r))
 	}
-	if r.State != intentAck || r.PresentedDigest == nil || *r.PresentedDigest != body.Digest {
+	if r.State != intentAck || r.PresentedDigest == nil {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+	}
+	if *r.PresentedDigest != body.Digest {
+		return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithCommand(changedDigestCommand(r, seat))
 	}
 	var continuation sessionRecord
 	if r.Session != nil {
@@ -135,7 +138,11 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 			return contract.Result{}, err
 		}
 		// The refusal schema carries choices only. A join read returns the replacement policy.
-		return contract.Result{}, choiceRequired(r, []intentChoice{readPolicyChoice(r)}).Committing()
+		refusal := choiceRequired(r, []intentChoice{readPolicyChoice(r)}).Committing()
+		if r.LaunchID != nil {
+			refusal = refusal.WithCommand(changedDigestCommand(r, seat))
+		}
+		return contract.Result{}, refusal
 	}
 	if r.Session != nil {
 		return s.acknowledgeContinuity(c, r, continuation, body.Digest)
@@ -146,33 +153,31 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 	if err := s.checkJoinHash(c.Tx, r.BearerSHA256); err != nil {
 		return contract.Result{}, err
 	}
-	if seat.ID != "" {
-		open, err := s.seatSlot(c.Tx, seat, policy.Role.Limit, false)
-		if err != nil {
-			return contract.Result{}, err
+	// The mint adds a holder, so it is compared in its own transaction. A
+	// launch leaves its own reservation out and keeps it when refused.
+	room, err := s.roleOccupancy(c.Tx, *r.Scope, seat.ID, c.Now)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	if !room.open() {
+		if seat.ID != "" {
+			return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithData(room.data())
 		}
-		if !open {
-			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
-		}
-	} else {
-		occupied, err := s.occupiedSlots(c.Tx)
-		if err != nil {
-			return contract.Result{}, err
-		}
-		if occupied[*r.Scope] >= policy.Role.Limit {
-			return contract.Result{}, s.returnToMenu(c.Tx, &r)
-		}
+		return contract.Result{}, s.returnToMenu(c.Tx, &r, room)
 	}
 	return s.mint(c, &r, approvalID, seat)
 }
 
-func (s *Service) returnToMenu(tx *storage.Tx, r *intentRecord) error {
+// returnToMenu refuses an acknowledgement whose role has no room and puts the
+// intent back at the menu. The refusal states the comparison (FR-015).
+func (s *Service) returnToMenu(tx *storage.Tx, r *intentRecord, room occupancy) error {
 	full, err := s.resetToMenu(tx, r)
 	if err != nil {
 		return err
 	}
-	return contract.Refuse(contract.CodeChoiceRequired).Committing().
-		WithData(map[string]any{"choices": r.Choices, "intent": r.view(), "full_roles": full})
+	data := room.data()
+	data["choices"], data["intent"], data["full_roles"] = r.Choices, r.view(), full
+	return contract.Refuse(contract.CodeChoiceRequired).Committing().WithData(data)
 }
 
 func (s *Service) resetToMenu(tx *storage.Tx, r *intentRecord) ([]fullRole, error) {

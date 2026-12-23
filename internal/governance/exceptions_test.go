@@ -19,7 +19,7 @@ func TestEffectiveExceptionsConflictFree(t *testing.T) {
 	if err := json.Unmarshal(fixtureExport(t), &policy); err != nil {
 		t.Fatal(err)
 	}
-	policy.Version = 2
+	policy.Version = 3
 	until := contract.FormatTime(sampleTime.Add(time.Hour))
 	policy.Exceptions = []policyException{
 		{Name: "example-deny-roster", Scope: "project", Rule: exceptionRuleData{Grant: "roster", Effect: "deny"}, ValidUntil: until},
@@ -28,7 +28,7 @@ func TestEffectiveExceptionsConflictFree(t *testing.T) {
 		{Name: "example-allow-send", Scope: "project", Rule: exceptionRuleData{Grant: "send", Effect: "allow"}, ValidUntil: until},
 		{Name: "example-repeat-observe", Scope: "project", Rule: exceptionRuleData{Grant: "observe", Effect: "allow"}, ValidUntil: until},
 	}
-	role := core.RoleEntry{Role: "worker", Grants: []string{"respond", "work"}}
+	role := PolicyRole{Role: "worker", Grants: []string{"respond", "work"}}
 	view, err := effective(policy, role, "example-base", sampleTime, 1, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -36,9 +36,16 @@ func TestEffectiveExceptionsConflictFree(t *testing.T) {
 	if want := []string{"work", "observe", "send"}; !slices.Equal(view.Role.Grants, want) {
 		t.Errorf("grants = %v, want %v", view.Role.Grants, want)
 	}
-	const wantDigest = "10478bff70501d3c9bf84b2ae81e48c8041d6f05bf77422e099d9d883a912fce"
-	if view.Digest != wantDigest {
-		t.Errorf("digest = %q, want %q", view.Digest, wantDigest)
+	// The digest covers the live exceptions in export order and the role with
+	// its effective grants, in the version 2 form.
+	exceptions, err := contract.Canonical(policy.Exceptions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantPolicy := `{"exceptions":` + string(exceptions) + `,"project":"example-project",` +
+		`"role":{"grants":["work","observe","send"],"instructions":"","needs_approval":false,"role":"worker"},"schema_version":2}`
+	if want := sha(wantPolicy); view.Digest != want {
+		t.Errorf("digest = %q, want %q", view.Digest, want)
 	}
 }
 
@@ -59,7 +66,7 @@ func TestEffectiveExceptionsDenyPrecedence(t *testing.T) {
 		{name: "after_restore", denyScope: "base:" + base, allowScope: "project", restoreGeneration: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			role := core.RoleEntry{Role: "worker", Grants: []string{"work", "respond"}}
+			role := PolicyRole{Role: "worker", Grants: []string{"work", "respond"}}
 			if tc.holdsSend {
 				role.Grants = append(role.Grants, "send")
 			}
@@ -110,7 +117,7 @@ func TestEffectiveExceptionsExpireWithoutPublication(t *testing.T) {
 	if err := json.Unmarshal(fixtureExport(t), &policy); err != nil {
 		t.Fatal(err)
 	}
-	policy.Version = 2
+	policy.Version = 3
 	policy.Exceptions = []policyException{
 		{Name: "example-allow", Scope: "base:" + base, Rule: exceptionRuleData{Grant: "assign", Effect: "allow"}, ValidUntil: contract.FormatTime(expires)},
 		{Name: "example-deny", Scope: "role:worker", Rule: exceptionRuleData{Grant: "send", Effect: "deny"}, ValidUntil: contract.FormatTime(expires.Add(time.Hour))},
@@ -163,7 +170,7 @@ func TestEffectiveExceptionsAfterRestore(t *testing.T) {
 	if err := json.Unmarshal(fixtureExport(t), &policy); err != nil {
 		t.Fatal(err)
 	}
-	policy.Version = 2
+	policy.Version = 3
 	until := contract.FormatTime(sampleTime.Add(time.Hour))
 	policy.Exceptions = []policyException{
 		{Name: "example-base", Scope: "base:" + base, Rule: exceptionRuleData{Grant: "assign", Effect: "allow"}, ValidUntil: until},
@@ -287,7 +294,7 @@ func TestRepublicationUsesEachMembersEffectiveDigest(t *testing.T) {
 			if err := json.Unmarshal(raw, &policy); err != nil {
 				t.Fatal(err)
 			}
-			policy.Version = 2
+			policy.Version = 3
 			policy.Programs = []exportProgram{{Program: "example-program", Directives: []string{"Example directive."}}}
 			policy.Exceptions = []policyException{{
 				Name: "example-exception", Scope: tc.scope, Rule: exceptionRuleData{Grant: "send", Effect: "allow"},
@@ -418,7 +425,7 @@ func TestRepublicationNotifiesAfterTwoExceptionExpiries(t *testing.T) {
 	}
 	shortExpiry := sampleTime.Add(10 * time.Second)
 	longExpiry := sampleTime.Add(20 * time.Second)
-	policy.Version = 2
+	policy.Version = 3
 	policy.Exceptions = []policyException{{
 		Name: "example-long-allow", Scope: "role:worker", Rule: exceptionRuleData{Grant: "roster", Effect: "allow"},
 		ValidUntil: contract.FormatTime(longExpiry),

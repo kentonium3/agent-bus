@@ -95,6 +95,11 @@ func Open(root string, families []Family, opts Options) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	if !opts.ReadOnly {
+		if err := PendingRestore(root); err != nil {
+			return nil, errors.Join(err, unlock())
+		}
+	}
 	s.engine, err = openLockedBolt(path, openTimeout, openFile, opts.ReadOnly, unlock)
 	if err != nil {
 		return nil, err

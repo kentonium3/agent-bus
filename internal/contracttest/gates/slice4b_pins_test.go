@@ -28,7 +28,7 @@ var slice4bSharedArtifacts = []string{
 	sliceOne + "/schemas/cli/governance.inspect.response.schema.json",
 	sliceOne + "/schemas/http/governance.inspect.response.schema.json",
 	sliceOne + "/schemas/store/manager-alerts.schema.json",
-	sliceOne + "/schemas/inputs/governance-export-v2.schema.json",
+	sliceOne + "/schemas/inputs/governance-export-v3.schema.json",
 	sliceOne + "/schemas/store/governance-policies.schema.json",
 	sliceOne + "/schemas/store/governance-approvals.schema.json",
 	sliceOne + "/schemas/cli/launch.print.response.schema.json",
