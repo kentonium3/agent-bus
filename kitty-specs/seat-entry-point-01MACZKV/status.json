@@ -1,5 +1,5 @@
 {
-  "event_count": 158,
+  "event_count": 170,
   "last_event_id": "01MAGA128T68Q2F5Q9ZF4FBNTA",
   "materialized_at": "2026-12-23T02:00:05.146433+00:00",
   "mission_number": "",
@@ -286,8 +286,10 @@
     },
     "WP08": {
       "actor": "user",
+      "agent": "claude",
       "cancellation_reason": "Deferred to a later slice: scope reset (Kent, 2026-12-22) cutting mission C to vertical slice 1, lead ruling m-yoiwkxeln7liathg6ne8opn3ji / m-hyvm4zi38ahwpsn4q97898n8az. Task text kept for reuse by a later mission; nothing deleted.",
       "force_count": 0,
+      "implementer_of_record": "claude",
       "lane": "canceled",
       "last_event_id": "01MAFQ0FXK0ZEZXNYRVWFV04N2",
       "last_transition_at": "2026-12-22T20:27:43.411165+00:00",
@@ -298,8 +300,10 @@
     },
     "WP09": {
       "actor": "user",
+      "agent": "claude",
       "cancellation_reason": "Deferred to a later slice: scope reset (Kent, 2026-12-22) cutting mission C to vertical slice 1, lead ruling m-yoiwkxeln7liathg6ne8opn3ji / m-hyvm4zi38ahwpsn4q97898n8az. Task text kept for reuse by a later mission; nothing deleted.",
       "force_count": 0,
+      "implementer_of_record": "claude",
       "lane": "canceled",
       "last_event_id": "01MAFQ0KW5CXNQDW1N52PEYDZV",
       "last_transition_at": "2026-12-22T20:27:47.461330+00:00",
@@ -310,8 +314,10 @@
     },
     "WP10": {
       "actor": "user",
+      "agent": "claude",
       "cancellation_reason": "Deferred to a later slice: scope reset (Kent, 2026-12-22) cutting mission C to vertical slice 1, lead ruling m-yoiwkxeln7liathg6ne8opn3ji / m-hyvm4zi38ahwpsn4q97898n8az. Task text kept for reuse by a later mission; nothing deleted.",
       "force_count": 0,
+      "implementer_of_record": "claude",
       "lane": "canceled",
       "last_event_id": "01MAFQ0QWB2K7J2C8HVH2ME9XN",
       "last_transition_at": "2026-12-22T20:27:51.563503+00:00",
@@ -322,8 +328,10 @@
     },
     "WP11": {
       "actor": "user",
+      "agent": "claude",
       "cancellation_reason": "Deferred to a later slice: scope reset (Kent, 2026-12-22) cutting mission C to vertical slice 1, lead ruling m-yoiwkxeln7liathg6ne8opn3ji / m-hyvm4zi38ahwpsn4q97898n8az. Task text kept for reuse by a later mission; nothing deleted.",
       "force_count": 0,
+      "implementer_of_record": "claude",
       "lane": "canceled",
       "last_event_id": "01MAFQ0VT6M7P66AJ38FKZT74B",
       "last_transition_at": "2026-12-22T20:27:55.590703+00:00",
