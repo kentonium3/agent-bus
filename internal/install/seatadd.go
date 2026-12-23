@@ -1,7 +1,6 @@
 package install
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -97,7 +96,7 @@ func seatAdd(ctx context.Context, opts map[string]string, _ io.Reader) (contract
 	}
 	if cfg.LaunchAccount != nil {
 		// Start would run under that account; its credential and terminal are not checked here yet.
-		return contract.Result{}, contract.Refuse(contract.CodeUnsupported).WithData(map[string]string{"reason": "launch_account"})
+		return contract.Result{}, contract.Refuse(contract.CodeUnsupported).WithData(map[string]string{"role": "launch_account"})
 	}
 	dir := local.SeatDir(want.Seat)
 	if err := makeParents(dir); err != nil {
@@ -115,7 +114,7 @@ func seatAdd(ctx context.Context, opts map[string]string, _ io.Reader) (contract
 func provisionSeat(ctx context.Context, local *cli.Local, cfg cli.Config, dir string, want seatProvision) (contract.Result, error) {
 	client := cli.NewClient(local, nil)
 	file := filepath.Join(dir, "provision.json")
-	conflict := contract.Refuse(contract.CodeStateConflict).WithData(map[string]string{"seat": want.Seat, "checkpoint": platform.ToContractPath(file)})
+	conflict := contract.Refuse(contract.CodeStateConflict).WithData(map[string]string{"seat": want.Seat, "path": platform.ToContractPath(file)})
 	var p seatProvision
 	raw, err := platform.ReadOwnerFile(file)
 	resumed := err == nil
@@ -141,7 +140,7 @@ func provisionSeat(ctx context.Context, local *cli.Local, cfg cli.Config, dir st
 	}
 	if !resumed {
 		// Every input is resolved before the checkpoint, so a refusal writes nothing.
-		if err := resolveSeat(ctx, local, client, cfg, &want); err != nil {
+		if err := resolveSeat(ctx, local, client, cfg, &want, final); err != nil {
 			return contract.Result{}, err
 		}
 		p = want
@@ -234,7 +233,7 @@ func (p seatProvision) owns(marker string) bool {
 }
 
 // resolveSeat checks everything a fresh add depends on, with no effect.
-func resolveSeat(ctx context.Context, local *cli.Local, client *cli.Client, cfg cli.Config, want *seatProvision) error {
+func resolveSeat(ctx context.Context, local *cli.Local, client *cli.Client, cfg cli.Config, want *seatProvision, final string) error {
 	operator := func(command string) string { return cli.OperatorCommand(want.OperatorProfile, command) }
 	reply, err := client.Call(ctx, cli.Request{Operation: "seat.status", Query: map[string]string{"seat": want.Seat}})
 	if err != nil {
@@ -245,14 +244,16 @@ func resolveSeat(ctx context.Context, local *cli.Local, client *cli.Client, cfg 
 			State        string
 			Session      *string `json:"session_state"`
 			Conversation *string `json:"conversation_ref"`
+			Workspace    *string
 		}
 	}
 	switch {
 	case reply.Code == contract.CodeNotFound:
 	case reply.Code != contract.CodeOK:
 		return refused(reply)
-	case json.Unmarshal(reply.Data, &current) != nil || current.Seat.State != "vacant" || current.Seat.Session != nil || current.Seat.Conversation != nil:
-		// A seat keeps the conversation it has; an add without its checkpoint never replaces it.
+	case json.Unmarshal(reply.Data, &current) != nil || current.Seat.State != "vacant" || current.Seat.Session != nil || current.Seat.Conversation != nil ||
+		current.Seat.Workspace != nil && *current.Seat.Workspace != final:
+		// A seat keeps the conversation and workspace it has; an add without its checkpoint never replaces them.
 		return contract.Refuse(contract.CodeStateConflict).WithData(map[string]string{"seat": want.Seat}).WithCommand(operator("agent-bus seat status --seat " + want.Seat))
 	}
 	rerun := operator("agent-bus seat add --project " + want.Project + " --role " + want.Role + " --seat " + want.Seat)
@@ -288,7 +289,7 @@ func resolveSeat(ctx context.Context, local *cli.Local, client *cli.Client, cfg 
 		return err
 	} else if !base {
 		return contract.Refuse(contract.CodeCredentialMissing).
-			WithData(map[string]any{"profile": platform.ToContractPath(filepath.Dir(local.ConfigFile())), "seat_operator_profile": want.OperatorProfile}).
+			WithData(map[string]any{"profile": want.OperatorProfile, "seat_operator_profile": want.OperatorProfile}).
 			WithCommand(operator("agent-bus identity register --registration-secret-file <FILE> --provider claude_code --model <MODEL>"))
 	}
 	return want.terminalReady(cfg)
@@ -354,15 +355,14 @@ func (p seatProvision) configure(ctx context.Context, client *cli.Client, key in
 // carries this seat's marker is only verified again.
 func (p seatProvision) clone(ctx context.Context, final, staging string) error {
 	url := cloneURLBase + p.Repo + ".git"
-	var diagnostic bytes.Buffer
 	git := func(dir string, args ...string) (string, error) {
 		cmd := exec.CommandContext(ctx, "git", args...)
-		cmd.Dir, cmd.Stderr = dir, io.MultiWriter(os.Stderr, &diagnostic) // The operator sees git's own account of a failure.
+		cmd.Dir, cmd.Stderr = dir, os.Stderr // The operator sees git's own account of a failure; the refusal carries none of it.
 		out, err := cmd.Output()
 		return strings.TrimSpace(string(out)), err
 	}
 	// The repo is listed, so what is missing is git access to it: the same recipe is the retry.
-	failed := contract.Refuse(contract.CodePrerequisiteMissing).WithData(map[string]string{"repo": p.Repo}).WithCommand(p.recipe())
+	failed := launcher.MissingProgram("git", "").WithCommand(p.recipe())
 	verify := func(dir string) error {
 		_, err := git(dir, "rev-parse", "--verify", "HEAD")
 		if origin, originErr := git(dir, "config", "--get", "remote.origin.url"); err != nil || originErr != nil || origin != url {
@@ -387,9 +387,7 @@ func (p seatProvision) clone(ctx context.Context, final, staging string) error {
 		func() error { return os.WriteFile(filepath.Join(staging, stagingMarker), p.marker(), 0600) },
 		func() error {
 			if _, err := git(staging, "clone", "--", url, repo); err != nil {
-				text := diagnostic.String()
-				reason, _, _ := strings.Cut(text[max(strings.Index(text, "fatal:"), 0):], "\n")
-				return failed.WithData(map[string]string{"repo": p.Repo, "reason": reason})
+				return failed
 			}
 			return verify(repo)
 		},

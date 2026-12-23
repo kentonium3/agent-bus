@@ -137,9 +137,9 @@ What it does, in order (`internal/install`):
 | `workspace_exists` | The clone's directory, or its staging directory, already exists and does not carry this seat's marker. The reply names the path. Nothing there is deleted or adopted. | Move it away, or pick another seat name. |
 | `unsafe_location` | A `--workspace` that fails the workspace check, or a state or workspace directory that cannot be written safely. The reply names the role. | Fix the directory. |
 | `credential_missing` | The profile holds no base credential. | The printed `agent-bus identity register` command. |
-| `prerequisite_missing` | The terminal program or git is missing (the reply names the program), the machine is not Linux or macOS, or the clone failed (the reply carries git's reason). | Fix it and run the same command, which the reply prints. |
-| `unsupported` | The client is configured with a launch account (reason `launch_account`). | Not supported yet. |
-| `state_conflict` | A rerun with different inputs than the checkpoint; or the seat already exists on the bus with a conversation, a session or a launch, and this machine has no checkpoint for it. | `agent-bus seat status --seat <seat>`; use another seat name for a different recipe. |
+| `prerequisite_missing` | The terminal program or git is missing (the reply names the program), the machine is not Linux or macOS, or the clone failed (the reply names git; git's own reason is printed on stderr). | Fix it and run the same command, which the reply prints. |
+| `unsupported` | The client is configured with a launch account (role `launch_account`). | Not supported yet. |
+| `state_conflict` | A rerun with different inputs than the checkpoint (the reply names the checkpoint's path); or the seat already exists on the bus with a conversation, a session, a launch or another workspace, and this machine has no checkpoint for it. | `agent-bus seat status --seat <seat>`; use another seat name for a different recipe. |
 | `bus_unreachable` | The server did not answer. | Run the same command again. |
 
 Refusals from the bus itself, such as an unknown project or role, are passed through unchanged.

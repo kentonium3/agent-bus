@@ -23,6 +23,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
 // seatBus is a scratch bus for seat add: the project's repo list, the seat
@@ -190,7 +191,12 @@ func (b *seatBus) serve(w http.ResponseWriter, r *http.Request) {
 		if b.seat == nil {
 			b.seat = map[string]any{"id": body["seat"], "state": "vacant", "hold_epoch": 0, "session_state": nil, "workspace": nil}
 		}
-		for _, member := range []string{"workspace", "conversation_ref"} {
+		if kept, _ := b.seat["workspace"].(string); kept != "" && body["workspace"] != nil && body["workspace"] != kept {
+			w.WriteHeader(http.StatusConflict)
+			w.Write(contract.RefusalEnvelope("seat.configure", contract.Refuse(contract.CodeStateConflict)))
+			return
+		}
+		for _, member := range []string{"workspace", "conversation_ref", "role_approval"} {
 			if value, sent := body[member]; sent {
 				b.seat[member] = value
 			}
@@ -201,6 +207,25 @@ func (b *seatBus) serve(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func seatAddSchema(t *testing.T) *jsonschema.Schema {
+	t.Helper()
+	compiler := jsonschema.NewCompiler()
+	for _, path := range []string{
+		"slice-1-contracts/schemas/common.schema.json",
+		"slice-1-contracts/schemas/envelope.schema.json",
+		"slice-4-contracts/schemas/cli/seat.add.response.schema.json",
+	} {
+		raw, err := os.ReadFile("../../docs/design/" + path)
+		maintenanceOK(t, err)
+		document, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
+		maintenanceOK(t, err)
+		maintenanceOK(t, compiler.AddResource(document.(map[string]any)["$id"].(string), document))
+	}
+	schema, err := compiler.Compile("urn:agent-bus:contract:cli.seat.add.response:1")
+	maintenanceOK(t, err)
+	return schema
+}
+
 // add runs the command through the CLI grammar and its local handler.
 func (b *seatBus) add(want contract.Code, args ...string) seatAddReply {
 	b.t.Helper()
@@ -208,6 +233,12 @@ func (b *seatBus) add(want contract.Code, args ...string) seatAddReply {
 	exit := cli.MainWithHandlers(append([]string{"seat", "add", "--json"}, args...), nil, &out, &stderr, Handlers())
 	var reply seatAddReply
 	maintenanceOK(b.t, json.Unmarshal(out.Bytes(), &reply))
+	// Every answer, refusals included, is the frozen seat.add envelope (agent-bus#225 post-merge F14).
+	envelope, err := jsonschema.UnmarshalJSON(bytes.NewReader(out.Bytes()))
+	maintenanceOK(b.t, err)
+	if err := seatAddSchema(b.t).Validate(envelope); err != nil {
+		b.t.Errorf("seat add %v: the %s envelope is not a seat.add response: %v\n%s", args, reply.Code, err, &out)
+	}
 	if reply.Code != want || (exit == 0) != (contract.Status(want) == "ok") {
 		b.t.Fatalf("seat add %v: exit %d, want %s: %s %s", args, exit, want, &out, &stderr)
 	}
@@ -404,7 +435,7 @@ func TestSeatAddResolveRefusals(t *testing.T) {
 				}
 			case "launch-account", "launch-account-workspace":
 				// Start would run under the other account, whose credential and terminal add cannot check.
-				if reply.Data["reason"] != "launch_account" || reply.NextStep.Command != nil || len(bus.reads) != 0 {
+				if reply.Data["role"] != "launch_account" || reply.NextStep.Command != nil || len(bus.reads) != 0 {
 					t.Errorf("data %v, next step %v, %d bus reads; want a bare refusal before anything is asked", reply.Data, reply.NextStep.Command, len(bus.reads))
 				}
 				requireMissing(t, bus.local.SeatDir("desk"))
@@ -459,8 +490,8 @@ func TestSeatAddNeedsBaseCredential(t *testing.T) {
 	bus := seatAddFixture(t, "owner/name")
 	bus.editStore(func(store map[string]any) { store["base"] = nil })
 	reply := bus.add(contract.CodeCredentialMissing, seatDesk...)
-	_, named := reply.Data["seat_operator_profile"]
-	if reply.Data["profile"] != platform.ToContractPath(filepath.Dir(bus.local.ConfigFile())) || !named ||
+	searched, _ := reply.Data["profile"].(map[string]any)
+	if searched["config_home"] != bus.local.OperatorProfile().ConfigHome || !reflect.DeepEqual(reply.Data["seat_operator_profile"], reply.Data["profile"]) ||
 		reply.NextStep.Command == nil || !strings.Contains(*reply.NextStep.Command, "agent-bus identity register --registration-secret-file ") {
 		t.Errorf("data %v, next step %v, want the profile searched and the registration command", reply.Data, reply.NextStep.Command)
 	}
@@ -509,5 +540,32 @@ func TestSeatAddMarkerCollision(t *testing.T) {
 	kept, err := os.ReadFile(filepath.Join(filepath.Dir(bus.final("sample", "desk")), ".desk.staging", "repo", seatMarker))
 	if err != nil || string(kept) != "tracked\n" || len(bus.writes) != 1 {
 		t.Errorf("the tracked file: %q, %v, after %d seat writes", kept, err, len(bus.writes))
+	}
+}
+
+// Risk (agent-bus#225 post-merge F2): an add without a checkpoint reaches a
+// seat that already has another workspace, as every seat upgraded from format
+// 5 does. The first write records a conversation and a role approval, the
+// workspace write is refused, and the clone is left behind for good.
+func TestSeatAddKeepsExistingWorkspace(t *testing.T) {
+	for _, explicit := range []bool{true, false} {
+		bus := seatAddFixture(t, "owner/name")
+		bus.seat = map[string]any{"id": "desk", "state": "vacant", "hold_epoch": 0, "session_state": nil, "workspace": "/old",
+			"conversation_ref": nil, "role_approval": nil}
+		args := slices.Clone(seatDesk)
+		if explicit {
+			workspace, err := filepath.EvalSymlinks(t.TempDir())
+			maintenanceOK(t, err)
+			args = append(args, "--workspace", workspace)
+		}
+		reply := bus.add(contract.CodeStateConflict, args...)
+		if reply.Data["seat"] != "desk" || reply.NextStep.Command == nil || !strings.HasSuffix(*reply.NextStep.Command, "agent-bus seat status --seat desk") {
+			t.Errorf("explicit %t: data %v, next step %v, want the seat and its status command", explicit, reply.Data, reply.NextStep.Command)
+		}
+		if len(bus.writes) != 0 || bus.seat["conversation_ref"] != nil || bus.seat["role_approval"] != nil || bus.seat["workspace"] != "/old" {
+			t.Errorf("explicit %t: a failed add wrote the seat %d times: %v", explicit, len(bus.writes), bus.seat)
+		}
+		requireMissing(t, filepath.Join(bus.local.SeatDir("desk"), "provision.json"))
+		requireMissing(t, filepath.Join(bus.home, seatsRootName))
 	}
 }
