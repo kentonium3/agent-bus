@@ -125,7 +125,8 @@ func TestStartSeatModeDecision(t *testing.T) {
 	// window. The seat view's session_retirement tells them apart (lead ruling,
 	// 2026-12-21). A removed session must never be re-enrolled: a deliberate
 	// retirement, or a retired session with no cause served, leaves the seat
-	// alone with the questions command.
+	// alone. Its next step is a command that exists: seat add under a new name
+	// (lead grant m-gwmucb7ghoa86mukryhguou59c).
 	retired, left := joinRefusals(t)
 	for name, retirement := range map[string]any{"removed": map[string]any{"cause": "deliberate", "at": "2026-01-01T00:00:00.000Z"}, "removed-uncaused": nil} {
 		t.Run(name, func(t *testing.T) {
@@ -135,8 +136,12 @@ func TestStartSeatModeDecision(t *testing.T) {
 			dispatched := detachedChild(t)
 			exit, stdout := bus.run("start", "--seat", "desk", "--json")
 			if exit != 2 || len(bus.starts) != 1 || len(bus.configures) != 0 || len(*dispatched) != 0 || bus.view["conversation_ref"] != "recorded-conversation" ||
-				!strings.Contains(stdout, `"code":"state_conflict"`) || !strings.Contains(stdout, `"command":"agent-bus seat questions --seat desk"`) {
+				!strings.Contains(stdout, `"code":"state_conflict"`) || !strings.Contains(stdout, `"command":"agent-bus seat add --project project --role worker --seat \u003cnew-seat\u003e"`) {
 				t.Fatalf("exit %d, starts %v, configures %v, output %s", exit, bus.starts, bus.configures, stdout)
+			}
+			// The command is one the grammar takes once the name is filled in.
+			if inv, refusal := parseArgs([]string{"seat", "add", "--project", "project", "--role", "worker", "--seat", "desk-2"}); refusal != nil || inv.operation != "seat.add" {
+				t.Fatalf("the next step is not a command: %v", refusal)
 			}
 		})
 	}

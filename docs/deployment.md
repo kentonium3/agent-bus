@@ -55,7 +55,7 @@ A server refuses a store whose format differs from its own with `migration_requi
 
 ## Agent machines
 
-![One controller host per hat serves agents in several environments; sessions are started by the operator's launch line or by seat start; the resource pool is planned.](diagrams/f-environments-and-controller.svg)
+![One controller host per hat serves agents in several environments; sessions are started by the operator's launch line or by agent-bus start; the resource pool is planned.](diagrams/f-environments-and-controller.svg)
 
 *Today an environment is a machine and OS; a session's agent carries machine, provider and capabilities. The resource pool is planned, not built.*
 
@@ -100,7 +100,7 @@ A **seat** is a named slot for a session, defined by the operator with `agent-bu
 
 Once the provider is running, the conversation enrolls with `agent-bus enroll advance` and its wake channel (`agent-bus attach`) confirms itself; see [concepts](concepts.md).
 
-**Start picks the mode.** `agent-bus start --seat <seat>` needs no `--new` or `--resume`: a seat whose conversation never joined starts new, and one that has joined resumes. If the provider of the current launch is still running, the reply is `ok` with outcome `already_running` and nothing is started. `--new` on a conversation that has joined is refused with `state_conflict`. When start cannot tell whether the provider is running, it stops nothing: it answers `could_not_check` and prints the exact `agent-bus session stop --seat <seat> --launch <id> --epoch <n>` to run once the operator has looked at the terminal. The `--launch` and `--epoch` pins make a stop or start apply only to the launch the operator saw; a seat that has moved on answers `state_conflict` (`internal/cli`, `internal/membership`).
+**Start picks the mode.** `agent-bus start --seat <seat>` needs no `--new` or `--resume`: a seat whose conversation never joined starts new, and one that has joined resumes. If the provider of the current launch is still running, the reply is `ok` with outcome `already_running` and nothing is started. `--new` on a conversation that has joined is refused with `state_conflict`. In the cases where it cannot tell whether the provider is running, start stops nothing. For a probe that reads absent while the session may still be live, and for an attended seat with a launch, it answers `could_not_check` and prints the exact `agent-bus session stop --seat <seat> --launch <id> --epoch <n>` to run once the operator has looked at the terminal. For a terminal seat with any other unknown evidence, the reply is the server's. The `--launch` and `--epoch` pins make a stop or start apply only to the launch the operator saw; a seat that has moved on answers `state_conflict` (`internal/cli`, `internal/membership`).
 
 ### Adding a seat with one command
 
@@ -120,7 +120,7 @@ Before it runs, the machine needs:
 
 What it does, in order (`internal/install`):
 
-1. **Resolve, with no effect.** It checks the seat name on the bus, the project and role, the repo choice, the base credential and the terminal program. A refusal here writes nothing.
+1. **Resolve, with no effect.** It checks the seat name on the bus, the project and role, the repo choice, the base credential and the terminal program. A refusal here writes no checkpoint and records nothing on the bus; the seat's state directory and its `provision.lock` already exist.
 2. **Checkpoint.** It creates one conversation reference and saves the resolved inputs in `<state>/agent-bus/seats/<seat>/provision.json`, under a lock, so a second `seat add` for the same seat waits.
 3. **Record the seat** on the bus, with that conversation, a standing role approval and nothing approved for a workspace yet.
 4. **Write the seat's wake config**, `wake.json`, beside the checkpoint. Nothing reads it yet: each `start` writes its own launch config.
@@ -150,7 +150,7 @@ Refusals from the bus itself, such as an unknown project or role, are passed thr
 - The seats root (`<home>/agent-bus-seats`) and the clone source (GitHub over HTTPS, default branch) are fixed; they become admin settings later.
 - The first start of a provider that shows a channel consent screen waits for the operator: after the join deadline, start prints the command that attaches to the seat's terminal so the operator can answer it. Automatic confirmation is built (`internal/launcher`) but not switched on.
 - On macOS, `session stop` cannot end a live attended provider; it reports the process as unknown, and the operator closes the provider's terminal ([issue 276](../../../issues/276)).
-- A seat whose session the operator removed does not start again in this version: `start` answers `state_conflict` and names `agent-bus seat questions`, which is not built.
+- A seat whose session the operator removed does not start again in this version: `start` answers `state_conflict`, and `--new` on it is refused as well. Add a seat under a new name with `agent-bus seat add --project <project> --role <role> --seat <new-seat>`; start names that command when the bus reports the session as retired. Giving the old seat a fresh conversation is not built for the command line.
 - Not built yet: starting seats at boot (autostart), alerts and a status page for seats that should be up, a seat list and operator questions, `seat restart`, adopting an existing conversation into a seat (`--conversation`), and the provider-specific channel boundary. The seat record already has an `autostart` field; it is always off.
 
 ### Windows

@@ -328,23 +328,24 @@ func resumeStartsFresh(r retirementView, now time.Time) bool {
 }
 
 // refusedResume settles a decided resume that the session cannot take. Inside
-// the window B's own refusal and next step reach the operator; a removal
-// leaves the seat for the operator's questions. Only the conversation whose
-// resume was attempted is settled here: a seat that has moved to another one,
-// or whose retirement is no longer the one decided on, is read again.
+// the window B's own refusal and next step reach the operator. A removal is
+// never undone: its next step adds a seat under a new name. Only the attempted
+// conversation is settled here: a seat that has moved on, or whose retirement
+// is no longer the one decided on, or that cannot be read, is read again.
 func (c *Client) refusedResume(ctx context.Context, w writeCommand, reply Reply) (Reply, error) {
 	var attempted retirementView
 	if json.Unmarshal([]byte(w.Options[decidedOption]), &attempted) != nil { // A recovered attempt saved no identity.
 		return Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus start --seat " + w.Options["seat"])
 	}
-	status, _, err := seatStatus(ctx, c, w.Request.Root, w.Options["seat"])
+	status, view, err := seatStatus(ctx, c, w.Request.Root, w.Options["seat"])
 	switch decided := seatRetirement(status); {
-	case err == nil && (decided.Conversation != attempted.Conversation || attempted.At != "" && decided != attempted):
+	case err != nil || decided.Conversation != attempted.Conversation || attempted.At != "" && decided != attempted:
 		return Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus start --seat " + w.Options["seat"])
-	case err == nil && resumeStartsFresh(decided, time.Now()):
+	case resumeStartsFresh(decided, time.Now()):
 		return c.freshStart(ctx, w, decided)
-	case err == nil && decided.Cause == "rule":
+	case decided.Cause == "rule":
 		return reply, nil
 	}
-	return Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus seat questions --seat " + w.Options["seat"])
+	fmt.Fprintf(w.Stderr, "agent-bus: seat %s's session has ended and does not resume. Add a seat under a new name with the command below.\n", view.ID)
+	return Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus seat add --project " + view.Project + " --role " + view.Role + " --seat <new-seat>")
 }
