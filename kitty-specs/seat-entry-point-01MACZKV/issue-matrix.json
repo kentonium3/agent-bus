@@ -97,7 +97,7 @@
       "wp": null
     },
     "#237": {
-      "evidence_ref": "C-003; contracted in WP01 (C-11 to C-13), built in WP08",
+      "evidence_ref": "WP08 (Go autostart, C-003) canceled in the 2026-12-22 scope reset; follow-up kentonium3/agent-bus#237; lead ruling m-ff3uu9realt1jihzmd3dy09oos",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -105,7 +105,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "No host scripts; autostart is a Go component (C-003)",
-      "verdict": "in-mission",
+      "verdict": "deferred-with-followup",
       "wp": "WP08"
     },
     "#238": {
