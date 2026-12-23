@@ -7,7 +7,7 @@
 
 Shorten the Windows slice-1 gate while preserving complete nightly, manual and per-push verification. The 40-minute limit applies to the slowest native Windows shard, setup included, with queue delay recorded separately. Protect all 20 existing check names. A missing selection decision runs everything; a missing selected result fails its check.
 
-**Engineering alignment.** Both planning base and mission merge target are `feat/ci-throughput`. Integrate on `kitty/mission-ci-throughput-01MAJ615`, then open one final PR into `main`. Before shipping any reduction, verify the separate concurrency fix on main (see #357) and collect three genuinely overlapping, completed full main push runs. After default-branch registration and before the first rollout, the mission lead collects one real scheduled and one manual full run. The project lead investigates red nightlies.
+**Engineering alignment.** Both planning base and mission merge target are `feat/ci-throughput`. Integrate on `kitty/mission-ci-throughput-01MAJ615`, then open one final PR into `main`. Before shipping any reduction, verify the separate concurrency fix on main (see #357) and collect three genuinely overlapping, completed full main push runs. After default-branch registration and before the first rollout, the project lead collects one real scheduled and one manual full run. The project lead investigates red nightlies.
 
 Only PRs targeting main may reduce. Eligible prose runs the whole Ubuntu test row. Test-only Go changes run all three test rows plus affected complete families. Everything else defaults to full. The separate production dependency increment can be removed without changing this behavior. Preserve the 16 existing named native rows and add three slice-1 reducers. The companion runs independently on PRs and main pushes. [Design](design.md) · [Four-PR replay](research.md)
 
@@ -59,7 +59,8 @@ kitty-specs/ci-throughput-01MAJ615/
 internal/buildgate/
   ciselect/               conservative PR selector and import assertion; F isolated
   ciroots.json            reviewed family roots and tags, shared as data
-  ci_workflow_test.go     one ordinary Go line-scan of both workflow files
+  ci_workflow_test.go     two-workflow scan used by TestCIWorkflowContract in gates_test.go
+  ci_selection_workflow_test.go     D2 guard/verdict assertions and mutation fixtures
   slice1policy/           shared exclusion policy data
   civerify/               independent shard inventory, latest slot results and tests
   vectorgate/             assignment, weights.json, result writer, gate tests
@@ -104,7 +105,7 @@ A, B and C can start together. D1 owns both workflow files until handoff. D2 the
 
 ### IC-04 — D1 · Full workflow, sharding and early probes
 
-- **Purpose**: Wire native shard calls and always-evaluated reducers, nightly/manual full runs and the static workflow test. Exercise cancellation and skipped-matrix naming before reductions are wired.
+- **Purpose**: Wire native shard calls and always-evaluated reducers, nightly/manual full runs and the bidirectional static workflow test. Cover the trace heredoc, generated-file build, and current-tree gate with pinned-tree data. Exercise cancellation and skipped-matrix naming before reductions are wired.
 - **Relevant requirements**: FR-001–FR-005, FR-009, NFR-001, NFR-002, C-001, C-002, C-003, SC-001, SC-002, SC-003, SC-006.
 - **Affected surfaces**: `ci.yml`, `slice1-shard.yml`, the vectorgate README pin, `ciroots.json`, `ci_workflow_test.go`.
 - **Sequencing/depends-on**: A and B. First workflow owner. Keep CI full. Probe waiting rows using a held selector on a disposable branch. Record the native job condition and real conclusions in the jobs contract.
@@ -114,7 +115,7 @@ A, B and C can start together. D1 owns both workflow files until handoff. D2 the
 
 - **Purpose**: Admit main-target PRs only, protect selector self-edits in the inline preflight, publish validated named outputs and reject unapproved step skips.
 - **Relevant requirements**: FR-006, FR-007, FR-008, FR-009, FR-010, FR-011, NFR-003, C-002, SC-004, SC-005, SC-006, SC-007.
-- **Affected surfaces**: `ci.yml`, static workflow-test guard assertions and fixtures.
+- **Affected surfaces**: `ci.yml`, static workflow-test guard assertions and fixtures, including the D1 status function on every slot call.
 - **Sequencing/depends-on**: C and D1. D2 takes ownership of `ci.yml` after D1. Preserve full fallback, reuse D1's probed cancellation behavior and keep the delivered base literal at main.
 - **Risks**: Swapped family outputs, permissive skipped-step rules, a PR changing its own selection code, or runner status propagation hiding a failure.
 

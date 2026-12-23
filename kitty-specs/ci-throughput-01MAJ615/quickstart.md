@@ -1,29 +1,29 @@
 # CI throughput verification
 
-Use this procedure on the implemented branch. The hosted results are evidence to collect. For every probe, save the event, target, base/head/tested SHAs, run link and attempt. Compare the job list, step outcomes and package results with the [job contract](contracts/jobs.md). Attach evidence to the final PR.
+Use this procedure on the implemented branch. Use disposable test roots and harness-managed processes for local gates, with no connection to a live agent-bus server. The orchestrator performs all hosted operations and supplies the receipts. For every probe, save the event, target, base/head/tested SHAs, run link and attempt. Compare the job list, step outcomes and package results with the [job contract](contracts/jobs.md). Attach evidence to the final PR.
 
 ## 1. Separate the shipping and rollout gates
 
 **FR-001, FR-002, C-001, SC-001.** Before shipping any reductions, verify that the external concurrency fix is on main (see #357). Record three overlapping real main pushes after it: the first must still be active when the second and third arrive. Capture tip SHAs, run IDs, creation/start/completion times, conclusions and full job inventories including the companion. Each tip must finish its own full suite. Retain a positive control after landing: an edit that demonstrates reduction on a main-target PR still runs every family when pushed to main.
 
-After landing **and before the first rollout**, the **mission lead** records one actual nightly full run on default main and one manual full run at the candidate SHA. Both events need the workflow on the default branch. Verify frozen slice-1 validation and TestFrozenRunMatchesIndex in the three native test rows. The independent companion runs on PR/main pushes only. The **project lead** investigates red nightlies.
+After landing **and before the first rollout**, the **project lead** records one actual nightly full run on default main and one manual full run at the candidate SHA. Both events need the workflow on the default branch. Verify frozen slice-1 validation and TestFrozenRunMatchesIndex in the three native test rows. The independent companion runs on PR/main pushes only. The **project lead** investigates red nightlies.
 
 ## 2. Probe names and cancellation early, then verify selection
 
 **D1, before enabling reductions (FR-009, C-002, SC-006).** Use a disposable workflow branch. Compare one executing three-OS legacy slice-1 matrix with an otherwise identical job-level skipped matrix on separate SHAs. Record the actual check names and conclusions, including absent OS names. Avoid two producers with the same name on a SHA.
 
-In the same probe series, hold a disposable `select` job on a fresh head while all 16 native rows wait. Cancel that CI run without pushing another commit. Record the SHA, time of cancellation, both workflow run IDs, state at cancellation, and terminal names and conclusions of **all 20** required checks. Keep `!cancelled()` only if the waiting native rows conclude cancelled. Otherwise repeat using `always()` with an explicit failing cancellation verdict. The reducers always use `always()`. Record the observed choice and receipts in the jobs contract. Any of the 19 CI-owned names absent, successful or skipped leaves the criterion unmet. The untouched companion is a separate run and may finish green on its own complete work. Separately fail selection without cancelling the run and verify full execution.
+In the same probe series, hold a disposable `select` job on a fresh head while all 16 native rows wait. Cancel that CI run without pushing another commit. Record the SHA, time of cancellation, both workflow run IDs, state at cancellation, and terminal names and conclusions of **all 20** required checks. Keep `!cancelled()` only if the waiting native rows conclude cancelled. Otherwise repeat using `always()` with an explicit failing cancellation verdict. The reducers always use `always()`. Record the observed choice and receipts in the jobs contract. Any of the 19 CI-owned names absent, successful or skipped leaves the criterion unmet. The untouched companion is a separate run and may finish green on its own complete work. Separately fail selection without cancelling the run. Verify that all nine slot calls and the 16 native rows start full work under the same D1 status function, and that all three reducers validate the results.
 
 **Local checks (FR-006–FR-011, NFR-003, SC-004–SC-007).** Exercise the ordinary Go tests and selector from the tested merge checkout:
 
 ```sh
-go test ./internal/buildgate ./internal/buildgate/ciselect ./internal/buildgate/civerify ./internal/buildgate/vectorgate
-go run ./internal/buildgate/ciselect --base "$BASE" --head "$HEAD" --merge "$MERGE"
+nice -n 19 env GOMAXPROCS=8 go test ./internal/buildgate ./internal/buildgate/ciselect ./internal/buildgate/civerify ./internal/buildgate/vectorgate
+nice -n 19 env GOMAXPROCS=8 go run ./internal/buildgate/ciselect --base "$BASE" --head "$HEAD" --merge "$MERGE"
 ```
 
 Use the actual event target tip, PR head and tested merge SHA for these inputs. The CLI tests classification; the inline workflow owns base eligibility and the protected-path preflight. Include the following red controls:
 
-- In fixtures for the static Go test, add a tagged Go argument absent from its family roots, cross or remove a family guard, drop a required-row step ID, change a format-2 SHA in one location, or introduce syntax the scanner cannot read. Each must fail. Assert format 4 has one workflow home and that adding a nonstandard import to the selector fails its import test. Change an active seat-entry mapping in a fixture and observe that the derived family roots follow it.
+- In fixtures for the static Go test, add a tagged Go argument absent from its family roots, cross or remove a family guard, drop a required-row step ID, change a format-2 SHA in one location, delete a command while leaving its declared root, alter a slot’s status function, or introduce syntax the scanner cannot read. Include passing fixtures for the trace heredoc, its temp-file build, and slice 4’s current-tree gate against pinned contract data. Each must fail. Assert format 4 has one workflow home and that adding a nonstandard import to the selector fails its import test. Change an active seat-entry mapping in a fixture and observe that the derived family roots follow it.
 - In selector fixtures, cover feature-target merges, both paths of renames, deleted packages, frozen contracts moved into prose, embedded inputs, missing history and unknown data. Ordinary `kitty-specs/<mission>/contracts/*.json` is prose; a script there is full. Include an external test package, same-package test export and a source read outside the importing package. Every production Go change runs full in C. If F is retained, compare an eligible out-of-binary edit with F on/off, then force a failed native-context listing, a release dependency and a shared production change; each fallback must run full.
 - At publication, inject nonzero exit, wrong SHA, a missing field, mixed case, and `omit:slice4` under `slice5`. Each must run full. At the row guard, only that row’s own exact omission can skip work. Suppress a newly added step on a selected row without putting it on the allowlist; the terminal verdict must fail. Check that the OS exceptions remain valid on the other runners.
 
@@ -44,7 +44,7 @@ Match all 20 names exactly once on each reduced and full PR. Preserve decision, 
 **FR-003, FR-004, FR-005, NFR-002, C-003, SC-003.** Use the matching native OS and same tested SHA as CI. Use absolute executable paths. Build `CANDIDATE` from that SHA with `go build -tags contractclock` on `./cmd/agent-bus`. Build the same command without tags at the workflow's format-2 and format-4 pins for `FORMAT2` and `FORMAT4`. Read format 2 from either workflow and verify it matches the vectorgate README. Read format 4 from `slice1-shard.yml`. From the tested tree, reproduce Windows shard 1:
 
 ```sh
-go run ./internal/buildgate/vectorgate --shard 1/4 --logical-time \
+nice -n 19 env GOMAXPROCS=8 go run ./internal/buildgate/vectorgate --shard 1/4 --logical-time \
   --bin "$CANDIDATE" --secondary-bin "$FORMAT2" --secondary-format4-bin "$FORMAT4" \
   --select all-ci --require-zero-gaps --vector-timeout 15m docs/design/slice-1-contracts
 ```
@@ -54,7 +54,7 @@ For a machine-readable local capture, add `--result-file "$RESULT_FILE"` and set
 Run the production verifier against a passing capture. `WORKERS` is the verifier's JSON input combining every slot's native conclusion and unmodified manifest string; use metadata from that attempt.
 
 ```sh
-go run ./internal/buildgate/civerify shards --contracts docs/design/slice-1-contracts \
+nice -n 19 env GOMAXPROCS=8 go run ./internal/buildgate/civerify shards --contracts docs/design/slice-1-contracts \
   --goos "$GOOS" --count "$COUNT" --sha "$MERGE" --run-id "$RUN_ID" \
   --attempt "$ATTEMPT" --workers "$WORKERS"
 ```

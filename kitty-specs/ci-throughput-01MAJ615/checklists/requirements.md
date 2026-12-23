@@ -25,7 +25,7 @@
 - [x] Acceptance scenarios cover successful execution, deliberate omission, fallback and blocking failures.
 - [x] Edge cases include displaced runs, retargeting, crossed decisions, renames and deletions, partial retries, cancellation and unapproved step skips.
 - [x] Scope is bounded by the existing gate inventory, branch protection and explicit non-goals.
-- [x] Dependencies and assumptions are identified. C-001 requires the external fix on main and three completed overlapping main pushes. The mission lead owns post-landing schedule/dispatch receipts before rollout. Hosted timing, skipped-matrix names and cancellation behavior remain empirical acceptance checks.
+- [x] Dependencies and assumptions are identified. C-001 requires the external fix on main and three completed overlapping main pushes. The project lead owns post-landing schedule/dispatch receipts before rollout. Hosted timing, skipped-matrix names and cancellation behavior remain empirical acceptance checks.
 
 ## Mission Readiness
 

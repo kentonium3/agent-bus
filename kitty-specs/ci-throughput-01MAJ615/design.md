@@ -6,7 +6,7 @@ Windows slice 1 usually finishes last. Across six green runs its unsharded media
 
 ## Run policy and delivery
 
-Verify the external concurrency fix on main (see #357) and collect three real overlapping main push runs, each complete and full at its own tip, before shipping any reduction. Preserve its per-run grouping outside PRs. Add a daily 03:17 UTC schedule and manual dispatch in the first workflow package, D1. Neither uses PR selection. After landing and before the first rollout, the mission lead collects one real scheduled run and a manual run at the rollout candidate SHA. The project lead investigates red nightlies.
+Verify the external concurrency fix on main (see #357) and collect three real overlapping main push runs, each complete and full at its own tip, before shipping any reduction. Preserve its per-run grouping outside PRs. Add a daily 03:17 UTC schedule and manual dispatch in the first workflow package, D1. Neither uses PR selection. After landing and before the first rollout, the project lead collects one real scheduled run and a manual run at the rollout candidate SHA. The project lead investigates red nightlies.
 
 Leave `contract-test-run.yml` untouched. It supplies `all-pending` on PRs and main pushes. On schedule and dispatch the three full test rows already validate the frozen package and execute TestFrozenRunMatchesIndex via `go test ./...`.
 
@@ -23,7 +23,7 @@ Independent PR/main workflow → all-pending
 
 Keep existing full commands, runner labels and artifacts. Three reducers suffice because each of the 16 fixed native rows owns its existing required name. Give every step in these 19 CI-owned producers an ID. The verdict reads raw prior outcomes from `toJSON(steps)`. On a selected row, any skipped step outside that row’s short conditional allowlist fails the check. On an omitted row, the guard must succeed and the workload must all skip. A failed or cancelled run cannot earn a passing verdict for an authorized omission. [Exact names and verdict rules](contracts/jobs.md)
 
-D1 combines the skipped-matrix-name experiment with a cancellation experiment on a separate head run. Hold the selector until native rows are waiting. Start with `!cancelled()`; keep it only if waiting rows conclude cancelled. Otherwise use `always()` with an explicitly failing cancellation verdict and repeat. Reducers always use `always()`. Record every required conclusion, including the independent companion. Any absent, successful or skipped CI-owned check (19 names) leaves the criterion unmet. The companion’s independent result stands on its own complete work.
+D1 combines the skipped-matrix-name experiment with a cancellation experiment on a separate head run. Hold the selector until native rows are waiting. Start with `!cancelled()`; keep it only if waiting rows conclude cancelled. Otherwise use `always()` with an explicitly failing cancellation verdict and repeat. All nine slot calls use the same D1-tested status function as the 16 native rows so a failed selector still schedules full work. Reducers always use `always()`. Record every required conclusion, including the independent companion. Any absent, successful or skipped CI-owned check (19 names) leaves the criterion unmet. The companion’s independent result stands on its own complete work.
 
 ## Selection
 

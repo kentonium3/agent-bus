@@ -17,7 +17,7 @@ A maintainer merges several changes close together and can find a complete verif
 
 **Why this priority**: Every reduced PR run relies on this safety net.
 
-**Independent Test**: After the separately delivered main concurrency fix (see #357), observe three overlapping real main pushes. Use a change that demonstrably reduces on a PR as the positive control: pushing its revision to main must execute the full suite. After landing and before the first rollout, the mission lead records a nightly run and requests one for a known rollout candidate. The project lead investigates a red nightly.
+**Independent Test**: After the separately delivered main concurrency fix (see #357), observe three overlapping real main pushes. Use a change that demonstrably reduces on a PR as the positive control: pushing its revision to main must execute the full suite. After landing and before the first rollout, the project lead records a nightly run and requests one for a known rollout candidate. The project lead investigates a red nightly.
 
 **Acceptance Scenarios**:
 
@@ -104,7 +104,7 @@ A contributor changing prose or a narrow package can see which checks ran, which
 
 ### Measurable Outcomes
 
-- **SC-001**: Before reductions ship, record three overlapping real main pushes after the concurrency fix, each with a completed full run for its own tip. Positive control: a change shown to reduce on a main-target PR executes every family on a main push. After landing and before the first rollout, the mission lead records one scheduled full run on default main and one manual full run for the rollout candidate, each at its recorded SHA. — [build] · no-op passable: no
+- **SC-001**: Before reductions ship, record three overlapping real main pushes after the concurrency fix, each with a completed full run for its own tip. Positive control: a change shown to reduce on a main-target PR executes every family on a main push. After landing and before the first rollout, the project lead records one scheduled full run on default main and one manual full run for the rollout candidate, each at its recorded SHA. — [build] · no-op passable: no
 - **SC-002**: A full hosted run records all nine shard durations, all four individual Windows timings, the longest Windows job and queue delay. The longest Windows shard takes 40 minutes or less including setup, excluding queue delay. — [build] · no-op passable: no
 - **SC-003**: On the same revision, all shards together pass the completeness check for each OS, including after retrying just a failed slot, and a local shard reproduces its hosted ID set. Removing one outcome, substituting a duplicate, or losing one shard each changes the corresponding passing result to failure. — [build] · no-op passable: no
 - **SC-004**: An eligible real prose-only PR runs the whole Ubuntu test job, hygiene and the frozen pending-index check, omits unrelated work and resolves all 20 names. A harmless synthetic blocking finding on the same prose fixture turns the required check red. A change to a test-read document runs its reader; breaking the reader's expectation turns that check red. — [build] · no-op passable: no
