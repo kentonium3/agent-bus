@@ -98,10 +98,10 @@
       "criterion_id": "FR-010",
       "description": "Verify FR-010 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "WP03: stale renew/clear steps 68-69 (mutants m2,m3 killed); updated to D107 warning shape in WP04 132428ea. Departed not_member step dropped under C-006 (no mutant fails; owned by departures/session/http-common vectors)",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-23T05:38:26.293081+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
