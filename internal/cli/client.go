@@ -148,7 +148,7 @@ func (run *writeRun) callWithRotation(ctx context.Context, input Request) (Reply
 		if storeErr != nil {
 			return reply, nil
 		}
-		if _, next, err := run.client.replayRotation(ctx, run.session, st.Pending); err == nil && next.Session != "" {
+		if _, next, replayErr := run.client.replayRotation(ctx, run.session, st.Pending); replayErr == nil && next.Session != "" {
 			run.session, run.bearer = next, next.Bearer
 			reply, err = callTarget(ctx, run.cmd, input, run.dst, run.bearer)
 		}
