@@ -25,11 +25,12 @@ func (b *seatBus) requireSameIdentity(before seatProvision) {
 		b.t.Errorf("recovered checkpoint %+v, began as %+v", after, before)
 	}
 	for i, write := range b.writes {
-		key := before.RetryKeys[0]
+		// Only the approving write carries the conversation (agent-bus#225 post-merge F2).
+		key, conversation := before.RetryKeys[0], any(nil)
 		if _, approves := write.body["workspace"]; approves {
-			key = before.RetryKeys[1]
+			key, conversation = before.RetryKeys[1], before.Conversation
 		}
-		if write.key != key || write.body["conversation_ref"] != before.Conversation {
+		if write.key != key || write.body["conversation_ref"] != conversation {
 			b.t.Errorf("seat write %d used another key or conversation: %+v", i+1, write)
 		}
 	}
@@ -87,6 +88,7 @@ func TestSeatAddInterruptedClone(t *testing.T) {
 		t.Fatalf("a failed clone: data %v, next step %v, want %q", reply.Data, reply.NextStep.Command, retry)
 	}
 	requireMissing(t, bus.final("sample", "desk"))
+	bus.requireNoAuthority("a failed clone")
 	// A clone that stopped part-way: leftovers inside this seat's marked staging parent.
 	staging := filepath.Join(filepath.Dir(bus.final("sample", "desk")), ".desk.staging")
 	if !saved.owns(filepath.Join(staging, stagingMarker)) {
@@ -98,6 +100,44 @@ func TestSeatAddInterruptedClone(t *testing.T) {
 	bus.requireWorkspace(bus.final("sample", "desk"), "owner/name", head, "desk")
 	requireMissing(t, filepath.Join(bus.final("sample", "desk"), "partial"))
 	bus.requireSameIdentity(saved)
+}
+
+// requireNoAuthority checks the property of a failed add (agent-bus#225
+// post-merge F2): the seat on the bus has no conversation, role approval or
+// operator profile recorded.
+func (b *seatBus) requireNoAuthority(when string) {
+	b.t.Helper()
+	for _, member := range []string{"conversation_ref", "role_approval", "operator_profile", "workspace"} {
+		if b.seat[member] != nil {
+			b.t.Errorf("%s left %s recorded on the seat: %v", when, member, b.seat)
+		}
+	}
+}
+
+// Risk (agent-bus#225 post-merge F2): the add fails after its first seat
+// write, at the checkpoint or the wake file, and the seat is left holding a
+// conversation and a role approval for a workspace that was never approved.
+func TestSeatAddFailureAfterClaimRecordsNothing(t *testing.T) {
+	for _, point := range []string{"checkpoint", "wake"} {
+		t.Run(point, func(t *testing.T) {
+			bus := seatAddFixture(t, "owner/name")
+			dir := bus.local.SeatDir("desk")
+			bus.onWrite = func(n int, _ map[string]any) {
+				if point == "wake" { // A directory where the wake file belongs.
+					maintenanceOK(t, os.Mkdir(filepath.Join(dir, "wake.json"), 0700))
+				} else if n == 1 { // The checkpoint can no longer be replaced.
+					maintenanceOK(t, os.Chmod(dir, 0500))
+					t.Cleanup(func() { _ = os.Chmod(dir, 0700) })
+				}
+			}
+			var out, stderr bytes.Buffer
+			exit := cli.MainWithHandlers(append([]string{"seat", "add", "--json"}, seatDesk...), nil, &out, &stderr, Handlers())
+			if exit == 0 || len(bus.writes) != 1 {
+				t.Fatalf("exit %d after %d seat writes, want a failure after the first: %s %s", exit, len(bus.writes), &out, &stderr)
+			}
+			bus.requireNoAuthority("a failure at the " + point)
+		})
+	}
 }
 
 // Risk (Quickstart 25): a crash just before the rename loses the verified

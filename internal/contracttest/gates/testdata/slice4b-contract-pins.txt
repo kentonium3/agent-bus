@@ -30,7 +30,7 @@ d9865dc6e22237e56b8bebe4bb7545171e007b48f7387798e47d40489a4caa87  docs/design/sl
 4545b2e090d662eddb2fb552af5eb5d82444d9d406191cd35feafa6096686393  docs/design/slice-4-contracts/catalogue.json
 f758a590f75c6dbb0b4923fa08a8410335c41a7bc8b0a7eb623d5ca959fef17d  docs/design/slice-4-contracts/contract-tests.md
 3917b899afdedc3cdcfde7258a9403e4bb4c30657cd884f23df45cff872c0a35  docs/design/slice-4-contracts/package.json
-38ddfe534f83e000ad3d68eff87e3d23b1edd86affbd79a52829e9edbab87183  docs/design/slice-4-contracts/schemas/cli/seat.add.response.schema.json
+7533e98a20f22172d622fe8ab96ff8dc8e2e248ab9775fc52dd803e78433dde4  docs/design/slice-4-contracts/schemas/cli/seat.add.response.schema.json
 610b9aceb46fba03e1ac055e3175d4b43685bd4c1ef80f8b098c2f8507fe85f1  docs/design/slice-4-contracts/schemas/cli/seat.attach.response.schema.json
 ca9397d9fe7cc21c6fbced3e01d1754a1d79bf4a56bb4a477ee9f3cf8f05c4fb  docs/design/slice-4-contracts/schemas/cli/seat.configure.response.schema.json
 b039fe1b90cfb79b31237282a4608637d287605a1602b85487721ce9162cdca3  docs/design/slice-4-contracts/schemas/cli/seat.list.response.schema.json

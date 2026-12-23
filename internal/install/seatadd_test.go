@@ -196,7 +196,7 @@ func (b *seatBus) serve(w http.ResponseWriter, r *http.Request) {
 			w.Write(contract.RefusalEnvelope("seat.configure", contract.Refuse(contract.CodeStateConflict)))
 			return
 		}
-		for _, member := range []string{"workspace", "conversation_ref", "role_approval"} {
+		for _, member := range []string{"workspace", "conversation_ref", "role_approval", "operator_profile"} {
 			if value, sent := body[member]; sent {
 				b.seat[member] = value
 			}
@@ -307,13 +307,14 @@ func TestSeatAddLocalRepoAndRetry(t *testing.T) {
 	if !reflect.DeepEqual(first.Data, want) || !conversationShape.Pattern.MatchString(first.Data["conversation"].(string)) {
 		t.Fatalf("seat add data %v, want %v", first.Data, want)
 	}
+	// The first write claims the seat and carries no authority; the approval carries all of it with the workspace.
 	requested := map[string]any{"schema_version": 1.0, "seat": "desk", "project": "sample", "role": "worker", "machine": "example-machine",
-		"backend": "terminal", "provider": "claude_code", "autostart": false, "role_approval": true, "conversation_ref": first.Data["conversation"],
-		"operator_profile": map[string]any{"config_home": profile.ConfigHome, "state_home": profile.StateHome}}
+		"backend": "terminal", "provider": "claude_code", "autostart": false}
 	if len(bus.writes) != 2 || !reflect.DeepEqual(bus.writes[0].body, requested) {
 		t.Fatalf("the requested seat: %+v, want one write of %v before the workspace", bus.writes, requested)
 	}
-	requested["workspace"] = final
+	requested["workspace"], requested["role_approval"], requested["conversation_ref"] = final, true, first.Data["conversation"]
+	requested["operator_profile"] = map[string]any{"config_home": profile.ConfigHome, "state_home": profile.StateHome}
 	if !reflect.DeepEqual(bus.writes[1].body, requested) || bus.writes[0].key == bus.writes[1].key {
 		t.Errorf("the workspace approval: %+v", bus.writes[1])
 	}
@@ -567,5 +568,32 @@ func TestSeatAddKeepsExistingWorkspace(t *testing.T) {
 		}
 		requireMissing(t, filepath.Join(bus.local.SeatDir("desk"), "provision.json"))
 		requireMissing(t, filepath.Join(bus.home, seatsRootName))
+	}
+}
+
+// Risk (agent-bus#225 post-merge F14): a profile that is not set up answers
+// seat add with the bare client refusal, which is not a seat.add response: no
+// profile, no command, or a code outside its list. bus.add validates each.
+func TestSeatAddUnprovisionedProfile(t *testing.T) {
+	for name, tc := range map[string]struct {
+		code contract.Code
+		undo func(*seatBus)
+	}{
+		"no-client-config": {contract.CodeCredentialMissing, func(b *seatBus) { maintenanceOK(t, os.Remove(b.local.ConfigFile())) }},
+		"no-operator":      {contract.CodeCredentialMissing, func(b *seatBus) { b.editStore(func(store map[string]any) { store["operator"] = nil }) }},
+		"no-trust-root":    {contract.CodeInsecureEndpoint, func(b *seatBus) { maintenanceOK(t, os.Remove(b.cfg.TrustRootFile)) }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			bus := seatAddFixture(t, "owner/name")
+			tc.undo(bus)
+			reply := bus.add(tc.code, seatDesk...)
+			if tc.code == contract.CodeCredentialMissing && (reply.NextStep.Command == nil || !strings.Contains(*reply.NextStep.Command, "agent-bus install configure ")) {
+				t.Errorf("next step %v, want the install configure command", reply.NextStep.Command)
+			}
+			requireMissing(t, filepath.Join(bus.local.SeatDir("desk"), "provision.json"))
+			if len(bus.writes) != 0 {
+				t.Errorf("an unprovisioned profile wrote the seat: %+v", bus.writes)
+			}
+		})
 	}
 }

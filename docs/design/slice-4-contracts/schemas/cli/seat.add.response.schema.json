@@ -28,7 +28,8 @@
             "not_found",
             "unauthenticated",
             "busy",
-            "internal_error"
+            "internal_error",
+            "insecure_endpoint"
           ]
         }
       }

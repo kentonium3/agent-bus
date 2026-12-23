@@ -66,11 +66,23 @@ var (
 // seatAdd adds a seat on this machine (C-5): resolve, checkpoint, record the
 // requested seat, prepare its workspace, approve it and print one launch line.
 func seatAdd(ctx context.Context, opts map[string]string, _ io.Reader) (contract.Result, error) {
-	usage := contract.Refuse(contract.CodeUsageInvalid).WithCommand("agent-bus seat add --help")
 	local, err := cli.DefaultLocal()
 	if err != nil {
 		return contract.Result{}, err
 	}
+	result, err := addSeat(ctx, local, opts)
+	// A profile with no client configuration or no operator credential gets the
+	// client's bare refusal. Seat add names the profile searched and the command.
+	if bare, ok := errors.AsType[*contract.Refusal](err); ok && bare.Code == contract.CodeCredentialMissing && bare.Data == nil {
+		profile := local.OperatorProfile()
+		return result, contract.Refuse(contract.CodeCredentialMissing).WithData(map[string]any{"profile": profile, "seat_operator_profile": profile}).
+			WithCommand(cli.OperatorCommand(profile, "agent-bus install configure --origin <URL> --hat <HAT> --machine <MACHINE> --trust-root-file <FILE> --operator-bearer-file <FILE>"))
+	}
+	return result, err
+}
+
+func addSeat(ctx context.Context, local *cli.Local, opts map[string]string) (contract.Result, error) {
+	usage := contract.Refuse(contract.CodeUsageInvalid).WithCommand("agent-bus seat add --help")
 	cfg, err := local.ReadConfig()
 	if err != nil {
 		return contract.Result{}, err
@@ -163,7 +175,7 @@ func provisionSeat(ctx context.Context, local *cli.Local, cfg cli.Config, dir st
 		// A finished add only repeats its answer: the seat may have moved on since.
 		return contract.Result{Code: contract.CodeUnchanged, Data: data}, nil
 	}
-	// The requested seat first, with nothing approved for a workspace.
+	// The requested seat first, with nothing approved: no workspace, conversation or role approval.
 	if err := p.configure(ctx, client, 0, ""); err != nil {
 		return contract.Result{}, err
 	}
@@ -331,13 +343,14 @@ func refused(reply cli.Reply) error {
 }
 
 // configure sends one of the two keyed seat writes. The first records the
-// requested seat; the second approves its workspace.
+// requested seat and nothing that carries authority. The second approves its
+// workspace and, in the same write, records the conversation, the role
+// approval and the operator profile: a failed add leaves none of them.
 func (p seatProvision) configure(ctx context.Context, client *cli.Client, key int, workspace string) error {
 	body := map[string]any{"schema_version": 1, "seat": p.Seat, "project": p.Project, "role": p.Role, "machine": p.Machine,
-		"backend": p.Backend, "provider": "claude_code", "autostart": p.Autostart, "role_approval": true,
-		"operator_profile": p.OperatorProfile, "conversation_ref": p.Conversation}
+		"backend": p.Backend, "provider": "claude_code", "autostart": p.Autostart}
 	if workspace != "" {
-		body["workspace"] = workspace
+		body["workspace"], body["role_approval"], body["operator_profile"], body["conversation_ref"] = workspace, true, p.OperatorProfile, p.Conversation
 	}
 	raw, err := json.Marshal(body)
 	if err != nil {
