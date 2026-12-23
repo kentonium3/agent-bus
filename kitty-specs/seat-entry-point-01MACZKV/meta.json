@@ -1,4 +1,19 @@
 {
+  "acceptance_history": [
+    {
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-23T02:51:32.938325+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "8856c2fa1ce168635a52b33d62699767dafec5b8",
+      "path_conventions_waived": {
+        "reason": "Go repository (cmd/, internal/, colocated tests); open-kitty/spec-kitty#2330, registry workaround; lead ruling m-jyq00kfr43gjf7uwqae0yoh5er"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-23T02:51:32.938325+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "8856c2fa1ce168635a52b33d62699767dafec5b8",
   "coordination_branch": "kitty/mission-seat-entry-point-01MACZKV",
   "create_return_branch": "feat/seat-entry-point",
   "created_at": "2026-12-21T19:00:23.624941+00:00",
