@@ -32,6 +32,7 @@
   "purpose_context": "agent-bus#252: timers, thresholds, program floors, role limits and role capacity move from the charter-sourced policy and program configure into an admin settings file that the controller validates and loads at start. One offline migration converts existing stores and exports, and admin commands stay off every everyday surface. A separate admin credential can follow later without reshaping commands or stores.",
   "purpose_tldr": "Move bus tuning values out of agent-editable project policy into one admin-owned settings file",
   "slug": "admin-settings-01MADCDS",
+  "status_phase": "1",
   "target_branch": "feat/admin-settings",
   "topology": "lanes_with_coord",
   "topology_decision": {
