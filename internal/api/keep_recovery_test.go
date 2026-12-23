@@ -21,6 +21,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -134,7 +135,7 @@ type keepLocal struct {
 func (k *keepRun) files() keepLocal {
 	k.t.Helper()
 	got := keepLocal{records: map[string]string{}, joins: map[string]string{}, copies: map[string]string{}}
-	raw, err := os.ReadFile(filepath.Join(filepath.Dir(k.local.ConfigFile()), "bearers.json"))
+	raw, err := platform.ReadFile(filepath.Join(filepath.Dir(k.local.ConfigFile()), "bearers.json"))
 	attachMust(k.t, err)
 	var store struct {
 		Base     struct{ Bearer string }
