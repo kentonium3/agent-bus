@@ -7,12 +7,12 @@
     {
       "criterion_id": "FR-001",
       "description": "Verify FR-001 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "proof_type": "manual_and_automated",
+      "evidence": "Stage A step 9 (results ~/agent-bus-go/slice1-acceptance/results-stage-a.md); WP02/WP06/WP12 tests; vectors at 65a48a72",
+      "pass_fail": "pass",
+      "verified_by": "lab-worker-c",
+      "verified_at": "2026-12-23T02:50:17.953762+00:00",
+      "notes": "seat add: one command, zero manual steps, rerun unchanged"
     },
     {
       "criterion_id": "FR-002",
