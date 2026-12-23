@@ -1,20 +1,20 @@
 {
-  "event_count": 33,
-  "last_event_id": "01MAGPBMV97Q5QYH8N9GF2A958",
-  "materialized_at": "2026-12-23T05:35:34.762007+00:00",
+  "event_count": 34,
+  "last_event_id": "01MAGPE8V0BPT428Y6H4X4A2ER",
+  "materialized_at": "2026-12-23T05:37:00.768039+00:00",
   "mission_number": "",
   "mission_slug": "waits-followups-01MAENFQ",
   "mission_type": "software-dev",
   "schema_version": 2,
   "summary": {
-    "approved": 3,
+    "approved": 4,
     "blocked": 0,
     "canceled": 0,
     "claimed": 0,
     "done": 0,
     "for_review": 0,
     "in_progress": 0,
-    "in_review": 1,
+    "in_review": 0,
     "planned": 0
   },
   "work_packages": {
@@ -125,26 +125,27 @@
     },
     "WP04": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": "claude:claude-sonnet-5-5:reviewer-renata",
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 1,
       "implementer_of_record": "claude",
-      "lane": "in_review",
-      "last_event_id": "01MAGPBMV97Q5QYH8N9GF2A958",
-      "last_transition_at": "2026-12-23T05:35:34.762007+00:00",
+      "lane": "approved",
+      "last_event_id": "01MAGPE8V0BPT428Y6H4X4A2ER",
+      "last_transition_at": "2026-12-23T05:37:00.768039+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Ready for review: Holder seat dropped (FR-013); limits 1, 2, 3 documented, limit 8 found not real (FR-015); FR-014 dropped under C-006 (needs a second lead session); WP03's two stale-warning steps updated to D107 so the merged tree validates. Hand-in: ~/agent-bus-work/da71c6be/i301/wp04-out.md",
-        "Cycle 2: known-limit wording per Codex review"
+        "Cycle 2: known-limit wording per Codex review",
+        "Cycle 2 review passed (reviewer-renata on Sonnet 5.5, budget fallback for a doc-only round per Kent 12-22; implementer Fable 5.2; cycle 1 was Codex gpt-6.2-astra medium): known-limit wording resolves cycle-1 findings 1-2; conditions verified against waits.go/publish.go/owned.go. Slice-6 opt-in gate: CI is the gate (Office4 lacks the service manager)."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
       "review_result": {
-        "feedback_path": "kitty-specs/waits-followups-01MAENFQ/tasks/WP04-after-mission-b/review-cycle-1.md",
-        "reference": "review-cycle://waits-followups-01MAENFQ/WP04-after-mission-b/review-cycle-1.md",
-        "reviewer": "codex",
-        "verdict": "changes_requested"
+        "feedback_path": "kitty-specs/waits-followups-01MAENFQ/tasks/WP04-after-mission-b/review-cycle-2.md",
+        "reference": "review-cycle://waits-followups-01MAENFQ/WP04-after-mission-b/review-cycle-2.md",
+        "reviewer": "claude:claude-sonnet-5-5:reviewer-renata",
+        "verdict": "approved"
       },
       "role": "reviewer",
       "shell_pid": 922366,
