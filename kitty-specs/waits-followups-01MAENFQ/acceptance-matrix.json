@@ -108,10 +108,10 @@
       "criterion_id": "FR-011",
       "description": "Verify FR-011 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "WP02: session-scoping test reads shared.md, claude.md, codex.md and the session guide (4 files); green; Codex high approve",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-23T05:38:29.328774+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
