@@ -1,8 +1,8 @@
 # Seat restart: Stage A acceptance record
 
 Mission seat-restart-01MAGJTN, work package WP06. This records the live restart
-run on a scratch bus (quickstart rows R1 to R5), the lean audit (NFR-002) and
-the known limits.
+run on a scratch bus (quickstart rows R1 to R5), the lean audit (NFR-002), the
+deviations and the known limits.
 
 ## Setup
 
@@ -103,24 +103,49 @@ gate passed 98 of 98 at `4b495a94`, with no gaps and no exclusions.
 
 ## Lean audit (NFR-002)
 
-Non-test Go lines against the mission base `0e6b638b`, from
-`git diff --numstat` over non-`_test.go` files.
+Plan R-6 budgets non-test Go lines added, and NFR-002 allows the estimate plus
+20%. The first version of this audit compared net lines (lead ruling). The
+figures below are additions, measured at the consolidated mission commit
+`d770006b` against the mission base `0e6b638b`, from `git diff --numstat` over
+non-`_test.go` files.
 
-| Package | Estimate (plan R-6) | Added | Removed | Net | Cap before → after |
+| Package | Estimate (plan R-6) | Estimate + 20% | Added | Removed | Within |
 |---|---:|---:|---:|---:|---|
-| `internal/membership` | about 130 | 230 | 31 | +199 | 6497 → 6691 |
-| `internal/cli` | about 50 | 75 | 61 | +14 | 10982 → 10996 |
-| `internal/wake` | about 50 | 29 | 1 | +28 | 3111 → 3139 |
-| Total | 230 | 334 | 93 | +241 | |
+| `internal/membership` | about 130 | 156 | 230 | 31 | no, 74 over |
+| `internal/cli` | about 50 | 60 | 75 | 61 | no, 15 over |
+| `internal/wake` | about 50 | 60 | 29 | 1 | yes |
+| `internal/contracttest/run` | none | | 5 | 0 | no estimate |
+| Total | 230 | 276 | 339 | 93 | no, 63 over |
 
-- Each cap is set to the measured count. The membership base measured 6492
-  under a cap of 6497, so its cap rose by 194.
-- The total is 11 lines over the estimate. Membership is 69 over its share:
-  the launch-bound resume join and the recover and fresh refusals took more
-  than planned. The CLI is 36 under, because the client-side resume window was
-  deleted.
-- `internal/contracttest/run` gained 5 lines for the `entry-restart` driver
-  mapping. It has no cap.
+Reasons for the overruns:
+
+- `internal/membership`: the WP03 review fixes, and the pinned resume
+  replies: the launch-bound resume join and the `fresh` and `recover`
+  refusals each state their data and next step.
+- `internal/cli`: the new code replaced mission C's client-side resume window.
+  75 lines were added and 61 removed, so the package grew by 14.
+- `internal/contracttest/run`: 5 lines for the `entry-restart` driver mapping.
+  The plan gave it no estimate, and it has no cap.
+
+Size caps (`internal/buildgate`) are set to measured counts. At `d770006b`:
+membership 6691 (base cap 6497, base measured 6492), cli 10996 (base 10982),
+wake 3139 (base 3111). After the merge of main `b086c2c3`, which brought the
+admin settings mission (agent-bus#252): membership 6923, cli 11329, wake 3195.
+Each is main's count plus this mission's net lines (+199, +14, +28), less one
+line in membership.
+
+The merge added no non-test lines for the room check. Main's resume decision
+already compares the resume of a rule-retired session with the role's
+occupancy, reservations included (agent-bus#252), and the merge kept it in
+place of this mission's `slotFree`.
+
+## Deviations
+
+- **C-004, contracts first (WP04).** WP04's first build (`610a4fc1`) sent a
+  join probe while the attach vector still said zero joins. The vector and
+  D121 were amended afterwards, under lead rulings
+  m-zqoavf4yt2egbj510yn8m8dcv0 and m-122n4zchgd5jrsoy5r45syu62q. The final
+  contract and the code agree.
 
 ## Known limits
 
