@@ -27,12 +27,12 @@
     {
       "criterion_id": "FR-003",
       "description": "Verify FR-003 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "proof_type": "manual_and_automated",
+      "evidence": "Stage A step 11 (results ~/agent-bus-go/slice1-acceptance/results-stage-a.md); WP01-WP06 tests",
+      "pass_fail": "pass",
+      "verified_by": "lab-worker-c",
+      "verified_at": "2026-12-23T02:50:22.203742+00:00",
+      "notes": "needs_approval worker joined with no workspace or approval stop"
     },
     {
       "criterion_id": "FR-004",
