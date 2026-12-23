@@ -2031,8 +2031,17 @@
                 "renewal_limit",
                 "client_directory",
                 "unfinished_join",
-                "terminal_required"
+                "terminal_required",
+                "conversation_changed",
+                "not_fresh_eligible"
               ]
+            },
+            "disposition": {
+              "enum": [
+                "fresh",
+                "recover"
+              ],
+              "description": "Only on the slice-4 seat start refusal where the server decided the next path (D121): fresh on the resume refusal of a fresh-eligible seat, recover on the unauthenticated refusal for a revoked base with no replacement. No other operation and no other refusal carries it."
             },
             "fresh_conversation": {
               "const": true,

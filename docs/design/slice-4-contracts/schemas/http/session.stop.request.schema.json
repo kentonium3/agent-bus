@@ -44,6 +44,12 @@
     "launch_proof": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/launch_proof",
       "description": "The attended launcher's witness of its provider's foreground exit: the launch proof the reservation was made with. A matching proof stops the launch whatever session is bound."
+    },
+    "release": {
+      "enum": [
+        "restart"
+      ],
+      "description": "Set only by the start command's own stop on proven absence (D121). The release leaves a live bound session away, with its claims held, and never makes a session gone. Allowed only with process absent. Without it a stop is unchanged."
     }
   },
   "required": [
@@ -54,5 +60,21 @@
     "dispatch",
     "process"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "release"
+        ]
+      },
+      "then": {
+        "properties": {
+          "process": {
+            "const": "absent"
+          }
+        }
+      }
+    }
+  ]
 }

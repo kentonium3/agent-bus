@@ -1,0 +1,50 @@
+{
+  "accept_commit": "0df494e1e4aae381b15d0fedcf9f8c81b3ed5ee9",
+  "acceptance_history": [
+    {
+      "accept_commit": "0df494e1e4aae381b15d0fedcf9f8c81b3ed5ee9",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-23T22:57:28.447736+00:00",
+      "accepted_by": "claude:claude-opus-5-5:orchestrator",
+      "accepted_from_commit": "04f579e166d621382fefd104d14b14dc5d5fc3f0",
+      "path_conventions_waived": {
+        "reason": "Go repository: code lives in cmd/ and internal/, tests beside it as _test.go; spec-kitty#2330 registry workaround"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-23T22:57:28.447736+00:00",
+  "accepted_by": "claude:claude-opus-5-5:orchestrator",
+  "accepted_from_commit": "04f579e166d621382fefd104d14b14dc5d5fc3f0",
+  "coordination_branch": "kitty/mission-seat-restart-01MAGJTN",
+  "create_return_branch": "feat/seat-restart",
+  "created_at": "2026-12-23T04:33:52.861800+00:00",
+  "flattened": false,
+  "friendly_name": "Seat restart and adoption (vertical slice 2)",
+  "mid8": "01MAGJTN",
+  "mission_base_sha": "d542d516692570db01cb747c7f730ca1de48062a",
+  "mission_branch": "kitty/mission-seat-restart-01MAGJTN",
+  "mission_id": "01MAGJTNNSDCY4V9P21JFNXANT",
+  "mission_number": 31,
+  "mission_slug": "seat-restart-01MAGJTN",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "After a pause, crash or reboot, an operator should run one command and have the seat come back on its same conversation and identity, with no hand-edited files and no pasted prompt. Today the restart is refused right after a provider dies, resume covers only some absences, and hand-started sessions cannot become seats. This slice makes restart, then adoption, usable on a Linux terminal seat.",
+  "purpose_tldr": "The operator restarts a stopped seat with one command and gets the same agent identity back; existing hand-started sessions can become seats.",
+  "slug": "seat-restart-01MAGJTN",
+  "status_phase": "1",
+  "target_branch": "feat/seat-restart",
+  "topology": "lanes_with_coord",
+  "topology_decision": {
+    "code_lane_count": 6,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 6
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-23T13:45:18.027029+00:00"
+}

@@ -45,12 +45,12 @@ func (s *Service) resumeDecision(tx *storage.Tx, r sessionRecord, now time.Time)
 	if err != nil || !retired {
 		return held, err
 	}
-	if held == nil && r.Retirement != nil && r.Retirement.Cause == "rule" {
-		at, err := contract.ParseTime(r.Retirement.At)
+	if held == nil {
+		open, err := resumeWindowOpen(r, now)
 		if err != nil {
 			return nil, err
 		}
-		if !now.After(at.Add(ResumeWindow)) {
+		if open {
 			free, err := s.slotFree(tx, core.IntentScope{Project: r.Project, Role: r.Role}, now)
 			if err != nil || free {
 				return nil, err
@@ -63,6 +63,16 @@ func (s *Service) resumeDecision(tx *storage.Tx, r sessionRecord, now time.Time)
 	}
 	return contract.Refuse(contract.CodeNotMember).WithData(data).
 		WithCommand(core.EnrolCommand(r.ConversationRef, r.Project, r.Role)).Committing(), nil
+}
+
+// resumeWindowOpen is the one reading of the resume window: retired by rule,
+// and now no later than retirement.at + ResumeWindow.
+func resumeWindowOpen(r sessionRecord, now time.Time) (bool, error) {
+	if r.Retirement == nil || r.Retirement.Cause != "rule" {
+		return false, nil
+	}
+	at, err := contract.ParseTime(r.Retirement.At)
+	return err == nil && !now.After(at.Add(ResumeWindow)), err
 }
 
 // slotFree reports whether the role has room for one more session at now. A

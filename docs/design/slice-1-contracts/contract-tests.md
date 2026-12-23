@@ -406,6 +406,8 @@ to `attach-restart`, `start-attach-restart-expired` to
 | `attach-muted-replacement` | After joining from the attach workspace, readiness becomes stale while the muted replacement keeps the same session live. | `ok` | channel, R-04, R-21 |
 | `attach-readiness-timing` | After a join from the attach workspace, readiness appears before either interval elapses, a later report stores the 4 s observation interval, and the session remains live. | `ok` | attach, OI-22, OI-39 |
 | `attach-last-notified` | After joining from the attach workspace and reopening the store, session status has the exact receipt time bound from the wake notification observation. | `ok` | attach, OI-1, OI-38 |
+| `attach-resume-launch-first` | A resume launch whose reservation is not redeemed sends the launch-bound `session.join` before any other authenticated call; the seat binds the same session and the incarnation rises by one. Observed by the fixed test `TestAttachLaunchFirst`. | `ok` | attach, D121 |
+| `attach-reconnect-current-binding` | An attach restart with the same `--launch-id`, when it is already the seat's verified binding, sends exactly one launch-bound `session.join`, which the bus refuses `forbidden` (capability `base`) before any change, then one `session.refresh` and the seat read. It keeps the session id, credential and incarnation. Observed by the fixed test `TestAttachLaunchFirst`. | `ok` | attach, D121 |
 
 An `attach --channel-nonce` answer that is not saved because the channel lock stays busy (`busy`, D106) has no vector. It is covered by a Go test, `TestAnswerLockDeadline` in `internal/wake`, because no harness action can hold a client lock.
 

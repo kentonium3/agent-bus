@@ -749,3 +749,7 @@ entry-seated-mismatch
 entry-terminal-required
 entry-unready
 entry-wake-questions
+# D121 seat restart
+attach-reconnect-current-binding
+attach-resume-launch-first
+entry-adopt-attended

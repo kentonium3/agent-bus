@@ -37,6 +37,11 @@ var seatEntryDrivers = map[string]struct{ pkg, test string }{
 	"entry-terminal-required": {"internal/cli", "TestAttendedPreflightNoReservation"},
 	"entry-unready":           {"internal/manager", "TestSeatUnreadyTriggersAndControls"},
 	"entry-wake-questions":    {"internal/wake", "TestWakeSeatQuestionsBeforeAndAfterEnroll"},
+
+	// D121: slice 1 has no seat actions, so one fixed wake test observes the
+	// request order for both attach vectors.
+	"attach-reconnect-current-binding": {"internal/wake", "TestAttachLaunchFirst"},
+	"attach-resume-launch-first":       {"internal/wake", "TestAttachLaunchFirst"},
 }
 
 func init() {

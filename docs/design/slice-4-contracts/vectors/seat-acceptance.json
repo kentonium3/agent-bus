@@ -1138,7 +1138,8 @@
                   "dispatch": "outstanding",
                   "process": "unknown"
                 },
-                "current": null
+                "current": null,
+                "disposition": "resume"
               },
               "next_step": null,
               "warnings": [],
@@ -6813,7 +6814,8 @@
                           "dispatch": "completed",
                           "process": "alive"
                         },
-                        "current": null
+                        "current": null,
+                        "disposition": "resume"
                       },
                       "next_step": null,
                       "warnings": [],

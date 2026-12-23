@@ -6385,6 +6385,58 @@
           }
         }
       ]
+    },
+    {
+      "id": "attach-resume-launch-first",
+      "title": "A resume launch sends the launch-bound join before any other authenticated call",
+      "cites": [
+        "attach",
+        "D121"
+      ],
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "away-new-reservation": {
+                  "given": "An away session with its stored session bearer. A resume start reserved launch L for its seat, and L is not redeemed",
+                  "when": "attach --launch-id L --conversation C starts",
+                  "expect": "The first authenticated request is session.join with the launch proof and the stored session bearer. No session.refresh precedes it. The seat binds the same session and the incarnation rises by one."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "The slice-1 actions cannot reserve a seat launch, so the fixed test TestAttachLaunchFirst in internal/wake observes the request order. seat-restart-01MAGJTN WP04 owns it."
+    },
+    {
+      "id": "attach-reconnect-current-binding",
+      "title": "An attach restart on the seat's current binding reconnects after one refused join",
+      "cites": [
+        "attach",
+        "D121"
+      ],
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "current-binding": {
+                  "given": "Launch L is already the seat's verified binding for the stored session",
+                  "when": "attach --launch-id L --conversation C restarts",
+                  "expect": "Exactly one launch-bound session.join is sent, because no stored record tells this binding from a new reservation. The bus refuses it forbidden (capability base) before any change: no proof, nonce, session or credential changes. One session.refresh follows, then the seat read. The session id, credential and incarnation are unchanged."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "The slice-1 actions cannot reserve a seat launch, so the fixed test TestAttachLaunchFirst in internal/wake observes the request order. seat-restart-01MAGJTN WP04 owns it."
     }
   ]
 }

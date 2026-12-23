@@ -23,6 +23,7 @@
             "choice_required",
             "state_conflict",
             "not_found",
+            "not_member",
             "forbidden",
             "request_invalid",
             "request_too_large",
@@ -86,6 +87,13 @@
                   },
                   "identity_resumed": {
                     "type": "boolean"
+                  },
+                  "disposition": {
+                    "enum": [
+                      "resume",
+                      "fresh"
+                    ],
+                    "description": "The path the server decided on a restart (D121): resume for a resumed launch, fresh for the new launch that follows a fresh decision. Any other ok reply, including a seat's first start, omits it."
                   }
                 },
                 "required": [
@@ -132,6 +140,13 @@
                   },
                   "identity_resumed": {
                     "type": "boolean"
+                  },
+                  "disposition": {
+                    "enum": [
+                      "resume",
+                      "fresh"
+                    ],
+                    "description": "The path the server decided on a restart (D121): resume for a resumed launch, fresh for the new launch that follows a fresh decision. Any other ok reply, including a seat's first start, omits it."
                   }
                 },
                 "required": [
@@ -259,6 +274,76 @@
             ]
           },
           "next_step": {
+            "properties": {
+              "command": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "disposition": {
+                "const": "recover"
+              }
+            },
+            "required": [
+              "disposition"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "unauthenticated"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "refused"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "disposition": {
+                "const": "fresh"
+              }
+            },
+            "required": [
+              "disposition"
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "enum": [
+              "not_member",
+              "state_conflict"
+            ]
+          },
+          "next_step": {
+            "type": "object",
             "properties": {
               "command": {
                 "type": "string",

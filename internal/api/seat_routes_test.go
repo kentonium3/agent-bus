@@ -260,11 +260,13 @@ func TestPinnedSeatMutation(t *testing.T) {
 	})
 }
 
-// Risk guarded (must-fix 3 of m-sctk3mp9fdeabejfta9ahz7120, reviewer-renata
-// K3): a terminal probe can read absent while its provider runs (a tmux socket
-// file can vanish), and the start then ends a session that is idle on the real
-// server with a current lease. A reboot still proves the provider gone.
-func TestStartLeavesServedIdleSession(t *testing.T) {
+// Risk guarded (D121, AD-2 and AD-3; reverses must-fix 3 of
+// m-sctk3mp9fdeabejfta9ahz7120): a provider killed while its lease is current
+// must restart with one command, and that release must not end its session.
+// Against the real server, the start's own stop on two absent probes leaves
+// the idle session away, never gone, and the seat vacant on its conversation.
+// A probe that reads absent while the provider runs is KL-1, accepted.
+func TestStartReleasesServedIdleSessionToAway(t *testing.T) {
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 		t.Skip("the launch child runs on Linux and macOS")
 	}
@@ -284,7 +286,7 @@ func TestStartLeavesServedIdleSession(t *testing.T) {
 	attachMust(t, f.local.WriteConfig(cfg, root))
 
 	const seat = "served-idle"
-	launch, session := f.seatedWorker(seat)
+	launch, _ := f.seatedWorker(seat)
 	f.ok(f.post("seat/report", wiringOperator, "served-idle-dispatched", map[string]any{"seat": seat, "launch_id": launch.ID, "hold_epoch": 0,
 		"dispatch": "completed", "process": "alive"}), 200, nil)
 	state, err := platform.ClientStateDir()
@@ -297,37 +299,24 @@ func TestStartLeavesServedIdleSession(t *testing.T) {
 		attachMust(t, err)
 		attachMust(t, platform.WriteAtomic(filepath.Join(state, "launches", launch.ID+".journal"), raw, 0600))
 	}
-	start := func() (string, int) {
-		before := requestCount(f)
-		var out bytes.Buffer
-		cli.Main([]string{"start", "--seat", seat, "--json"}, nil, &out, io.Discard)
-		stops := 0
-		for _, r := range requestWindow(f, before) {
-			if r.path == "/v1/session/stop" {
-				stops++
-			}
-		}
-		return out.String(), stops
-	}
 	journal(launcher.BootID())
-	// The start is refused with the explicit stop command, and stops nothing.
-	if out, stops := start(); stops != 0 || !strings.Contains(out, `"code":"could_not_check"`) || !strings.Contains(out, "agent-bus session stop --seat "+seat) {
-		t.Fatalf("start on a served idle session sent %d stops: %s", stops, out)
+	before := requestCount(f)
+	var out bytes.Buffer
+	cli.Main([]string{"start", "--seat", seat, "--json"}, nil, &out, io.Discard)
+	stops := 0
+	for _, r := range requestWindow(f, before) {
+		if r.path == "/v1/session/stop" {
+			stops++
+		}
 	}
-	if view := f.seatStatus(seat); view["bound_session"] != session || view["session_state"] != "idle" || view["reservation"] == nil {
-		t.Fatalf("start changed a seat whose session is idle: %v", view)
+	// The launch child here refuses every check, so the resume itself stops at
+	// its preflight. The release before it is what this test is about: only a
+	// stop that says release "restart" leaves the session away.
+	if stops != 1 {
+		t.Fatalf("start on a served idle session sent %d stops: %s", stops, out.String())
 	}
-	// The control: another boot proves the provider gone, and the same start
-	// sends the stop, which releases the seat.
-	journal("00000000-0000-0000-0000-000000000000")
-	if !launcher.Rebooted("00000000-0000-0000-0000-000000000000") {
-		t.Skip("this system's boot id follows the wall clock")
-	}
-	if _, stops := start(); stops != 1 {
-		t.Fatalf("start after a reboot sent %d stops", stops)
-	}
-	if view := f.seatStatus(seat); view["bound_session"] == session || view["session_state"] != "gone" {
-		t.Fatalf("the reboot did not release the seat: %v", view)
+	if view := f.seatStatus(seat); view["state"] != "vacant" || view["session_state"] != "away" || view["reservation"] != nil {
+		t.Fatalf("the restart release did not leave the session away on a vacant seat: %v", view)
 	}
 }
 

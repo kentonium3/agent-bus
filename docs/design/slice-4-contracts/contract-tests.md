@@ -6,7 +6,7 @@ Slice 4c cases include 60 inherited cases. D74 adds five hosted transport cases.
 D75 activates the five `ho-*` cases, `st-i` and `sr-claim-paused`.
 WP03 added `hc-hosted-re-pair-required` (80). WP05 adds
 `hc-hosted-create-open-control` (81), superseding the enabled-policy tails
-under their existing IDs. D84 adds `ho-program-excluded` (82). Commitments WP02 adds `commitment-create-seat` (83). Commitments WP07 adds `roster-commitments` (84). D113 adds `wake-status-ack-saving` (85). `ho-guards` owns literal coverage of
+under their existing IDs. D84 adds `ho-program-excluded` (82). Commitments WP02 adds `commitment-create-seat` (83). Commitments WP07 adds `roster-commitments` (84). D113 adds `wake-status-ack-saving` (85). D121 turns on `entry-restart` and `entry-mode`; the vector index now has 98 active cases, which CI counts itself. `ho-guards` owns literal coverage of
 `lease_not_held`. See the
 [freeze decisions D69–D75](../slice-1-contracts/freeze.md#phase-5-contract-changes-slice-2).
 
@@ -645,7 +645,7 @@ records whether the redeemed new-mode seat bound after one controller restart.
 | `entry-role-grant` | Bind an ordinary approval to the admitted join. | WP05 |
 | `entry-attended` | Run the provider in the invoking terminal. | WP04 |
 | `entry-process` | Use provider identity for evidence. | WP04 |
-| `entry-mode` | Decide start mode from conversation history. | WP04 |
+| `entry-mode` | Decide start mode from conversation history. D121 turns it on and splits the removed case: `removed-confirmed` starts fresh on the server's `fresh` disposition, and `removed-unknown-history` (a `not_member`, `session_retired` refusal with no disposition, on a vacant seat whose view serves no retirement) refuses with the seat questions command. | WP04; seat-restart WP05 |
 | `entry-pins` | Fence stop and resume against a newer launch. | WP04 |
 | `entry-provision` | Publish a verified local Git checkout and recover it. | WP06 |
 | `entry-profile` | Render the launch line for the recorded profile. | WP06 |
@@ -655,13 +655,41 @@ records whether the redeemed new-mode seat bound after one controller restart.
 | `entry-list` | List phases, counts and reachable processes. | WP10 |
 | `entry-unready` | Alert once for the launch and cause. | WP09 |
 | `entry-consent` | Send keys only to the visible detached prompt. | WP07 |
-| `entry-restart` | Restart through the existing conversation join. | WP11 |
+| `entry-restart` | Restart a stopped seat on its recorded conversation, through the real membership service. D121 turns it on with the cases in [Seat restart (D121)](#seat-restart-d121). | seat-restart WP06 |
 | `entry-repo-unknown` | Refuse an unpublished repo before recording a seat. | WP06 |
 | `entry-foreign-directory` | Refuse an existing unmarked checkout. | WP06 |
 | `entry-live-adoption` | Refuse a live adopted identity. | WP04 |
+| `entry-adopt-attended` | Adopt a hand-joined conversation on an attended seat. Parked: D121 moved this case out of `entry-restart`. | agent-bus#338 |
 | `entry-live-new` | Refuse a new start while the seat's conversation is live. | WP06 |
 | `entry-attended-preflight` | Reject JSON and noninteractive starts before reservation. | WP04 |
 | `entry-question-access` | Only the operator and bound session can read the seat. | WP10 |
 | `entry-question-busy` | Questions respect the same authenticated lockout as status. | WP10 |
 | `entry-seated-mismatch` | Refuse the wrong existing path on a bound seat. | WP06 |
 | `entry-terminal-required` | Return the exact remedy when stdin or stdout is not a terminal. | WP04 |
+
+## Seat restart (D121)
+
+`entry-restart` runs the fixed test `TestSeatRestartUsesMissionB` in
+`internal/membership`, which seat-restart WP06 writes. Each case is one subtest.
+The second column names the package that builds the behaviour and proves it
+with its own unit test first.
+
+| Case | What the test asserts | Behaviour owner |
+|---|---|---|
+| `killed-lease-live` | A provider killed while its lease is live: after two absent probes the start releases the launch, the session is away, not gone, the same delivery is still leased to the same session, and the resumed join keeps the session id with the incarnation raised by one. | WP02, WP05 |
+| `away` | An away session resumes through the launch-bound join with `disposition` `resume`. | WP03 |
+| `within-window` | A session retired by rule under seven days ago resumes. | WP03 |
+| `past-window` | A rule retirement past the window gives `disposition` `fresh`: a new conversation on the same seat and `identity_resumed` false. | WP03 |
+| `removed` | A deliberate removal gives `disposition` `fresh`. | WP03 |
+| `revoked` | A revoked base with no replacement is refused `unauthenticated` with `disposition` `recover`; `next_step.command` is the operator's identity issue command. | WP03 |
+| `stale-pins` | A launch, epoch or session pin mismatch refuses `state_conflict` and releases nothing. | WP02 |
+| `fresh-no-overwrite` | A `seat.configure` whose `expected_conversation` differs is refused `state_conflict`, reason `conversation_changed`, and the seat keeps the newer conversation. | WP03 |
+| `retired-resume-slot-taken` | A rule-retired session whose slot was taken is refused `not_member`, reason `session_retired`, with no disposition. | WP03 |
+| `release-to-away` | A `session.stop` with `release` `restart` leaves the live session away with its claims held and no stale lease deadline key. The same stop without `release` still makes it gone. | WP02 |
+
+`release-to-away` is here, not in slice-1 `session-away.json`, because that
+suite's actions cannot configure a seat or reserve a launch.
+
+The attach half of D121 is in slice-1
+[`cli-attach.json`](../slice-1-contracts/contract-tests.md): `attach-resume-launch-first`
+and `attach-reconnect-current-binding`.
