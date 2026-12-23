@@ -17,6 +17,7 @@ This document explains the model agent-bus is built on: who is on the bus, how a
 | **Program** | A group of projects, with its own directives, a digest and an optional role filter per project. | `internal/governance` |
 | **Agent** | A registered agent record: machine, provider (`claude_code` or `codex`), model, up to 16 declared capabilities, and a base credential. | `internal/membership`, `internal/identity` |
 | **Conversation** | One provider conversation (for example, one Claude Code chat) on an agent machine, identified by a conversation reference. | `internal/membership` |
+| **Seat** | A named slot for one session: a project, a role, a machine, a backend (`terminal`, `hosted` or `attended`) and a provider, plus the workspace, the conversation and the standing role approval the operator recorded for it. `agent-bus seat add` creates one; see [deployment](deployment.md#adding-a-seat-with-one-command). | `internal/membership` |
 | **Session** | A conversation's membership of one project in one role. It records the agent, the conversation reference, project, role, state, presence, lease and retire deadlines, incarnation, seat and wake preferences. Machine, provider and capabilities are read from the agent record, not copied. | `internal/membership` |
 
 **One live session per conversation.** A conversation has at most one live session at a time. A join from a conversation that already has one is refused with `state_conflict`.
@@ -37,6 +38,12 @@ Joining is a *join intent*: a separate record that walks a conversation through 
 6. **Ready.** The wake channel reports the session ready. Nothing more to do.
 
 If an intent is cancelled, expires or is superseded, `enroll advance` offers `restart` to begin a new one.
+
+**A seat answers the first three boundaries.** A conversation started with `agent-bus start --seat <seat>` joins under the seat's launch. The project and role come from the seat, and so does the workspace when the seat records one. If the role needs approval and the operator recorded a standing role approval on the seat (`seat add` does), governance issues an ordinary approval for that one launch, with the seat as its basis, and the join does not stop. Without it, the join waits for the operator as before. The agent still acknowledges its instructions and confirms its channel itself (`internal/membership`, `internal/governance`).
+
+**One seat per conversation.** A seat records the one conversation it starts. A conversation that another seat records or has reserved is refused with `state_conflict`.
+
+A seat's state has operator-facing names: `vacant` reads as *requested*, `starting` as *launched* and `ready` as *enrolled*. `agent-bus seat status --seat <seat>` shows the name as `phase`, with the state of the seat's session. The states themselves are in [state machines](design/state-machines.md#seat).
 
 ## A session's life
 
@@ -63,7 +70,7 @@ If an intent is cancelled, expires or is superseded, `enroll advance` offers `re
 
 *A session acknowledges the exact digest; in a project a stale acknowledgement only triggers reminders, while program send, reply and history need a current program acknowledgement.*
 
-**One compiled source.** A project's definition comes from one source, the Spec Kitty charter export: the project, its roles with their instructions and grants, and exceptions. Export versions 1 and 2 are accepted; version 2 adds exceptions and programs. A *role pack* is not a separate source: its content travels inside the export's role instructions. Program directives are a second input, set with `agent-bus program configure` (operator) and read through `agent-bus governance inspect` with a program scope (`internal/governance`).
+**One compiled source.** A project's definition comes from one source, the Spec Kitty charter export: the project, its roles with their instructions and grants, and exceptions. Export versions 1 and 2 are accepted; version 2 adds exceptions and programs. A *role pack* is not a separate source: its content travels inside the export's role instructions. A version-2 export may also list the project's repos (`repos`: each an `owner/name`, the path of its agent instructions and, optionally, its charter). The list is covered by the project digest, so the operator approves it, but it is in no acknowledgement digest: a publish that changes only repos tells nobody that their instructions changed. `governance inspect` returns the list, the attach notification shows it after the quoted instructions, and `seat add` clones from it. Program directives are a second input, set with `agent-bus program configure` (operator) and read through `agent-bus governance inspect` with a program scope (`internal/governance`).
 
 **Compile, then publish.**
 - `agent-bus governance plan` compiles the source and reports a digest.
@@ -135,4 +142,4 @@ Read next: [collaboration](collaboration.md), how sessions talk and hand off wor
 
 ---
 
-Describes main at 267fc8d9, with acknowledgement standing, timers, rejoin and channel confirmation updated for the seat-lifecycle defects mission ([issue 225](../../../issues/225)).
+Describes main at 267fc8d9, with seats, repo pointers and the seat-answered join boundaries added for the seat entry point mission, slice 1, and with acknowledgement standing, timers, rejoin and channel confirmation updated for the seat-lifecycle defects mission ([issue 225](../../../issues/225)).

@@ -206,6 +206,61 @@ changes the hold or the seat's state, and its result is `refused`,
 `state_conflict`. So a late `stopped` report can never override a newer
 release, or a late release report a newer pause.
 
+*(Amended 2026-12-22, seat entry point, agent-bus#225, slice 1.)*
+
+**Backends.** A seat's backend is `terminal`, `hosted` or `attended`. An
+attended seat's provider runs in the foreground of the terminal that ran
+`agent-bus start`, on the seat's machine. Its launch is identified by the
+provider's own process (pid, start time and boot id), so the evidence outlives
+the launcher. A probe says *absent* only on proof (another boot, no such pid,
+or a pid with another start time); an unreadable fact is *unknown*, and unknown
+evidence never releases a launch.
+
+**Entry fields.** `seat configure` also records, on a `vacant` seat only: the
+seat's one conversation, a standing role approval (the operator credential and
+the server's time, never supplied values), the operator profile its commands
+are rendered with, and `autostart` (stored, not yet acted on). A conversation
+that another non-retired seat records or has reserved is refused with
+`state_conflict`. `agent-bus seat add` drives these writes; its own steps and
+refusals are in [deployment](../deployment.md#adding-a-seat-with-one-command).
+
+**Phase.** The seat view carries a derived `phase`: `requested` for `vacant`,
+`launched` for `starting`, `enrolled` for `ready`, and the state's own name
+otherwise. It also carries `session_state`, the state of the newest session of
+the seat's conversation, or null when the conversation never joined. Nothing
+stores either.
+
+**The start mode decision.** `agent-bus start --seat` without `--new` or
+`--resume` decides from the seat view and the local evidence of the current
+launch, in this order:
+
+| Seat view and evidence | Decision |
+|---|---|
+| The operator hold is set | Leave; the server answers `operator_stopped` |
+| A launch is outstanding and its process is alive | Leave; `ok` with outcome `already_running` |
+| A launch is outstanding, its dispatch completed and its process is absent | Stop that launch with its pins, then decide again. Not when the bound session is still live and no reboot is proven: then leave, `could_not_check`, with the pinned `session stop` as the next step |
+| A launch is outstanding and the evidence is unknown | Leave; never a new launch |
+| No session history is served (a server before format 6) | Leave; the operator chooses `--resume` or `--new` |
+| The conversation never joined | Start new |
+| The seat is `vacant` and its conversation's session is live elsewhere | Leave; `session_live` |
+| Otherwise | Resume |
+
+An explicit mode is checked against the same decision. `--new` on a
+conversation that has joined is `state_conflict`. A resume that the server
+refuses because the session is retired past its resume window records a fresh
+conversation on the same seat, starts new, and says the old identity could not
+resume.
+
+**Launch pins.** `start` and `session stop` take `--launch` and `--epoch`.
+With pins, the command applies only while the seat's current launch id and hold
+epoch are the pinned ones; otherwise `state_conflict`, next step `agent-bus
+seat status`. An unwitnessed stop also names the session it was decided on, and
+the server refuses it if the binding has changed.
+
+Deferred, not built: autostart, the seat alert, seat questions and the seat
+list, `seat restart`, adoption of an existing conversation, and the provider
+channel boundary.
+
 ```mermaid
 stateDiagram-v2
     [*] --> vacant : seat configure
