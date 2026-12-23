@@ -21,9 +21,11 @@ const ownerOnly = "a regular file owned by the account that runs the controller,
 
 // Require loads the settings file of root for a start or a check. A missing
 // or invalid file is the catalogued refusal with its exact repair command.
-// requested is the root as the admin gave it, so the command can be pasted.
+// requested is the root as the admin gave it; the command names it by its
+// absolute path, so it can be pasted in any folder.
 func Require(root, hat, requested string) (*Settings, error) {
 	settings, failures, err := Load(root, hat)
+	requested = Absolute(requested)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, WithCommand(contract.Refuse(contract.CodeAdminSettingsMissing).WithData(map[string]any{"path": platform.ToContractPath(Path(root))}),
 			CommandLine("agent-bus", "controller", "settings", "init", "--root", requested))
@@ -35,13 +37,7 @@ func Require(root, hat, requested string) (*Settings, error) {
 	for i, failure := range failures {
 		if failure.Reason == ReasonUnsafeMode {
 			failures[i].Data["expected"] = ownerOnly
-			// The file is named by its absolute path, with no symlink
-			// resolved, so the command works from any folder. The path stays
-			// as it is when the working folder is unknown.
-			path := Path(root)
-			if abs, err := filepath.Abs(path); err == nil {
-				path = abs
-			}
+			path := Absolute(Path(root))
 			repair = modeRepair(runtime.GOOS == "windows", path)
 			if !ownedByCaller(path) {
 				// chmod cannot repair a file another account owns. The owner
@@ -54,6 +50,16 @@ func Require(root, hat, requested string) (*Settings, error) {
 }
 
 var ownedByCaller = platform.OwnedByCaller
+
+// Absolute is the path a printed command names, so the command works from
+// any folder. No symlink is resolved, and the path stays as typed when the
+// working folder is unknown.
+func Absolute(path string) string {
+	if abs, err := filepath.Abs(path); err == nil {
+		return abs
+	}
+	return path
+}
 
 // modeRepair is the command that makes the file at path owner-only again.
 // On Windows the reset comes first: cutting inheritance alone leaves another
@@ -132,7 +138,7 @@ func StoreFormat(format any, current int, requested string) error {
 	if !isInt || number < 1 || number > current {
 		return refusal
 	}
-	return WithCommand(refusal, CommandLine("agent-bus", "controller", "migrate", "--root", requested))
+	return WithCommand(refusal, CommandLine("agent-bus", "controller", "migrate", "--root", Absolute(requested)))
 }
 
 // RestorePending is the refusal of a command that an unfinished restore
@@ -147,5 +153,5 @@ func RestorePending(record []byte, requested string) error {
 	snapshot, _ := value.(*contract.Object).Get("snapshot")
 	name, _ := snapshot.(*contract.Object).Get("name")
 	return WithCommand(contract.Refuse(contract.CodeStateConflict).WithData(map[string]any{"pending": "restore"}),
-		CommandLine("agent-bus", "controller", "restore", "--root", requested, "--snapshot", name.(string)))
+		CommandLine("agent-bus", "controller", "restore", "--root", Absolute(requested), "--snapshot", name.(string)))
 }

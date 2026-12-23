@@ -323,3 +323,20 @@ func TestMigrateCommandNamesARootTheMigratorAccepts(t *testing.T) {
 		t.Errorf("controller start = %q, want %q; changed %v", refusal.Command, want(f.bus), f.mutations)
 	}
 }
+
+// Risk: the root is given as "." and the stop-then-retry line, pasted in
+// another folder, stops and starts some other bus root. The line names the
+// root by its absolute path, without resolving a symlink.
+func TestCommandRootIsAbsolute(t *testing.T) {
+	t.Chdir(t.TempDir())
+	root, err := os.Getwd()
+	maintenanceOK(t, err)
+	if got := commandRoot(".", "/resolved"); got != root {
+		t.Fatalf("commandRoot = %q, want %q", got, root)
+	}
+	want := adminsettings.Sequence(adminsettings.CommandLine("agent-bus", "controller", "stop", "--root", root),
+		adminsettings.CommandLine("agent-bus", "controller", "settings", "init", "--root", root))
+	if got := formatUnknown(commandRoot(".", "/resolved"), "", "controller", "settings", "init").Command; got != want {
+		t.Fatalf("command = %q, want %q", got, want)
+	}
+}

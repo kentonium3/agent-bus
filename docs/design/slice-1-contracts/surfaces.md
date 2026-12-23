@@ -3825,6 +3825,10 @@ into the settings file, complete, with the hat of the store.
 
 ### Refusals
 
+A returned `controller settings init`, `controller settings check`,
+`controller migrate` or `controller restore` command names the bus root by its
+absolute path, so it runs from any folder. No symlink is resolved for that.
+
 | Code | Sent by | `data` | `next_step.command` |
 |---|---|---|---|
 | `admin_settings_invalid` | `controller run`, `controller start`, a restart, `controller settings check`, `controller migrate` on a cut-over store, `install apply` before it stops a controller | `failures[]`, each `{pointer, reason, data?}`, every failure in one answer, never an empty list | `agent-bus controller settings check --root <R>`, to run after editing the listed members. For `unsafe_mode`, the exact command for the OS that narrows the file's mode; on Linux and macOS, when another account owns the file, that command first gives the file to the account that runs it (`sudo chown <uid> <file> && chmod 600 <file>`). The command names the file by its absolute path, so it works from any folder. When `controller settings check` finds no file (`unreadable`), `agent-bus controller settings init --root <R>` |

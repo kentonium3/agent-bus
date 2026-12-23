@@ -29,9 +29,13 @@ func requireRefusal(t *testing.T, err error, code contract.Code) (*contract.Refu
 // that creates it, an invalid one the command that checks it again.
 func TestRequireRefusesAMissingOrInvalidFile(t *testing.T) {
 	root := t.TempDir()
-	_, err := Require(root, "example", "bus")
+	bus, err := filepath.Abs("bus")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = Require(root, "example", "bus")
 	refusal, data := requireRefusal(t, err, contract.CodeAdminSettingsMissing)
-	if refusal.Command != "agent-bus controller settings init --root bus" || data["path"] != platform.ToContractPath(Path(root)) {
+	if refusal.Command != "agent-bus controller settings init --root "+bus || data["path"] != platform.ToContractPath(Path(root)) {
 		t.Errorf("missing file: command %q, data %v", refusal.Command, data)
 	}
 
@@ -40,7 +44,7 @@ func TestRequireRefusesAMissingOrInvalidFile(t *testing.T) {
 	}
 	_, err = Require(root, "example", "bus")
 	refusal, data = requireRefusal(t, err, contract.CodeAdminSettingsInvalid)
-	if failures, _ := data["failures"].([]Failure); len(failures) != 2 || refusal.Command != "agent-bus controller settings check --root bus" {
+	if failures, _ := data["failures"].([]Failure); len(failures) != 2 || refusal.Command != "agent-bus controller settings check --root "+bus {
 		t.Errorf("invalid file: command %q, data %v", refusal.Command, data)
 	}
 
@@ -102,10 +106,11 @@ func TestRequireNamesTheOwnerRepair(t *testing.T) {
 	}
 }
 
-// Risk: the root is given as "." and the printed repair, pasted in another
-// folder, changes the access of a file somewhere else or of none. The command
-// names the file by its absolute path.
-func TestRequireNamesAnAbsoluteFileToRepair(t *testing.T) {
+// Risk: the root is given as "." and the printed command, pasted in another
+// folder, acts on another bus root or on none. Each of the four controller
+// commands names the root by its absolute path, and the access repair names
+// the file by its.
+func TestCommandsNameAnAbsoluteRoot(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX file mode")
 	}
@@ -114,17 +119,27 @@ func TestRequireNamesAnAbsoluteFileToRepair(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := Replace(".", Encode(Default("example"))); err != nil {
+	command := func(name string, err error, code contract.Code, want string) {
+		t.Helper()
+		if refusal, _ := requireRefusal(t, err, code); refusal.Command != want {
+			t.Errorf("%s: command = %q, want %q", name, refusal.Command, want)
+		}
+	}
+	_, err = Require(".", "example", ".")
+	command("settings init", err, contract.CodeAdminSettingsMissing, "agent-bus controller settings init --root "+root)
+	if err := Replace(".", []byte(`{"schema_version":1,"hat":"other"}`)); err != nil {
 		t.Fatal(err)
 	}
+	_, err = Require(".", "example", ".")
+	command("settings check", err, contract.CodeAdminSettingsInvalid, "agent-bus controller settings check --root "+root)
+	command("migrate", StoreFormat(6, 7, "."), contract.CodeMigrationRequired, "agent-bus controller migrate --root "+root)
+	command("restore", RestorePending(restoreRecord, "."), contract.CodeStateConflict,
+		"agent-bus controller restore --root "+root+" --snapshot "+restoreName)
 	if err := os.Chmod(Path("."), 0644); err != nil {
 		t.Fatal(err)
 	}
 	_, err = Require(".", "example", ".")
-	refusal, _ := requireRefusal(t, err, contract.CodeAdminSettingsInvalid)
-	if want := "chmod 600 " + Path(root); refusal.Command != want {
-		t.Errorf("command = %q, want %q", refusal.Command, want)
-	}
+	command("access repair", err, contract.CodeAdminSettingsInvalid, "chmod 600 "+Path(root))
 }
 
 // Risk: a pasted repair command runs something else, or is cut off at the
@@ -219,12 +234,8 @@ func TestSequenceJoinsCommandsForTheShell(t *testing.T) {
 // restore to run again: its root and its snapshot, quoted for the shell, in the
 // next step or whole in data.command when the envelope cannot hold it.
 func TestRestorePendingNamesTheExactRestoreCommand(t *testing.T) {
-	const name = "store-f7-g12-0123456789ab.db"
-	digest := strings.Repeat("ab", 32)
-	record := []byte(`{"schema_version":1,"snapshot":{"name":"` + name + `","sha256":"` + digest + `","settings_sha256":null},` +
-		`"original":{"store":null,"settings":null},` +
-		`"stage":{"directory":"restore.stage-ABCDEFGHIJKLMNOPQRSTUVWXYZ","store_sha256":"` + digest + `","settings_sha256":"` + digest + `","bearer_sha256":"` + digest + `"},` +
-		`"result":{"credentials_revoked":1,"registration_keys_revoked":0,"sessions_retired":2,"work_stalled":0,"alerts":0,"identity_epoch_fallback":false}}`)
+	const name = restoreName
+	record := restoreRecord
 
 	refusal, data := requireRefusal(t, RestorePending(record, "/srv/bus"), contract.CodeStateConflict)
 	if want := "agent-bus controller restore --root /srv/bus --snapshot " + name; refusal.Command != want ||
@@ -247,3 +258,14 @@ func TestRestorePendingNamesTheExactRestoreCommand(t *testing.T) {
 		requireRefusal(t, RestorePending(damaged, "/srv/bus"), contract.CodeInternalError)
 	}
 }
+
+const restoreName = "store-f7-g12-0123456789ab.db"
+
+// restoreRecord is a restore record of exactly the closed shape.
+var restoreRecord = func() []byte {
+	digest := strings.Repeat("ab", 32)
+	return []byte(`{"schema_version":1,"snapshot":{"name":"` + restoreName + `","sha256":"` + digest + `","settings_sha256":null},` +
+		`"original":{"store":null,"settings":null},` +
+		`"stage":{"directory":"restore.stage-ABCDEFGHIJKLMNOPQRSTUVWXYZ","store_sha256":"` + digest + `","settings_sha256":"` + digest + `","bearer_sha256":"` + digest + `"},` +
+		`"result":{"credentials_revoked":1,"registration_keys_revoked":0,"sessions_retired":2,"work_stalled":0,"alerts":0,"identity_epoch_fallback":false}}`)
+}()

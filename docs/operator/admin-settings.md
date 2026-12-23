@@ -190,7 +190,10 @@ Linux and macOS, two `icacls` commands on Windows. If another account owns the
 file on Linux or macOS, the command first gives the file to the account that
 ran the check: `sudo chown <account number> <file> && chmod 600 <file>`. Run
 the check as the account that runs the controller. The command names the file
-by its full path, so you can run it from any folder.
+by its full path, so you can run it from any folder. So do the `settings init`,
+`settings check`, `controller migrate` and `controller restore` commands that
+an answer gives: they name the bus root by its full path, also when you gave
+`--root .`.
 
 ### Warnings
 

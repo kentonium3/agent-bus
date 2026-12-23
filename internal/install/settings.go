@@ -56,14 +56,14 @@ func endpointHat(root string) (string, error) {
 }
 
 // commandRoot is the root a printed repair command names: the spelling the
-// admin gave, unless the migrate and settings commands would refuse it. Start
-// and settings init follow a symlink in the path and the migrator follows
-// none, so such a spelling is named by the root it resolves to.
+// admin gave, made absolute, unless the migrate and settings commands would
+// refuse it. Start and settings init follow a symlink in the path and the
+// migrator follows none, so such a spelling is named by the root it resolves to.
 func commandRoot(given, resolved string) string {
-	if _, err := platform.VerifiedPath(given); err != nil {
-		return resolved
+	if path, err := platform.VerifiedPath(given); err == nil {
+		return path // The spelling as given, absolute: no symlink was in it.
 	}
-	return given
+	return resolved
 }
 
 // formatUnknown is the refusal when a running controller holds the store and
