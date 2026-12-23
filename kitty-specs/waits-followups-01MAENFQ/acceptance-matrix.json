@@ -148,10 +148,10 @@
       "criterion_id": "FR-015",
       "description": "Verify FR-015 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "WP04 132428ea+2a9ad96c: limits 1-3 rechecked after B with file:line evidence, one doc line each; limit 8 not real (budget carries across re-lease; probe wp04/limit8-probe.txt), no line; #295 line added; Codex medium + Sonnet renata cycle-2 approve",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-23T05:38:38.934348+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     }
   ],
