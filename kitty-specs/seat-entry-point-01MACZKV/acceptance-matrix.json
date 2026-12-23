@@ -2,7 +2,7 @@
   "mission_slug": "seat-entry-point-01MACZKV",
   "mission_number": "",
   "mission_type": "software-dev",
-  "overall_verdict": "pending",
+  "overall_verdict": "pass",
   "criteria": [
     {
       "criterion_id": "FR-001",
@@ -153,12 +153,14 @@
     {
       "criterion_id": "FR-014",
       "description": "Verify FR-014 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "proof_type": "scope_reset",
+      "evidence": "lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "pass_fail": "deferred",
+      "verified_by": "lab-worker-c",
+      "verified_at": "2026-12-23T02:51:24.490905+00:00",
+      "notes": "Skill and docs flow deferred (scope reset 2026-12-22); WP12 thin docs only. Lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "deferral_reason": "Out of slice-1 scope after the 2026-12-22 scope reset; lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "deferral_follow_up": "kentonium3/agent-bus#225"
     }
   ],
   "negative_invariants": []
