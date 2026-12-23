@@ -15,8 +15,10 @@ env:
   PRE6B_PIN: 70f03056b482ba30ddbc0edbf721338e241dd0e9
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Only a pull request cancels its older runs. Every other run has its own group: GitHub also
+  # cancels a pending run when a newer one joins its group, even with cancel-in-progress off.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
