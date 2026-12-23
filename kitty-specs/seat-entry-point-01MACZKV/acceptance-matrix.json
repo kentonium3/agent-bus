@@ -1,0 +1,167 @@
+{
+  "mission_slug": "seat-entry-point-01MACZKV",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "manual_and_automated",
+      "evidence": "Stage A step 9 (results ~/agent-bus-go/slice1-acceptance/results-stage-a.md); WP02/WP06/WP12 tests; vectors at 65a48a72",
+      "pass_fail": "pass",
+      "verified_by": "lab-worker-c",
+      "verified_at": "2026-12-23T02:50:17.953762+00:00",
+      "notes": "seat add: one command, zero manual steps, rerun unchanged"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "manual_and_automated",
+      "evidence": "Stage A step 11 (results ~/agent-bus-go/slice1-acceptance/results-stage-a.md)",
+      "pass_fail": "pass",
+      "verified_by": "lab-worker-c",
+      "verified_at": "2026-12-23T02:50:20.068013+00:00",
+      "notes": "Seat enrolled with nothing pasted; instructions delivered and acknowledged through the bus"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "manual_and_automated",
+      "evidence": "Stage A step 11 (results ~/agent-bus-go/slice1-acceptance/results-stage-a.md); WP01-WP06 tests",
+      "pass_fail": "pass",
+      "verified_by": "lab-worker-c",
+      "verified_at": "2026-12-23T02:50:22.203742+00:00",
+      "notes": "needs_approval worker joined with no workspace or approval stop"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "scope_reset",
+      "evidence": "lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "pass_fail": "deferred",
+      "verified_by": "lab-worker-c",
+      "verified_at": "2026-12-23T02:51:07.635692+00:00",
+      "notes": "Seat status states delivered (WP05, Stage A 9/11); seat list and status page went with canceled WP09/WP10 (scope reset 2026-12-22). Lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "deferral_reason": "Out of slice-1 scope after the 2026-12-22 scope reset; lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "deferral_follow_up": "kentonium3/agent-bus#225"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "scope_reset",
+      "evidence": "lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "pass_fail": "deferred",
+      "verified_by": "lab-worker-c",
+      "verified_at": "2026-12-23T02:51:09.664909+00:00",
+      "notes": "WP09 canceled, scope reset 2026-12-22. Lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "deferral_reason": "Out of slice-1 scope after the 2026-12-22 scope reset; lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "deferral_follow_up": "kentonium3/agent-bus#225"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "scope_reset",
+      "evidence": "lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "pass_fail": "deferred",
+      "verified_by": "lab-worker-c",
+      "verified_at": "2026-12-23T02:51:11.803281+00:00",
+      "notes": "WP08 canceled, scope reset 2026-12-22. Lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "deferral_reason": "Out of slice-1 scope after the 2026-12-22 scope reset; lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "deferral_follow_up": "kentonium3/agent-bus#225"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "scope_reset",
+      "evidence": "Stage A 10c (results ~/agent-bus-go/slice1-acceptance/results-stage-a.md); internal/launcher/consent.go",
+      "pass_fail": "deferred",
+      "verified_by": "lab-worker-c",
+      "verified_at": "2026-12-23T02:51:13.926403+00:00",
+      "notes": "Consent built (WP07) but not wired; wiring went with canceled WP08 and comes with autostart. Stage A 10c: operator answered the prompt. Lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "deferral_reason": "Out of slice-1 scope after the 2026-12-22 scope reset; lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "deferral_follow_up": "kentonium3/agent-bus#225"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "scope_reset",
+      "evidence": "lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "pass_fail": "deferred",
+      "verified_by": "lab-worker-c",
+      "verified_at": "2026-12-23T02:51:15.996519+00:00",
+      "notes": "WP11 canceled, scope reset 2026-12-22. Lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "deferral_reason": "Out of slice-1 scope after the 2026-12-22 scope reset; lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "deferral_follow_up": "kentonium3/agent-bus#225"
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "scope_reset",
+      "evidence": "lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "pass_fail": "deferred",
+      "verified_by": "lab-worker-c",
+      "verified_at": "2026-12-23T02:51:18.072945+00:00",
+      "notes": "WP10 canceled, scope reset 2026-12-22. Lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "deferral_reason": "Out of slice-1 scope after the 2026-12-22 scope reset; lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "deferral_follow_up": "kentonium3/agent-bus#225"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "scope_reset",
+      "evidence": "lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "pass_fail": "deferred",
+      "verified_by": "lab-worker-c",
+      "verified_at": "2026-12-23T02:51:20.198315+00:00",
+      "notes": "WP09/WP10 canceled, scope reset 2026-12-22. Lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "deferral_reason": "Out of slice-1 scope after the 2026-12-22 scope reset; lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "deferral_follow_up": "kentonium3/agent-bus#225"
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Verify FR-011 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP06 vectors (cl-launch-seat-workspace and positive control) at 65a48a72",
+      "pass_fail": "pass",
+      "verified_by": "lab-worker-c",
+      "verified_at": "2026-12-23T02:50:32.169109+00:00",
+      "notes": "launch print refuses a mismatched workspace with workspace_mismatch"
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Verify FR-012 is satisfied",
+      "proof_type": "manual_and_automated",
+      "evidence": "Stage A step 7 (results ~/agent-bus-go/slice1-acceptance/results-stage-a.md); WP02/WP03 tests",
+      "pass_fail": "pass",
+      "verified_by": "lab-worker-c",
+      "verified_at": "2026-12-23T02:50:34.299898+00:00",
+      "notes": "v2 export with repos published and read back; seat add cloned the listed repo"
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "Verify FR-013 is satisfied",
+      "proof_type": "scope_reset",
+      "evidence": "lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "pass_fail": "deferred",
+      "verified_by": "lab-worker-c",
+      "verified_at": "2026-12-23T02:51:22.350266+00:00",
+      "notes": "Adoption deferred to slice 2 (scope reset 2026-12-22). Lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "deferral_reason": "Out of slice-1 scope after the 2026-12-22 scope reset; lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "deferral_follow_up": "kentonium3/agent-bus#225"
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "Verify FR-014 is satisfied",
+      "proof_type": "scope_reset",
+      "evidence": "lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "pass_fail": "deferred",
+      "verified_by": "lab-worker-c",
+      "verified_at": "2026-12-23T02:51:24.490905+00:00",
+      "notes": "Skill and docs flow deferred (scope reset 2026-12-22); WP12 thin docs only. Lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "deferral_reason": "Out of slice-1 scope after the 2026-12-22 scope reset; lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "deferral_follow_up": "kentonium3/agent-bus#225"
+    }
+  ],
+  "negative_invariants": []
+}

@@ -110,7 +110,7 @@ stateDiagram-v2
 | `idle`, `working`, `away` | Confirmed stop (seat evidence, `stopped=true`) | `gone` | None | The `gone` effects of the row above, dated from the accepted stop evidence and not from the old lease deadline. From `away` it also removes `away_hold` and clears the `away` pause in the same transaction. |
 | `gone` | `session join` from the same agent and conversation, for the same project and role, with authenticated continuity | `idle` | Continuity as defined in the join flow (for a native session, authenticated by the gone session's own bearer; the base bearer alone is `state_conflict`). A stale acknowledgement does not hold the rejoin (D97) | A new session secret is registered and `incarnation` is incremented. Stalled claims stay stalled until resumed or reconciled. The acknowledgement keeps its standing: a rejoin never marks a stale one current. The result carries the project's current `expiry` (D103). |
 | `gone` | Rule: gone longer than the retirement window (stale-session expiry) | `retired` | None | `retirement` is `{cause: rule, at: retire_deadline}`. Live authority ends, and occupancy and the conversation index are released. History, authorship, addressed mail, stalled claims, pending assignments and open obligations are kept. |
-| `retired`, cause `rule` | `session join` with authenticated continuity, by the session's own bearer and conversation | `idle` | `now` is at most `retirement.at` plus the resume window (inclusive); the role's slot is free; the conversation is held by no other session of the agent in any project or role; base revocation and the identity epoch are rechecked | As a gone rejoin. `retirement` is cleared, and occupancy and the conversation index are taken again. Stalled claims and pending assignments were kept by retirement and are continued through `work begin` with evidence. |
+| `retired`, cause `rule` | `session join` with authenticated continuity, by the session's own bearer and conversation | `idle` | `now` is at most `retirement.at` plus the resume window (inclusive); the role's slot is free; the conversation is held by no other live or away session of the agent in any project or role; base revocation and the identity epoch are rechecked | As a gone rejoin. `retirement` is cleared, and occupancy and the conversation index are taken again. Stalled claims and pending assignments were kept by retirement and are continued through `work begin` with evidence. |
 | `retired`, cause `rule` | `session join`, or any other call, when the row above's guard fails | unchanged | Past the window, or the slot or the conversation is taken | Refused `not_member` with `data.reason` `session_retired` and `next_step.command` `agent-bus enroll advance --conversation <C> --project <P> --role <R>`; `data.fresh_conversation` is true when the old conversation is taken. There is no resume past the window and no operator approval that grants one. |
 | `retired`, cause `deliberate` | `session join`, or any other call | unchanged | None | The same refusal and command. A revoked base credential or a stale identity epoch fails authentication first and goes to credential recovery, not enrolment. |
 | `retired`, cause `rule` | `session remove`, or revocation of the base credential | `retired` | As for `session remove` | `retirement.cause` becomes `deliberate`. The result is an effect, not `unchanged`. |
@@ -137,15 +137,16 @@ project digest the operator approves still covers `expiry`. Store format 4
 marks every project acknowledgement made under the old formula `stale` once,
 keeping its digest; program acknowledgements are unchanged.
 
-*(Amended 2026-12-20, seat-lifecycle defects, agent-bus#225.)* Project standing gates no messaging or work; capacity proposals are the one exception and still refuse a stale caller (agent-bus#250). Writes (`message send`,
+*(Amended 2026-12-20, seat-lifecycle defects, agent-bus#225.)* Project standing gates no messaging or work. *(Amended 2026-12-21, agent-bus#250: capacity proposals and the commitment operations follow the same rule and return the `acknowledgement_stale` warning instead of refusing.)* Writes (`message send`,
 `message reply`, `work assign`, `work begin`, `work defer`, `work finish`)
 check the effective grant from the current policy, including before releasing
 a saved receipt; a missing grant is `forbidden`, but a stale acknowledgement
 is not a refusal (D97). A stale session stays an eligible assignee, marked
 `acknowledgement_not_current` in the roster. Instead of a gate, every
 successful session-authenticated read by a session with a stale project or
-program acknowledgement carries the warning `acknowledgement_stale`, and
-`session status` lists each stale scope with its inspect command (D99).
+program acknowledgement carries one `acknowledgement_stale` warning per stale
+scope, each with its exact inspect command, and `session status` lists the
+same scopes (D99, D107).
 
 **Program acknowledgement.** Project membership and program directives are two
 gates. For each program its project takes part in, `membership` keeps one
@@ -205,6 +206,61 @@ older than the latest pause or release is recorded as an observation but never
 changes the hold or the seat's state, and its result is `refused`,
 `state_conflict`. So a late `stopped` report can never override a newer
 release, or a late release report a newer pause.
+
+*(Amended 2026-12-22, seat entry point, agent-bus#225, slice 1.)*
+
+**Backends.** A seat's backend is `terminal`, `hosted` or `attended`. An
+attended seat's provider runs in the foreground of the terminal that ran
+`agent-bus start`, on the seat's machine. Its launch is identified by the
+provider's own process (pid, start time and boot id), so the evidence outlives
+the launcher. A probe says *absent* only on proof (another boot, no such pid,
+or a pid with another start time); an unreadable fact is *unknown*, and unknown
+evidence never releases a launch.
+
+**Entry fields.** `seat configure` also records, on a `vacant` seat only: the
+seat's one conversation, a standing role approval (the operator credential and
+the server's time, never supplied values), the operator profile its commands
+are rendered with, and `autostart` (stored, not yet acted on). A conversation
+that another non-retired seat records or has reserved is refused with
+`state_conflict`. `agent-bus seat add` drives these writes; its own steps and
+refusals are in [deployment](../deployment.md#adding-a-seat-with-one-command).
+
+**Phase.** The seat view carries a derived `phase`: `requested` for `vacant`,
+`launched` for `starting`, `enrolled` for `ready`, and the state's own name
+otherwise. It also carries `session_state`, the state of the newest session of
+the seat's conversation, or null when the conversation never joined. Nothing
+stores either.
+
+**The start mode decision.** `agent-bus start --seat` without `--new` or
+`--resume` decides from the seat view and the local evidence of the current
+launch, in this order:
+
+| Seat view and evidence | Decision |
+|---|---|
+| The operator hold is set | Leave; the server answers `operator_stopped` |
+| A launch is outstanding and its process is alive | Leave; `ok` with outcome `already_running` |
+| A launch is outstanding, its dispatch completed and its process is absent | Stop that launch with its pins, then decide again. Not when the bound session is still live and no reboot is proven: then leave, `could_not_check`, with the pinned `session stop` as the next step |
+| A launch is outstanding and the evidence is unknown | Leave; never a new launch |
+| No session history is served (a server before format 6) | Leave; the operator chooses `--resume` or `--new` |
+| The conversation never joined | Start new |
+| The seat is `vacant` and its conversation's session is live elsewhere | Leave; `session_live` |
+| Otherwise | Resume |
+
+An explicit mode is checked against the same decision. `--new` on a
+conversation that has joined is `state_conflict`. A resume that the server
+refuses because the session is retired past its resume window records a fresh
+conversation on the same seat, starts new, and says the old identity could not
+resume.
+
+**Launch pins.** `start` and `session stop` take `--launch` and `--epoch`.
+With pins, the command applies only while the seat's current launch id and hold
+epoch are the pinned ones; otherwise `state_conflict`, next step `agent-bus
+seat status`. An unwitnessed stop also names the session it was decided on, and
+the server refuses it if the binding has changed.
+
+Deferred, not built: autostart, the seat alert, seat questions and the seat
+list, `seat restart`, adoption of an existing conversation, and the provider
+channel boundary.
 
 ```mermaid
 stateDiagram-v2
@@ -285,10 +341,14 @@ stateDiagram-v2
         sent --> settled : ok or refused envelope for the first send
         sent --> unknown : reply lost or unusable, or an uncertain envelope
         unknown --> settled : re-run with the attempt returns ok
-        unknown --> pending_reconciliation : re-run returns anything but ok
+        unknown --> pending_reconciliation : re-run returns anything but ok, unless D117 settled the record
         pending_reconciliation --> settled : re-run with the attempt returns ok
+        unknown --> settled : D117, the bus shows that the record's join is over
+        pending_reconciliation --> settled : D117, the bus shows that the record's join is over
         unknown --> discarded : discard after checking the conversation
         pending_reconciliation --> discarded : discard after checking the conversation
+        recorded --> discarded : discard
+        sent --> discarded : discard
         settled --> [*]
         discarded --> [*]
     }
@@ -306,15 +366,21 @@ stateDiagram-v2
 | Attempt | `sent` | Reply lost, redirect, oversized or malformed reply, or 4xx/5xx without an envelope | `unknown` | The command returns `uncertain`, `outcome_unknown`, exit 3, with `attempt` (contract standard, transport). |
 | Attempt | `sent` | A complete envelope with status `uncertain` for the first send (for example HTTP 500 `internal_error`) | `unknown` | Never settled: the commit is unverified. The record, key and full intent are kept, and the command returns the server's envelope with the same `attempt` and a next step to re-run with `--attempt`. |
 | Attempt | `unknown`, `pending_reconciliation` | Re-run with `--attempt` and the server returns `ok` | `settled` | The original result (`replayed: true`), or a first commit if the original never arrived. The CLI resends the retained intent, so no input is needed again. |
-| Attempt | `unknown` | Re-run with `--attempt` and the server returns anything but `ok`: a refusal for access (`not_member`, `forbidden`, `unauthenticated`, `session_expired`), `busy`, `uncertain` with `internal_error`, or another lost reply | `pending_reconciliation` | Rule (b): the original may have committed, and only `ok` verifies its outcome. The same `attempt` is returned, the next step is to re-run with `--attempt` (after restoring access where that is the cause; when the bus's reply names the command that restores access, the envelope keeps that command and the handle stays in `attempt`), and the caller is never told to send again with a fresh key. |
-| Attempt | `pending_reconciliation` | Further re-runs that are not `ok` | `pending_reconciliation` | Unchanged; every result carries the same `attempt`. Its next step is the join or enrol command the bus's reply supplies, kept as given, or else the same `--attempt` command. |
-| Attempt | `unknown`, `pending_reconciliation` | `--attempt` with `--discard`, after the caller has read the conversation | `discarded` | A local operation: `ok`, with the discarded attempt in `data.effects`. Nothing on the server changes. |
-| Attempt | `pending_reconciliation` | Access restored to the same membership (a rejoin with continuity), re-run with `--attempt` returns `ok` | `settled` | Same key, same intent, same scope (the session, not a session credential), so the replay finds the original. A new membership of the conversation is refused locally (`not_member`, reason `membership_changed`) and nothing is sent (WP17 XV-01). |
+| Attempt | `unknown` | Re-run with `--attempt` and the server returns anything but `ok`: a refusal for access (`not_member`, `forbidden`, `unauthenticated`, `session_expired`), `busy`, `uncertain` with `internal_error`, or another lost reply | `pending_reconciliation` | Rule (b): the original may have committed, and only `ok` verifies its outcome. The same `attempt` is returned, the next step is to re-run with `--attempt` (after restoring access where that is the cause; when the bus's reply names the command that restores access, the envelope keeps that command and the handle stays in `attempt`), and the caller is never told to send again with a fresh key. One exception (slice 1 D117): a refused replay of an unfinished acknowledgement of a first join whose reply shows that its join is over (it names that join as over, or it isn't marked as `replayed` and names another open join) removes the record with its credential copy (`settled`), and the reply has no `attempt`. No other refused replay removes a record, on `enroll advance` either. Such a record also goes without a replay once a later reply names its join as over, another record of the join saves the session, or the conversation's session is live. |
+| Attempt | `pending_reconciliation` | Further re-runs that are not `ok` | `pending_reconciliation` | Unchanged; every result carries the same `attempt`. Its next step is the join or enrol command the bus's reply supplies, kept as given, or else the same `--attempt` command, except the local `membership_changed` refusal two rows below and the D117 exception in the row above. |
+| Attempt | `unknown`, `pending_reconciliation` | `--attempt` with `--discard`, after the caller has read the conversation | `discarded` | A local operation: `ok`, with the discarded attempt in `data.effects`. Nothing on the server changes. One refusal (slice 1 D117): for an unfinished acknowledgement of a first join whose session isn't saved, the discard is `state_conflict` with reason `unfinished_join`, and the attempt keeps its state. |
+| Attempt | `pending_reconciliation` | Access restored to the same membership (a rejoin with continuity), re-run with `--attempt` returns `ok` | `settled` | Same key, same intent, same scope (the session, not a session credential), so the replay finds the original. A new membership of the conversation is refused locally (`not_member`, reason `membership_changed`) and nothing is sent (WP17 XV-01). That refusal has a null command and `data.actor` `operator`, and the attempt stays `pending_reconciliation` for the operator (slice 1 D111). |
+| Attempt | `recorded`, `sent` | `--attempt` with `--discard` | `discarded` | The same local operation, with the same D117 refusal. A record can be left in either state by a crash or a lost reply, so the request may have arrived. |
+| Attempt | `discarded` | The discard continues, or `--attempt` names the record again | none | `discarded` is saved before the record is deleted. A record in this state is only cleaned up, never sent. |
 | Message | none | Send transaction commits (row E3) | `committed` | Messages are immutable. Nothing in the slice edits or deletes one; retention is a later, explicit rule. |
 
-Losing the local attempt record never blocks restart or rejoin, which need
-nothing local. While the record exists, `--attempt` is the reconciliation: its
-replay returns the committed result. Losing the record itself turns an unknown
+Losing the local attempt record doesn't block restart or rejoin, which need
+nothing local, with one exception
+([slice 1 D117](slice-1-contracts/freeze.md)): if the acknowledgement of a
+first join created the session and its reply was lost, this client reaches
+that session only through the record and its credential copy, and the bus
+refuses a new join while the session is live. While the record exists and isn't `discarded`, `--attempt` is
+the reconciliation: its replay returns the committed result. Losing the record itself turns an unknown
 write into one the sender cannot look up by attempt; slice 1 has no sent-history
 read for that case (a recipient's inbox does not show the sender's message), so
 it is an open item for the contracts mission rather than a stated recovery
@@ -364,7 +430,7 @@ stateDiagram-v2
 | Id | From | Trigger | To | Guard | Result |
 |---|---|---|---|---|---|
 | D1 | none | Send commits (E3) | `pending` | One per resolved recipient session | |
-| D2 | `pending` | `message ack` naming the delivery id | `acknowledged` | Caller is the recipient session; the delivery is not a work request | `ok`. A work request is refused with `state_conflict`, next step `agent-bus work begin`. |
+| D2 | `pending` | `message ack` naming the delivery id | `acknowledged` | Caller is the recipient session; the delivery is not a work request | `ok`. A work request is refused with `state_conflict`, next step `agent-bus work begin --conversation <C> --delivery <D>`. |
 | D3 | `pending` | `work begin` | `leased` | Caller is the addressed assignee session; **obligation `open`**. A stale acknowledgement does not refuse (D97). | `ok`. The claim lasts while the holder's session lease is live, and while the holder is `away` before `held_until` (D109). Any handover state is irrelevant. |
 | D4 | `leased` | `work finish` | `acknowledged` | See obligation O2 | Same transaction as the reply and the obligation's close. |
 | D5 | `leased` | `work defer` | `pending` | Holder states that no external effect started | `ok`. The disposition is recorded with the delivery. |
@@ -494,8 +560,11 @@ stateDiagram-v2
 **What never discharges an obligation:** a progress, question or blocker
 message; a discussion `reply` (one whose `reply_to` is a discussion message);
 a `message reply` naming the work request, which is refused with
-`reply_target_invalid` and next step `agent-bus work finish`, because only the
-guarded command may close work; a read; a `message ack`; a handover or wake
+`reply_target_invalid`, because only the guarded command may close work (only
+the caller the work request was delivered to gets the next step `agent-bus
+work finish --conversation <C> --request <M> --outcome '<outcome>' --body-file
+-`; any other caller gets a null command, so no request id is confirmed to
+it); a read; a `message ack`; a handover or wake
 notification; a transport acknowledgement; a reply naming another request; a
 `work finish` from anyone but the assignee (`forbidden`). With two open
 requests to one worker in one conversation, finishing one leaves the other open.
@@ -552,15 +621,15 @@ diagram for legibility: the intent deadline passing gives `expired`, and a newer
 | none | `session join` from a conversation, authenticated by the machine's base credential, with no parameters | `available` | 1..n: projects with open roster slots, with their roles; last: wait to be assigned. The agent is visible to leads and the operator as an available agent with its machine, provider, model and declared capabilities, on no project yet. |
 | none | `session join` (or `agent-bus start`) with valid `--project` and `--role` | `choosing_workspace`, `awaiting_approval` or `awaiting_acknowledgement` | Parameters skip the menus. Bad or ambiguous parameters return `available` with the menu, never a bare refusal. |
 | none | `session join` carrying a launch id, from the conversation that `agent-bus start` launched | `choosing_workspace`, `awaiting_approval` or `awaiting_acknowledgement` | Project, role and workspace come from the seat reservation; see launch binding below. |
-| `available` | Choice: wait to be assigned | `available` | None until an offer arrives. |
+| `available` | Choice: wait to be assigned | `available` | None until an offer arrives or the ordered choices change. A role becoming selectable or full changes the menu and can wake a waiting seat; a changed holder count alone is silent (D107). |
 | `available` | `session offer` by a live lead of the target project or the operator | `offered` | 1: accept (agent); 2: decline (agent). The lead selects the waiting intent from its own `project.roster` read. The agent can see the choices through `attach`. |
 | `offered` | Choice: decline the offer | `available` | The current join menu. |
 | `available`, `offered` | Choice of project and role, or accepting the offer | `choosing_workspace` | 1: map this clone (operator approves); 2: use the approved clone at its path (agent); 3: cancel (agent). Skipped when the workspace is already approved and unambiguous. |
-| `choosing_workspace` | A choice that needs operator approval: mapping a new clone, or a role whose policy requires approval per conversation (the lead role by default) | `awaiting_approval` | For the operator: the exact approval command, bound to this intent. For the agent: wait, or cancel. |
+| `choosing_workspace` | A choice that needs operator approval: mapping a new clone, or a role whose policy requires approval per conversation (the lead role by default) | `awaiting_approval` | For the operator: the exact approval command, bound to this intent. For the agent: wait. |
 | `awaiting_approval` | Operator approval recorded by `governance`, bound to this intent | `awaiting_acknowledgement` | The scoped policy for the role and project, with its digest. |
 | `awaiting_acknowledgement` | `governance acknowledge` with the presented digest, and every mint guard holds | `joined` | None. The session is minted; a seat whose launch id the intent carries becomes `ready` once wake readiness is fresh. |
-| `awaiting_acknowledgement` | `governance acknowledge`, and a mint guard fails | `available` or `awaiting_approval` | `refused`, *requested* `choice_required`, with the current choices; nothing is minted. |
-| `awaiting_acknowledgement` | The effective policy changed after it was presented | `awaiting_acknowledgement` | The new policy and digest. An acknowledgement of the old digest is refused with `state_conflict`. |
+| `awaiting_acknowledgement` | `governance acknowledge`, and a mint guard fails | `available`, `choosing_workspace`, `awaiting_approval` or `awaiting_acknowledgement` (unchanged) | `refused`, *requested* `choice_required`, with the current choices; nothing is minted. A lost slot returns an unreserved join to `available` with the menu. A workspace that is no longer mapped gives `choosing_workspace`. A launch-bound join whose reserved seat has no slot is refused with `state_conflict` and stays `awaiting_acknowledgement`. |
+| `awaiting_acknowledgement` | The effective policy changed after it was presented | `awaiting_acknowledgement` | The new policy and digest. An acknowledgement whose digest does not match the presented one is refused with `state_conflict`. One that matches the presentation after the effective policy changed is refused with `choice_required` and a choice to read the replacement; `enroll advance` rereads once and returns `acknowledgement_required` with the new instructions. |
 | any non-terminal | `session cancel` | `cancelled` | None. Nothing was minted; no membership ends. |
 | any non-terminal | Rule: intent deadline passed | `expired` | None. A new `session join` starts again. |
 | any non-terminal | Newer `session join` from the same conversation, different scope | `superseded` | Choices for the new intent. |
@@ -747,7 +816,7 @@ Each row names the single owner of every record it changes.
 | Case | What happens | Sender sees | Recipient sees | Operator sees | Resulting state |
 |---|---|---|---|---|---|
 | **A1 Lost response to a send** (case a) | E3 commits; the reply is lost before E4 | `uncertain`, `outcome_unknown`, exit 3, with `attempt`. Re-running with `--attempt` resends the retained intent, re-authorizes and returns the original result with `replayed: true`, exit 0, same message id | The message, delivered once | One message, one delivery per recipient | Message `committed`; attempt `settled` after the replay; no second message |
-| **A2 Lost response, then a replay that is not `ok`** (case a with rule (b)) | As A1, then the replay is refused because access was revoked or narrowed (`not_member`, `forbidden`, `unauthenticated`, `session_expired`), or it meets `busy` or `uncertain` with `internal_error` | The replay's envelope, with the same `attempt` and a next step to re-run with `--attempt` (after restoring access, where that is the cause; a command the bus supplies for that is kept). The saved result is withheld. Never a fresh-key send | The message, as in A1 | The original message, committed | Attempt `pending_reconciliation` until a replay returns `ok`, or until the caller discards it after reading the conversation |
+| **A2 Lost response, then a replay that is not `ok`** (case a with rule (b)) | As A1, then the replay is refused because access was revoked or narrowed (`not_member`, `forbidden`, `unauthenticated`, `session_expired`), or it meets `busy` or `uncertain` with `internal_error` | The replay's envelope, with the same `attempt` and a next step to re-run with `--attempt` (after restoring access, where that is the cause; a command the bus supplies for that is kept; the local `membership_changed` refusal instead has a null command and `data.actor` `operator`). The saved result is withheld. Never a fresh-key send | The message, as in A1 | The original message, committed | Attempt `pending_reconciliation` until a replay returns `ok`, or until the caller discards it after reading the conversation |
 | **A3 Lost response to an acknowledgement or a finish** (case a) | `message ack` or `work finish` commits; the reply is lost | `outcome_unknown`, exit 3. The replay returns the original result, `replayed: true` | | One acknowledgement, or one reply and one closed obligation | Delivery `acknowledged`; obligation closed once |
 | **B Filtered read** (case b) | A progress note is sent (sequence 10), then a question (sequence 11), both to the recipient. The recipient reads with a kind filter for questions, handles the question and acknowledges its delivery id with cursor 11 | | The question only. The next unfiltered read still returns the progress note's delivery as `pending` | The progress note's delivery still `pending` | Question `acknowledged`; cursor 11; progress note `pending` although it lies behind the cursor. The reference system advanced its read cursor past the non-matching message and lost it; here filters and the cursor never change delivery state (R2) |
 | **C1 Server restart mid-delivery** (case c) | The server stops and restarts with deliveries pending, claimed and in handover | A request whose commit had not happened returns `outcome_unknown`; the replay settles it | Its wake channel reconnects and waits again from its cursor; hints for still-pending deliveries may repeat | Readiness drops and returns; no record lost | Committed records unchanged; lease deadlines are absolute and continue to run |
@@ -780,9 +849,9 @@ defaults below are the slice's.
 | Rule | Default | Applied by | Effect |
 |---|---|---|---|
 | Session lease | 90 seconds; renewed by authenticated activity, reads included (WP18 FR-01), and by the wake channel's heartbeat every 30 seconds | `membership` | `idle` or `working` to `away` |
-| Away hold | 72 hours from the lapse; an admin setting, not governance data | `membership` | `away` to `gone` at `held_until`, with the effects `gone` has always had |
+| Away hold | 72 hours from the lapse; a constant, which agent-bus#296 makes an admin setting; not governance data | `membership` | `away` to `gone` at `held_until`, with the effects `gone` has always had |
 | Stale-session retirement | 7 days `gone`, counted from `held_until` after a lapse | `membership` | `gone` to `retired`; history and work kept |
-| Resume window | 7 days from the rule retirement, inclusive; an admin setting, not governance data | `membership` | A rule-retired session resumes through `session join`; past it, the session enrols fresh |
+| Resume window | 7 days from the rule retirement, inclusive; a constant, which agent-bus#296 makes an admin setting; not governance data | `membership` | A rule-retired session resumes through `session join`; past it, the session enrols fresh |
 | Observation freshness (component health, wake readiness, dispatcher health) | Three missed stated intervals | `status` | The fact reads as stale, then `unknown`; a departed process is never shown idle. The same rule as the session lease |
 | Handover lease | 5 minutes | `messaging` | `handing` to `handover_uncertain` (H3) |
 | Work claim | While the holder's session lease is live or the holder is `away` before `held_until` | `messaging` | `leased` to `stalled` (D6) |
@@ -802,7 +871,7 @@ machines before and after the fix; the trace is the cited row or case.
 | 2 Restart recovery stranded completed work or revived cancelled work | Fixed: from `stalled` the assignee resumes its own claim (D7) or finishes with recovered result and evidence (D8); requeue and new execution need an open obligation; a forced cancel withdraws the delivery for good (D10). Case C3. |
 | 3 Absent history was taken as evidence for retry | Fixed: the retry evidence rule (Delivery); case C2. |
 | 4 Seat recovery could launch a second agent; E12 ended a healthy session | Fixed: a reservation is released only on backend confirmation of both process absence and dispatch completion or abandonment; a gone session leaves the seat `uncertain` (Seat); a handover lease end leaves the session live (E13). Case E adds the late dispatch. |
-| 5 The attempt machine dropped unresolved writes | Fixed: after `unknown`, only `ok` settles an attempt; every other replay result keeps it pending with the same `--attempt`; the full intent is retained; an explicit discard ends it (Message and send attempt; case A2). |
+| 5 The attempt machine dropped unresolved writes | Fixed: after `unknown`, only `ok` settles an attempt (one exception since slice 1 D117, in the attempt rows); every other replay result keeps it pending with the same `--attempt` (the local `membership_changed` refusal keeps it pending with a null command); the full intent is retained; an explicit discard ends it (Message and send attempt; case A2). |
 | 6 A headless start needed a conversation that did not exist yet | Fixed: the reservation is keyed in the launcher's scope; the child binds by launch id with the server-minted conversation reference and a child-private launch proof; resume needs authenticated continuity (Seat; Join flow, launch binding and continuity). |
 | 7 Mint without the lead approval | Fixed: mint guards for digest, intent-bound approvals and slot availability, for every kind of join (Join flow). |
 | 8 No program acknowledgement gate | Fixed: per-conversation program acknowledgements in `membership`, gating program history, send and wake, rechecked on held reads, with directive inspection kept open (Session). |

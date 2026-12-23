@@ -564,3 +564,41 @@ func TestAssignRefusesIneligibleAssigneeWithWakeOverride(t *testing.T) {
 	}, contract.CodeStateConflict, data{"reasons": reasons})
 	f.assertRowsUnchanged(before)
 }
+
+// Risk: a lead's request judges a target by its stored row. An overdue,
+// unswept assignee is stored live but effectively away (D109, D10): a forced
+// cancel of its leased claim succeeds at once, and a direct assignment is
+// refused as an excluded candidate. Neither request touches the target.
+func TestLeadRequestsJudgeTheEffectiveTarget(t *testing.T) {
+	f := newWorkTest(t)
+	request, delivery := f.assign(nil)
+	f.begin(delivery)
+	f.refuse("work.cancel", leadID, data{"request": request.ID, "force": true}, contract.CodeStateConflict, nil)
+	effective := "away"
+	f.service.deps.Members.(*fakeMembers).EffectiveFunc = func(_ *storage.Tx, id string, now time.Time) (core.SessionView, bool, error) {
+		session, ok := f.sessions[id]
+		if id == workerID && now.Equal(exampleTime) {
+			session.State = effective
+		}
+		return session, ok, nil
+	}
+	reasons := []string{"lease_expired"}
+	f.service.SetEligibility(&fakeEligibility{CheckFunc: func(_ *storage.Tx, _, _ string, opts core.EligibilityOptions) ([]string, error) {
+		if opts.Session.State != "away" {
+			t.Fatalf("eligibility judged the stored session: %+v", opts.Session)
+		}
+		return reasons, nil
+	}})
+	assign := data{"assignee": workerID, "subject": "Example task", "body": "Example request."}
+	f.refuse("work.assign", leadID, assign, contract.CodeStateConflict, data{"reasons": reasons})
+	stored := f.sessions[workerID]
+	result := f.ok("work.cancel", leadID, data{"request": request.ID, "force": true}).Data.(data)
+	if detail := result["delivery"].(data); detail["consumption"] != "withdrawn" || *detail["external_effect"].(*string) != "unknown" {
+		t.Fatalf("forced cancellation of an away holder = %+v", detail)
+	}
+	if f.sessions[workerID] != stored {
+		t.Fatalf("the lead's request changed the target session: %+v", f.sessions[workerID])
+	}
+	effective = "retired"
+	f.refuse("work.assign", leadID, assign, contract.CodeRecipientUnknown, data{"pointer": "/assignee"})
+}

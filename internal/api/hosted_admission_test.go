@@ -20,6 +20,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
@@ -153,9 +154,10 @@ func seedTerminalBinding(f *hostedWiringFixture, launch testSeatLaunch, bearer s
 func seedHostedResume(f *hostedWiringFixture, provider string) {
 	f.t.Helper()
 	launch := seedTerminalLaunch(f, "example-seat", "seed")
-	seedTerminalBinding(f, launch, "example-seat-session")
+	session := seedTerminalBinding(f, launch, "example-seat-session")
 	f.ok(f.post("session/stop", wiringOperator, "stop-seed", map[string]any{
 		"seat": "example-seat", "launch_id": launch.ID, "hold_epoch": 0, "dispatch": "completed", "process": "absent",
+		"bound_session": session,
 	}), 200, nil)
 	hostedSeatEdit(f, "example-seat", func(row map[string]any) { row["backend"], row["provider"] = "hosted", provider })
 	if provider == "codex" {
@@ -534,7 +536,7 @@ func TestHostedSeatSnapshotRunningAndStopped(t *testing.T) {
 					Data struct{ Seats []map[string]any }
 				}
 				attachMust(t, json.Unmarshal(response.Body.Bytes(), &result))
-				fields := map[string]any{"ID": "example-seat", "Backend": "hosted", "Live": true, "Outstanding": false, "Unresolved": false}
+				fields := map[string]any{"ID": "example-seat", "Backend": "hosted", "Live": true, "Outstanding": false, "Unresolved": false, "Away": false}
 				if !reflect.DeepEqual(result.Data.Seats, []map[string]any{fields}) {
 					t.Fatalf("emitted seat rows = %v", result.Data.Seats)
 				}
@@ -665,7 +667,7 @@ func TestHostedLaunchContinuityAndEvidence(t *testing.T) {
 				assertUnchanged("readiness report", before)
 			}
 
-			clock.at = clock.at.Add(61 * time.Second)
+			clock.at = clock.at.Add(61*time.Second + membership.AwayHold) // past the lease and the away hold (D109)
 			hostedCode(t, f.post("session/refresh", bearer, "expire", map[string]any{}), contract.CodeSessionExpired)
 			before := readState()
 			want := contract.CodeOK

@@ -435,6 +435,11 @@ func TestTransportSliceOne(t *testing.T) {
 		"POST /v1/commitment/withdraw":    {"commitment.withdraw", 200},
 		"POST /v1/commitment/pause":       {"commitment.pause", 200},
 		"POST /v1/commitment/resume":      {"commitment.resume", 200},
+		"POST /v1/wait/declare":           {"wait.declare", 201},
+		"POST /v1/wait/renew":             {"wait.renew", 200},
+		"POST /v1/wait/clear":             {"wait.clear", 200},
+		"POST /v1/event/report":           {"event.report", 200},
+		"GET /v1/wait/list":               {"wait.list", 200},
 		"GET /v1/project/roster":          {"project.roster", 200},
 		"POST /v1/identity/renew":         {"identity.renew", 200},
 		"GET /v1/identity/list":           {"identity.list", 200},
@@ -446,8 +451,8 @@ func TestTransportSliceOne(t *testing.T) {
 		"POST /v1/session/offer":          {"session.offer", 200},
 		"POST /v1/session/cancel":         {"session.cancel", 200},
 	}
-	if len(table) != 46 {
-		t.Errorf("got %d Transport rows, want 46", len(table))
+	if len(table) != 51 {
+		t.Errorf("got %d Transport rows, want 51", len(table))
 	}
 	for route, expected := range want {
 		row, ok := table[route]
@@ -496,8 +501,8 @@ func TestTransportCoversSliceOneOkSteps(t *testing.T) {
 		t.Fatalf("package findings: %v", findings)
 	}
 	table, findings := loadTransport(root)
-	if len(findings) != 0 || len(table) != 46 {
-		t.Fatalf("got %d Transport rows, want 46; findings: %v", len(table), findings)
+	if len(findings) != 0 || len(table) != 51 {
+		t.Fatalf("got %d Transport rows, want 51; findings: %v", len(table), findings)
 	}
 
 	count := 0
@@ -746,4 +751,26 @@ func requireStderrFinding(t *testing.T, findings []model.Finding, file, check, m
 		}
 	}
 	t.Fatalf("no %s check-%s finding containing %q in %v", file, check, message, findings)
+}
+
+// Risk (seat-lifecycle-resume WP08, lead ruling): fresh_conversation tells a
+// seat to abandon its conversation, so a refusal with another code or reason
+// must not be able to carry it. The envelope sees both the code and the data.
+func TestFreshConversationOnlyOnSessionRetired(t *testing.T) {
+	const retired = "\"reason\": \"session_retired\",\n                                \"fresh_conversation\": true"
+	for _, tc := range []struct{ name, file, old, replacement string }{
+		// The reason is right, so only the code constraint can refuse this one.
+		{"another code", "vectors/http-common.json", `"capability": "base"`, `"capability": "base", "reason": "session_retired", "fresh_conversation": true`},
+		{"another reason", "vectors/join.json", retired, `"reason": "unknown", "fresh_conversation": true`},
+		{"no reason", "vectors/join.json", retired, `"fresh_conversation": true`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := copyPackage(t, sliceDir(t, "slice-1-contracts"))
+			replaceIn(t, dir, tc.file, tc.old, tc.replacement)
+			errs := validateDir(dir, Options{}).Errors
+			if len(errs) == 0 || errs[0].File != tc.file || !strings.Contains(errs[0].Message, "schema validation failed") {
+				t.Fatalf("the misplaced fresh_conversation validated: %v", errs)
+			}
+		})
+	}
 }

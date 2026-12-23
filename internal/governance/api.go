@@ -33,7 +33,7 @@ type WorkspaceIntent struct {
 // Sessions resolves an authenticated session to its policy scope and reports
 // the acknowledgement standing computed by the session owner.
 type Sessions interface {
-	SessionScope(tx *storage.Tx, id string) (project, role, base string, exists bool, err error)
+	SessionScope(tx *storage.Tx, id string) (project, role, base, conversation string, exists bool, err error)
 	Standing(tx *storage.Tx, project string) ([]SessionStanding, error)
 }
 
@@ -75,6 +75,7 @@ type Deps struct {
 	Acknowledgements Acknowledgements
 	ProgramStanding  ProgramStanding
 	Notifier         Notifier
+	Seats            Seats
 }
 
 type Service struct {
@@ -136,3 +137,4 @@ func (s *Service) SetBases(bases Bases)                         { s.deps.Bases =
 func (s *Service) SetAcknowledgements(acks Acknowledgements)    { s.deps.Acknowledgements = acks }
 func (s *Service) SetProgramStanding(standing ProgramStanding)  { s.deps.ProgramStanding = standing }
 func (s *Service) SetNotifier(notifier Notifier)                { s.deps.Notifier = notifier }
+func (s *Service) SetSeats(seats Seats)                         { s.deps.Seats = seats }

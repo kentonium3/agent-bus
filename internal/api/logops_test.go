@@ -62,7 +62,7 @@ func TestRoutedOperationLogSchema(t *testing.T) {
 
 	// Each sweeper rule must be registered, or its name logs as "unregistered".
 	for _, rule := range []string{"join_deadline", core.RuleInactive, core.RuleAssigneeGone, core.RuleLeadAbsent,
-		core.RuleCommitmentQuiet, core.RuleCommitmentUnresponsive, core.RuleCommitmentAbandoned} {
+		core.RuleCommitmentQuiet, core.RuleCommitmentUnresponsive, core.RuleCommitmentAbandoned, "session_away"} {
 		t.Run("Rule "+rule, func(t *testing.T) {
 			logs.Reset()
 			logRules(logger, status.ComponentSweeper, []string{rule})

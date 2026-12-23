@@ -135,7 +135,8 @@
     "backend": {
       "enum": [
         "terminal",
-        "hosted"
+        "hosted",
+        "attended"
       ]
     },
     "capability_declared": {
@@ -306,6 +307,48 @@
       ],
       "additionalProperties": false
     },
+    "full_role": {
+      "type": "object",
+      "description": "A published role whose slot holders (idle, working or gone sessions) are at or above its limit. Returned beside a join menu so a missing choice has a reason.",
+      "properties": {
+        "project": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "role": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "holders": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "command": {
+          "type": "string",
+          "maxLength": 400,
+          "description": "Lists every session in the project that has not left or retired. The holders are the entries with this role."
+        },
+        "approver": {
+          "const": "operator"
+        }
+      },
+      "required": [
+        "project",
+        "role",
+        "limit",
+        "holders",
+        "message",
+        "command",
+        "approver"
+      ],
+      "additionalProperties": false
+    },
     "agent_view": {
       "type": "object",
       "properties": {
@@ -465,6 +508,9 @@
         },
         "expiry": {
           "$ref": "urn:agent-bus:contract:common:1#/$defs/expiry"
+        },
+        "repos": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/repos"
         }
       },
       "required": [
@@ -694,7 +740,8 @@
             "handover_uncertain",
             "not_begun",
             "inactive",
-            "assignee_gone"
+            "assignee_gone",
+            "seat_unready"
           ]
         },
         "delivery": {
@@ -713,15 +760,65 @@
         "episode": {
           "type": "integer",
           "minimum": 1
+        },
+        "seat": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "launch_id": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/launch_id"
+        },
+        "cause": {
+          "enum": [
+            "join_deadline",
+            "absence_exhausted"
+          ]
+        },
+        "since": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
         }
       },
       "required": [
-        "rule",
-        "delivery",
-        "request",
-        "episode"
+        "rule"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "rule": {
+            "const": "seat_unready"
+          }
+        },
+        "required": [
+          "rule"
+        ]
+      },
+      "then": {
+        "required": [
+          "rule",
+          "seat",
+          "launch_id",
+          "cause",
+          "since"
+        ],
+        "properties": {
+          "delivery": false,
+          "request": false,
+          "episode": false
+        }
+      },
+      "else": {
+        "required": [
+          "rule",
+          "delivery",
+          "request",
+          "episode"
+        ],
+        "properties": {
+          "seat": false,
+          "launch_id": false,
+          "cause": false,
+          "since": false
+        }
+      }
     },
     "message_view": {
       "type": "object",
@@ -1200,6 +1297,36 @@
             "since"
           ],
           "additionalProperties": false
+        },
+        "waits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/wait_id"
+              },
+              "awaited": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/wait_awaited"
+              },
+              "deadline": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+              },
+              "renewals": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "id",
+              "awaited",
+              "deadline",
+              "renewals"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "description": "Every open wait that holds this delivery, in declaration order then id (work.read only). Omitted when there is none, never empty or null."
         }
       },
       "required": [
@@ -1277,6 +1404,50 @@
             "absent",
             "unknown"
           ]
+        },
+        "phase": {
+          "enum": [
+            "requested",
+            "launched",
+            "enrolled",
+            "paused",
+            "uncertain",
+            "retired"
+          ]
+        },
+        "session_state": {
+          "enum": [
+            null,
+            "idle",
+            "working",
+            "away",
+            "gone",
+            "left",
+            "retired"
+          ]
+        },
+        "autostart": {
+          "type": "boolean"
+        },
+        "role_approval": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/role_approval"
+            }
+          ]
+        },
+        "operator_profile": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/operator_profile"
+            }
+          ]
         }
       },
       "required": [
@@ -1317,7 +1488,7 @@
               "type": "null"
             },
             {
-              "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"
             }
           ]
         },
@@ -1366,6 +1537,126 @@
               "$ref": "urn:agent-bus:contract:common:1#/$defs/readiness_view"
             }
           ]
+        },
+        "autostart": {
+          "type": "boolean"
+        },
+        "role_approval": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/role_approval"
+            }
+          ]
+        },
+        "operator_profile": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/operator_profile"
+            }
+          ]
+        },
+        "phase": {
+          "enum": [
+            "requested",
+            "launched",
+            "enrolled",
+            "paused",
+            "uncertain",
+            "retired"
+          ]
+        },
+        "session_state": {
+          "enum": [
+            null,
+            "idle",
+            "working",
+            "away",
+            "gone",
+            "left",
+            "retired"
+          ]
+        },
+        "session_retirement": {
+          "description": "The retirement of the session whose state is served, to operator readers. Null or absent when it is not retired. A rule retirement past the resume window starts fresh; a deliberate one, or a retired session with none, leaves the seat.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/session_retirement"
+            }
+          ]
+        },
+        "conversation_ref": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref"
+            }
+          ]
+        },
+        "questions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reach": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "oneOf": [
+                {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_command"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "seat_machine": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_command"
+                    },
+                    "local": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_command"
+                    }
+                  },
+                  "required": [
+                    "seat_machine",
+                    "local"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "runs_on": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                },
+                "command": {
+                  "type": "null"
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "runs_on",
+                "command",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          ]
         }
       },
       "required": [
@@ -1383,7 +1674,100 @@
         "bound_session",
         "readiness"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "backend": {
+            "enum": [
+              "terminal",
+              "hosted"
+            ]
+          }
+        },
+        "required": [
+          "backend"
+        ]
+      },
+      "then": {
+        "properties": {
+          "workspace": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+              }
+            ]
+          }
+        }
+      },
+      "dependentSchemas": {
+        "phase": {
+          "oneOf": [
+            {
+              "properties": {
+                "state": {
+                  "const": "vacant"
+                },
+                "phase": {
+                  "const": "requested"
+                }
+              }
+            },
+            {
+              "properties": {
+                "state": {
+                  "const": "starting"
+                },
+                "phase": {
+                  "const": "launched"
+                }
+              }
+            },
+            {
+              "properties": {
+                "state": {
+                  "const": "ready"
+                },
+                "phase": {
+                  "const": "enrolled"
+                }
+              }
+            },
+            {
+              "properties": {
+                "state": {
+                  "const": "paused"
+                },
+                "phase": {
+                  "const": "paused"
+                }
+              }
+            },
+            {
+              "properties": {
+                "state": {
+                  "const": "uncertain"
+                },
+                "phase": {
+                  "const": "uncertain"
+                }
+              }
+            },
+            {
+              "properties": {
+                "state": {
+                  "const": "retired"
+                },
+                "phase": {
+                  "const": "retired"
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     "candidate": {
       "type": "object",
@@ -1468,6 +1852,14 @@
           "minItems": 1,
           "uniqueItems": true
         },
+        "waits": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/wait_id"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
         "notes": {
           "type": "array",
           "items": {
@@ -1516,6 +1908,14 @@
         },
         "away": {
           "$ref": "urn:agent-bus:contract:common:1#/$defs/away_detail"
+        },
+        "waits": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/wait_id"
+          },
+          "minItems": 1,
+          "uniqueItems": true
         }
       },
       "required": [
@@ -1626,12 +2026,26 @@
                 "qualified_role_required",
                 "unknown",
                 "role_not_unique",
-                "session_retired"
+                "session_retired",
+                "deadline_too_far",
+                "renewal_limit",
+                "client_directory",
+                "unfinished_join",
+                "terminal_required"
               ]
             },
             "fresh_conversation": {
               "const": true,
-              "description": "Present on not_member with reason session_retired when the old conversation is held by another session: enrol in a new conversation."
+              "description": "Present on not_member with reason session_retired when the old conversation is held by another session: enrol in a new conversation. The envelope schema refuses it with any other code or reason."
+            },
+            "latest_deadline": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+            },
+            "actor": {
+              "enum": [
+                "operator"
+              ],
+              "description": "Who has to act next. Set only by the CLI's membership_changed refusal on --attempt (D111)."
             },
             "limit_bytes": {
               "type": "integer",
@@ -1651,6 +2065,13 @@
             },
             "intent": {
               "$ref": "urn:agent-bus:contract:common:1#/$defs/intent_view"
+            },
+            "full_roles": {
+              "type": "array",
+              "items": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/full_role"
+              },
+              "description": "Only beside an intent in state available: one entry per full role, possibly none."
             },
             "reasons": {
               "type": "array",
@@ -1718,7 +2139,9 @@
                 "bearer_store",
                 "output_file",
                 "launch_account",
-                "workspace"
+                "workspace",
+                "enroll-request",
+                "attach"
               ]
             },
             "seat": {
@@ -1778,10 +2201,91 @@
                 "additionalProperties": false
               },
               "description": "With acknowledgement_required: whose acknowledgement is stale, by session, role and scope."
+            },
+            "profile": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/operator_profile"
+                }
+              ]
+            },
+            "seat_operator_profile": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/operator_profile"
+                }
+              ]
+            },
+            "seat_workspace": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"
             }
           },
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "deadline_too_far"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "required": [
+              "latest_deadline"
+            ]
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "reason": {
+                    "const": "renewal_limit"
+                  }
+                },
+                "required": [
+                  "reason"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "capability": {
+                    "const": "operator"
+                  }
+                },
+                "required": [
+                  "capability"
+                ]
+              }
+            }
+          ],
           "required": [],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "if": {
+            "required": [
+              "full_roles"
+            ]
+          },
+          "then": {
+            "required": [
+              "intent"
+            ],
+            "properties": {
+              "intent": {
+                "properties": {
+                  "state": {
+                    "const": "available"
+                  }
+                }
+              }
+            }
+          }
         }
       ]
     },
@@ -2087,7 +2591,7 @@
     },
     "commitment_view": {
       "type": "object",
-      "description": "A commitment record without schema_version (its id, revision, generation, created_at, updated_at and last_change, then the commitment members) plus owner_session, the owner's live session resolved at read time (null when none is live). No member carries bearer material; operator actions record \"operator\".",
+      "description": "A commitment record without schema_version (its id, revision, generation, created_at, updated_at and last_change, then the commitment members) plus owner_session, the owner's live session resolved at read time (null when none is live). Four members are computed at read time and omitted when they have no value, never null, so results saved before D108 still validate: waits (the open waits holding the commitment), next_stage and next_due_at (the next ladder stage and its deadline from the bus's own deadline table; while a pause or a wait holds, the only next stage is abandoned at the spell start plus the away limit), and actions (commitment.read only). ladder.due_at is the deadline that triggered the current stage. No member carries bearer material; operator actions record \"operator\".",
       "properties": {
         "id": {
           "$ref": "urn:agent-bus:contract:common:1#/$defs/commitment_id"
@@ -2314,6 +2818,13 @@
                           "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
                         }
                       ]
+                    },
+                    "cause": {
+                      "enum": [
+                        "no_progress",
+                        "away_limit"
+                      ],
+                      "description": "On commitment_abandoned only: away_limit when a pause or a wait spell passed the away limit. Kept so a retained alert tells the next lead why."
                     }
                   },
                   "required": [
@@ -2424,6 +2935,61 @@
               "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
             }
           ]
+        },
+        "waits": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/wait_id"
+          },
+          "minItems": 1,
+          "description": "The open waits holding this commitment, by declared_at then id."
+        },
+        "next_stage": {
+          "enum": [
+            "quiet",
+            "unresponsive",
+            "abandoned"
+          ]
+        },
+        "next_due_at": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "operation": {
+                "enum": [
+                  "commitment.keep",
+                  "commitment.withdraw",
+                  "commitment.pause",
+                  "commitment.resume"
+                ]
+              },
+              "command": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/command_line"
+              },
+              "needs": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "--evidence-ref",
+                    "--reason"
+                  ]
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "operation",
+              "command"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "description": "The operations this caller may run on this commitment now, decided by each operation's own authority check. A command leaves out each flag listed in needs; the caller adds those flags with its own values before running it."
         }
       },
       "required": [
@@ -2446,6 +3012,453 @@
         "owner_session"
       ],
       "additionalProperties": false
+    },
+    "command_line": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300,
+      "pattern": "^agent-bus ",
+      "description": "One agent-bus command line, in the form of next_step.command. It is complete unless a needs member beside it lists flags the caller must supply. A member of this type is omitted when there is no single command, never null."
+    },
+    "wait_id": {
+      "type": "string",
+      "pattern": "^wt-[0-9a-z]{26}$"
+    },
+    "wait_subject": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "commitment": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/commitment_id"
+            }
+          },
+          "required": [
+            "commitment"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "request": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
+            },
+            "delivery": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+            }
+          },
+          "required": [
+            "request",
+            "delivery"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "wait_awaited": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "operator",
+            "commitment",
+            "obligation",
+            "external"
+          ]
+        },
+        "ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "kind",
+        "ref"
+      ],
+      "additionalProperties": false
+    },
+    "wait_view": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/wait_id"
+        },
+        "project": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "subject": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/wait_subject"
+        },
+        "awaited": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/wait_awaited"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "declared_by": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "seat": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                },
+                "role": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                }
+              },
+              "required": [
+                "role"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "const": "operator"
+            }
+          ]
+        },
+        "declared_at": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        },
+        "deadline": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        },
+        "renewals": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "spell_start": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        },
+        "state": {
+          "enum": [
+            "open",
+            "met",
+            "cleared",
+            "expired",
+            "failed"
+          ]
+        },
+        "end": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+                },
+                "by": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/slug",
+                  "description": "The ending seat or role, operator, or rule."
+                },
+                "event_ref": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                },
+                "decision_ref": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                }
+              },
+              "required": [
+                "at",
+                "by"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "project",
+        "subject",
+        "awaited",
+        "reason",
+        "declared_by",
+        "declared_at",
+        "deadline",
+        "renewals",
+        "spell_start",
+        "state",
+        "end"
+      ],
+      "additionalProperties": false
+    },
+    "operator_profile": {
+      "type": "object",
+      "properties": {
+        "config_home": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"
+        },
+        "state_home": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"
+        }
+      },
+      "required": [
+        "config_home",
+        "state_home"
+      ],
+      "additionalProperties": false
+    },
+    "role_approval": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/bearer_id"
+        },
+        "at": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        }
+      },
+      "required": [
+        "by",
+        "at"
+      ],
+      "additionalProperties": false
+    },
+    "seat_command": {
+      "type": "object",
+      "properties": {
+        "runs_on": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "shell": {
+          "enum": [
+            "posix",
+            "powershell"
+          ]
+        },
+        "profile_prefix": {
+          "type": "string",
+          "pattern": "^(?:$|XDG_CONFIG_HOME=(?:[A-Za-z0-9_./:@%+=,-]+|'(?:[^'\\r\\n]|'\\\\'')+') XDG_STATE_HOME=(?:[A-Za-z0-9_./:@%+=,-]+|'(?:[^'\\r\\n]|'\\\\'')+')|\\$env:XDG_CONFIG_HOME='(?:[^']|'')+'; \\$env:XDG_STATE_HOME='(?:[^']|'')+';)$"
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "runs_on",
+        "shell",
+        "profile_prefix",
+        "command"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "profile_prefix": {
+                "minLength": 1
+              }
+            }
+          },
+          "then": {
+            "if": {
+              "properties": {
+                "shell": {
+                  "const": "posix"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "command": {
+                  "pattern": "^XDG_CONFIG_HOME=(?:[A-Za-z0-9_./:@%+=,-]+|'(?:[^'\\r\\n]|'\\\\'')+') XDG_STATE_HOME=(?:[A-Za-z0-9_./:@%+=,-]+|'(?:[^'\\r\\n]|'\\\\'')+') agent-bus "
+                },
+                "profile_prefix": {
+                  "pattern": "^XDG_CONFIG_HOME="
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "command": {
+                  "pattern": "^\\$env:XDG_CONFIG_HOME='(?:[^']|'')+'; \\$env:XDG_STATE_HOME='(?:[^']|'')+'; agent-bus "
+                },
+                "profile_prefix": {
+                  "pattern": "^\\$env:XDG_CONFIG_HOME="
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "seat_question": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "seat": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "kind": {
+          "enum": [
+            "approval",
+            "workspace",
+            "late_launch",
+            "session_lost"
+          ]
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "choices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "runs_on": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+              },
+              "shell": {
+                "enum": [
+                  "posix",
+                  "powershell"
+                ]
+              },
+              "profile_prefix": {
+                "type": "string",
+                "pattern": "^(?:$|XDG_CONFIG_HOME=(?:[A-Za-z0-9_./:@%+=,-]+|'(?:[^'\\r\\n]|'\\\\'')+') XDG_STATE_HOME=(?:[A-Za-z0-9_./:@%+=,-]+|'(?:[^'\\r\\n]|'\\\\'')+')|\\$env:XDG_CONFIG_HOME='(?:[^']|'')+'; \\$env:XDG_STATE_HOME='(?:[^']|'')+';)$"
+              },
+              "command": {
+                "type": "string",
+                "minLength": 1
+              },
+              "number": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "approver": {
+                "enum": [
+                  "operator",
+                  "seat"
+                ]
+              },
+              "navigation": {
+                "type": "boolean"
+              },
+              "local": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_command"
+              }
+            },
+            "required": [
+              "runs_on",
+              "shell",
+              "profile_prefix",
+              "command",
+              "number",
+              "label",
+              "approver",
+              "navigation"
+            ],
+            "additionalProperties": false,
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "profile_prefix": {
+                      "minLength": 1
+                    }
+                  }
+                },
+                "then": {
+                  "if": {
+                    "properties": {
+                      "shell": {
+                        "const": "posix"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "command": {
+                        "pattern": "^XDG_CONFIG_HOME=(?:[A-Za-z0-9_./:@%+=,-]+|'(?:[^'\\r\\n]|'\\\\'')+') XDG_STATE_HOME=(?:[A-Za-z0-9_./:@%+=,-]+|'(?:[^'\\r\\n]|'\\\\'')+') agent-bus "
+                      },
+                      "profile_prefix": {
+                        "pattern": "^XDG_CONFIG_HOME="
+                      }
+                    }
+                  },
+                  "else": {
+                    "properties": {
+                      "command": {
+                        "pattern": "^\\$env:XDG_CONFIG_HOME='(?:[^']|'')+'; \\$env:XDG_STATE_HOME='(?:[^']|'')+'; agent-bus "
+                      },
+                      "profile_prefix": {
+                        "pattern": "^\\$env:XDG_CONFIG_HOME="
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "minItems": 1
+        },
+        "since": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        }
+      },
+      "required": [
+        "id",
+        "seat",
+        "kind",
+        "prompt",
+        "choices",
+        "since"
+      ],
+      "additionalProperties": false
+    },
+    "repos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*$"
+          },
+          "agents_md": {
+            "type": "string",
+            "pattern": "^(?:[A-Za-z0-9_-]|\\.+[A-Za-z0-9_-])[A-Za-z0-9._-]*(?:/(?:[A-Za-z0-9_-]|\\.+[A-Za-z0-9_-])[A-Za-z0-9._-]*)*$"
+          },
+          "charter": {
+            "type": "string",
+            "pattern": "^(?:[A-Za-z0-9_-]|\\.+[A-Za-z0-9_-])[A-Za-z0-9._-]*(?:/(?:[A-Za-z0-9_-]|\\.+[A-Za-z0-9_-])[A-Za-z0-9._-]*)*$"
+          }
+        },
+        "required": [
+          "repo",
+          "agents_md"
+        ],
+        "additionalProperties": false
+      },
+      "uniqueItems": true,
+      "description": "Sorted by repo. Each repo occurs once."
     }
   }
 }

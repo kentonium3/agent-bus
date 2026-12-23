@@ -1,0 +1,365 @@
+{
+  "version": 1,
+  "mission_slug": "seat-entry-point-01MACZKV",
+  "mission_id": "01MACZKV71E2B9PWKPJ726NC6S",
+  "mission_branch": "kitty/mission-seat-entry-point-01MACZKV",
+  "target_branch": "feat/seat-entry-point",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/**",
+        "docs/design/slice-4-contracts/**",
+        "docs/design/slice-4a-contracts/**",
+        "docs/design/slice-5-contracts/schemas/http/controller.status.response.schema.json",
+        "docs/design/slice-5-contracts/schemas/local/log-line.schema.json",
+        "docs/design/slice-6-contracts/**",
+        "internal/contract/**",
+        "internal/contracttest/gates/**",
+        "internal/contracttest/run/**",
+        "internal/core/types.go",
+        "internal/wake/testdata/tool-schema-bundles.json",
+        "internal/wake/tools.go",
+        "internal/wake/tools_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "internal/governance/shapes.go",
+        "internal/membership/shapes.go",
+        "internal/storage/format.go",
+        "internal/storage/migrate/**"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        "internal/cli/attended_start_test.go",
+        "internal/cli/commands.go",
+        "internal/cli/grammar.go",
+        "internal/cli/launch_child.go",
+        "internal/cli/launch_child_test.go",
+        "internal/cli/seat.go",
+        "internal/cli/seat_attempt.go",
+        "internal/cli/seat_evidence.go",
+        "internal/cli/seat_evidence_test.go",
+        "internal/cli/seat_start_test.go",
+        "internal/cli/start_decision*.go",
+        "internal/launcher/api.go",
+        "internal/launcher/backend.go",
+        "internal/launcher/backend_test.go",
+        "internal/launcher/child.go",
+        "internal/launcher/foreground*.go",
+        "internal/launcher/owner_other.go",
+        "internal/launcher/owner_windows.go",
+        "internal/launcher/process_identity*.go",
+        "internal/launcher/provider_test.go",
+        "internal/launcher/terminal_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-g",
+      "wp_ids": [
+        "WP07"
+      ],
+      "write_scope": [
+        "internal/contracttest/fakeprovider/**",
+        "internal/launcher/consent*.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "internal/governance/digest.go",
+        "internal/governance/digest_test.go",
+        "internal/governance/inspect.go",
+        "internal/governance/inspect_test.go",
+        "internal/governance/policies.go",
+        "internal/governance/publish_test.go",
+        "internal/governance/source.go",
+        "internal/governance/source_test.go",
+        "internal/wake/confirm.go",
+        "internal/wake/confirm_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b"
+      ],
+      "parallel_group": 2
+    },
+    {
+      "lane_id": "lane-e",
+      "wp_ids": [
+        "WP05"
+      ],
+      "write_scope": [
+        "internal/api/seat_entry_wiring.go",
+        "internal/api/seat_routes_test.go",
+        "internal/api/wire.go",
+        "internal/governance/api.go",
+        "internal/governance/seat_grant*.go",
+        "internal/membership/api.go",
+        "internal/membership/conversation_unique_test.go",
+        "internal/membership/intents.go",
+        "internal/membership/join.go",
+        "internal/membership/seat_evidence.go",
+        "internal/membership/seat_grant_test.go",
+        "internal/membership/seat_start.go",
+        "internal/membership/seat_start_test.go",
+        "internal/membership/seats.go",
+        "internal/membership/seats_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b",
+        "lane-d"
+      ],
+      "parallel_group": 2
+    },
+    {
+      "lane_id": "lane-f",
+      "wp_ids": [
+        "WP06"
+      ],
+      "write_scope": [
+        "internal/cli/operator_profile*.go",
+        "internal/cli/seat_add*.go",
+        "internal/core/operator_profile.go",
+        "internal/core/operator_profile_test.go",
+        "internal/install/handlers.go",
+        "internal/install/launchprint.go",
+        "internal/install/launchprint_test.go",
+        "internal/install/seatadd*.go",
+        "internal/install/wakeconfig.go",
+        "internal/install/wakeconfig_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-c",
+        "lane-e"
+      ],
+      "parallel_group": 3
+    },
+    {
+      "lane_id": "lane-i",
+      "wp_ids": [
+        "WP09"
+      ],
+      "write_scope": [
+        "internal/api/observe.go",
+        "internal/api/seat_alert_wiring.go",
+        "internal/manager/alerts.go",
+        "internal/manager/alerts_test.go",
+        "internal/manager/api.go",
+        "internal/manager/seat_unready*.go",
+        "internal/membership/seat_alert*.go",
+        "internal/messaging/messages.go",
+        "internal/status/api.go",
+        "internal/status/controller.go",
+        "internal/status/page.go",
+        "internal/status/page_test.go",
+        "internal/status/types.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-e"
+      ],
+      "parallel_group": 3
+    },
+    {
+      "lane_id": "lane-h",
+      "wp_ids": [
+        "WP08"
+      ],
+      "write_scope": [
+        "internal/cli/autostart*.go",
+        "internal/install/autostart*.go",
+        "internal/install/controller_service.go",
+        "internal/install/controller_service_test.go",
+        "internal/install/service_steps.go",
+        "internal/install/service_steps_test.go",
+        "internal/service/**"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-d",
+        "lane-e",
+        "lane-f",
+        "lane-g"
+      ],
+      "parallel_group": 4
+    },
+    {
+      "lane_id": "lane-j",
+      "wp_ids": [
+        "WP10"
+      ],
+      "write_scope": [
+        "internal/api/seat_questions_test.go",
+        "internal/api/seat_questions_wiring.go",
+        "internal/cli/attempts.go",
+        "internal/cli/attempts_test.go",
+        "internal/cli/seat_attach*.go",
+        "internal/cli/seat_list*.go",
+        "internal/cli/seat_questions*.go",
+        "internal/membership/questions*.go",
+        "internal/membership/seat_menu*.go",
+        "internal/wake/seat_questions*.go",
+        "internal/wake/supervisor.go",
+        "internal/wake/supervisor_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-e",
+        "lane-f",
+        "lane-i"
+      ],
+      "parallel_group": 4
+    },
+    {
+      "lane_id": "lane-k",
+      "wp_ids": [
+        "WP11"
+      ],
+      "write_scope": [
+        "internal/api/seat_restart_test.go",
+        "internal/cli/seat_restart*.go",
+        "internal/membership/seat_join.go",
+        "internal/membership/seat_restart*.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-e",
+        "lane-i",
+        "lane-j"
+      ],
+      "parallel_group": 5
+    },
+    {
+      "lane_id": "lane-l",
+      "wp_ids": [
+        "WP12"
+      ],
+      "write_scope": [
+        "docs/concepts.md",
+        "docs/deployment.md",
+        "docs/design/state-machines.md",
+        "internal/buildgate/gates_test.go",
+        "internal/cli/enroll.go",
+        "internal/cli/enroll_boundary_test.go",
+        "internal/cli/help.go",
+        "internal/cli/help_test.go",
+        "internal/install/skill_seat_flow_test.go",
+        "internal/install/skills/agent-bus/*.md",
+        "internal/wake/attach.go",
+        "internal/wake/attach_boundary_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b",
+        "lane-c",
+        "lane-d",
+        "lane-e",
+        "lane-f",
+        "lane-g",
+        "lane-h",
+        "lane-i",
+        "lane-j",
+        "lane-k"
+      ],
+      "parallel_group": 6
+    }
+  ],
+  "computed_at": "2026-12-21T22:58:00.807893+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "218db5506eb0c79b94e8ec4179a0628713f6fe15"
+}

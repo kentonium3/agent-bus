@@ -1,8 +1,10 @@
 package install
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -331,4 +333,22 @@ func TestRepairWakePublicationStagesOwnerOnly(t *testing.T) {
 	}
 	requireMissing(t, staged)
 	requireOwners(t, path)
+}
+
+// Risk: a re-run of seat add, or a stale file at the seat's wake path, swaps the
+// conversation a seat's wake config attaches to.
+func TestPublishSeatWakeKeepsConversation(t *testing.T) {
+	const first, other = "00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"
+	wake := filepath.Join(tempInstallRoot(t), "seats", "desk", "wake.json")
+	maintenanceOK(t, publishSeatWake(wake, first))
+	before, err := platform.ReadOwnerFile(wake)
+	maintenanceOK(t, err)
+	maintenanceOK(t, publishSeatWake(wake, first))
+	err = publishSeatWake(wake, other)
+	after, readErr := platform.ReadOwnerFile(wake)
+	maintenanceOK(t, readErr)
+	var refusal *contract.Refusal
+	if !errors.As(err, &refusal) || refusal.Code != contract.CodeStateConflict || !bytes.Equal(before, after) || !bytes.Contains(after, []byte(first)) {
+		t.Fatalf("another conversation: %v; file %s", err, after)
+	}
 }

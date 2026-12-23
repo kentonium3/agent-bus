@@ -17,6 +17,7 @@ This document explains the model agent-bus is built on: who is on the bus, how a
 | **Program** | A group of projects, with its own directives, a digest and an optional role filter per project. | `internal/governance` |
 | **Agent** | A registered agent record: machine, provider (`claude_code` or `codex`), model, up to 16 declared capabilities, and a base credential. | `internal/membership`, `internal/identity` |
 | **Conversation** | One provider conversation (for example, one Claude Code chat) on an agent machine, identified by a conversation reference. | `internal/membership` |
+| **Seat** | A named slot for one session: a project, a role, a machine, a backend (`terminal`, `hosted` or `attended`) and a provider, plus the workspace, the conversation and the standing role approval the operator recorded for it. `agent-bus seat add` creates one; see [deployment](deployment.md#adding-a-seat-with-one-command). | `internal/membership` |
 | **Session** | A conversation's membership of one project in one role. It records the agent, the conversation reference, project, role, state, presence, lease and retire deadlines, incarnation, seat and wake preferences. Machine, provider and capabilities are read from the agent record, not copied. | `internal/membership` |
 
 **One live session per conversation.** A conversation has at most one live session at a time. A join from a conversation that already has one is refused with `state_conflict`.
@@ -38,24 +39,31 @@ Joining is a *join intent*: a separate record that walks a conversation through 
 
 If an intent is cancelled, expires or is superseded, `enroll advance` offers `restart` to begin a new one.
 
+**A seat answers the first three boundaries.** A conversation started with `agent-bus start --seat <seat>` joins under the seat's launch. The project and role come from the seat, and so does the workspace when the seat records one. If the role needs approval and the operator recorded a standing role approval on the seat (`seat add` does), governance issues an ordinary approval for that one launch, with the seat as its basis, and the join does not stop. Without it, the join waits for the operator as before. The agent still acknowledges its instructions and confirms its channel itself (`internal/membership`, `internal/governance`).
+
+**One seat per conversation.** A seat records the one conversation it starts. A conversation that another seat records or has reserved is refused with `state_conflict`.
+
+A seat's state has operator-facing names: `vacant` reads as *requested*, `starting` as *launched* and `ready` as *enrolled*. `agent-bus seat status --seat <seat>` shows the name as `phase`, with the state of the seat's session. The states themselves are in [state machines](design/state-machines.md#seat).
+
 ## A session's life
 
-![Joining is an intent flow that ends in a session; the session is idle or working while its lease is live, gone when the lease lapses, and can rejoin until its retire deadline.](diagrams/e-a-sessions-life.svg)
+![Joining is an intent flow that ends in a session; a session whose lease lapses is away and keeps its claims until the hold ends, returns in place on its next call, becomes gone at the hold's end or at a confirmed stop, and resumes through session join from away, gone or a rule retirement within the resume window; a live or away session can leave, and a live, away, gone or rule-retired session can be retired deliberately.](diagrams/e-a-sessions-life.svg)
 
 *There is no "joining" session state; joining is the intent flow.*
 
 | State | Meaning |
 |---|---|
 | `idle`, `working` | Live. The state follows the session's presence: `work begin` sets working, and releasing the last claim sets idle. |
-| `gone` | The lease lapsed. The session can still rejoin. |
+| `away` | The lease lapsed without a confirmed stop. The session keeps its role's slot, its conversation, its seat and its leased claims until the hold ends, and its next call returns it in place. |
+| `gone` | The away hold ended, or the session stopped for certain. Its claims stall and its pending work is flagged. The session can still resume. |
 | `left` | The session left with `agent-bus session leave`. |
-| `retired` | The retire deadline passed, or the session was removed. |
+| `retired` | *By rule*: the retire deadline passed. The session can resume within the resume window if its role's slot and its conversation are free. *Deliberately*: the session was removed (`session remove`), its base credential was revoked, or a restore retired it. It never resumes. A session retired before the format-5 upgrade counts as deliberately retired. |
 
 - **Lease.** A live session holds a lease. `agent-bus session refresh` and successful reads renew it (`internal/membership`).
 - **Timers.** The project's expiry settings (lease, heartbeat, observation interval, retirement and stall windows) are operational data, not instructions. Every refresh response and every continuity rejoin carries the project's current `expiry`, and the wake channel's supervisor picks up any change within one heartbeat, without an acknowledgement.
-- **Expiry.** When the lease expires, the manager's sweeper runs the membership rule: the session becomes gone, every claim it holds on leased work becomes stalled, and its pending work is flagged `assignee_gone`. At the retire deadline it becomes retired (`internal/membership`, `internal/manager`). Leaving (`session leave`) or being removed has the same effect on the session's claims and pending work.
-- **Rejoin.** Only a gone session, before its retire deadline, can rejoin. It keeps its identity: the state returns to idle, the incarnation goes up by one and the session credential is rotated. A stale acknowledgement does not hold up the rejoin: the session resumes, the rejoin itself never marks the acknowledgement current, and the session is reminded to re-acknowledge. Approval, workspace, role and credential checks still apply.
-- **Server restart.** The store is durable, so a restart loses nothing. At startup the server catches up overdue deadlines, raises every live lease to at least now plus one lease period, and republishes open alerts (`internal/api`, `internal/membership`). A session does not go gone just because the server was down.
+- **Expiry.** When the lease expires, the session becomes away. Nothing stalls: its claims stay leased and its pending work is not flagged. The lead gets one `session_away` note. The away hold runs from the lapse: it is a constant of 72 hours, which [issue 296](../../../issues/296) makes an admin setting. At the hold's end the session becomes gone, with the effects gone has always had: every claim it holds on leased work becomes stalled, its pending work is flagged `assignee_gone`, and its retire deadline counts from the hold's end. At the retire deadline it becomes retired (`internal/membership`, `internal/manager`). Leaving (`session leave`) or being removed has the gone effects at once, also from away.
+- **Resume.** Before the hold ends, the session's own next call returns it in place: the state returns to idle, a new lease starts, and the credential and the incarnation stay the same. Any session call does this, including a read. `agent-bus session join --conversation <C>` resumes an away session, a gone session, or a session retired by rule within the resume window. The resume window is a constant of 7 days from the retirement, which [issue 296](../../../issues/296) makes an admin setting. A join keeps the session's identity: the state returns to idle, the incarnation goes up by one and the session credential is rotated. A stale acknowledgement does not hold up the join: the session resumes, the join itself never marks the acknowledgement current, and the session is reminded to re-acknowledge. Retirement releases no work, so a resumed session keeps its stalled claims and pending assignments. When a resume is not possible, the answer depends on why. A retired session that cannot resume (retired deliberately, past the window, or retired by rule with its role's slot or its conversation taken) is refused on every call with `not_member`, `data.reason` `session_retired`, and the exact `agent-bus enroll advance` command for a fresh enrolment; `data.fresh_conversation` is set when its conversation is taken. If the base credential of its agent was revoked, authentication fails first (`unauthenticated`), and the agent needs credential recovery before it can enrol. An away or gone session whose conversation another session holds gets `state_conflict` on its join, not the enrol command. A session that left gets a plain `not_member`. No approval extends the window.
+- **Server restart.** The store is durable, so a restart loses nothing. At startup the server catches up overdue deadlines, raises every live lease to at least now plus one lease period, and republishes open alerts (`internal/api`, `internal/membership`). An away session keeps its hold: the catch-up ends holds and applies retirements that fell due while the server was down, in order, before the server is ready. A session does not go away or gone just because the server was down.
 
 ## Where definitions live
 
@@ -63,7 +71,7 @@ If an intent is cancelled, expires or is superseded, `enroll advance` offers `re
 
 *A session acknowledges the exact digest; in a project a stale acknowledgement only triggers reminders, while program send, reply and history need a current program acknowledgement.*
 
-**One compiled source.** A project's definition comes from one source, the Spec Kitty charter export: the project, its roles with their instructions and grants, and exceptions. Export versions 1 and 2 are accepted; version 2 adds exceptions and programs. A *role pack* is not a separate source: its content travels inside the export's role instructions. Program directives are a second input, set with `agent-bus program configure` (operator) and read through `agent-bus governance inspect` with a program scope (`internal/governance`).
+**One compiled source.** A project's definition comes from one source, the Spec Kitty charter export: the project, its roles with their instructions and grants, and exceptions. Export versions 1 and 2 are accepted; version 2 adds exceptions and programs. A *role pack* is not a separate source: its content travels inside the export's role instructions. A version-2 export may also list the project's repos (`repos`: each an `owner/name`, the path of its agent instructions and, optionally, its charter). The list is covered by the project digest, so the operator approves it, but it is in no acknowledgement digest: a publish that changes only repos tells nobody that their instructions changed. `governance inspect` returns the list, the attach notification shows it after the quoted instructions, and `seat add` clones from it. Program directives are a second input, set with `agent-bus program configure` (operator) and read through `agent-bus governance inspect` with a program scope (`internal/governance`).
 
 **Compile, then publish.**
 - `agent-bus governance plan` compiles the source and reports a digest.
@@ -74,7 +82,7 @@ If an intent is cancelled, expires or is superseded, `enroll advance` offers `re
 
 **Acknowledge the exact digest.** A session reads its instructions with `agent-bus governance inspect` and acknowledges the exact current effective digest. When a new effective digest is published, older acknowledgements become stale and each live session gets one `instruction_changed` message per new digest (`internal/governance`, `internal/membership`, `internal/messaging`). Program directives have their own digest, which holds no timers.
 
-**Standing is advisory in a project.** A session whose acknowledgement matches the current effective digest has *current* standing; otherwise it is *stale*. A stale project acknowledgement blocks no messaging or work: the session can still send, reply, assign, begin, defer and finish work, it stays eligible for assignment (the roster marks it with the note `acknowledgement_not_current`), and every message addressed to it reaches its inbox. Instead, each successful authenticated read by a stale session carries the warning `acknowledgement_stale`, `agent-bus session status` lists each stale scope with its exact inspect command under `stale_acknowledgements`, and the wake channel adds one reminder line per stale scope to its notification. The seat inspects and re-acknowledges on its own, while it keeps working. Grants are still checked from the current policy, so a stale session gains no authority. One exception remains: capacity proposals (`capacity request` and `capacity read`) still refuse a stale session with `acknowledgement_required` until it re-acknowledges ([#250](../../issues/250)).
+**Standing is advisory in a project.** A session whose acknowledgement matches the current effective digest has *current* standing; otherwise it is *stale*. A stale project acknowledgement blocks no messaging or work: the session can still send, reply, assign, begin, defer and finish work, it stays eligible for assignment (the roster marks it with the note `acknowledgement_not_current`), and every message addressed to it reaches its inbox. Each successful authenticated read carries one `acknowledgement_stale` warning per stale scope, project first and then programs by ID. Each warning gives the inspect command for that scope. The session's inspect reply gives the command to acknowledge the digest it shows. The same inspect commands appear under `stale_acknowledgements` in `agent-bus session status` and beneath the warning messages in the wake notification. The seat inspects and re-acknowledges on its own, while it keeps working. Grants are still checked from the current policy, so a stale session gains no authority. Capacity proposals and commitments follow the same rule: `capacity request` and `capacity read`, and `commitment create`, `keep`, `withdraw` and `read`, fresh or replayed, succeed for a stale session and carry the warning ([#250](../../issues/250)).
 
 **Program participation is separate.** A program acknowledgement gates only the caller of program send, reply and history: a session whose program acknowledgement is stale is refused with `acknowledgement_required`, and `data.stale` names the session, role and scope. Receiving is not gated by acknowledgement: a direct send reaches the addressed session, a qualified role (`<project>:<role>`) reaches that role's other admitted holders, and a send without `to` reaches every other admitted session, whatever its program or project standing (see [collaboration](collaboration.md#program-messaging)).
 
@@ -104,7 +112,7 @@ A work request has two separate states. Keep them apart:
 | `work begin` | The assignee | Pending to leased: the assignee takes the claim. From stalled, the same holder may begin again with recovery evidence. |
 | `work defer` | The claim holder | Leased to pending, declaring no external effect. The not-begun timer starts again. |
 | `work finish` | The claim holder | Closes the obligation with the outcome (`completed`, `failed`, or `cancelled` only if cancellation was requested) and sends the reply. Allowed from leased, or from stalled with recovery evidence. |
-| `work cancel` | The requester or the current lead | On pending work, withdraws it. On leased or stalled work, asks the assignee to stop and leaves the obligation open. `--force` withdraws work whose claim is stalled or whose assignee's session is gone, left or retired. |
+| `work cancel` | The requester or the current lead | On pending work, withdraws it. On leased or stalled work, asks the assignee to stop and leaves the obligation open. `--force` withdraws work whose claim is stalled or whose assignee's session is away, gone, left or retired. An away assignee's session is not changed. |
 | `message reconcile --facet consumption --outcome safe_to_retry` | The assignee or the current lead, with retry evidence | Stalled back to pending, so the work can be retried. |
 
 **Facts that hold:**
@@ -121,9 +129,11 @@ The manager's sweeper watches deadlines that messaging owns and raises *stall al
 |---|---|---|
 | `not_begun` | Work is still pending when its not-begun deadline passes, and the assignee is live. | 900 s |
 | `inactive` | Leased work shows no activity from its holder for the period. Progress on the work resets it. | 3600 s |
-| `delivery_stalled` | The holder's session expires, leaves or is removed while holding a leased claim; the delivery becomes stalled. | When the session ends |
-| `assignee_gone` | The assignee's session expires, leaves or is removed with pending work. | When the session ends |
+| `delivery_stalled` | The holder's away hold ends, or the holder leaves or is removed, while it holds a leased claim; the delivery becomes stalled. | At the hold's end, or when the session ends |
+| `assignee_gone` | The assignee's away hold ends, or the assignee leaves or is removed, with pending work. | At the hold's end, or when the session ends |
 | `handover_uncertain` | A wake handover lease lapses without an outcome; relayed to a live lead, if any. | When the handover lease ends |
+
+A lapse raises no stall alert. Instead, the lead gets one informational `session_away` note per away episode, naming the session and when its hold ends. A note raised while no lead is live is kept until one is, and then published. It is not a stall alert and changes nothing.
 
 The two timed defaults can be changed per project in the governance expiry settings (`stall_not_begun_seconds`, `stall_inactive_seconds`). An alert informs; it changes nothing about the work. Fuller stall detection is planned in [issue 114](../../../issues/114).
 
@@ -135,4 +145,4 @@ Read next: [collaboration](collaboration.md), how sessions talk and hand off wor
 
 ---
 
-Describes main at 267fc8d9, with acknowledgement standing, timers, rejoin and channel confirmation updated for the seat-lifecycle defects mission ([issue 225](../../../issues/225)).
+Describes main at 267fc8d9, with seats, repo pointers and the seat-answered join boundaries added for the seat entry point mission, slice 1, with acknowledgement standing, timers and channel confirmation updated for the seat-lifecycle defects mission, and the away state and resume updated for the seat-lifecycle resume mission ([issue 225](../../../issues/225)).

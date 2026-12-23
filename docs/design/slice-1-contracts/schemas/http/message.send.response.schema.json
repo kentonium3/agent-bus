@@ -73,6 +73,10 @@
                   ],
                   "additionalProperties": false
                 }
+              },
+              "progress_recorded_for": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/relates_to",
+                "description": "The request whose inactivity clock, or the commitment whose progress clock, this send recorded progress for. Omitted when the send recorded none, never null."
               }
             },
             "required": [

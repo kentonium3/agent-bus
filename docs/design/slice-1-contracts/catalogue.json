@@ -677,6 +677,46 @@
       "owner": "lifecycle"
     },
     {
+      "code": "handshake_timeout",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": true,
+      "message": "The provider did not complete the MCP handshake within 60 seconds.",
+      "next_step": "Restart the agent session; if it recurs, check the provider.",
+      "owner": "lifecycle"
+    },
+    {
+      "code": "channel_answer_stale",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "This answer does not match the listener's outstanding confirmation prompt.",
+      "next_step": "If a different, newer confirm prompt is visible, answer that one; otherwise stop and report it.",
+      "owner": "lifecycle"
+    },
+    {
+      "code": "channel_answer_not_consumed",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "No listener reported on this answer within 2 seconds; it may still be processed.",
+      "next_step": "agent-bus wake status --conversation <conversation>",
+      "owner": "lifecycle"
+    },
+    {
+      "code": "acknowledgement_unsettled",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": true,
+      "message": "The acknowledgement for this conversation is not finished on this machine.",
+      "next_step": "Run the command if one is given. Otherwise wait. attach continues by itself.",
+      "owner": "lifecycle"
+    },
+    {
       "code": "workspace_unknown",
       "status": "refused",
       "exit": 2,
@@ -695,6 +735,48 @@
       "message": "The seat's workspace is not an existing directory.",
       "next_step": "Restore the directory at data.path, or re-run with --workspace naming the seat's workspace.",
       "owner": "install"
+    },
+    {
+      "code": "workspace_mismatch",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "The given workspace differs from the recorded seat workspace.",
+      "next_step": "Run from the seat workspace, or drop --workspace.",
+      "owner": "install"
+    },
+    {
+      "code": "workspace_exists",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "The target directory already exists.",
+      "next_step": "Pass --workspace to use that directory, or remove it and rerun.",
+      "owner": "install"
+    },
+    {
+      "code": "repo_unknown",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "The project lists no repos and no --workspace was given, or --repo names an unlisted repo.",
+      "next_step": "Publish the repo, select a listed repo with --repo, or use --workspace instead.",
+      "owner": "install"
+    },
+    {
+      "code": "session_live",
+      "status": "refused",
+      "exit": 2,
+      "http": [
+        409
+      ],
+      "retry": false,
+      "message": "This conversation still has a live provider.",
+      "next_step": "Close the provider and rerun the start command once the session is away.",
+      "owner": "membership"
     }
   ],
   "warnings": [
@@ -720,7 +802,7 @@
     },
     {
       "code": "acknowledgement_stale",
-      "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+      "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows."
     },
     {
       "code": "workspace_unverified",

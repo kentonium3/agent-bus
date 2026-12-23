@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 
@@ -123,16 +124,21 @@ func launchPrint(ctx context.Context, opts map[string]string, _ io.Reader) (cont
 }
 
 // chooseWorkspace applies the D101 source order. The current directory is never a source.
-func chooseWorkspace(ctx context.Context, local *cli.Local, p wakePublication, explicit string) (string, []contract.Code, error) {
+func chooseWorkspace(ctx context.Context, local *cli.Local, p wakePublication, explicit string) (string, []contract.Warning, error) {
 	workspace, recorded := explicit, p.cfg.Workspace
-	var warnings []contract.Code
-	if workspace == "" && !p.fresh {
-		seat, known := busSeatWorkspace(ctx, local, p.ref)
+	var warnings []contract.Warning
+	if !p.fresh {
+		// The seat's workspace is authoritative even against an explicit path (#238).
+		seat, known := lookupSeatWorkspace(ctx, local, p.ref)
 		switch {
+		case explicit != "" && seat != "" && !sameDirectory(explicit, seat):
+			return "", nil, contract.Refuse(contract.CodeWorkspaceMismatch).WithData(map[string]string{
+				"path": platform.ToContractPath(explicit), "seat_workspace": platform.ToContractPath(seat)})
+		case explicit != "":
 		case seat != "":
 			workspace = seat
 		case !known && recorded != "":
-			workspace, warnings = recorded, []contract.Code{contract.WarnWorkspaceUnverified}
+			workspace, warnings = recorded, []contract.Warning{{Code: contract.WarnWorkspaceUnverified}}
 		default:
 			workspace = recorded
 		}
@@ -148,6 +154,8 @@ func chooseWorkspace(ctx context.Context, local *cli.Local, p wakePublication, e
 	}
 	return workspace, warnings, nil
 }
+
+var lookupSeatWorkspace = busSeatWorkspace
 
 // busSeatWorkspace asks the bus for the conversation's seat workspace with the
 // conversation's own session bearer. known is false when the bus could not be
@@ -177,9 +185,19 @@ func busSeatWorkspace(ctx context.Context, local *cli.Local, conversation string
 	if data.Seat.Workspace == nil {
 		return "", true
 	}
-	native, err := platform.FromContractPath(*data.Seat.Workspace)
+	return seatWorkspacePath(*data.Seat.Workspace, runtime.GOOS == "windows")
+}
+
+func seatWorkspacePath(value string, windows bool) (string, bool) {
+	// A seat stores the native path; older records hold the contract spelling.
+	if windows && nativeWindowsPath.MatchString(value) {
+		return value, true
+	}
+	native, err := platform.FromContractPath(value)
 	return native, err == nil
 }
+
+var nativeWindowsPath = regexp.MustCompile(`^(?:[A-Za-z]:[\\/]|\\\\)`)
 
 // sessionSeat reads the caller's own seat from a session.status reply. Only an
 // ok reply that lists the session is an answer; a session without a seat is "".
@@ -197,6 +215,18 @@ func sessionSeat(reply cli.Reply, err error, session string) (seat string, known
 		}
 	}
 	return "", false
+}
+
+// sameDirectory compares two paths after normalisation; a path that cannot be
+// resolved is compared as written.
+func sameDirectory(a, b string) bool {
+	resolve := func(path string) string {
+		if real, err := filepath.EvalSymlinks(path); err == nil {
+			return real
+		}
+		return filepath.Clean(path)
+	}
+	return resolve(a) == resolve(b)
 }
 
 func launchLineBreak(path string) bool { return strings.ContainsAny(path, "\r\n\u2028\u2029") }

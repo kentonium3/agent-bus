@@ -29,6 +29,9 @@
         "role": {
           "type": "string",
           "maxLength": 256
+        },
+        "all": {
+          "const": "true"
         }
       },
       "required": [

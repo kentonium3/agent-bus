@@ -61,7 +61,7 @@ func (c *Client) Call(ctx context.Context, input Request) (Reply, error) {
 	if cmd.keyed {
 		return c.executeWrite(ctx, writeCommand{Request: input})
 	}
-	return c.callUnkeyed(ctx, cmd, input, input.Root != "", input.Conversation != "")
+	return c.unkeyed(ctx, cmd, input, input.Root != "", input.Conversation != "", false)
 }
 
 // RecoverHandoverConfirms replays only the bound receiver's retained H2 intents.
@@ -101,11 +101,24 @@ func (c *Client) RecoverHandoverConfirms(ctx context.Context) error {
 	return nil
 }
 
+// callUnkeyed runs an unkeyed command as the person or agent typed it.
 func (c *Client) callUnkeyed(
 	ctx context.Context,
 	cmd command,
 	input Request,
 	useRoot, hasConversation bool,
+) (Reply, error) {
+	return c.unkeyed(ctx, cmd, input, useRoot, hasConversation, true)
+}
+
+// unkeyed sends an unkeyed request. Only a typed command reports attach's wait
+// on an unfinished acknowledgement (D113); callers inside the client keep
+// credential_missing.
+func (c *Client) unkeyed(
+	ctx context.Context,
+	cmd command,
+	input Request,
+	useRoot, hasConversation, typed bool,
 ) (Reply, error) {
 	var root *string
 	if useRoot {
@@ -117,7 +130,11 @@ func (c *Client) callUnkeyed(
 			cmd.bearer = sessionBearer
 		}
 	}
-	run, _, err := c.writeTarget(ctx, cmd, root, input.Conversation, nil)
+	target := func() (writeRun, Config, error) { return c.writeTarget(ctx, cmd, root, input.Conversation, nil) }
+	run, cfg, err := target()
+	if typed && cmd.operation == "wake.status" && noSession(cfg, err) {
+		run, err = c.unsettledWait(ctx, input.Conversation, cfg.Origin, err, target)
+	}
 	if err != nil {
 		return Reply{}, err
 	}
@@ -131,10 +148,13 @@ func (run *writeRun) callWithRotation(ctx context.Context, input Request) (Reply
 		if storeErr != nil {
 			return reply, nil
 		}
-		if _, next, err := run.client.replayRotation(ctx, run.session, st.Pending); err == nil && next.Session != "" {
+		if _, next, replayErr := run.client.replayRotation(ctx, run.session, st.Pending); replayErr == nil && next.Session != "" {
 			run.session, run.bearer = next, next.Bearer
-			return callTarget(ctx, run.cmd, input, run.dst, run.bearer)
+			reply, err = callTarget(ctx, run.cmd, input, run.dst, run.bearer)
 		}
+	}
+	if err == nil {
+		run.dropRetired(reply)
 	}
 	return reply, err
 }
@@ -172,7 +192,7 @@ var responseCodes = strings.Fields(
 		"session_expired forbidden not_member root_not_found not_found state_conflict retry_key_reused busy " +
 		"recipient_unknown role_vacant reply_target_invalid approval_stale acknowledgement_required prerequisite_missing " +
 		"disabled unsafe_location record_corrupt migration_required choice_required outcome_unknown bus_unreachable response_invalid " +
-		"redirect_refused response_too_large could_not_check operator_stopped channel_not_ready lease_not_held internal_error")
+		"redirect_refused response_too_large could_not_check operator_stopped channel_not_ready lease_not_held session_live internal_error")
 var envelopeText = &contract.Shape{Kind: contract.String, HasMaxLen: true, MaxLen: 300}
 var envelopeShape = versioned(object(
 	contract.RequiredMember("operation", str), contract.RequiredMember("status", str),
@@ -193,6 +213,7 @@ var envelopeShape = versioned(object(
 			},
 		}),
 		contract.RequiredMember("message", envelopeText),
+		optional("command", &contract.Shape{Kind: contract.String, HasMinLen: true, MinLen: 1, HasMaxLen: true, MaxLen: 300}),
 	))),
 	contract.RequiredMember("exclusions", &contract.Shape{Kind: contract.Array, HasMaxLen: true}),
 	optional("checks", array(object(
@@ -223,11 +244,8 @@ type decodedReply struct {
 	Scope      *contract.Scope `json:"scope"`
 	Replayed   *bool           `json:"replayed"`
 	RetryAfter *int            `json:"retry_after_seconds"`
-	Warnings   []struct {
-		Code    contract.Code `json:"code"`
-		Message string        `json:"message"`
-	} `json:"warnings"`
-	NextStep *struct {
+	Warnings   []Warning       `json:"warnings"`
+	NextStep   *struct {
 		Text    string `json:"text"`
 		Command string `json:"command"`
 	} `json:"next_step"`
@@ -235,15 +253,12 @@ type decodedReply struct {
 
 func (decoded decodedReply) reply(raw []byte) Reply {
 	r := Reply{Raw: raw, Operation: decoded.Operation, Status: decoded.Status, Code: decoded.Code,
-		Data: decoded.Data, Attempt: decoded.Attempt, Scope: decoded.Scope, Replayed: decoded.Replayed != nil}
+		Data: decoded.Data, Attempt: decoded.Attempt, Scope: decoded.Scope, Warnings: decoded.Warnings, Replayed: decoded.Replayed != nil}
 	if decoded.RetryAfter != nil {
 		r.RetryAfter = *decoded.RetryAfter
 	}
 	if decoded.NextStep != nil {
 		r.Command = decoded.NextStep.Command
-	}
-	for _, w := range decoded.Warnings {
-		r.Warnings = append(r.Warnings, w.Code)
 	}
 	return r
 }
@@ -258,11 +273,6 @@ func acceptReply(cmd command, raw transportReply) (Reply, error) {
 		decoded.Replayed != nil && !*decoded.Replayed ||
 		decoded.Status != contract.Status(decoded.Code) || decoded.Message != contract.Message(decoded.Code) {
 		return Reply{}, failure
-	}
-	for _, warning := range decoded.Warnings {
-		if warning.Message != contract.Message(warning.Code) {
-			return Reply{}, failure
-		}
 	}
 	if (decoded.Code == contract.CodeBusy) != (decoded.RetryAfter != nil) ||
 		decoded.RetryAfter != nil && *decoded.RetryAfter < 1 {

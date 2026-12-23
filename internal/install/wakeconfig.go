@@ -94,6 +94,28 @@ func prepareWake(path string) (wakePublication, error) {
 	return publication, publication.encode()
 }
 
+// publishSeatWake writes the seat-owned wake file for the conversation seat add
+// recorded. A file that names another conversation is never replaced.
+func publishSeatWake(path, conversation string) error {
+	p, err := prepareWake(path)
+	if err != nil {
+		return err
+	}
+	if p.fresh {
+		p.ref, p.cfg.Servers.AgentBus.Args[2] = conversation, conversation
+		if err := p.encode(); err != nil {
+			return err
+		}
+	}
+	if p.ref != conversation {
+		return contract.Refuse(contract.CodeStateConflict)
+	}
+	if p.content == nil {
+		return nil
+	}
+	return p.publish(path)
+}
+
 // recordWorkspace stores an explicitly chosen workspace in the wake file (D101).
 // An empty workspace records nothing.
 func (p *wakePublication) recordWorkspace(workspace string) error {

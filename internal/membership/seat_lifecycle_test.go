@@ -173,7 +173,7 @@ func TestSeatRecordKeepsFormat3Reservation(t *testing.T) {
 	owner := store.Owner("membership")
 	s := New(owner, nil, Deps{})
 	const oldLaunch = `{"launch_id":"l-00000000000000000000000001","conversation_ref":"00000000-0000-4000-8000-000000000001","mode":"new","reserved_at":"2026-01-01T00:00:00.000Z","join_deadline":"2026-01-01T00:00:30.000Z","dispatch":"outstanding","process":"unknown","launcher":"c-00000000000000000000000001","launch_proof_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}`
-	const oldConfig = `{"project":"example-project","role":"worker","machine":"example-machine","backend":"terminal","provider":"claude_code","workspace":"/example","hold":false,"hold_epoch":0,"bound_session":null`
+	const oldConfig = `{"project":"example-project","role":"worker","machine":"example-machine","backend":"terminal","provider":"claude_code","workspace":"/example","hold":false,"hold_epoch":0,"bound_session":null,"autostart":false,"role_approval":null,"operator_profile":null`
 	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
 		for _, item := range []struct{ id, fields string }{
 			{"vacant", `,"state":"vacant","conversation_ref":null,"reservation":null}`},

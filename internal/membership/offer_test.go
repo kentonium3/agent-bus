@@ -1,8 +1,11 @@
 package membership
 
 import (
+	"flag"
 	"fmt"
 	"maps"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -39,6 +42,7 @@ func TestOfferRoundTrip(t *testing.T) {
 	}
 	refuseMembership(t, store, operator, s.offer, body, contract.CodeStateConflict, "", false)
 	decline := joinRequest("")
+	decline["project"], decline["role"] = exampleProject, "worker"
 	decline["from_intent"], decline["choice"] = menu.Intent.ID, "decline_offer"
 	got, _ := mustJoin(t, s, store, p, 2, decline)
 	if got.Intent.State != intentAvailable || got.Intent.Scope != nil || got.Intent.ID != menu.Intent.ID {
@@ -187,6 +191,7 @@ func TestOfferDeclinePreservesWaitingWorkspace(t *testing.T) {
 	offer(2)
 	answer := joinRequest("")
 	delete(answer, "workspace_ref")
+	answer["project"], answer["role"] = exampleProject, "worker"
 	answer["from_intent"], answer["choice"] = menu.Intent.ID, "decline_offer"
 	mustJoin(t, s, store, p, 3, answer)
 	offer(4)
@@ -220,5 +225,105 @@ func TestOfferRefusesUnavailableRole(t *testing.T) {
 				return nil
 			})
 		})
+	}
+}
+
+func joinBodyFromCommand(t *testing.T, command string) map[string]any {
+	t.Helper()
+	words := strings.Fields(command)
+	if len(words) < 3 || strings.Join(words[:3], " ") != "agent-bus session join" {
+		t.Fatalf("not a join command: %q", command)
+	}
+	flags := flag.NewFlagSet("session join", flag.ContinueOnError)
+	values := map[string]*string{}
+	for flagName, member := range map[string]string{"conversation": "conversation_ref", "project": "project", "role": "role", "from-intent": "from_intent", "choice": "choice"} {
+		values[member] = flags.String(flagName, "", "")
+	}
+	if err := flags.Parse(words[3:]); err != nil || flags.NArg() != 0 {
+		t.Fatalf("cannot parse %q: %v", command, err)
+	}
+	body := map[string]any{"schema_version": 1, "bearer_sha256": exampleJoinHash}
+	for member, value := range values {
+		if *value != "" {
+			body[member] = *value
+		}
+	}
+	return body
+}
+
+// Risk guarded: an accept command kept from an earlier offer accepts a later,
+// different offer on the same intent (K-16, R2-3; NFR-002: a command grants
+// nothing beyond what it names). Offer lead, decline, re-offer worker, then
+// run the first accept command unchanged.
+func TestOldAcceptCommandCannotAcceptADifferentOffer(t *testing.T) {
+	s, store, p := joinStore(t)
+	menu, _ := mustJoin(t, s, store, p, 1, joinRequest(""))
+	offer := func(second int, role string) []intentChoice {
+		t.Helper()
+		result, err := callMembership(t, store, op.Principal{Kind: op.Operator}, exampleTime.Add(time.Duration(second)*time.Second), s.offer, map[string]any{
+			"selection": selectionHandle(exampleProject, menu.Intent.ID), "project": exampleProject, "role": role,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result.Data.(map[string]any)["choices"].([]intentChoice)
+	}
+	leadOffer := offer(2, "lead")
+	answer := "agent-bus session join --conversation example-conversation --project example-project --role %s --from-intent " + menu.Intent.ID + " --choice %s"
+	if *leadOffer[0].Command != fmt.Sprintf(answer, "lead", "accept_offer") || *leadOffer[1].Command != fmt.Sprintf(answer, "lead", "decline_offer") {
+		t.Fatalf("offer commands do not name the offered project and role: %q, %q", *leadOffer[0].Command, *leadOffer[1].Command)
+	}
+	declined, warnings := mustJoin(t, s, store, p, 3, joinBodyFromCommand(t, *leadOffer[1].Command))
+	if declined.Intent.ID != menu.Intent.ID || declined.Intent.State != intentAvailable || len(warnings) != 0 {
+		t.Fatalf("decline = %+v, warnings %v", declined.Intent, warnings)
+	}
+	workerOffer := offer(4, "worker")
+
+	refusal := refuseMembership(t, store, p, s.join, joinBodyFromCommand(t, *leadOffer[0].Command), contract.CodeStateConflict, "", false)
+	data := refusal.Data.(map[string]any)
+	if !reflect.DeepEqual(data["choices"], workerOffer) || data["full_roles"] != nil {
+		t.Fatalf("refusal of the old accept command = %#v", data)
+	}
+	mustView(t, store, func(tx *storage.Tx) error {
+		r := readIntent(t, s, tx, menu.Intent.ID)
+		if r.State != intentOffered || *r.Scope != (core.IntentScope{Project: exampleProject, Role: "worker"}) {
+			t.Fatalf("the old accept command changed the offer: %+v", r)
+		}
+		return nil
+	})
+	for _, old := range leadOffer {
+		refuseMembership(t, store, p, s.join, joinBodyFromCommand(t, *old.Command), contract.CodeStateConflict, "", false)
+	}
+
+	// An offer saved before K-16 shows answers that name no role. A read
+	// shows the answers for the current offer and saves nothing, and an
+	// answer that names no role is refused like any outdated answer.
+	unscoped := "agent-bus session join --conversation example-conversation --from-intent " + menu.Intent.ID + " --choice "
+	mustUpdate(t, store, exampleTime.Add(4*time.Second), func(tx *storage.Tx) error {
+		r := readIntent(t, s, tx, menu.Intent.ID)
+		accept, decline := unscoped+"accept_offer", unscoped+"decline_offer"
+		r.Choices[0].Command, r.Choices[1].Command = &accept, &decline
+		return s.saveIntent(tx, &r)
+	})
+	before := generation(t, store)
+	read, _ := mustJoin(t, s, store, p, 5, joinRequest(""))
+	if read.Intent.State != intentOffered || !reflect.DeepEqual(read.Choices, workerOffer) || generation(t, store) != before {
+		t.Fatalf("read of an offer saved without a role = %+v, %v; saved=%t", read.Intent, *read.Choices[0].Command, generation(t, store) != before)
+	}
+	for _, choice := range []string{"accept_offer", "decline_offer"} {
+		refusal := refuseMembership(t, store, p, s.join, joinBodyFromCommand(t, unscoped+choice), contract.CodeStateConflict, "", false)
+		if data, _ := refusal.Data.(map[string]any); !reflect.DeepEqual(data["choices"], workerOffer) {
+			t.Fatalf("refusal of %s without a role = %#v", choice, refusal.Data)
+		}
+	}
+	mustView(t, store, func(tx *storage.Tx) error {
+		if r := readIntent(t, s, tx, menu.Intent.ID); r.State != intentOffered || *r.Scope != (core.IntentScope{Project: exampleProject, Role: "worker"}) {
+			t.Fatalf("an answer without a role changed the offer: %+v", r)
+		}
+		return nil
+	})
+	accepted, _ := mustJoin(t, s, store, p, 6, joinBodyFromCommand(t, *workerOffer[0].Command))
+	if accepted.Intent.ID != menu.Intent.ID || accepted.Intent.Scope == nil || accepted.Intent.Scope.Role != "worker" {
+		t.Fatalf("the current accept command = %+v", accepted.Intent)
 	}
 }

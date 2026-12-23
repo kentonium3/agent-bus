@@ -99,6 +99,11 @@ func parseArgs(args []string) (invocation, *contract.Refusal) {
 	if inv.values["discard"] != nil || inv.operation == "controller.configure" && !inv.configureForm() {
 		return inv, usage(inv.command)
 	}
+	hasConversation, hasProject := inv.values["conversation"] != nil, inv.values["project"] != nil
+	if inv.operation == "wait.declare" && hasConversation == hasProject ||
+		inv.operation == "wait.list" && hasConversation && hasProject {
+		return inv, usage(inv.command)
+	}
 	for _, o := range inv.options {
 		if o.required && inv.values[o.name] == nil {
 			return inv, usage(inv.command)
@@ -110,7 +115,11 @@ func parseArgs(args []string) (invocation, *contract.Refusal) {
 			choices++
 		}
 	}
-	if len(inv.oneOf) > 0 && choices != 1 {
+	// A start with no mode decides it; both pins come together or not at all.
+	if (inv.values["launch"] == nil) != (inv.values["epoch"] == nil) {
+		return inv, usage(inv.command)
+	}
+	if len(inv.oneOf) > 0 && choices != 1 && !(inv.operation == "seat.start" && choices == 0) {
 		if inv.operation == "session.remove" && choices == 0 {
 			return inv, contract.Refuse(contract.CodeConfirmationRequired)
 		}
@@ -173,12 +182,18 @@ func (inv invocation) request(stdin io.Reader) (Request, error) {
 		}
 	case "seat.pause":
 		body["release"] = inv.values["release"] != nil
+	case "seat.configure":
+		// Only a terminal seat autostarts. Refused here, before any request.
+		if backend := inv.values["backend"]; inv.values["autostart"] != nil && (len(backend) == 0 || backend[0] != "terminal") {
+			return Request{}, usage(inv.command)
+		}
 	case "seat.start":
 		if inv.values["seat"] != nil && (inv.values["project"] != nil || inv.values["role"] != nil) {
 			return Request{}, usage(inv.command)
 		}
 	case "session.join":
-		if inv.values["workspace-ref"] == nil {
+		// A saved session's join omits the workspace unless the caller names one.
+		if inv.values["workspace-ref"] == nil && !savedSession(inv.values["conversation"]) {
 			ref, err := workspaceReference()
 			if err != nil {
 				return Request{}, err
@@ -194,7 +209,9 @@ func (inv invocation) request(stdin io.Reader) (Request, error) {
 		value := values[0]
 		switch o.name {
 		case "conversation":
-			req.Conversation = value
+			if inv.operation != "seat.configure" { // There it is the seat's recorded conversation, not a credential scope.
+				req.Conversation = value
+			}
 		case "root":
 			req.Root = value
 		}
@@ -244,11 +261,16 @@ func (inv invocation) request(stdin io.Reader) (Request, error) {
 		default:
 			if key, ok := strings.CutPrefix(o.member, "evidence."); ok {
 				evidence[key] = value
-			} else if key, ok := strings.CutPrefix(o.member, "relates_to."); ok {
-				if strings.HasPrefix(value, "cm-") { // A commitment id relates to the commitment (F-08).
+			} else if parent, key, nested := strings.Cut(o.member, "."); nested {
+				if parent == "relates_to" && strings.HasPrefix(value, "cm-") { // A commitment id relates to the commitment (F-08).
 					key = "commitment"
 				}
-				body["relates_to"] = map[string]string{key: value}
+				members, ok := body[parent].(map[string]string)
+				if !ok {
+					members = map[string]string{}
+					body[parent] = members
+				}
+				members[key] = value
 			} else {
 				body[o.member] = value
 			}

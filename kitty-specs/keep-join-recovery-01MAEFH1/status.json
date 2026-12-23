@@ -1,0 +1,203 @@
+{
+  "event_count": 82,
+  "last_event_id": "01MAF9NTCR1QSN4WM8EMZMAC86",
+  "materialized_at": "2026-12-22T16:34:42.200583+00:00",
+  "mission_number": "30",
+  "mission_slug": "keep-join-recovery-01MAEFH1",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 5,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "claude:claude-opus-5-6:orchestrator",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 2,
+      "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan:implementer",
+      "lane": "done",
+      "last_event_id": "01MAF9NQ2WKNS9Z2T1XZW18GQG",
+      "last_transition_at": "2026-12-22T16:34:38.812407+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Ready for review: D117 contract text, unfinished_join enum with frozen bundles, attempt rows, freeze pin; lane commit 0abb85e5; contract-test validate and go test ./internal/contracttest/... ./internal/wake/ pass",
+        "Ready for review, round 2: review round 1 addressed in the lane; contract-test validate and go test ./internal/contracttest/... ./internal/wake/ pass",
+        "Ready for review, round 3: four wording points of review round 2 fixed in lane commit 71220ff1; contract-test validate and go test ./internal/contracttest/... ./internal/wake/ pass",
+        "Approved by lead ruling m-g7a8i8an3o4n2ty1171wqxt5zy. Codex gpt-6.2-astra reviewed twice (both REJECT, wording). The four round 2 points are fixed in 71220ff1 and checked by Opus 5.6 against the diff. Codex didn't see those fixes; the post-merge review covers them."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/keep-join-recovery-01MAEFH1/tasks/WP01-contract/review-cycle-3.md",
+        "reference": "review-cycle://keep-join-recovery-01MAEFH1/WP01-contract/review-cycle-3.md",
+        "reviewer": "claude:claude-opus-5-6:orchestrator",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 38396,
+      "shell_pid_created_at": "1797934277.22",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done"
+      }
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "claude:claude-opus-5-6:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 3,
+      "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan:implementer",
+      "lane": "done",
+      "last_event_id": "01MAF9NQX4W4MGWCYWFDH6FV93",
+      "last_transition_at": "2026-12-22T16:34:39.652543+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Ready for review: facts from replies (joinFacts), record removal under a try-once attempt lock, clean-up order for joins that are over incl. session cancel, replaced-entry removal in promote, and the saved-session clean-up (dropFirstJoins). gofmt, go vet (linux and windows), go test ./... pass; cli cap set to measured 8669.",
+        "Review round 1 addressed: seven points, D117 text and pin updated, cli 8666 lines (cap lowered from 8669). All T012 checks pass.",
+        "Review round 2 addressed: two code fixes with red rows first, D117 known limit and wording, pin regenerated. cli 8672 lines, cap 8672. All checks pass.",
+        "Review round 3 addressed: one condition in dropCancelledJoin with red rows first, D117 known limit, pin regenerated. cli 8674 lines, cap 8674. All checks pass.",
+        "Approved by reviewer-renata on Claude Opus 5.6 under the lead's rulings of 2026-12-22 (m-szj4xcezxg05pmlzuxwxwbdzkq, m-l774oopjfhkqui3qqrl35vinz3). f95580fb: 860 random sequences with a real seat launch and 420 with ordinary joins lost nothing. Codex saw the package up to ee742f4a, not the last two fixes; they go first in the post-merge review."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/keep-join-recovery-01MAEFH1/tasks/WP02-keep-and-remove/review-cycle-4.md",
+        "reference": "review-cycle://keep-join-recovery-01MAEFH1/WP02-keep-and-remove/review-cycle-4.md",
+        "reviewer": "claude:claude-opus-5-6:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3666058,
+      "shell_pid_created_at": "1797943277.26",
+      "subtasks": {
+        "T006": "done",
+        "T007": "done",
+        "T008": "done",
+        "T009": "done",
+        "T010": "done",
+        "T011": "done",
+        "T012": "done"
+      }
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "claude:claude-opus-5-6:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 2,
+      "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan:implementer",
+      "lane": "done",
+      "last_event_id": "01MAF9NRQP96RC653B1MW7RX7C",
+      "last_transition_at": "2026-12-22T16:34:40.502511+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Ready for review: the risky discard is refused under the attempt lock (D117), a refused session cancel names enroll advance, the help and the operator page are written; cli cap 8735 (+61); edits outside owned_files: attempts.go (1 line), secrets.go (shared lookup, -10), gates_test.go (cap)",
+        "Ready for review, round 2: all six points of review-cycle-1 are done; the discard decides on one read of the store (red test f8bf0f7e, fix cbe44f50); help, operator page, D117 and surfaces.md reworded, pin regenerated; cli cap 8744 (+9)",
+        "Codex's round 2 review is finished (REJECT, one rare case). The lead ruled on it (m-d4ir6lcisl10ohk3g2i2cod8b5): approve. Releasing Codex's claim so that the reviewer who approved can record it. No code change.",
+        "reviewer-renata on Claude Opus 5.6: APPROVE at 5a39c4cd. Codex gpt-6.2-astra: REJECT for one rare case, whose cause is outside this package. Approved by the lead's ruling of 2026-12-22 (m-d4ir6lcisl10ohk3g2i2cod8b5); the cause is filed as its own issue."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/keep-join-recovery-01MAEFH1/tasks/WP03-discard-and-cancel/review-cycle-2.md",
+        "reference": "review-cycle://keep-join-recovery-01MAEFH1/WP03-discard-and-cancel/review-cycle-2.md",
+        "reviewer": "claude:claude-opus-5-6:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 421662,
+      "shell_pid_created_at": "1797946363.1",
+      "subtasks": {
+        "T013": "done",
+        "T014": "done",
+        "T015": "done",
+        "T016": "done",
+        "T017": "done"
+      }
+    },
+    "WP04": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 2,
+      "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan:implementer",
+      "lane": "done",
+      "last_event_id": "01MAF9NSJD81M0TY3WVXTV82NE",
+      "last_transition_at": "2026-12-22T16:34:41.357599+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Ready for review: recovery from every record of one join, the current join is followed, clean-up when the session is live (T018-T022). Builders: Claude Fable 5.2, then Claude Opus 5.6",
+        "Ready for review: review round 1, seven points. Pinned requests for every read or continuation of a join, source order for the check, busy on a newer join between replays, two tests that fail when their rule is broken, D117 and pin, cli cap 8849.",
+        "Ready for review: review round 2. One read without the workspace choice after the clone was approved; D117 wording, one known limit, pin; cli cap 8857.",
+        "Codex gpt-6.2-astra high: APPROVE at 2b41c3d8 after the lead's ruling m-iijfhxfbuj5m40or9gj5n8ovjd; Sonnet 5.6 checked round 2. Three wording notes go into the pass after consolidate."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/keep-join-recovery-01MAEFH1/tasks/WP04-enrolment/review-cycle-3.md",
+        "reference": "review-cycle://keep-join-recovery-01MAEFH1/WP04-enrolment/review-cycle-3.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2175791,
+      "shell_pid_created_at": "1797953560.62",
+      "subtasks": {
+        "T018": "done",
+        "T019": "done",
+        "T020": "done",
+        "T021": "done",
+        "T022": "done"
+      }
+    },
+    "WP05": {
+      "actor": "merge",
+      "agent": "claude:claude-opus-5-6:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan:implementer",
+      "lane": "done",
+      "last_event_id": "01MAF9NTCR1QSN4WM8EMZMAC86",
+      "last_transition_at": "2026-12-22T16:34:42.200583+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Ready for review: random test (200 seeds in CI, 1,000 run: 0 losses here, 98 on main), stop table, attach's kept record; all gates and 20 repeats pass",
+        "Ready for review: the five review fixes, 1,000 sequences with 0 losses, 20 repeats and all gates pass",
+        "Opus 5.6 checked Fable's fixes at 674ad255 by lead ruling m-yix6laz6hgqmk1n2it4cu1h7x1: four deliberate faults in a copy, each caught; the unchanged code passes. Codex gpt-6.2-astra high reviewed c2b22158 before."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/keep-join-recovery-01MAEFH1/tasks/WP05-proof/review-cycle-2.md",
+        "reference": "review-cycle://keep-join-recovery-01MAEFH1/WP05-proof/review-cycle-2.md",
+        "reviewer": "claude:claude-opus-5-6:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3055584,
+      "shell_pid_created_at": "1797957087.56",
+      "subtasks": {
+        "T023": "done",
+        "T024": "done",
+        "T025": "done",
+        "T026": "done"
+      }
+    }
+  }
+}

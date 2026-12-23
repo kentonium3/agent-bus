@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -38,22 +39,52 @@ func joinPolicy(json.RawMessage, op.Principal) op.Policy {
 	return op.Policy{Header: op.HeaderRequired, Key: op.KeyFromHeader, Renew: op.RenewNever}
 }
 
-func (s *Service) boundJoinBody(c *op.Call) (joinBody, error) {
+// boundJoinBody decodes a join. A session bearer is the continuity proof for
+// its own session only: the join must name that session's conversation, and
+// the resume decision, taken again here at redemption, must let the session
+// come back. The session is returned as it stands at now. An omitted project
+// and role are taken from it; a launch join keeps its own scope rule.
+func (s *Service) boundJoinBody(c *op.Call) (joinBody, sessionRecord, error) {
 	var body joinBody
-	if err := json.Unmarshal(c.Body, &body); err != nil {
-		return body, err
+	var none sessionRecord
+	if err := json.Unmarshal(c.Body, &body); err != nil || c.Principal.Kind != op.Session {
+		return body, none, err
 	}
-	if c.Principal.Kind == op.Session {
-		r, ok, err := s.loadSession(c.Tx, c.Principal.SessionID)
-		if err != nil {
-			return body, err
+	r, ok, err := s.loadSession(c.Tx, c.Principal.SessionID)
+	if err != nil {
+		return body, none, err
+	}
+	if !ok || r.Agent != c.Principal.AgentID || r.ConversationRef != body.ConversationRef {
+		return body, none, contract.Refuse(contract.CodeStateConflict)
+	}
+	if c.Tx.Writable() {
+		_, err = s.advance(c.Tx, &r, c.Now)
+	} else {
+		_, err = s.effective(c.Tx, &r, c.Now)
+	}
+	if err != nil {
+		return body, none, err
+	}
+	if r.live() {
+		return body, none, contract.Refuse(contract.CodeStateConflict)
+	}
+	if refusal, err := s.resumeDecision(c.Tx, r, c.Now); err != nil {
+		return body, none, err
+	} else if refusal != nil {
+		return body, none, refusal
+	}
+	if body.LaunchID == "" {
+		if body.Project == "" {
+			body.Project = r.Project
 		}
-		if !ok || r.State != "gone" || r.Agent != c.Principal.AgentID ||
-			r.ConversationRef != body.ConversationRef || body.LaunchID == "" && (r.Project != body.Project || r.Role != body.Role) {
-			return body, contract.Refuse(contract.CodeStateConflict)
+		if body.Role == "" {
+			body.Role = r.Role
+		}
+		if r.Project != body.Project || r.Role != body.Role {
+			return body, none, contract.Refuse(contract.CodeStateConflict)
 		}
 	}
-	return body, nil
+	return body, r, nil
 }
 
 func (s *Service) joinRetryScope(c *op.Call) ([]any, error) {
@@ -63,7 +94,7 @@ func (s *Service) joinRetryScope(c *op.Call) ([]any, error) {
 		}
 		return []any{"session", c.Principal.SessionID}, nil
 	}
-	body, err := s.boundJoinBody(c)
+	body, _, err := s.boundJoinBody(c)
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +162,7 @@ func (s *Service) join(c *op.Call) (contract.Result, error) {
 	if IsLaunchChannelConfirmation(c.Body) {
 		return s.confirmLaunchChannel(c)
 	}
-	body, err := s.boundJoinBody(c)
+	body, session, err := s.boundJoinBody(c)
 	if err != nil {
 		return contract.Result{}, err
 	}
@@ -172,13 +203,13 @@ func (s *Service) join(c *op.Call) (contract.Result, error) {
 					newest.Session == nil && newest.BearerSHA256 == body.BearerSHA256 &&
 					(newest.State == intentAck || newest.State == intentApproval) {
 					if body.WorkspaceRef != "" && newest.Workspace != nil && newest.Workspace.Reference != body.WorkspaceRef {
-						return contract.Result{}, choiceConflict(newest)
+						return contract.Result{}, s.staleAnswer(c.Tx, contract.CodeStateConflict, newest)
 					}
 					return s.pendingJoinResult(c, newest)
 				}
 			}
 		}
-		if err := checkMenuAnswer(intents, body); err != nil {
+		if err := s.checkMenuAnswer(c.Tx, intents, body); err != nil {
 			return contract.Result{}, err
 		}
 		answer = newestIntent(intents)
@@ -190,15 +221,20 @@ func (s *Service) join(c *op.Call) (contract.Result, error) {
 		}
 	}
 	scope := core.IntentScope{Project: body.Project, Role: body.Role}
-	gone, err := s.joinSession(c.Tx, agent, body.ConversationRef, scope)
-	if err != nil {
-		return contract.Result{}, err
+	// Conversation ownership spans every project and role (D109). Only a
+	// fresh join names its destination scope; a continuity join never does.
+	fresh := &scope
+	if session.ID != "" {
+		fresh = nil
 	}
-	if gone.ID != "" {
-		if c.Principal.Kind != op.Session || c.Principal.SessionID != gone.ID {
-			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
-		}
-		return s.rejoin(c, body, &gone, intents)
+	if held, err := s.conversationHeld(c.Tx, agent, body.ConversationRef, session.ID, fresh, c.Now); err != nil {
+		return contract.Result{}, err
+	} else if held != nil {
+		return contract.Result{}, held
+	}
+	if session.ID != "" {
+		// Continuity: the candidate is the authenticated session itself.
+		return s.rejoin(c, body, &session, intents)
 	}
 	if answer.State == intentOffered {
 		return s.answerOffer(c, answer, body)
@@ -221,7 +257,7 @@ func (s *Service) join(c *op.Call) (contract.Result, error) {
 					return s.chooseWorkspace(c, r, body.WorkspaceRef)
 				}
 				if r.Workspace != nil && r.Workspace.Reference != body.WorkspaceRef {
-					return contract.Result{}, choiceConflict(r)
+					return contract.Result{}, s.staleAnswer(c.Tx, contract.CodeStateConflict, r)
 				}
 				if r.State == intentAvailable && r.Scope == nil && r.Workspace == nil {
 					r.Workspace = &intentWorkspaceRecord{Reference: body.WorkspaceRef}
@@ -241,59 +277,36 @@ func cancelledJoin(r intentRecord) *contract.Refusal {
 		WithCommand("agent-bus session join --conversation " + r.ConversationRef)
 }
 
-func checkMenuAnswer(intents []intentRecord, body joinBody) error {
+func (s *Service) checkMenuAnswer(tx *storage.Tx, intents []intentRecord, body joinBody) error {
 	id := body.FromIntent
 	for _, r := range intents {
 		if r.ID == id {
 			newest := newestIntent(intents)
 			if newest.ID != id {
 				if body.Choice != "" {
-					return choiceConflict(newest)
+					return s.staleAnswer(tx, contract.CodeStateConflict, newest)
 				}
-				return choiceRequired(newest, staleChoices(newest))
+				return s.staleAnswer(tx, contract.CodeChoiceRequired, newest)
 			}
 			switch {
 			case newest.State == intentAvailable && body.Choice == "":
 				return nil
 			case newest.State == intentOffered && (body.Choice == "accept_offer" || body.Choice == "decline_offer"),
 				newest.State == intentWorkspace && body.Choice == "use_approved_clone":
-				if body.Project == "" || *newest.Scope == (core.IntentScope{Project: body.Project, Role: body.Role}) {
+				// An offer answer must name the offered project and role
+				// (K-16); one that names none could accept any later offer.
+				if body.Project == "" && newest.State == intentWorkspace || *newest.Scope == (core.IntentScope{Project: body.Project, Role: body.Role}) {
 					return nil
 				}
-				return choiceConflict(newest)
+				return s.staleAnswer(tx, contract.CodeStateConflict, newest)
 			}
-			return choiceRequired(newest, staleChoices(newest))
+			return s.staleAnswer(tx, contract.CodeChoiceRequired, newest)
 		}
 	}
 	if body.Choice != "" {
-		return choiceConflict(newestIntent(intents))
+		return s.staleAnswer(tx, contract.CodeStateConflict, newestIntent(intents))
 	}
 	return contract.Refuse(contract.CodeNotFound)
-}
-
-func (s *Service) joinSession(tx *storage.Tx, agent, conversation string, scope core.IntentScope) (sessionRecord, error) {
-	var gone sessionRecord
-	err := s.owned.In(tx).Scan("session_by_conversation", []any{agent, conversation}, func(_ []any, raw []byte) error {
-		var index sessionByConversationRecord
-		if err := json.Unmarshal(raw, &index); err != nil {
-			return err
-		}
-		r, ok, err := s.loadSession(tx, index.Target)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			return fmt.Errorf("conversation index target %q missing", index.Target)
-		}
-		if r.live() {
-			return contract.Refuse(contract.CodeStateConflict).WithCommand(fmt.Sprintf(leaveCommand, conversation))
-		}
-		if r.State == "gone" && r.Project == scope.Project && r.Role == scope.Role {
-			gone = r
-		}
-		return nil
-	})
-	return gone, err
 }
 
 func (s *Service) newJoin(c *op.Call, body joinBody, intents []intentRecord) (contract.Result, error) {
@@ -309,6 +322,7 @@ func (s *Service) newJoin(c *op.Call, body joinBody, intents []intentRecord) (co
 		}
 	}
 	var policy core.PolicyView
+	var full []fullRole
 	if open {
 		r.Scope = &core.IntentScope{Project: body.Project, Role: body.Role}
 		policy, err = s.intentPolicy(c.Tx, r)
@@ -316,7 +330,9 @@ func (s *Service) newJoin(c *op.Call, body joinBody, intents []intentRecord) (co
 			return contract.Result{}, err
 		}
 		if r.LaunchID != nil {
-			err = s.afterWorkspace(c.Tx, &r, policy)
+			if err = s.seatGrant(c, &r, policy); err == nil {
+				err = s.afterWorkspace(c.Tx, &r, policy)
+			}
 		} else {
 			reference := body.WorkspaceRef
 			menu := newestIntent(intents)
@@ -334,7 +350,7 @@ func (s *Service) newJoin(c *op.Call, body joinBody, intents []intentRecord) (co
 		if body.WorkspaceRef != "" {
 			r.Workspace = &intentWorkspaceRecord{Reference: body.WorkspaceRef}
 		}
-		r.Choices, err = s.menuChoices(c.Tx, r)
+		r.Choices, full, err = s.joinMenu(c.Tx, r)
 		if err != nil {
 			return contract.Result{}, err
 		}
@@ -344,6 +360,9 @@ func (s *Service) newJoin(c *op.Call, body joinBody, intents []intentRecord) (co
 	}
 	if err := s.createIntent(c, &r, policy); err != nil {
 		return contract.Result{}, err
+	}
+	if !open {
+		return menuResult(c, r, full), nil
 	}
 	return joinResult(c, r, presentedPolicy(r, policy), nil), nil
 }
@@ -361,7 +380,19 @@ func (s *Service) joinRoleOpen(tx *storage.Tx, body joinBody) (bool, error) {
 }
 
 func (s *Service) pendingJoinResult(c *op.Call, r intentRecord) (contract.Result, error) {
+	if r.State == intentAvailable {
+		// Computed for this reply only; the read saves nothing.
+		choices, full, err := s.joinMenu(c.Tx, r)
+		if err != nil {
+			return contract.Result{}, err
+		}
+		r.Choices = choices
+		return menuResult(c, r, full), nil
+	}
 	if r.State != intentApproval && r.State != intentAck {
+		if r.State == intentOffered {
+			r.Choices = offerChoices(r)
+		}
 		return joinResult(c, r, nil, nil), nil
 	}
 	policy, err := s.intentPolicy(c.Tx, r)
@@ -406,14 +437,18 @@ func presentedPolicy(r intentRecord, policy core.PolicyView) any {
 	if role.Grants == nil {
 		role.Grants = []string{}
 	}
-	return map[string]any{"digest": r.PresentedDigest, "policy": map[string]any{
-		"schema_version": 1, "project": r.Scope.Project, "role": role, "expiry": policy.Expiry,
-	}}
+	presented := map[string]any{"schema_version": 1, "project": r.Scope.Project, "role": role, "expiry": policy.Expiry}
+	// Repo pointers ride beside the role, outside the presented digest (AD-11).
+	if len(policy.Repos) != 0 {
+		presented["repos"] = policy.Repos
+	}
+	return map[string]any{"digest": r.PresentedDigest, "policy": presented}
 }
 
 type joinData struct {
 	Intent             core.IntentView   `json:"intent"`
 	Choices            []intentChoice    `json:"choices"`
+	FullRoles          []fullRole        `json:"full_roles,omitzero"`
 	Policy             any               `json:"policy"`
 	Session            *core.SessionView `json:"session"`
 	ReadinessChallenge string            `json:"readiness_challenge,omitempty"`
@@ -422,6 +457,12 @@ type joinData struct {
 
 func joinResult(c *op.Call, r intentRecord, policy any, session *core.SessionView) contract.Result {
 	data := joinData{Intent: r.view(), Choices: r.Choices, Policy: policy, Session: session}
+	return contract.Result{Code: contract.CodeOK, Data: data, Warnings: joinWarnings(c.Body, data)}
+}
+
+// menuResult answers with a menu that was computed in this transaction.
+func menuResult(c *op.Call, r intentRecord, full []fullRole) contract.Result {
+	data := joinData{Intent: r.view(), Choices: r.Choices, FullRoles: full}
 	return contract.Result{Code: contract.CodeOK, Data: data, Warnings: joinWarnings(c.Body, data)}
 }
 
@@ -437,9 +478,10 @@ func (s *Service) joinedResult(c *op.Call, r intentRecord, view core.SessionView
 	return result, err
 }
 
-func joinWarnings(raw json.RawMessage, saved any) []contract.Code {
+func joinWarnings(raw json.RawMessage, saved any) []contract.Warning {
 	var body joinBody
-	if json.Unmarshal(raw, &body) != nil || body.Project == "" || body.Role == "" {
+	// An offer answer names the offer's scope, not a scope the caller asked for.
+	if json.Unmarshal(raw, &body) != nil || body.Project == "" || body.Role == "" || body.Choice == "accept_offer" || body.Choice == "decline_offer" {
 		return nil
 	}
 	data, ok := saved.(joinData)
@@ -450,7 +492,7 @@ func joinWarnings(raw json.RawMessage, saved any) []contract.Code {
 		}
 	}
 	if data.Intent.ID != "" && data.Intent.Scope == nil {
-		return []contract.Code{contract.WarnScopeNotFound}
+		return []contract.Warning{{Code: contract.WarnScopeNotFound}}
 	}
 	return nil
 }
@@ -464,9 +506,15 @@ func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, inte
 			return contract.Result{}, err
 		}
 	}
-	retirement, err := retirementDeadline(session)
-	if err != nil {
-		return contract.Result{}, err
+	// A continuity join takes an away session before its hold ends, a gone one,
+	// or one the rule retired that may still resume (resumeDecision).
+	away, gone := session.State == "away", session.State == "gone"
+	var retirement time.Time
+	if gone {
+		var err error
+		if retirement, err = retirementDeadline(session); err != nil {
+			return contract.Result{}, err
+		}
 	}
 	r, err := s.newIntent(c, body)
 	if err != nil {
@@ -523,6 +571,13 @@ func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, inte
 		if !open {
 			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 		}
+		// The predecessor's grant is consumed. An eligible resume launch on an
+		// approved seat gets its own, as a new launch does.
+		if r.Session == nil {
+			if err := s.seatGrant(c, &r, policy); err != nil {
+				return contract.Result{}, err
+			}
+		}
 	}
 	var approvalID string
 	var needsApproval bool
@@ -566,17 +621,37 @@ func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, inte
 	if _, err := s.deps.Credentials.ReplaceSession(c.Tx, c.Principal.CredentialID, body.BearerSHA256); err != nil {
 		return contract.Result{}, err
 	}
-	session.State, session.Presence = "idle", "idle"
+	// Every continuity join rotates the credential and bumps the incarnation,
+	// from away too (A-4).
 	session.Incarnation++
-	session.RetireDeadline = nil
-	if err := s.replaceDeadline(c.Tx, core.RuleRetirement, session.ID, &retirement, nil); err != nil {
-		return contract.Result{}, err
-	}
-	if err := s.startSessionLease(c, session); err != nil {
-		return contract.Result{}, err
-	}
-	if err := s.noteAssignee(c.Tx, session.ID, c.Now, true); err != nil {
-		return contract.Result{}, err
+	if away {
+		// The in-place return's effects, then nothing the gone path repeats.
+		if err := s.comeBack(c.Tx, session, c.Now); err != nil {
+			return contract.Result{}, err
+		}
+	} else {
+		session.State, session.Presence = "idle", "idle"
+		session.RetireDeadline, session.Retirement = nil, nil
+		if gone {
+			if err := s.replaceDeadline(c.Tx, core.RuleRetirement, session.ID, &retirement, nil); err != nil {
+				return contract.Result{}, err
+			}
+		}
+		if err := s.startSessionLease(c, session); err != nil {
+			return contract.Result{}, err
+		}
+		if !gone {
+			// Rule retirement does not release the conversation, but a later
+			// session in the same scope may have replaced this one's index
+			// entry. Putting it again points the entry at the scope's
+			// current session; the holder rule reads the sessions, not it.
+			if err := s.putSessionByConversation(c.Tx, session.Agent, session.ConversationRef, session.ID); err != nil {
+				return contract.Result{}, err
+			}
+		}
+		if err := s.noteAssignee(c.Tx, session.ID, c.Now, true); err != nil {
+			return contract.Result{}, err
+		}
 	}
 	if approvalID != "" {
 		if err := s.deps.Policies.ConsumeApproval(c.Tx, approvalID); err != nil {
@@ -599,7 +674,12 @@ func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, inte
 			return contract.Result{}, err
 		}
 	}
-	view, err := s.arrived(c, session)
+	var view core.SessionView
+	if away {
+		view, err = s.sessionView(c.Tx, session) // comeBack ran the arrival
+	} else {
+		view, err = s.arrived(c, session)
+	}
 	if err != nil {
 		return contract.Result{}, err
 	}
@@ -696,4 +776,21 @@ func (s *Service) presentContinuity(c *op.Call, r intentRecord, sessionID string
 
 func sameString(a, b *string) bool {
 	return a == nil && b == nil || a != nil && b != nil && *a == *b
+}
+
+// seatGrant asks governance for the seat's grant on a new launch-bound join to
+// a role that needs approval. Without a grant the join waits as before.
+func (s *Service) seatGrant(c *op.Call, r *intentRecord, policy core.PolicyView) error {
+	if !policy.Role.NeedsApproval || s.deps.SeatGrants == nil {
+		return nil
+	}
+	seat, launch, err := s.unboundLaunch(c.Tx, *r.LaunchID, r.ConversationRef)
+	if err != nil {
+		return err
+	}
+	id, err := s.deps.SeatGrants.IssueSeatGrant(c.Tx, r.ID, seat.ID, launch.ID, r.ConversationRef, *r.Scope, c.Now)
+	if id != "" {
+		r.Approval = &id
+	}
+	return err
 }
