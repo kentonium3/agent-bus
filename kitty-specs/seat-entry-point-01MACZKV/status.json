@@ -1,7 +1,7 @@
 {
-  "event_count": 173,
-  "last_event_id": "01MAGDCC2KH1TMNVH2MPNB1RET",
-  "materialized_at": "2026-12-23T02:58:41.363189+00:00",
+  "event_count": 174,
+  "last_event_id": "01MAGDCCRBC465JQNDZWW0X2PY",
+  "materialized_at": "2026-12-23T02:58:42.059567+00:00",
   "mission_number": "",
   "mission_slug": "seat-entry-point-01MACZKV",
   "mission_type": "software-dev",
@@ -327,14 +327,14 @@
       "reason_source": "operator"
     },
     "WP11": {
-      "actor": "user",
+      "actor": "Kent Gale",
       "agent": "claude",
-      "cancellation_reason": "Deferred to a later slice: scope reset (Kent, 2026-12-22) cutting mission C to vertical slice 1, lead ruling m-yoiwkxeln7liathg6ne8opn3ji / m-hyvm4zi38ahwpsn4q97898n8az. Task text kept for reuse by a later mission; nothing deleted.",
-      "force_count": 0,
+      "cancellation_reason": "operator attests canceled content absent or superseded: WP08-WP11 never implemented: no lane branch, lane-tip ref or reflog entry ever existed for lanes h-k; status history planned->canceled with no in_progress; lane-l holds only their plan docs and status annotations, and every lane-l change to their owned files is attributed to main, mission B, or approved WP03/WP05 (git for-each-ref, git reflog, status.events.jsonl, git merge-base --is-ancestor; evidence sk-lanes-stale/consolidate/attest-verification.txt). Scope reset 2026-12-22, lead rulings m-yoiwkxeln7liathg6ne8opn3ji, m-hyvm4zi38ahwpsn4q97898n8az. Authorized by program lead under Kent's delegated authority, m-p8bjrmv0ohg9nexgk46t4mn8e6. Lane branches h-k recreated locally at the true merge-base f2cc3b7b (adds no commits) per the registered open-kitty/spec-kitty#8274 workaround (kg-automation#1226 registry row), authorized m-dzuae0t0lp0dh4a2llf9t8nx53.",
+      "force_count": 1,
       "implementer_of_record": "claude",
       "lane": "canceled",
-      "last_event_id": "01MAFQ0VT6M7P66AJ38FKZT74B",
-      "last_transition_at": "2026-12-22T20:27:55.590703+00:00",
+      "last_event_id": "01MAGDCCRBC465JQNDZWW0X2PY",
+      "last_transition_at": "2026-12-23T02:58:42.059567+00:00",
       "notes": [
         "Deferred to a later slice: scope reset (Kent, 2026-12-22) cutting mission C to vertical slice 1, lead ruling m-yoiwkxeln7liathg6ne8opn3ji / m-hyvm4zi38ahwpsn4q97898n8az. Task text kept for reuse by a later mission; nothing deleted."
       ],
