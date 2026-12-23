@@ -89,10 +89,12 @@
       "description": "Verify FR-009 is satisfied",
       "proof_type": "automated_test",
       "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "pass_fail": "deferred",
+      "verified_by": "claude",
+      "verified_at": "2026-12-23T05:38:41.946537+00:00",
+      "notes": "TODO: replace with a real acceptance criterion",
+      "deferral_reason": "Dropped under C-006 (if cheap): cross-project roster step needs two projects with the same seat name and seated-lead step needs a new setup; mutants m5/m6 survive every existing setup (WP03 hand-in)",
+      "deferral_follow_up": "agent-bus#301"
     },
     {
       "criterion_id": "FR-010",
