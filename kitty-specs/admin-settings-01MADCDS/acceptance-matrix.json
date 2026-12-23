@@ -146,13 +146,13 @@
     },
     {
       "criterion_id": "FR-016",
-      "description": "Verify FR-016 is satisfied",
+      "description": "Role-owned commitments stay unambiguous",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "TestRoleOwnedCommitmentNeedsOneOwner; TestRoleOwningCommitmentsAdmitsOne; vector commitment-create. Printed --owner-seat command lacks --statement (see SC-005).",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-sonnet-5-6:reviewer-renata",
+      "verified_at": "2026-12-23T14:07:24.827430+00:00",
+      "notes": "Checked at f64b2c72 on Linux, 2026-12-23. Windows and macOS: GitHub CI."
     },
     {
       "criterion_id": "FR-017",
