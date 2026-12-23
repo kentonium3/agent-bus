@@ -12,11 +12,12 @@ import (
 
 func TestSlice1Exclusions(t *testing.T) {
 	wantExclusions := []string{
-		"cl-launch-unsafe/windows",    // The POSIX group-readable fixture is platform-pending.
-		"cl-run/windows",              // Timed CLI signal delivery is unavailable on Windows.
-		"cli-interrupted/windows",     // Timed CLI signal delivery is unavailable on Windows.
-		"cli-kill-after-send/darwin",  // Relay requires Linux socket ownership.
-		"cli-kill-after-send/windows", // Relay requires Linux socket ownership.
+		"cl-launch-seat-workspace/windows", // The reused terminal-seat fixture is Linux and macOS only (kentonium3/agent-bus#335).
+		"cl-launch-unsafe/windows",         // The POSIX group-readable fixture is platform-pending.
+		"cl-run/windows",                   // Timed CLI signal delivery is unavailable on Windows.
+		"cli-interrupted/windows",          // Timed CLI signal delivery is unavailable on Windows.
+		"cli-kill-after-send/darwin",       // Relay requires Linux socket ownership.
+		"cli-kill-after-send/windows",      // Relay requires Linux socket ownership.
 	}
 
 	root, err := load.FindModuleRoot(".")

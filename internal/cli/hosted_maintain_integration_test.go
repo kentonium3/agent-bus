@@ -123,7 +123,7 @@ func TestHostedMaintain(t *testing.T) {
 			switch tc.name {
 			case "stopped_status":
 				f.post("session/stop", "inconclusive-stop", f.operator, map[string]any{
-					"seat": seat, "launch_id": launch, "hold_epoch": 0, "dispatch": "unknown", "process": "unknown",
+					"seat": seat, "launch_id": launch, "bound_session": bound, "hold_epoch": 0, "dispatch": "unknown", "process": "unknown",
 				}, contract.CodeOK)
 				f.call(bin, nil, contract.CodeCouldNotCheck, "seat", "status", "--seat", seat)
 				status("uncertain", bound)

@@ -40,7 +40,10 @@ var seatEntryDrivers = map[string]struct{ pkg, test string }{
 }
 
 func init() {
-	register(registration{"seated_workspace", setupSeatedWorkspace, managedOnly})
+	// The reused "seated" chain configures a terminal seat, which the contract
+	// limits to Linux and macOS, so Windows declares the action pending
+	// (kentonium3/agent-bus#335).
+	register(registration{"seated_workspace", setupSeatedWorkspace, launchHarnessSupport})
 	register(registration{"seat_entry_check", runSeatEntryCheck, managedOnly})
 }
 

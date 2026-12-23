@@ -3,9 +3,11 @@ package run
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"slices"
 	"testing"
 
+	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 )
 
@@ -67,6 +69,41 @@ func TestWindowsLooseKeyFixtureScope(t *testing.T) {
 		reason, pending := Preflight(nil, &model.Vector{ID: tc.id, Steps: steps}, Managed, "windows")
 		if reason != tc.want || !pending {
 			t.Errorf("%s: preflight = %q, %t, want %q", tc.id, reason, pending, tc.want)
+		}
+	}
+}
+
+// Risk: the reused terminal-seat fixture runs on Windows, where a terminal
+// seat cannot be configured, and the vector fails in setup instead of being
+// counted as a declared OS exclusion (kentonium3/agent-bus#335).
+func TestSeatedWorkspaceWindowsExclusion(t *testing.T) {
+	pkg, findings := load.Load(filepath.Join("..", "..", "..", "docs", "design", "slice-1-contracts"))
+	if len(findings) != 0 {
+		t.Fatalf("load frozen package: %+v", findings)
+	}
+	var vector *model.Vector
+	for _, suite := range pkg.Suites {
+		for i := range suite.Vectors {
+			if suite.Vectors[i].ID == "cl-launch-seat-workspace" {
+				vector = &suite.Vectors[i]
+			}
+		}
+	}
+	if vector == nil {
+		t.Fatal("missing cl-launch-seat-workspace")
+	}
+	for _, tc := range []struct {
+		goos string
+		mode Mode
+		want []string
+	}{
+		{"windows", Managed, []string{"os:windows"}},
+		{"linux", Managed, nil},
+		{"darwin", Managed, nil},
+		{"linux", External, []string{"managed-only"}},
+	} {
+		if got := slices.Collect(PendingReasons(nil, vector, tc.mode, tc.goos)); !slices.Equal(got, tc.want) {
+			t.Errorf("%s mode %d: pending reasons %v, want %v", tc.goos, tc.mode, got, tc.want)
 		}
 	}
 }

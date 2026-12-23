@@ -13,6 +13,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/launcher"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 // detachedChild stands in for the tmux child and records what it was given.
@@ -650,7 +651,15 @@ func TestSameKeyRetryKeepsReplacement(t *testing.T) {
 			bus.refuseStart = retired
 			detachedChild(t)
 			key := filepath.Join(t.TempDir(), "key")
-			if err := os.WriteFile(key, []byte("example-same-key-retry"), 0600); err != nil {
+			// The key is read as an owner-only file, which a mode alone does not make on Windows.
+			file, err := platform.CreateOwnerOnly(key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := file.WriteString("example-same-key-retry"); err != nil {
+				t.Fatal(err)
+			}
+			if err := file.Close(); err != nil {
 				t.Fatal(err)
 			}
 			args := []string{"start", "--seat", "desk", "--json", "--retry-key-file", key}

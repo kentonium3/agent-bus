@@ -662,7 +662,10 @@ func TestSeatWorkspaceNativeWindowsPath(t *testing.T) {
 			t.Errorf("%q on Windows: %q, %t; want it unchanged", native, got, ok)
 		}
 	}
-	if got, ok := seatWorkspacePath("/work/desk", false); got != "/work/desk" || !ok {
-		t.Errorf("POSIX path: %q, %t", got, ok)
+	// The product passes windows=false only off Windows, where a contract path decodes.
+	if runtime.GOOS != "windows" {
+		if got, ok := seatWorkspacePath("/work/desk", false); got != "/work/desk" || !ok {
+			t.Errorf("POSIX path: %q, %t", got, ok)
+		}
 	}
 }
