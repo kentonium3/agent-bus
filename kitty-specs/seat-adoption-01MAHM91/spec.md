@@ -133,6 +133,8 @@ The operator adopts a session that is live (idle or working). The seat is record
 | FR-009 | Re-read the seat on resume (#338 comment) | As the operator, I want every resumed `seat add`, new or adoption, to re-read the seat before its final configure and refuse `state_conflict` when the seat's conversation is set and differs from the checkpoint's, so that a second operator profile's completed seat is never overwritten. | Medium | Open | [build] | no — the interleaved second-profile case must be refused |
 | FR-010 | Documentation | As the operator, I want `seat add` help, the guide and the contract surfaces to describe adoption as a terminal seat with the credential handover, and to correct `surfaces.md`, which says adoption uses attended. | Medium | Open | [build] | no — the help test must find the adoption usage and the corrected text |
 
+**FR-006 amendment, 2026-12-23** (lead ruling m-1sey3ugtvul93g8jz8fxf5ydg3): a hand-started session's credential step always needs the operator's `--provider-exited` declaration, whatever its bus state, gone and retired included. The bus can't see a hand provider. A `gone` reached by the 72-hour timer can belong to a provider that is only asleep, and cutting it off is in the review bar's destructive class. Without the flag, an adoption of any non-live session records the seat with the adoption pending and names `--provider-exited`. A live session is still recorded and left running, and the flag refuses `session_live` for it. This supersedes FR-006's "gone or retired" wording and User Story 1 scenario 1, where the operator now adopts with `--provider-exited`.
+
 ### Non-Functional Requirements
 
 | ID | Title | Requirement | Category | Priority | Status |
