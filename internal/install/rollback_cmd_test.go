@@ -561,14 +561,18 @@ func TestRequestedRollbackRefusesWrittenStoreBeforeStop(t *testing.T) {
 	if proposal.Controller == nil {
 		t.Fatal("approval did not bind the running controller")
 	}
-	files := map[string]string{"root": f.bus, "install-root": f.root}
-	before, journals := rollbackLiveFiles(t, files), directoryBytes(t, filepath.Join(f.root, journalDir))
+	// The store is held, and Windows cannot read a held lock file, so the
+	// store and the pointer record are compared, not every file of the root.
+	storePath, recordPath := filepath.Join(f.bus, maintenanceDB), filepath.Join(f.root, pointerRecordFile)
+	storeBefore, recordBefore := snapshot(t, storePath), snapshot(t, recordPath)
+	journals := directoryBytes(t, filepath.Join(f.root, journalDir))
 	for range 2 {
 		_, err = rollbackRelease(t.Context(), approval, nil)
 		requireRefusal(t, err, contract.CodeRollbackUnverified, map[string]string{"reason": "store_written"})
-		if len(m.mutations) != 0 || !reflect.DeepEqual(before, rollbackLiveFiles(t, files)) ||
-			!reflect.DeepEqual(journals, directoryBytes(t, filepath.Join(f.root, journalDir))) {
-			t.Fatalf("refusal stopped the controller, changed files or left a journal: %v", m.mutations)
+		requireUnchanged(t, storePath, storeBefore)
+		requireUnchanged(t, recordPath, recordBefore)
+		if len(m.mutations) != 0 || !reflect.DeepEqual(journals, directoryBytes(t, filepath.Join(f.root, journalDir))) {
+			t.Fatalf("refusal stopped the controller or left a journal: %v", m.mutations)
 		}
 	}
 	assertApplyPointer(t, f.root, plan.Release.ID)

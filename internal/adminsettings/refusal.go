@@ -52,9 +52,13 @@ func Require(root, hat, requested string) (*Settings, error) {
 var ownedByCaller = platform.OwnedByCaller
 
 // Absolute is the path a printed command names, so the command works from
-// any folder. No symlink is resolved, and the path stays as typed when the
-// working folder is unknown.
+// any folder. A path that already does, absolute or starting with a
+// separator, stays exactly as typed. No symlink is resolved, and a relative
+// path stays as typed too when the working folder is unknown.
 func Absolute(path string) string {
+	if path == "" || filepath.IsAbs(path) || os.IsPathSeparator(path[0]) {
+		return path
+	}
 	if abs, err := filepath.Abs(path); err == nil {
 		return abs
 	}

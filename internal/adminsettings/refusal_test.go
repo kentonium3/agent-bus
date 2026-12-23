@@ -135,6 +135,9 @@ func TestCommandsNameAnAbsoluteRoot(t *testing.T) {
 	command("migrate", StoreFormat(6, 7, "."), contract.CodeMigrationRequired, "agent-bus controller migrate --root "+root)
 	command("restore", RestorePending(restoreRecord, "."), contract.CodeStateConflict,
 		"agent-bus controller restore --root "+root+" --snapshot "+restoreName)
+	// A root that already works from any folder stays exactly as typed.
+	typed := root + "/./"
+	command("typed root", StoreFormat(6, 7, typed), contract.CodeMigrationRequired, "agent-bus controller migrate --root "+typed)
 	if err := os.Chmod(Path("."), 0644); err != nil {
 		t.Fatal(err)
 	}
