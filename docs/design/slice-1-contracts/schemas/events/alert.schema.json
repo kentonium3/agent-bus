@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agent-bus:contract:event.alert:1",
   "title": "Alert event carried by a message of kind alert, version 1",
-  "description": "Delivery rules require delivery. The commitment ladder rules require commitment, lead_absent requires project, and session_away requires session and away; all three have request null. Only the commitment ladder rules carry recipient_role, command, owner_unreachable (quiet and unresponsive) and cause (abandoned); each is omitted when it has no value, never null, and alerts published before D108 lack them.",
+  "description": "Delivery rules require delivery. The commitment ladder rules require commitment, lead_absent requires project, and session_away requires session and away; all three have request null. Only the commitment ladder rules carry recipient_role, command, owner_unreachable (quiet and unresponsive) and cause (abandoned); each is omitted when it has no value, never null, and alerts published before D108 lack them. seat_unready (D110) requires seat, launch_id, cause and since, and has no delivery, request or episode. cause is rule-specific: join_deadline or absence_exhausted on seat_unready, no_progress or away_limit on commitment_abandoned.",
   "type": "object",
   "properties": {
     "rule": {
@@ -67,7 +67,7 @@
         "join_deadline",
         "absence_exhausted"
       ],
-      "description": "Why the commitment was abandoned: away_limit when a pause or a wait spell passed the away limit. On seat_unready, why the seat is not ready: join_deadline or absence_exhausted."
+      "description": "commitment_abandoned: why the commitment was abandoned (no_progress, or away_limit when a pause or a wait spell passed the away limit). seat_unready: why the seat is not ready (join_deadline or absence_exhausted). The rule fixes which values are allowed."
     },
     "session": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id",

@@ -78,7 +78,7 @@ func TestEnrollAdvanceKeepsRecoveryRecord(t *testing.T) {
 	setBase := func(t *testing.T, f *attachAcceptance, base map[string]string) {
 		t.Helper()
 		path := filepath.Join(filepath.Dir(f.local.ConfigFile()), "bearers.json")
-		raw, err := os.ReadFile(path)
+		raw, err := platform.ReadFile(path)
 		attachMust(t, err)
 		var store map[string]json.RawMessage
 		attachMust(t, json.Unmarshal(raw, &store))
@@ -147,7 +147,7 @@ func TestEnrollAdvanceKeepsRecoveryRecord(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newAttachAcceptance(t)
-			f.publishRole(1, 4, false)
+			f.publishRole(1, false)
 			shown := runEnrollAdvance(t, f, attachConversation)
 			requireEnrollBoundary(t, shown, "acknowledgement")
 			session := ""
@@ -212,7 +212,7 @@ func TestEnrollAdvanceKeepsRecoveryRecord(t *testing.T) {
 	// Guard: after a refusal that keeps the attempt, the run goes on to show the new instructions.
 	t.Run("refused_replay_keeps_the_attempt_and_shows_new_instructions", func(t *testing.T) {
 		f := newAttachAcceptance(t)
-		f.publishRole(1, 4, false)
+		f.publishRole(1, false)
 		shown := runEnrollAdvance(t, f, attachConversation)
 		requireEnrollBoundary(t, shown, "acknowledgement")
 		// The policy changes after the read, so the acknowledgement mints no session; its refusal is lost.
@@ -221,7 +221,7 @@ func TestEnrollAdvanceKeepsRecoveryRecord(t *testing.T) {
 		f.intercept = func(w http.ResponseWriter, _ *http.Request, record attachRequest) bool {
 			if record.path == "/v1/session/join" && record.data.Intent.State == "awaiting_acknowledgement" && !changed {
 				changed = true
-				newDigest = f.publishRole(2, 4, false)
+				newDigest = f.publishRole(2, false)
 			}
 			if record.path != acknowledgePath || lost {
 				return false
@@ -322,10 +322,7 @@ func (x *enrollHold) publishText(previous int, text string, approval bool) strin
 // publishRoles publishes the next revision, and returns the first role's digest.
 func (x *enrollHold) publishRoles(previous int, roles ...core.RoleEntry) string {
 	x.t.Helper()
-	export := map[string]any{
-		"schema_version": 1, "source": map[string]string{"name": "spec-kitty", "revision": fmt.Sprint(previous + 1)},
-		"project": wiringProject, "expiry": attachExpiry, "roles": roles,
-	}
+	export := x.settingsExport(previous, roles...)
 	var plan struct {
 		Digest string `json:"project_digest"`
 		Roles  []struct{ Digest string }

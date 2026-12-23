@@ -10,7 +10,6 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
-	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/governance/admission"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
@@ -20,13 +19,12 @@ const projectScope = "project"
 func programScope(id string) string { return "program:" + id }
 
 type ProgramView struct {
-	ID         string              `json:"id"`
-	Projects   []string            `json:"projects"`
-	Directives []string            `json:"directives"`
-	Digest     string              `json:"digest"`
-	Revision   int                 `json:"revision"`
-	RoleFilter []RoleFilterEntry   `json:"role_filter,omitempty"`
-	Floors     *core.ProgramFloors `json:"floors,omitempty"`
+	ID         string            `json:"id"`
+	Projects   []string          `json:"projects"`
+	Directives []string          `json:"directives"`
+	Digest     string            `json:"digest"`
+	Revision   int               `json:"revision"`
+	RoleFilter []RoleFilterEntry `json:"role_filter,omitempty"`
 }
 
 type RoleFilterEntry = admission.Entry
@@ -267,8 +265,17 @@ func (s *Service) acknowledgeSession(c *op.Call, body acknowledgeBody) (contract
 		}
 		digest = program.Digest
 	}
-	if digest == "" || body.Digest != digest {
+	if digest == "" {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+	}
+	if body.Digest != digest {
+		// The refusal names the read of what is current, never its digest: an
+		// agent is not handed a digest for instructions it has not read.
+		command := contract.InspectInstructionsCommand(r.ConversationRef)
+		if body.Scope != projectScope {
+			command += " --scope " + body.Scope
+		}
+		return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithCommand(command)
 	}
 	ack, err := s.putAcknowledgement(c.Tx, r.ID, body.Scope, digest, c.Now)
 	return contract.Result{Code: contract.CodeOK, Data: ack}, err

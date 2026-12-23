@@ -6171,7 +6171,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -6180,8 +6180,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -6196,16 +6194,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-revision-a",
                     "grants": [
@@ -6217,17 +6211,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               }
             }
           },
@@ -6284,7 +6268,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -6293,8 +6277,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -6309,16 +6291,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-revision-a",
                     "grants": [
@@ -6330,17 +6308,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               },
               "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
               "expected_revision": 1
@@ -7584,6 +7552,16 @@
           }
         },
         {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "dl.declare",
+              "offset_seconds": 7200
+            }
+          },
+          "note": "Measure the declared deadline against the fixture clock: two hours, well inside the cap."
+        },
+        {
           "cli": {
             "actor": "worker",
             "argv": [
@@ -7647,27 +7625,17 @@
               "/data/wait/declared_at": "wt.req.at"
             },
             "vars": {
-              "/data/wait/deadline": "offered.cli",
+              "/data/wait/deadline": "dl.declare",
               "/data/wait/spell_start": "wt.req.at",
               "/data/wait/subject/request": "m.r",
               "/data/wait/subject/delivery": "d.r"
             }
           },
-          "note": "A fresh declaration with the offered deadline returns the held request and its resolved delivery.",
+          "note": "A fresh declaration with an absolute deadline inside the cap returns the held request and its resolved delivery.",
           "subst": {
             "/cli/argv/6": "m.r",
-            "/cli/argv/14": "offered.cli"
+            "/cli/argv/14": "dl.declare"
           }
-        },
-        {
-          "harness": {
-            "action": "set_time",
-            "args": {
-              "into": "dl.renew",
-              "offset_seconds": 10800
-            }
-          },
-          "note": "Measure the expected deadline against the fixture clock."
         },
         {
           "cli": {
@@ -7723,7 +7691,7 @@
             },
             "exit": 0,
             "vars": {
-              "/data/wait/deadline": "dl.renew",
+              "/data/wait/deadline": "offered.cli",
               "/data/wait/spell_start": "wt.req.at",
               "/data/wait/subject/request": "m.r",
               "/data/wait/subject/delivery": "d.r",
@@ -7731,10 +7699,10 @@
               "/data/wait/declared_at": "wt.req.at"
             }
           },
-          "note": "The session renewal maps --wait to the wait id and keeps an absolute timestamp intact.",
+          "note": "The session renewal maps --wait to the wait id and keeps an absolute timestamp intact. It uses the deadline the refusal offered, which is later than the declared one, so it extends the wait and is charged (D108 point 10).",
           "subst": {
             "/cli/argv/6": "wt.req",
-            "/cli/argv/8": "dl.renew"
+            "/cli/argv/8": "offered.cli"
           }
         },
         {
@@ -7798,7 +7766,7 @@
               "/data/wait/end/at": "wt.req.end"
             },
             "vars": {
-              "/data/wait/deadline": "dl.renew",
+              "/data/wait/deadline": "offered.cli",
               "/data/wait/spell_start": "wt.req.at",
               "/data/wait/subject/request": "m.r",
               "/data/wait/subject/delivery": "d.r",

@@ -148,7 +148,9 @@
         "internal_error",
         "unregistered",
         "operator_stopped",
-        "channel_not_ready"
+        "channel_not_ready",
+        "admin_settings_missing",
+        "admin_settings_invalid"
       ]
     },
     "rule": {
@@ -166,8 +168,8 @@
         "lead_absent",
         "away_hold",
         "session_away",
-        "seat_unready",
         "wait_expired",
+        "seat_unready",
         "delivery_stalled",
         "handover_uncertain",
         "session_lease_floor",

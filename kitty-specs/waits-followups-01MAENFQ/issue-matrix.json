@@ -1,0 +1,41 @@
+{
+  "rows": {
+    "#114": {
+      "evidence_ref": "Context only: part 2 shipped in PR #302 (063f615a); this mission owes #114 no work.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "Declared waits (agent-bus#114)",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#295": {
+      "evidence_ref": "Context only: a separate spec question for Kent; this mission owes #295 no work.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "Per-subject hold cap (spec question)",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#301": {
+      "evidence_ref": "Worked by this mission (WP01-WP04); closes when WP04 lands after mission B.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "Declared waits (#114 part 2): non-blocking review follow-ups",
+      "verdict": "in-mission",
+      "wp": "WP04"
+    }
+  },
+  "schema_version": 1
+}

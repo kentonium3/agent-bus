@@ -10,14 +10,31 @@ import (
 	"github.com/kentonium3/agent-bus/internal/core"
 )
 
+// policyExport is a project's team rules. It holds no timer, limit or
+// capacity: those are admin settings (D112).
 type policyExport struct {
-	Version    int               `json:"schema_version"`
-	Source     ExportSource      `json:"source"`
-	Project    string            `json:"project"`
-	Roles      []core.RoleEntry  `json:"roles"`
-	Expiry     core.Expiry       `json:"expiry"`
-	Exceptions []policyException `json:"exceptions,omitzero"`
-	Programs   []exportProgram   `json:"programs,omitzero"`
+	Version    int                `json:"schema_version"`
+	Source     ExportSource       `json:"source"`
+	Project    string             `json:"project"`
+	Roles      []PolicyRole       `json:"roles"`
+	Exceptions []policyException  `json:"exceptions,omitzero"`
+	Programs   []exportProgram    `json:"programs,omitzero"`
+	Repos      []core.RepoPointer `json:"repos,omitzero"`
+}
+
+// PolicyRole is a role as the team rules state it. Digests and stored
+// policies use this form, so an admin value can never reach either.
+type PolicyRole struct {
+	Role          string   `json:"role"`
+	NeedsApproval bool     `json:"needs_approval"`
+	Instructions  string   `json:"instructions"`
+	Grants        []string `json:"grants"`
+}
+
+// entry is the role without admin values. Callers that present a role add
+// them with withAdminValues, after any digest is computed.
+func (r PolicyRole) entry() core.RoleEntry {
+	return core.RoleEntry{Role: r.Role, NeedsApproval: r.NeedsApproval, Instructions: r.Instructions, Grants: r.Grants}
 }
 
 type policyException struct {
@@ -62,7 +79,15 @@ func (SpecKittyExport) Compile(raw json.RawMessage) (Compiled, error) {
 			return Compiled{}, invalid(fmt.Sprintf("/export/exceptions/%d/valid_until", i), "format")
 		}
 	}
-	slices.SortFunc(policy.Roles, func(a, b core.RoleEntry) int { return strings.Compare(a.Role, b.Role) })
+	listed := make(map[string]bool, len(policy.Repos))
+	for i, pointer := range policy.Repos {
+		if listed[pointer.Repo] {
+			return Compiled{}, invalid(fmt.Sprintf("/export/repos/%d/repo", i), "format")
+		}
+		listed[pointer.Repo] = true
+	}
+	slices.SortFunc(policy.Roles, func(a, b PolicyRole) int { return strings.Compare(a.Role, b.Role) })
+	slices.SortFunc(policy.Repos, func(a, b core.RepoPointer) int { return strings.Compare(a.Repo, b.Repo) })
 	projectDigest, roleDigests, err := policyDigests(policy)
 	if err != nil {
 		return Compiled{}, err
@@ -72,5 +97,5 @@ func (SpecKittyExport) Compile(raw json.RawMessage) (Compiled, error) {
 		return Compiled{}, err
 	}
 	return Compiled{Project: policy.Project, Source: policy.Source, ProjectDigest: projectDigest, Roles: policy.Roles,
-		RoleDigests: roleDigests, Policy: canonical, Expiry: policy.Expiry}, nil
+		RoleDigests: roleDigests, Policy: canonical}, nil
 }

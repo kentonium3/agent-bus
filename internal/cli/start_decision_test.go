@@ -1,0 +1,741 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"maps"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/launcher"
+	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/santhosh-tekuri/jsonschema/v6"
+)
+
+// detachedChild stands in for the tmux child and records what it was given.
+func detachedChild(t *testing.T) *[]launcher.ChildInput {
+	t.Helper()
+	var dispatched []launcher.ChildInput
+	previous := invokeSeatChild
+	invokeSeatChild = func(_ launcher.Child, _ context.Context, mode string, input launcher.ChildInput) launcher.ChildResult {
+		if mode == "--dispatch" {
+			dispatched = append(dispatched, input)
+			return launcher.ChildResult{Dispatch: "completed"}
+		}
+		return launcher.ChildResult{Endpoint: "fake-terminal", Process: launcher.Alive}
+	}
+	t.Cleanup(func() { invokeSeatChild = previous })
+	return &dispatched
+}
+
+// Risk guarded (quickstart 22): manual start and autostart must reach the same
+// mode from the same facts, and must never release or replace a launch on
+// unknown evidence. The server half of these rows is WP05's and mission B's.
+func TestStartSeatModeDecision(t *testing.T) {
+	launch := &seatLaunch{ID: seatBusLaunch}
+	for _, row := range []struct {
+		name     string
+		view     seatView
+		dispatch string
+		process  launcher.Observation
+		want     startDecision
+	}{
+		{"held in any state", seatView{Hold: true, State: "starting", Launch: launch}, "completed", launcher.Absent, startDecision{startLeave, "held"}},
+		{"vacant, never joined", seatView{State: "vacant", Session: neverJoined}, "unknown", launcher.Unknown, startDecision{startNew, "never_joined"}},
+		{"vacant, history unknown", seatView{State: "vacant"}, "unknown", launcher.Unknown, startDecision{startLeave, "evidence_unknown"}},
+		{"vacant, live adopted session", seatView{State: "vacant", Session: "working"}, "unknown", launcher.Unknown, startDecision{startLeave, "process_alive"}},
+		{"vacant, away session", seatView{State: "vacant", Session: "away"}, "unknown", launcher.Unknown, startDecision{startResume, "session_resumable"}},
+		{"vacant, rule-retired session", seatView{State: "vacant", Session: "retired"}, "unknown", launcher.Unknown, startDecision{startResume, "session_resumable"}},
+		{"process alive", seatView{State: "ready", Launch: launch}, "completed", launcher.Alive, startDecision{startLeave, "process_alive"}},
+		{"completed and absent", seatView{State: "uncertain", Launch: launch}, "completed", launcher.Absent, startDecision{startStop, "completed_dispatch_absent"}},
+		{"outstanding dispatch", seatView{State: "starting", Launch: launch}, "unknown", launcher.Absent, startDecision{startLeave, "evidence_unknown"}},
+		{"unknown process", seatView{State: "ready", Launch: launch, Session: "idle"}, "completed", launcher.Unknown, startDecision{startLeave, "evidence_unknown"}},
+	} {
+		if got := decideStart(row.view, row.dispatch, row.process, false); got != row.want {
+			t.Errorf("%s: decision = %+v, want %+v", row.name, got, row.want)
+		}
+	}
+	// Risk guarded (round 7): this is the decision autostart shares (its caller
+	// is WP08's, so the rows run here directly). An absent probe must not stop a
+	// bound session that is live or of unknown state; another boot still does.
+	stop, leave := startDecision{startStop, "completed_dispatch_absent"}, startDecision{startLeave, "evidence_unknown"}
+	for _, row := range []struct {
+		session  sessionState
+		bound    string
+		rebooted bool
+		want     startDecision
+	}{
+		{"working", "s-1", false, leave}, {"idle", "s-1", false, leave}, {"", "s-1", false, leave},
+		{"away", "s-1", false, stop}, {"gone", "s-1", false, stop}, {"", "", false, stop}, {neverJoined, "", false, stop},
+		{"working", "s-1", true, stop}, {"", "s-1", true, stop},
+	} {
+		view := seatView{State: "ready", Launch: launch, Session: row.session, Bound: row.bound}
+		if got := decideStart(view, "completed", launcher.Absent, row.rebooted); got != row.want {
+			t.Errorf("session %q, bound %q, rebooted %v: decision = %+v, want %+v", row.session, row.bound, row.rebooted, got, row.want)
+		}
+	}
+	t.Run("recorded", func(t *testing.T) {
+		bus := newSeatBus(t, "terminal")
+		dispatched := detachedChild(t)
+		bus.run("start", "--seat", "desk", "--json")
+		if len(bus.starts) == 0 || bus.starts[0]["mode"] != "new" || len(*dispatched) != 1 ||
+			(*dispatched)[0].Conversation != "recorded-conversation" || (*dispatched)[0].Mode != "new" {
+			t.Fatalf("starts = %v, dispatched = %+v", bus.starts, *dispatched)
+		}
+	})
+	t.Run("joined-new", func(t *testing.T) {
+		bus := newSeatBus(t, "terminal")
+		bus.view["session_state"] = "away"
+		exit, stdout := bus.run("start", "--seat", "desk", "--new", "--json")
+		if exit != 2 || len(bus.starts) != 0 || !strings.Contains(stdout, `"code":"state_conflict"`) ||
+			!strings.Contains(stdout, `"command":"agent-bus start --seat desk"`) || bus.view["conversation_ref"] != "recorded-conversation" {
+			t.Fatalf("exit %d, starts %d, output %s", exit, len(bus.starts), stdout)
+		}
+	})
+	// Risk guarded (round 5): the server answers a hosted start by its
+	// admission before it checks the conversation, so a backend that is closed
+	// says so. The client must not answer for it: --new on a joined hosted seat
+	// reaches the server and reports the server's refusal.
+	t.Run("joined-new-hosted", func(t *testing.T) {
+		bus := newSeatBus(t, "hosted")
+		bus.view["session_state"] = "gone"
+		bus.refuseStart = func(map[string]any) []byte {
+			return contract.RefusalEnvelope("seat.start", contract.Refuse(contract.CodeCouldNotCheck).WithData(map[string]string{"seat": "desk"}))
+		}
+		exit, stdout := bus.run("start", "--seat", "desk", "--new", "--json")
+		if exit != 3 || len(bus.starts) != 1 || bus.starts[0]["mode"] != "new" || !strings.Contains(stdout, `"code":"could_not_check"`) {
+			t.Fatalf("exit %d, starts %v, output %s", exit, bus.starts, stdout)
+		}
+	})
+	t.Run("resume", func(t *testing.T) {
+		bus := newSeatBus(t, "terminal")
+		bus.view["session_state"] = "away"
+		dispatched := detachedChild(t)
+		bus.run("start", "--seat", "desk", "--json")
+		if len(bus.starts) == 0 || bus.starts[0]["mode"] != "resume" || len(bus.configures) != 0 ||
+			len(*dispatched) != 1 || (*dispatched)[0].Mode != "resume" || (*dispatched)[0].Conversation != "recorded-conversation" {
+			t.Fatalf("starts = %v, dispatched = %+v", bus.starts, *dispatched)
+		}
+	})
+	// Mission B refuses every session that cannot resume in the same words
+	// (A-6): a deliberate removal, a taken place and a session past its
+	// window. The seat view's session_retirement tells them apart (lead ruling,
+	// 2026-12-21). A removed session must never be re-enrolled: a deliberate
+	// retirement, or a retired session with no cause served, leaves the seat
+	// alone. Its next step is a command that exists: seat add under a new name
+	// (lead grant m-gwmucb7ghoa86mukryhguou59c).
+	retired, left := joinRefusals(t)
+	for name, retirement := range map[string]any{"removed": map[string]any{"cause": "deliberate", "at": "2026-01-01T00:00:00.000Z"}, "removed-uncaused": nil} {
+		t.Run(name, func(t *testing.T) {
+			bus := newSeatBus(t, "terminal")
+			bus.view["session_state"], bus.view["session_retirement"] = "retired", retirement
+			bus.refuseStart = retired
+			dispatched := detachedChild(t)
+			exit, stdout := bus.run("start", "--seat", "desk", "--json")
+			if exit != 2 || len(bus.starts) != 1 || len(bus.configures) != 0 || len(*dispatched) != 0 || bus.view["conversation_ref"] != "recorded-conversation" ||
+				!strings.Contains(stdout, `"code":"state_conflict"`) || !strings.Contains(stdout, `"command":"agent-bus seat add --project project --role worker --seat \u003cnew-seat\u003e"`) {
+				t.Fatalf("exit %d, starts %v, configures %v, output %s", exit, bus.starts, bus.configures, stdout)
+			}
+			// The command is one the grammar takes once the name is filled in.
+			if inv, refusal := parseArgs([]string{"seat", "add", "--project", "project", "--role", "worker", "--seat", "desk-2"}); refusal != nil || inv.operation != "seat.add" {
+				t.Fatalf("the next step is not a command: %v", refusal)
+			}
+		})
+	}
+	// A rule retirement that B refuses is past its window: the same seat starts
+	// a fresh conversation, with no question, and says the old identity is gone.
+	t.Run("expired", func(t *testing.T) {
+		bus := newSeatBus(t, "terminal")
+		bus.view["session_state"], bus.view["session_retirement"] = "retired", map[string]any{"cause": "rule", "at": "2026-01-01T00:00:00.000Z"}
+		bus.refuseStart = retired
+		dispatched := detachedChild(t)
+		bus.run("start", "--seat", "desk", "--json")
+		fresh, _ := bus.view["conversation_ref"].(string)
+		if len(bus.starts) < 2 || bus.starts[0]["mode"] != "resume" || bus.starts[1]["mode"] != "new" || len(bus.configures) != 1 ||
+			bus.configures[0]["seat"] != "desk" || fresh == "" || fresh == "recorded-conversation" ||
+			len(*dispatched) != 1 || (*dispatched)[0].Conversation != fresh || !strings.Contains(bus.stderr.String(), "could not resume") {
+			t.Fatalf("starts = %v, configures = %v, dispatched = %+v, stderr = %s", bus.starts, bus.configures, *dispatched, bus.stderr.String())
+		}
+	})
+	// Codex WP05 round 1 finding 6: B also refuses a rule retirement inside
+	// its window (its slot or conversation is taken), and that refusal's next
+	// step must reach the operator with the conversation kept. The window is
+	// seven days from retirement.at, inclusive (D109): one side of it keeps
+	// the refusal and the other starts fresh.
+	for name, age := range map[string]time.Duration{"in-window": 7*24*time.Hour - time.Minute, "past-window": 7*24*time.Hour + time.Minute} {
+		t.Run(name, func(t *testing.T) {
+			bus := newSeatBus(t, "terminal")
+			at := contract.FormatTime(time.Now().UTC().Add(-age))
+			bus.view["session_state"], bus.view["session_retirement"] = "retired", map[string]any{"cause": "rule", "at": at}
+			bus.refuseStart = retired
+			detachedChild(t)
+			_, stdout := bus.run("start", "--seat", "desk", "--json")
+			// B's own next step, as its frozen refusal gives it.
+			var refusal struct {
+				Next struct{ Command string } `json:"next_step"`
+			}
+			if json.Unmarshal(retired(map[string]any{"mode": "resume"}), &refusal) != nil || !strings.HasPrefix(refusal.Next.Command, "agent-bus enroll advance ") {
+				t.Fatalf("B's refusal names no next step: %+v", refusal)
+			}
+			kept := len(bus.configures) == 0 && bus.view["conversation_ref"] == "recorded-conversation" && strings.Contains(stdout, `"code":"not_member"`) &&
+				strings.Contains(stdout, `"reason":"session_retired"`) && strings.Contains(stdout, `"command":"`+refusal.Next.Command+`"`)
+			if kept != (name == "in-window") {
+				t.Fatalf("configures %v, output %s", bus.configures, stdout)
+			}
+		})
+	}
+	// The replacement is fenced: a conversation recorded or a retirement
+	// changed after the decision is not overwritten.
+	for name, change := range map[string]func(*seatBus){
+		"conversation-changed": func(bus *seatBus) { bus.view["conversation_ref"] = "other-conversation" },
+		"retirement-changed": func(bus *seatBus) {
+			bus.view["session_retirement"] = map[string]any{"cause": "deliberate", "at": "2026-01-01T00:00:00.000Z"}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			bus := newSeatBus(t, "terminal")
+			bus.view["session_state"], bus.view["session_retirement"] = "retired", map[string]any{"cause": "rule", "at": "2026-01-01T00:00:00.000Z"}
+			bus.refuseStart = retired
+			reads := 0
+			bus.onStatus = func() {
+				if reads++; len(bus.starts) == 1 && reads == 3 {
+					change(bus)
+				}
+			}
+			detachedChild(t)
+			exit, stdout := bus.run("start", "--seat", "desk", "--json")
+			if exit != 2 || len(bus.configures) != 0 || len(bus.starts) != 1 || !strings.Contains(stdout, `"code":"state_conflict"`) {
+				t.Fatalf("exit %d, reads %d, configures %v, starts %v, output %s", exit, reads, bus.configures, bus.starts, stdout)
+			}
+		})
+	}
+	// Codex WP05 round 2 finding 6: the seat moved from the attempted
+	// conversation to another expired one before the refusal was handled. No
+	// resume of that one was attempted, so it is not replaced.
+	t.Run("moved-to-another-conversation", func(t *testing.T) {
+		bus := newSeatBus(t, "terminal")
+		bus.view["session_state"], bus.view["session_retirement"] = "retired", map[string]any{"cause": "rule", "at": "2026-01-01T00:00:00.000Z"}
+		bus.refuseStart = retired
+		bus.onStatus = func() {
+			if len(bus.starts) == 1 { // Every read after the refusal agrees on the other conversation.
+				bus.view["conversation_ref"], bus.view["session_retirement"] = "other-conversation", map[string]any{"cause": "rule", "at": "2026-01-02T00:00:00.000Z"}
+			}
+		}
+		detachedChild(t)
+		exit, stdout := bus.run("start", "--seat", "desk", "--json")
+		if exit != 2 || len(bus.configures) != 0 || len(bus.starts) != 1 || bus.view["conversation_ref"] != "other-conversation" || !strings.Contains(stdout, `"code":"state_conflict"`) {
+			t.Fatalf("exit %d, configures %v, starts %v, output %s", exit, bus.configures, bus.starts, stdout)
+		}
+	})
+	// Risk guarded (round 5, F5): only B's session_retired answer is a
+	// retirement. A session that left is not_member too, and its own answer and
+	// next step must reach the operator unchanged.
+	t.Run("left", func(t *testing.T) {
+		bus := newSeatBus(t, "terminal")
+		bus.view["session_state"] = "left"
+		bus.refuseStart = left
+		dispatched := detachedChild(t)
+		exit, stdout := bus.run("start", "--seat", "desk", "--json")
+		if exit != 2 || len(bus.starts) != 1 || len(*dispatched) != 0 || !strings.Contains(stdout, `"code":"not_member"`) ||
+			!strings.Contains(stdout, `"command":null`) || strings.Contains(stdout, "seat questions") {
+			t.Fatalf("exit %d, starts %v, output %s", exit, bus.starts, stdout)
+		}
+	})
+	// Risk guarded (round 5, F1): a server before format 6 serves no session
+	// history, so a released, previously joined seat looks like a new one. An
+	// implicit start must not choose "new" from that silence: the server would
+	// replace the joined conversation. The view is the status body this server
+	// serves today (frozen vector start-no-multiplexer, step 4).
+	t.Run("history-unknown", func(t *testing.T) {
+		bus := newSeatBus(t, "terminal")
+		bus.view = map[string]any{"id": "desk", "project": "project", "role": "worker", "machine": "example", "backend": "terminal",
+			"provider": "claude_code", "workspace": t.TempDir(), "state": "vacant", "hold": false, "hold_epoch": 0,
+			"reservation": nil, "bound_session": nil, "readiness": nil}
+		dispatched := detachedChild(t)
+		exit, stdout := bus.run("start", "--seat", "desk", "--json")
+		if exit != 2 || len(bus.starts) != 0 || len(*dispatched) != 0 || len(localEffects(bus.fixture.local)) != 0 ||
+			!strings.Contains(stdout, `"code":"choice_required"`) || !strings.Contains(stdout, `"command":"agent-bus start --seat desk --resume"`) ||
+			!strings.Contains(stdout, `"command":"agent-bus start --seat desk --new"`) || !strings.Contains(stdout, "does not say whether it has joined before") {
+			t.Fatalf("exit %d, starts %v, output %s, stderr %s", exit, bus.starts, stdout, bus.stderr.String())
+		}
+		// The operator's own mode is an answer, and still reaches the server.
+		bus.run("start", "--seat", "desk", "--resume", "--json")
+		if len(bus.starts) == 0 || bus.starts[0]["mode"] != "resume" {
+			t.Fatalf("explicit resume: starts = %v", bus.starts)
+		}
+	})
+	// Risk guarded (lead ruling, 2026-12-22, m-yqiipxlhdx20lrcjo37b47t4uf): no
+	// backend is exempt. A hosted seat whose history is unknown must not default
+	// an implicit start to new either.
+	t.Run("history-unknown-hosted", func(t *testing.T) {
+		bus := newSeatBus(t, "hosted")
+		delete(bus.view, "session_state")
+		exit, stdout := bus.run("start", "--seat", "desk", "--json")
+		if exit != 2 || len(bus.starts) != 0 || !strings.Contains(stdout, `"code":"choice_required"`) ||
+			!strings.Contains(stdout, `"command":"agent-bus start --seat desk --resume"`) {
+			t.Fatalf("exit %d, starts %v, output %s", exit, bus.starts, stdout)
+		}
+	})
+	// Risk guarded (round 6): the history question is for a vacant, unheld seat
+	// only. A held seat has a known answer, and neither mode would satisfy it:
+	// the operator must get operator_stopped and its release command.
+	t.Run("history-unknown-held", func(t *testing.T) {
+		bus := newSeatBus(t, "terminal")
+		delete(bus.view, "session_state")
+		bus.view["hold"] = true
+		bus.refuseStart = func(map[string]any) []byte {
+			return contract.RefusalEnvelope("seat.start", contract.Refuse(contract.CodeOperatorStopped).WithData(map[string]string{"seat": "desk"}).
+				WithCommand("agent-bus seat pause --seat desk --release"))
+		}
+		dispatched := detachedChild(t)
+		exit, stdout := bus.run("start", "--seat", "desk", "--json")
+		if len(bus.starts) != 1 || len(*dispatched) != 0 || !strings.Contains(stdout, `"code":"operator_stopped"`) ||
+			!strings.Contains(stdout, `"command":"agent-bus seat pause --seat desk --release"`) || strings.Contains(stdout, "choice_required") {
+			t.Fatalf("exit %d, starts %v, output %s", exit, bus.starts, stdout)
+		}
+	})
+	// Risk guarded (round 5, F6): a vacant seat whose session is live was
+	// adopted from a provider that still runs elsewhere. Starting it would run a
+	// second provider on one identity, so it is refused with the frozen
+	// session_live answer until that session is away; then the same seat resumes.
+	t.Run("live-adoption", func(t *testing.T) {
+		for _, live := range []string{"idle", "working"} {
+			bus := newSeatBus(t, "terminal")
+			bus.view["session_state"] = live
+			dispatched := detachedChild(t)
+			exit, stdout := bus.run("start", "--seat", "desk", "--json")
+			if exit != 2 || len(bus.starts) != 0 || len(localEffects(bus.fixture.local)) != 0 || !strings.Contains(stdout, `"code":"session_live"`) ||
+				!strings.Contains(stdout, `"command":"agent-bus start --seat desk"`) {
+				t.Fatalf("%s: exit %d, starts %v, output %s", live, exit, bus.starts, stdout)
+			}
+			bus.view["session_state"] = "away"
+			bus.run("start", "--seat", "desk", "--json")
+			if len(bus.starts) == 0 || bus.starts[0]["mode"] != "resume" || len(*dispatched) != 1 {
+				t.Fatalf("%s then away: starts = %v, dispatched = %+v", live, bus.starts, *dispatched)
+			}
+		}
+	})
+	// The server refuses the same way for an explicit resume, which keeps the
+	// server's own answer on a detached seat. The CLI must show that answer.
+	t.Run("live-adoption-relayed", func(t *testing.T) {
+		bus := newSeatBus(t, "terminal")
+		bus.view["session_state"] = "idle"
+		bus.refuseStart = func(map[string]any) []byte {
+			return contract.RefusalEnvelope("seat.start", contract.Refuse(contract.CodeSessionLive).WithCommand("agent-bus start --seat desk"))
+		}
+		detachedChild(t)
+		exit, stdout := bus.run("start", "--seat", "desk", "--resume", "--json")
+		if exit != 2 || len(bus.starts) != 1 || !strings.Contains(stdout, `"code":"session_live"`) || !strings.Contains(stdout, "Close the provider") {
+			t.Fatalf("exit %d, starts %v, output %s", exit, bus.starts, stdout)
+		}
+	})
+}
+
+// joinRefusals reads mission B's own frozen answers to a session join that
+// cannot resume (A-6), so these tests cannot drift from what B emits. B emits
+// them at session.join; a seat start relays them under its own operation.
+func joinRefusals(t *testing.T) (retired, left func(map[string]any) []byte) {
+	t.Helper()
+	raw, err := os.ReadFile("../../docs/design/slice-1-contracts/vectors/join.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found map[string]any
+	var find func(any)
+	find = func(value any) {
+		switch value := value.(type) {
+		case map[string]any:
+			if data, _ := value["data"].(map[string]any); value["operation"] == "session.join" && value["code"] == "not_member" && data["reason"] == "session_retired" {
+				found = value
+			}
+			for _, member := range value {
+				find(member)
+			}
+		case []any:
+			for _, member := range value {
+				find(member)
+			}
+		}
+	}
+	var suite any
+	if json.Unmarshal(raw, &suite) != nil {
+		t.Fatal("B's join vectors do not parse")
+	}
+	find(suite)
+	if found == nil {
+		t.Fatal("B's join vectors hold no session_retired refusal")
+	}
+	retired = func(body map[string]any) []byte {
+		if body["mode"] != "resume" {
+			return nil
+		}
+		relayed := maps.Clone(found)
+		relayed["operation"] = "seat.start"
+		return jsonValue(relayed)
+	}
+	// A session that left is not_member too, with no reason and no command
+	// (B's frozen hc-bearer-kind-left and dep-leave).
+	left = func(map[string]any) []byte { return wpRefused("seat.start", contract.CodeNotMember) }
+	return retired, left
+}
+
+// Risk guarded (quickstart 5): the detached path must still dispatch the
+// seat's recorded conversation through the Child protocol, and its journal
+// must carry the boot so a reboot proves the provider gone without tmux.
+func TestTerminalRecordedConversation(t *testing.T) {
+	bus := newSeatBus(t, "terminal")
+	dispatched := detachedChild(t)
+	bus.run("start", "--seat", "desk", "--new", "--json")
+	client := NewClient(bus.fixture.local, nil)
+	path := filepath.Join(bus.fixture.local.stateDir, "launches", seatBusLaunch+".journal")
+	journal, err := readDispatchJournal(path, seatBusLaunch)
+	if err != nil || len(*dispatched) != 1 || (*dispatched)[0].Conversation != "recorded-conversation" ||
+		journal.End == nil || journal.BootID == "" || journal.BootID != launcher.BootID() || journal.PID != 0 {
+		t.Fatalf("dispatched = %+v, journal = %+v, %v", *dispatched, journal, err)
+	}
+	view := seatView{ID: "desk", Backend: "terminal", State: "ready", Launch: &seatLaunch{ID: seatBusLaunch}}
+	if _, process, _, _ := client.startEvidence(context.Background(), launcher.Child{}, view, "", ProvisioningTuple{}); process != launcher.Alive {
+		t.Fatalf("same-boot probe = %s", process)
+	}
+	journal.BootID = "00000000-0000-0000-0000-000000000000"
+	if !launcher.Rebooted(journal.BootID) {
+		return // This system's boot id follows the wall clock, so the terminal still decides.
+	}
+	seedLaunchJournal(t, client, journal)
+	previous := invokeSeatChild
+	invokeSeatChild = func(launcher.Child, context.Context, string, launcher.ChildInput) launcher.ChildResult {
+		t.Fatal("a journal from another boot still asked the terminal")
+		return launcher.ChildResult{}
+	}
+	defer func() { invokeSeatChild = previous }()
+	if _, process, rebooted, _ := client.startEvidence(context.Background(), launcher.Child{}, view, "", ProvisioningTuple{}); process != launcher.Absent || !rebooted {
+		t.Fatalf("probe after a reboot = %s", process)
+	}
+}
+
+// Risk guarded (round 7): "absent" from the terminal probe is not proof while
+// the seat's session may be live. A tmux socket file can vanish while tmux and
+// the provider run on, and an explicit stop ends even a current lease. So a
+// start stops nothing for a bound session that is live, or whose state the
+// server does not serve, and sends the operator to the seat status. A session
+// known not to be live, or no bound session, still releases and goes on.
+func TestStartKeepsLiveSessionOnAbsentProbe(t *testing.T) {
+	const bound = "s-00000000000000000000000001"
+	// absentSeat is a terminal seat whose completed launch now probes absent.
+	absentSeat := func(t *testing.T, state string) (*seatBus, *[]launcher.ChildInput) {
+		bus := newSeatBus(t, "terminal")
+		dispatched := detachedChild(t)
+		bus.run("start", "--seat", "desk", "--new", "--json")
+		if len(*dispatched) != 1 {
+			t.Fatalf("the first start dispatched %d times", len(*dispatched))
+		}
+		bus.reserve(state)
+		inner := invokeSeatChild
+		invokeSeatChild = func(child launcher.Child, ctx context.Context, mode string, input launcher.ChildInput) launcher.ChildResult {
+			if mode == "--probe" || mode == "--stop" { // The socket file is gone.
+				return launcher.ChildResult{Process: launcher.Absent}
+			}
+			return inner(child, ctx, mode, input)
+		}
+		t.Cleanup(func() { invokeSeatChild = inner })
+		return bus, dispatched
+	}
+	refused := func(t *testing.T, bus *seatBus, dispatched *[]launcher.ChildInput, state string) {
+		t.Helper()
+		started := len(bus.starts)
+		exit, stdout := bus.run("start", "--seat", "desk", "--json")
+		if exit == 0 || len(bus.stops) != 0 || len(bus.starts) != started || len(*dispatched) != 1 || bus.view["reservation"] == nil || bus.view["state"] != state ||
+			!strings.Contains(stdout, `"code":"could_not_check"`) || !strings.Contains(stdout, `"command":"agent-bus session stop --seat desk --launch `+seatBusLaunch+` --epoch 2"`) ||
+			!strings.Contains(bus.stderr.String(), "is the provider still running") {
+			t.Fatalf("exit %d, stops %v, starts %d (was %d), dispatched %d, seat %v, output %s, stderr %s", exit, bus.stops, len(bus.starts), started, len(*dispatched), bus.view["state"], stdout, bus.stderr.String())
+		}
+	}
+	for _, session := range []string{"working", "idle"} {
+		t.Run(session, func(t *testing.T) {
+			bus, dispatched := absentSeat(t, "ready")
+			bus.view["session_state"], bus.view["bound_session"] = session, bound
+			refused(t, bus, dispatched, "ready")
+		})
+	}
+	// This lane's server serves no session state. That is not "not live".
+	t.Run("unknown", func(t *testing.T) {
+		bus, dispatched := absentSeat(t, "ready")
+		delete(bus.view, "session_state")
+		bus.view["bound_session"] = bound
+		refused(t, bus, dispatched, "ready")
+	})
+	// The controls: the round-3 release still happens, and the start goes on.
+	// "gone" is what the server serves for a ready seat whose lease has lapsed
+	// (lead ruling, 2026-12-22, m-w0j6s0gvzpqstegtox7la5g0l0): the start releases
+	// it without the operator running seat status. The stop is unwitnessed, so
+	// it names the binding it was decided on, a session or none, and the server
+	// refuses it if that has changed (m-sctk3mp9fdeabejfta9ahz7120).
+	for name, mode := range map[string]string{"away": "resume", "gone": "resume", "unbound": "new"} {
+		t.Run(name, func(t *testing.T) {
+			bus, _ := absentSeat(t, "ready")
+			var decided any
+			if name != "unbound" {
+				bus.view["session_state"], bus.view["bound_session"] = name, bound
+				decided = bound
+			}
+			started := len(bus.starts)
+			exit, stdout := bus.run("start", "--seat", "desk", "--json")
+			if len(bus.stops) != 1 || bus.stops[0]["process"] != "absent" || len(bus.starts) == started || bus.starts[started]["mode"] != mode {
+				t.Fatalf("exit %d, stops %v, starts %v (were %d), output %s", exit, bus.stops, bus.starts, started, stdout)
+			}
+			if expected, named := bus.stops[0]["bound_session"]; !named || expected != decided {
+				t.Fatalf("the stop names binding %v (named %t), decided on %v", expected, named, decided)
+			}
+		})
+	}
+	// Codex WP05 round 1 finding 2: the provider binds after the decision read
+	// the seat, and may become reachable again. Start's automatic release must
+	// not end it before the server refuses the stop on the changed binding.
+	for name, reachable := range map[string]bool{"bound and reachable": true, "bound, socket gone": false} {
+		t.Run(name, func(t *testing.T) {
+			bus, _ := absentSeat(t, "ready")
+			const late = "s-00000000000000000000000002"
+			probes, terminated := 0, 0
+			inner := invokeSeatChild
+			invokeSeatChild = func(child launcher.Child, ctx context.Context, mode string, input launcher.ChildInput) launcher.ChildResult {
+				switch mode {
+				case "--probe":
+					if probes++; probes == 1 { // The decision's probe; the provider binds meanwhile.
+						bus.view["bound_session"], bus.view["session_state"] = late, "idle"
+					} else if reachable {
+						return launcher.ChildResult{Process: launcher.Alive}
+					}
+					return launcher.ChildResult{Process: launcher.Absent}
+				case "--stop":
+					terminated++
+					return launcher.ChildResult{Process: launcher.Absent}
+				}
+				return inner(child, ctx, mode, input)
+			}
+			exit, stdout := bus.run("start", "--seat", "desk", "--json")
+			if terminated != 0 || len(bus.stops) != 0 || bus.view["bound_session"] != late || bus.view["reservation"] == nil {
+				t.Fatalf("exit %d, provider terminated %d times, stops %v, seat %v, output %s", exit, terminated, bus.stops, bus.view, stdout)
+			}
+		})
+	}
+	// Codex WP05 round 2 finding 2: start is interrupted just after its
+	// automatic stop first became durable, and the provider binds before the
+	// attempt is retried. The retry must not terminate it: the evidence was
+	// start's own probe, and the server refuses the stop on the changed binding.
+	t.Run("recovered after binding", func(t *testing.T) {
+		bus, _ := absentSeat(t, "ready")
+		// The attempt this stop writes: the one file that was not there before.
+		known := map[string]bool{}
+		written := func() (ref string) {
+			entries, _ := os.ReadDir(filepath.Join(bus.fixture.local.stateDir, "attempts"))
+			for _, entry := range entries {
+				if name := entry.Name(); !known[name] && strings.HasSuffix(name, ".json") {
+					ref = strings.TrimSuffix(name, ".json")
+				}
+			}
+			return ref
+		}
+		entries, _ := os.ReadDir(filepath.Join(bus.fixture.local.stateDir, "attempts"))
+		for _, entry := range entries {
+			known[entry.Name()] = true
+		}
+		interrupt := func() {
+			if written() != "" {
+				panic("interrupted")
+			}
+		}
+		crashPoint = func(string) { interrupt() }
+		t.Cleanup(func() { crashPoint = nil })
+		func() {
+			defer func() { _ = recover() }()
+			stop := writeCommand{Request: Request{Operation: "session.stop"}, Stderr: io.Discard,
+				Options: map[string]string{"seat": "desk", "launch": seatBusLaunch, "epoch": "2", boundOption: "", absentOption: "true"}}
+			_, _ = NewClient(bus.fixture.local, interruptingClock(interrupt)).seatWrite(t.Context(), stop)
+		}()
+		crashPoint = nil
+		ref := written()
+		if ref == "" || len(bus.stops) != 0 {
+			t.Fatalf("attempt %q, stops %v", ref, bus.stops)
+		}
+		const late = "s-00000000000000000000000002"
+		bus.view["bound_session"], bus.view["session_state"] = late, "idle"
+		terminated := 0
+		inner := invokeSeatChild
+		invokeSeatChild = func(child launcher.Child, ctx context.Context, mode string, input launcher.ChildInput) launcher.ChildResult {
+			if mode == "--stop" {
+				terminated++
+			}
+			return inner(child, ctx, mode, input)
+		}
+		exit, stdout := bus.run("session", "stop", "--attempt", ref, "--json")
+		if terminated != 0 || len(bus.stops) != 0 || bus.view["bound_session"] != late || bus.view["reservation"] == nil || !strings.Contains(stdout, `"code":"state_conflict"`) {
+			t.Fatalf("exit %d, provider terminated %d times, stops %v, seat %v, output %s", exit, terminated, bus.stops, bus.view, stdout)
+		}
+	})
+	// Another boot is proof whatever the session reads: a vanished socket file
+	// cannot change the boot id, so a real reboot still releases at once.
+	t.Run("rebooted", func(t *testing.T) {
+		const anotherBoot = "00000000-0000-0000-0000-000000000000"
+		if !launcher.Rebooted(anotherBoot) {
+			t.Skip("this system's boot id follows the wall clock")
+		}
+		for _, session := range []string{"working", ""} {
+			bus, _ := absentSeat(t, "ready")
+			bus.view["session_state"], bus.view["bound_session"] = session, bound
+			if session == "" {
+				delete(bus.view, "session_state")
+			}
+			client := NewClient(bus.fixture.local, nil)
+			journal, err := readDispatchJournal(filepath.Join(bus.fixture.local.stateDir, "launches", seatBusLaunch+".journal"), seatBusLaunch)
+			if err != nil {
+				t.Fatal(err)
+			}
+			journal.BootID = anotherBoot
+			seedLaunchJournal(t, client, journal)
+			bus.run("start", "--seat", "desk", "--json")
+			if len(bus.stops) != 1 || bus.stops[0]["process"] != "absent" || bus.view["reservation"] != nil && bus.view["state"] == "ready" {
+				t.Fatalf("session %q: stops %v, seat %v", session, bus.stops, bus.view["state"])
+			}
+		}
+	})
+}
+
+// Risk guarded (round 5, F8): a completed terminal journal must name its boot,
+// or a reboot can never prove its provider gone. Where the boot cannot be
+// read, the start refuses before it reserves, proves or journals anything.
+func TestTerminalStartNeedsBootIdentity(t *testing.T) {
+	bus := newSeatBus(t, "terminal")
+	dispatched := detachedChild(t)
+	previous := bootID
+	bootID = func() string { return "" }
+	t.Cleanup(func() { bootID = previous })
+	exit, stdout := bus.run("start", "--seat", "desk", "--new", "--json")
+	if exit == 0 || len(bus.starts) != 0 || len(*dispatched) != 0 || len(localEffects(bus.fixture.local)) != 0 ||
+		!strings.Contains(stdout, `"code":"could_not_check"`) || !strings.Contains(stdout, `"command":"agent-bus seat status --seat desk"`) {
+		t.Fatalf("exit %d, starts %v, dispatched %d, local %v, output %s", exit, bus.starts, len(*dispatched), localEffects(bus.fixture.local), stdout)
+	}
+	// Round 6: a failed launch check is the more useful answer, so it comes first.
+	invokeSeatChild = func(launcher.Child, context.Context, string, launcher.ChildInput) launcher.ChildResult {
+		return launcher.ChildResult{}
+	}
+	if _, stdout := bus.run("start", "--seat", "desk", "--new", "--json"); len(bus.starts) != 0 || strings.Contains(stdout, "could_not_check") {
+		t.Fatalf("a failed launch check was hidden by the boot refusal: starts %v, output %s", bus.starts, stdout)
+	}
+}
+
+// interruptingClock panics on the first clock read after the condition holds,
+// standing in for a process that dies there.
+type interruptingClock func()
+
+func (interrupt interruptingClock) Now() time.Time {
+	interrupt()
+	return time.Now()
+}
+
+// Codex WP05 round 3 follow-up (lead ruling m-bukrjl1vv20fw94qvv3ldxq762): a
+// same-key retry replays the first conversation's session_retired refusal
+// after the seat has moved to a replacement. The retry is settled against the
+// identity saved with the attempt, never the one it has just read, so the
+// replacement is kept. An attempt that saved no identity refuses the same way.
+func TestSameKeyRetryKeepsReplacement(t *testing.T) {
+	retired, _ := joinRefusals(t)
+	for _, name := range []string{"saved-identity", "no-saved-identity"} {
+		t.Run(name, func(t *testing.T) {
+			bus := newSeatBus(t, "terminal")
+			bus.view["session_state"] = "retired"
+			bus.view["session_retirement"] = map[string]any{"cause": "rule", "at": contract.FormatTime(time.Now().UTC().Add(-time.Hour))}
+			bus.refuseStart = retired
+			detachedChild(t)
+			key := filepath.Join(t.TempDir(), "key")
+			// The key is read as an owner-only file, which a mode alone does not make on Windows.
+			file, err := platform.CreateOwnerOnly(key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := file.WriteString("example-same-key-retry"); err != nil {
+				t.Fatal(err)
+			}
+			if err := file.Close(); err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"start", "--seat", "desk", "--json", "--retry-key-file", key}
+			// Inside its window the first try relays B's refusal and replaces nothing.
+			_, stdout := bus.run(args...)
+			saved, _ := filepath.Glob(filepath.Join(bus.fixture.local.stateDir, "attempts", "*.json"))
+			if !strings.Contains(stdout, `"reason":"session_retired"`) || len(bus.configures) != 0 || len(saved) != 1 {
+				t.Fatalf("first try: configures %v, attempts %v, output %s", bus.configures, saved, stdout)
+			}
+			if name == "no-saved-identity" {
+				var record, local map[string]json.RawMessage
+				raw, _ := os.ReadFile(saved[0])
+				if json.Unmarshal(raw, &record) != nil || json.Unmarshal(record["local"], &local) != nil || local["decided_identity"] == nil {
+					t.Fatalf("the attempt saved no decided identity: %s", raw)
+				}
+				delete(local, "decided_identity")
+				record["local"] = jsonValue(local)
+				if err := os.WriteFile(saved[0], jsonValue(record), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// The seat moves to a replacement whose own retirement is past the window.
+			bus.view["conversation_ref"], bus.view["session_retirement"] = "replacement-conversation", map[string]any{"cause": "rule", "at": "2026-01-01T00:00:00.000Z"}
+			exit, stdout := bus.run(args...)
+			if exit != 2 || len(bus.configures) != 0 || bus.view["conversation_ref"] != "replacement-conversation" ||
+				!strings.Contains(stdout, `"code":"state_conflict"`) || !strings.Contains(stdout, `"command":"agent-bus start --seat desk"`) {
+				t.Fatalf("exit %d, starts %v, configures %v, conversation %v, output %s", exit, bus.starts, bus.configures, bus.view["conversation_ref"], stdout)
+			}
+		})
+	}
+}
+
+// Risk guarded (agent-bus#225 post-merge F13): a start on a terminal seat
+// whose provider is running answers already_running with no command, so the
+// operator is told the terminal exists and not how to reach it.
+func TestAlreadyRunningTerminalSeatNamesAttach(t *testing.T) {
+	bus := newSeatBus(t, "terminal")
+	detachedChild(t)
+	bus.run("start", "--seat", "desk", "--new", "--json")
+	bus.reserve("ready")
+	started := len(bus.starts)
+	exit, stdout := bus.run("start", "--seat", "desk", "--json")
+	var reply struct {
+		Data struct {
+			Outcome string
+			Reach   map[string]any
+		}
+	}
+	if err := json.Unmarshal([]byte(stdout), &reply); err != nil {
+		t.Fatalf("output %s: %v", stdout, err)
+	}
+	command, _ := reply.Data.Reach["command"].(string)
+	if exit != 0 || reply.Data.Outcome != "already_running" || !strings.Contains(command, "launch-child --attach desk "+seatBusLaunch+" fake-terminal") ||
+		reply.Data.Reach["runs_on"] != "example" || len(bus.starts) != started || len(bus.stops) != 0 {
+		t.Fatalf("exit %d, starts %d (was %d), stops %d, output %s; want already_running with the attach command", exit, len(bus.starts), started, len(bus.stops), stdout)
+	}
+	// The command is the frozen seat_command form of reach.
+	f, err := os.Open(filepath.Join("..", "..", "docs", "design", "slice-1-contracts", "schemas", "common.schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	common, err := jsonschema.UnmarshalJSON(f)
+	compiler := jsonschema.NewCompiler()
+	if err == nil {
+		err = compiler.AddResource("urn:agent-bus:contract:common:1", common)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema, err := compiler.Compile("urn:agent-bus:contract:common:1#/$defs/seat_view/properties/reach")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := schema.Validate(map[string]any(reply.Data.Reach)); err != nil {
+		t.Fatalf("reach %v: %v", reply.Data.Reach, err)
+	}
+}

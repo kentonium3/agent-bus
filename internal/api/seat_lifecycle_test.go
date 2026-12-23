@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/kentonium3/agent-bus/internal/governance"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
@@ -127,6 +129,7 @@ func testSeatLifecycleReopensAndFences(t *testing.T, releasePath, dispatch strin
 	}
 	clock := &seatTestClock{at: f.h.clock.Now()}
 	f.h.clock = clock
+	settings := settingsWith(t, nil)
 	reopen := func() {
 		t.Helper()
 		if err := store.Close(); err != nil {
@@ -137,7 +140,7 @@ func testSeatLifecycleReopensAndFences(t *testing.T, releasePath, dispatch strin
 			t.Fatal(err)
 		}
 		store, f.store = next, next
-		app := wire(store, store.Owner("membership"), clock, testOrigin, "example", nil, root, Config{})
+		app := wire(store, store.Owner("membership"), clock, testOrigin, "example", nil, root, Config{settings: settings})
 		f.h = newHandler(store, testOrigin, clock, app).(*handler)
 	}
 	reopen()
@@ -227,6 +230,9 @@ func testSeatLifecycleReopensAndFences(t *testing.T, releasePath, dispatch strin
 		}
 		if process != "" {
 			body["process"] = process
+		}
+		if path == "session/stop" { // An operator's stop names the binding it decided on.
+			body["bound_session"] = status(id, wiringOperator).Seat.Bound
 		}
 		return post(path, key, body)
 	}
@@ -351,8 +357,8 @@ func testSeatLifecycleReopensAndFences(t *testing.T, releasePath, dispatch strin
 	// Grant the enrolled worker its ordinary observation capability.
 	body, digest := f.publication(1)
 	export := body["export"].(map[string]any)
-	roles := export["roles"].([]core.RoleEntry)
-	roles[0].Grants, roles[0].Limit = []string{"observe"}, 1
+	roles := export["roles"].([]governance.PolicyRole)
+	roles[0].Grants = []string{"observe"}
 	var plan struct {
 		ProjectDigest string `json:"project_digest"`
 		Roles         []struct{ Digest string }
@@ -360,6 +366,9 @@ func testSeatLifecycleReopensAndFences(t *testing.T, releasePath, dispatch strin
 	f.ok(f.post("governance/plan", wiringOperator, "", map[string]any{"export": export}), 200, &plan)
 	body["approved_digest"], digest = plan.ProjectDigest, plan.Roles[0].Digest
 	f.ok(f.post("governance/publish", wiringOperator, "publish-seat-policy", body), 200, nil)
+	// The admin lowers the worker limit to 1, and a restart applies it.
+	settings = settingsWith(t, func(file *adminsettings.File) { file.Projects[wiringProject].RoleLimits["worker"] = 1 })
+	reopen()
 
 	next := post("seat/start", "owner-2", start).Launch
 	if !seatUUIDv4.MatchString(launch.Conversation) || !seatUUIDv4.MatchString(next.Conversation) || launch.Conversation == next.Conversation {
@@ -489,7 +498,9 @@ func testSeatLifecycleReopensAndFences(t *testing.T, releasePath, dispatch strin
 				fixture.storeSeed["operator"] = map[string]any{"id": nil, "bearer": wiringOperator}
 				fixture.seedPending()
 				var out bytes.Buffer
-				exit := cli.Main([]string{"start", "--seat", "first", "--new", "--json"}, nil, &out, io.Discard)
+				// The seat's conversation has joined, so --new would be refused before
+				// the readiness read. A resume reaches it.
+				exit := cli.Main([]string{"start", "--seat", "first", "--resume", "--json"}, nil, &out, io.Discard)
 				var got struct{ Code, Operation string }
 				if json.Unmarshal(out.Bytes(), &got) != nil || exit != 3 || got.Code != "could_not_check" || got.Operation != "seat.start" {
 					t.Fatalf("start with unreadable readiness exited %d: %s", exit, &out)
@@ -583,8 +594,8 @@ func testSeatLifecycleReopensAndFences(t *testing.T, releasePath, dispatch strin
 	if requireResumeApproval {
 		body, _ := f.publication(2)
 		export := body["export"].(map[string]any)
-		roles := export["roles"].([]core.RoleEntry)
-		roles[0].Grants, roles[0].NeedsApproval, roles[0].Limit = []string{"observe"}, true, 1
+		roles := export["roles"].([]governance.PolicyRole)
+		roles[0].Grants, roles[0].NeedsApproval = []string{"observe"}, true
 		f.ok(f.post("governance/plan", wiringOperator, "", map[string]any{"export": export}), 200, &plan)
 		body["approved_digest"], digest = plan.ProjectDigest, plan.Roles[0].Digest
 		f.ok(f.post("governance/publish", wiringOperator, "require-approval", body), 200, nil)
@@ -865,7 +876,7 @@ func TestSeatFreshJoinUsesReservedWorkspaceAndCurrentApproval(t *testing.T) {
 
 	publication, _ := f.publication(1)
 	export := publication["export"].(map[string]any)
-	export["roles"].([]core.RoleEntry)[0].NeedsApproval = true
+	export["roles"].([]governance.PolicyRole)[0].NeedsApproval = true
 	var plan struct {
 		ProjectDigest string `json:"project_digest"`
 		Roles         []struct{ Digest string }
@@ -943,9 +954,9 @@ func TestSeatHoldBetweenRosterAndAssignment(t *testing.T) {
 	f.h.app.Logger.SetOperations(logOperations(f.h.app.Ops))
 	publication, _ := f.publication(1)
 	export := publication["export"].(map[string]any)
-	roles := export["roles"].([]core.RoleEntry)
+	roles := export["roles"].([]governance.PolicyRole)
 	roles[0].Grants = []string{"observe", "work", "reconcile"}
-	lead := core.RoleEntry{Role: "lead", Limit: 1, Capacity: 1, Instructions: "Assign the work.", Grants: []string{"roster", "assign"}}
+	lead := governance.PolicyRole{Role: "lead", Instructions: "Assign the work.", Grants: []string{"roster", "assign"}}
 	export["roles"] = append(roles, lead)
 	var plan struct {
 		Digest string `json:"project_digest"`
@@ -1105,7 +1116,7 @@ func TestSeatHoldBetweenRosterAndAssignment(t *testing.T) {
 		}
 	})
 	f.ok(f.post("session/stop", wiringOperator, "seat-assignment-stop", map[string]any{
-		"seat": seat, "launch_id": launch.ID, "hold_epoch": 2, "dispatch": "completed", "process": "absent",
+		"seat": seat, "launch_id": launch.ID, "hold_epoch": 2, "dispatch": "completed", "process": "absent", "bound_session": worker,
 	}), 200, nil)
 	wg.Wait()
 	var stopped testSeatResult

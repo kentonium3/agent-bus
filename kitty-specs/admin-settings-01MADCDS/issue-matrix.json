@@ -1,0 +1,17 @@
+{
+  "rows": {
+    "#263": {
+      "evidence_ref": "PR 263 merged as 080b8822; cited as the mission's input, no work owed",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "Admin settings design (merged PR)",
+      "verdict": "not-applicable",
+      "wp": null
+    }
+  },
+  "schema_version": 1
+}

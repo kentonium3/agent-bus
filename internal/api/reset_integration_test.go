@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
+	"github.com/kentonium3/agent-bus/internal/adminsettings/settingstest"
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
@@ -33,8 +35,19 @@ type restoreHTTP struct {
 	nextKey  int
 }
 
+// restoreSettings is the admin settings value of the project fixture export
+// these tests publish, with its not-begun stall raised to 60 as publish does.
+func restoreSettings(t *testing.T) *adminsettings.Settings {
+	worker := adminsettings.Project{RoleLimits: map[string]int{"worker": 3}, RoleCapacity: map[string]int{"worker": 2}}
+	return settingstest.Of(t, adminsettings.File{
+		Defaults: adminsettings.Values{"session_lease_seconds": 6, "heartbeat_seconds": 2, "observation_interval_seconds": 2,
+			"handover_lease_seconds": 4, "join_intent_seconds": 120, "launch_join_seconds": 4, "retirement_seconds": 12, "stall_not_begun_seconds": 60},
+		Projects: map[string]adminsettings.Project{"example-project": worker, "example-secondary": worker},
+	})
+}
+
 func newRestoreHTTP(t *testing.T, store *storage.Store, clock *adjustableClock, root, operator string) *restoreHTTP {
-	app := wire(store, store.Owner("membership"), clock, testOrigin, "example", nil, root, Config{})
+	app := wire(store, store.Owner("membership"), clock, testOrigin, "example", nil, root, Config{settings: restoreSettings(t)})
 	return &restoreHTTP{t: t, store: store, clock: clock, app: app, handler: newHandler(store, testOrigin, clock, app), operator: operator}
 }
 
@@ -116,8 +129,6 @@ func (f *restoreHTTP) publish(project string) map[string]string {
 		f.t.Fatal("project fixture has no policy export")
 	}
 	policy["project"] = project
-	expiry := policy["expiry"].(map[string]any)
-	expiry["stall_not_begun_seconds"] = 60
 	f.post("project/configure", f.operator, restoreFields{"action": "create", "project": project}, nil)
 	var plan struct {
 		Digest   string `json:"project_digest"`
@@ -469,7 +480,7 @@ func restoreThroughInstall(t *testing.T, root string, snapshot snapshotData, sna
 		requireStageB(t, err)
 		return bucket.PutRecord("sessions", key, row)
 	}))
-	badManifest, err := migrate.SnapshotStore(broken, filepath.Join(root, "snapshots"))
+	badManifest, err := migrate.SnapshotStore(broken, filepath.Join(root, "snapshots"), restoreSettings(t).Bytes())
 	requireStageB(t, err)
 	requireStageB(t, broken.Close())
 	badName, _ := migrate.SnapshotFiles(badManifest)
@@ -734,7 +745,7 @@ func TestRestoreRefusesPreResetJoinCandidates(t *testing.T) {
 	before, err := cli.GenerateSecret()
 	requireStageB(t, err)
 	live.post("session/join", base, restoreJoinBody(project, "worker", "example-before", before), nil)
-	manifest, err := migrate.SnapshotStore(store, filepath.Join(root, "snapshots"))
+	manifest, err := migrate.SnapshotStore(store, filepath.Join(root, "snapshots"), restoreSettings(t).Bytes())
 	requireStageB(t, err)
 	name, _ := migrate.SnapshotFiles(manifest)
 

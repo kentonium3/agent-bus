@@ -33,11 +33,13 @@ var sliceFourVectors = map[string]string{
 		entry-repo-unknown
 		entry-foreign-directory
 		entry-live-adoption
+		entry-live-new
 		entry-attended-preflight
 		entry-question-access
 		entry-question-busy
 		entry-seated-mismatch
-		entry-terminal-required`,
+		entry-terminal-required
+		entry-admission`,
 	"hosted.json": `
 		hc-seat-configure-reopen hc-switch-disabled hc-switch-refused hc-switch-unsafe hc-status-reopen hc-hosted-preflight
 		hc-hosted-transport-pairing hc-hosted-pairing-restore hc-launch-lost-reply hc-launch-lookup-reopen hc-hosted-create-closed-control
@@ -67,26 +69,21 @@ var sliceFourVectors = map[string]string{
 }
 
 var parkedSliceFourVectors = strings.Fields(`
-	entry-format-six
-	entry-configure
-	entry-role-grant
 	entry-attended
-	entry-process
 	entry-mode
 	entry-pins
 	entry-provision
 	entry-profile
-	entry-policy-repos
 	entry-questions
 	entry-credential
 	entry-list
 	entry-unready
 	entry-consent
 	entry-restart
+	entry-live-adoption
 	entry-attended-preflight
 	entry-question-access
 	entry-question-busy
-	entry-terminal-required
 `)
 
 type vectorLocation struct {

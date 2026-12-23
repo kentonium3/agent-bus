@@ -49,6 +49,7 @@ type attemptInputs struct {
 	Output             *string `json:"secret_out"`
 	Registration       *string `json:"registration_secret_file"`
 	RegistrationDigest *string `json:"registration_secret_sha256"`
+	Decided            *string `json:"decided_identity,omitempty"` // The identity an implicit start was decided on.
 }
 
 var (
@@ -65,7 +66,7 @@ var (
 		contract.RequiredMember("intent", object(contract.RequiredMember("method", contract.PatternedString(`^POST$`)), contract.RequiredMember("path", str), contract.RequiredMember("body", open()))),
 		contract.RequiredMember("intent_sha256", hexDigest), contract.RequiredMember("created_at", attemptTime), contract.RequiredMember("updated_at", attemptTime),
 		contract.RequiredMember("local", object(contract.RequiredMember("channel_nonce", nullable(retryKey)), contract.RequiredMember("secret_out", nullable(str)),
-			contract.RequiredMember("registration_secret_file", nullable(str)), contract.RequiredMember("registration_secret_sha256", nullable(hexDigest)))),
+			contract.RequiredMember("registration_secret_file", nullable(str)), contract.RequiredMember("registration_secret_sha256", nullable(hexDigest)), optional("decided_identity", nullable(str)))),
 		optional("dispatch", object(contract.RequiredMember("launch_id", contract.PatternedString(`^l-[0-9a-z]{26}$`)),
 			contract.RequiredMember("state", contract.PatternedString(`^(dispatching|dispatched)$`)))),
 	))

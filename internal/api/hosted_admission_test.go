@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"github.com/kentonium3/agent-bus/internal/governance"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -57,7 +58,7 @@ func newHostedWiringFixture(t *testing.T) *hostedWiringFixture {
 		}
 	})
 	clock := f.h.clock
-	app := wire(store, f.membership, clock, testOrigin, "example", nil, root, Config{})
+	app := wire(store, f.membership, clock, testOrigin, "example", nil, root, Config{settings: settingsWith(t, nil)})
 	f.h = newHandler(store, testOrigin, clock, app).(*handler)
 	return f
 }
@@ -154,9 +155,10 @@ func seedTerminalBinding(f *hostedWiringFixture, launch testSeatLaunch, bearer s
 func seedHostedResume(f *hostedWiringFixture, provider string) {
 	f.t.Helper()
 	launch := seedTerminalLaunch(f, "example-seat", "seed")
-	seedTerminalBinding(f, launch, "example-seat-session")
+	session := seedTerminalBinding(f, launch, "example-seat-session")
 	f.ok(f.post("session/stop", wiringOperator, "stop-seed", map[string]any{
 		"seat": "example-seat", "launch_id": launch.ID, "hold_epoch": 0, "dispatch": "completed", "process": "absent",
+		"bound_session": session,
 	}), 200, nil)
 	hostedSeatEdit(f, "example-seat", func(row map[string]any) { row["backend"], row["provider"] = "hosted", provider })
 	if provider == "codex" {
@@ -574,7 +576,7 @@ func TestHostedLaunchContinuityAndEvidence(t *testing.T) {
 			f.h.clock = clock
 			publication, _ := f.publication(1)
 			export := publication["export"].(map[string]any)
-			roles := export["roles"].([]core.RoleEntry)
+			roles := export["roles"].([]governance.PolicyRole)
 			roles[0].Grants = append(roles[0].Grants, "observe")
 			var plan struct {
 				ProjectDigest string `json:"project_digest"`

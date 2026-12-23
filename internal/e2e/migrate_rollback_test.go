@@ -62,7 +62,7 @@ func migrateForRehearsal(t *testing.T, current actor, root string) (rehearsalSna
 
 func TestMigrationRollbackRehearsal(t *testing.T) {
 	format2, format3, moduleRoot := migrationRehearsalBinaries(t)
-	r := setupRehearsal(t, format2, moduleRoot, 1, 2)
+	r := setupHistoricalRehearsal(t, format2, moduleRoot, 1, 2)
 	work := r.assign(t)
 	before := r.delivery(t, work)
 	leadID, workerID := r.lead.id, r.worker.id
@@ -88,7 +88,7 @@ func TestMigrationRollbackRehearsal(t *testing.T) {
 	stopRehearsal(t, r.server)
 	migratedHash := r.storeHash(t)
 
-	r.operator.bin = format2
+	r.operator.bin, r.twoValueConfirmation = format2, true
 	restored := r.activate(t, snap, r.confirmation(t, snap), 1, 1)
 	if fileHash(t, r.backupPath(t, restored.Backup)) != migratedHash {
 		t.Fatal("rollback did not back up the stopped format-3 store")
@@ -151,7 +151,7 @@ func TestOI56MigrationRehearsal(t *testing.T) {
 	format2, format3, moduleRoot := migrationRehearsalBinaries(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Minute)
 	defer cancel()
-	r := setupRehearsal(t, format2, moduleRoot, oiSessions-1, 16)
+	r := setupHistoricalRehearsal(t, format2, moduleRoot, oiSessions-1, 16)
 	r.buildOIPopulation(t, ctx)
 	assertOIPopulation(t, r.status(t))
 	stopRehearsal(t, r.server)

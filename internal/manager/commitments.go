@@ -267,15 +267,58 @@ func (s *Service) checkOwner(c *op.Call, project string, request createRequest) 
 		return err
 	}
 	entry, found, err := s.deps.Policy.Role(c.Tx, project, request.OwnerRole)
-	switch {
-	case err != nil:
+	if err != nil {
 		return err
-	case !found:
-		return refuseMember("/owner_role", "unknown")
-	case entry.Limit != 1:
-		return refuseMember("/owner_role", "role_not_unique")
 	}
-	return nil
+	if !found {
+		return refuseMember("/owner_role", "unknown")
+	}
+	return s.oneOwner(c, project, request.OwnerRole, entry.Limit)
+}
+
+// oneOwner refuses a role-owned commitment whose owner would be ambiguous: the
+// role must allow one holder, by its limit before any hold for commitments it
+// already owns, and have at most one, counting holders and not reservations.
+// The refusal names each failed condition and never where a limit is set. Its
+// command is the seat form for a holder with a seat, the caller's own first.
+func (s *Service) oneOwner(c *op.Call, project, role string, limit int) error {
+	holders, err := s.deps.Members.RoleHolders(c.Tx, project, role, c.Now)
+	if err != nil {
+		return err
+	}
+	data := map[string]any{}
+	if limit > 1 {
+		data["limit_not_one"] = map[string]int{"limit": limit}
+	}
+	if len(holders) > 1 {
+		ids := make([]string, len(holders))
+		for i, holder := range holders {
+			ids[i] = holder.ID
+		}
+		data["occupancy_above_one"] = map[string][]string{"holders": ids}
+	}
+	if len(data) == 0 {
+		return nil
+	}
+	refusal := contract.Refuse(contract.CodeRoleOwnerAmbiguous).WithData(data)
+	seat := ""
+	for _, holder := range holders {
+		if holder.Seat != nil && (seat == "" || holder.ID == c.Principal.SessionID) {
+			seat = *holder.Seat
+		}
+	}
+	if seat != "" {
+		refusal = refusal.WithCommand("agent-bus commitment create --owner-seat " + seat)
+	}
+	return refusal
+}
+
+// RoleOwnsCommitments reports whether the role owns an active commitment of
+// the project, a paused one included. Admission holds such a role at one
+// holder whatever its limit (FR-016).
+func (s *Service) RoleOwnsCommitments(tx *storage.Tx, project, role string) (bool, error) {
+	owned, err := activeCommitments(s.owned.In(tx), project, func(r commitmentRecord) bool { return r.Owner.Role == role })
+	return len(owned) != 0, err
 }
 
 func (s *Service) createCommitment(c *op.Call) (contract.Result, error) {

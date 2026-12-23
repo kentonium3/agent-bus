@@ -9,7 +9,6 @@ import (
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"io"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -25,7 +24,7 @@ import (
 func TestEnrollAdvanceOneJoinPerConversation(t *testing.T) {
 	t.Run("a_lost_join_reply_does_not_duplicate_membership", func(t *testing.T) {
 		f := newAttachAcceptance(t)
-		f.publishRole(1, 4, false)
+		f.publishRole(1, false)
 		var once sync.Once
 		f.intercept = func(w http.ResponseWriter, r *http.Request, record attachRequest) bool {
 			drop := false
@@ -49,7 +48,7 @@ func TestEnrollAdvanceOneJoinPerConversation(t *testing.T) {
 	})
 	t.Run("b_attach_resumes_pending_enrollment_without_unpinned_join", func(t *testing.T) {
 		f := newAttachAcceptance(t)
-		f.publishRole(1, 4, false)
+		f.publishRole(1, false)
 		shown := runEnrollAdvance(t, f, attachConversation)
 		requireEnrollBoundary(t, shown, "acknowledgement")
 		before := requestCount(f)
@@ -65,13 +64,20 @@ func TestEnrollAdvanceOneJoinPerConversation(t *testing.T) {
 	})
 	t.Run("c_enrollment_adopts_attach_menu_without_competing_join", func(t *testing.T) {
 		f := newAttachAcceptance(t)
-		f.publishRole(1, 4, false)
+		f.publishRole(1, false)
 		p := f.start()
 		menu := p.joinRead(1)
 		if menu.data.Intent.State != "available" {
 			t.Fatal("attach did not start at menu")
 		}
-		shown := runEnrollAdvance(t, f, attachConversation)
+		// The server has answered, but attach may not have saved its join yet.
+		// Once a join is known, a missing role is asked for, not defaulted (D107).
+		f.until("attach to save its join", func() bool {
+			state, err := f.local.ReadConversation(attachConversation)
+			return err == nil && state.Intent == menu.data.Intent.ID
+		})
+		requireEnrollBoundary(t, runEnrollAdvance(t, f, attachConversation), "role")
+		shown := runEnrollAdvance(t, f, attachConversation, "--role", "worker")
 		requireEnrollBoundary(t, shown, "acknowledgement")
 		p.instructions(shown.Data.Intent.ID, shown.Data.Instructions.Digest)
 		p.stop()
@@ -79,7 +85,7 @@ func TestEnrollAdvanceOneJoinPerConversation(t *testing.T) {
 	})
 	t.Run("d_overlapping_attach_and_enrollment_share_one_join", func(t *testing.T) {
 		f := newAttachAcceptance(t)
-		f.publishRole(1, 4, false)
+		f.publishRole(1, false)
 		type arrival struct {
 			answer        bool
 			release, done chan struct{}
@@ -192,7 +198,7 @@ func TestEnrollAdvanceOneJoinPerConversation(t *testing.T) {
 
 	t.Run("e_lost_acknowledgement_recovers_same_session_without_join", func(t *testing.T) {
 		f := newAttachAcceptance(t)
-		f.publishRole(1, 4, false)
+		f.publishRole(1, false)
 		shown := runEnrollAdvance(t, f, attachConversation)
 		requireEnrollBoundary(t, shown, "acknowledgement")
 		var session string
@@ -397,7 +403,7 @@ func enrollJoins(t *testing.T, f *attachAcceptance) int {
 // enrollEntries counts the client's pending entries.
 func enrollEntries(t *testing.T, f *attachAcceptance) int {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(filepath.Dir(f.local.ConfigFile()), "bearers.json"))
+	raw, err := platform.ReadFile(filepath.Join(filepath.Dir(f.local.ConfigFile()), "bearers.json"))
 	attachMust(t, err)
 	var store struct{ Pending []json.RawMessage }
 	attachMust(t, json.Unmarshal(raw, &store))

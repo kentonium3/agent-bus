@@ -24,8 +24,12 @@ type Credentials interface {
 
 // Policies.Current returns the project's published policy and per-role digests.
 // Policies.Project distinguishes unknown projects from known projects the caller cannot access.
+// Policies.Expiry returns every timer the controller evaluates for the project,
+// from the admin settings. It needs no published policy: a project the settings
+// do not name, and the empty project, get the defaults.
 type Policies interface {
 	Current(tx *storage.Tx, project string) (core.PolicyView, bool, error)
+	Expiry(tx *storage.Tx, project string) (core.Expiry, bool, error)
 	Role(tx *storage.Tx, project, role string) (core.RoleEntry, bool, error)
 	Roles(tx *storage.Tx) ([]core.ProjectRole, error)
 	Approval(tx *storage.Tx, intentID string) (core.ApprovalView, bool, error)
@@ -104,7 +108,14 @@ type Deps struct {
 	Holds          Holds
 	LeadHook       LeadHook
 	Notifications  Notifications
+	SeatGrants     SeatGrants
 	Origin, Hat    string
+}
+
+// SeatGrants is governance, the one writer of approval grants. It returns no
+// grant when the seat does not carry the launch-bound join.
+type SeatGrants interface {
+	IssueSeatGrant(tx *storage.Tx, intent, seat, launch, conversation string, scope core.IntentScope, at time.Time) (string, error)
 }
 
 type Service struct {
@@ -131,6 +142,7 @@ func (s *Service) Families() []storage.Family { return Families() }
 func (s *Service) SetCredentials(credentials Credentials) { s.deps.Credentials = credentials }
 func (s *Service) SetHolds(holds Holds)                   { s.deps.Holds = holds }
 func (s *Service) SetLeadHook(hook LeadHook)              { s.deps.LeadHook = hook }
+func (s *Service) SetSeatGrants(grants SeatGrants)        { s.deps.SeatGrants = grants }
 
 func (s *Service) SetWorkspaces(workspaces Workspaces) { s.deps.Workspaces = workspaces }
 func (s *Service) SetPrograms(programs Programs)       { s.deps.Programs = programs }
@@ -219,6 +231,24 @@ type seatRecord struct {
 	Reservation     *seatLaunch `json:"reservation"`
 	BoundSession    *string     `json:"bound_session"`
 	ConversationRef *string     `json:"conversation_ref"`
+	// Store format 6 (D110): written on every seat.
+	Autostart       bool             `json:"autostart"`
+	RoleApproval    *seatApproval    `json:"role_approval"`
+	OperatorProfile *operatorProfile `json:"operator_profile"`
+}
+
+// seatApproval is the operator's standing approval of the seat's role. Only
+// seat.configure writes it, from the authenticated credential and the clock.
+type seatApproval struct {
+	By string `json:"by"`
+	At string `json:"at"`
+}
+
+// operatorProfile names the client profile that held the operator credential
+// when the seat was added. It only renders operator commands.
+type operatorProfile struct {
+	ConfigHome string `json:"config_home"`
+	StateHome  string `json:"state_home"`
 }
 type sessionByConversationRecord struct {
 	SchemaVersion int    `json:"schema_version"`

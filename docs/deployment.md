@@ -12,16 +12,20 @@ The **controller host** is the machine that runs a control suite: one bus server
 
 ### Files in the bus root
 
-The **bus root** is the directory a suite lives in. `controller configure` writes it (`internal/install`, `internal/storage`):
+The **bus root** is the directory a suite lives in. `controller configure` writes it (`internal/install`, `internal/storage`, `internal/adminsettings`):
 
 | File | What it is |
 |---|---|
 | `store.db` | The store: an embedded bbolt database. Only the running server writes it; offline maintenance (install apply and rollback, controller migrate, restore and compact) writes it only while the server is stopped, under the same lock. |
 | `store.lock` | The lock that keeps a second process from opening the store. |
 | `endpoint.json` | The suite's hat, origin and listen address, and where its certificates are. |
+| `admin-settings.json` | The bus settings: timers, commitment thresholds, program floors, role limits and role capacities. Only the bus administrator edits it, and the server reads it once, at its start. See [the bus settings file](operator/admin-settings.md). |
 | `trust-root.crt` | The private certificate authority that clients pin. |
 | `tls-server.crt`, `tls-server.private` | The server's TLS certificate and key. |
 | `operator.bearer` | The operator credential. |
+| `snapshots/` | Snapshots of the store, each with its manifest and, from store format 7, the settings it ran with. |
+
+Maintenance can leave three more kinds of file there. `restore.pending.json` records a confirmed restore until it is finished. `store.db.replaced-<generation>-<time>` and `admin-settings.json.replaced-<time>` are the files a restore replaced. `admin-settings.superseded-<12 hex>.json` is a settings file that the migration to format 7 moved aside. The bus never deletes the last three kinds.
 
 See [record ownership](architecture.md#record-ownership) for what the store holds and who writes it.
 
@@ -46,16 +50,16 @@ An update is two commands, so the operator approves exactly what was planned:
 2. `agent-bus install apply --source <release> --approve <digest>` carries the plan out, in this order:
    1. stage and verify the release;
    2. swap the `current` pointer to it;
-   3. if the new release needs a newer store format, migrate the store, with the server stopped and the bus-root lock held;
+   3. if the new release needs a newer store format, migrate the store, with the server stopped and the bus-root lock held; the migration to format 7 also writes the settings file from the values the store held;
    4. if the migrated store is unhealthy, roll back.
 
 Each step is written to the journal before the next one starts, so an interrupted apply resumes where it stopped. `agent-bus install rollback` swaps `current` back to the previous release and may restore the store (`internal/install`).
 
-A server refuses a store whose format differs from its own with `migration_required` (`internal/storage`). That check stops an old binary from running against a migrated store. Releases themselves are not compared: see [versions](architecture.md#one-binary-three-roles) and [issue 214](../../../issues/214).
+A server refuses a store whose format differs from its own with `migration_required` (`internal/storage`). That check stops an old binary from running against a migrated store. The step from format 5 to format 6 adds the seat entry fields to every seat (autostart off, no role approval, no operator profile) and changes nothing else (`internal/storage/migrate`). To go back, restore the format-5 snapshot with the format-5 release before the first write under format 6; after that, fix forward, because format-6 writes are not migrated backwards. A server also refuses to start without a valid settings file (`admin_settings_missing`, `admin_settings_invalid`), and `install apply` and a restart check the file before they stop a running server, so a faulty file never takes a running bus down ([the bus settings file](operator/admin-settings.md#what-a-start-checks)). Releases themselves are not compared: see [versions](architecture.md#one-binary-three-roles) and [issue 214](../../../issues/214).
 
 ## Agent machines
 
-![One controller host per hat serves agents in several environments; sessions are started by the operator's launch line or by seat start; the resource pool is planned.](diagrams/f-environments-and-controller.svg)
+![One controller host per hat serves agents in several environments; sessions are started by the operator's launch line or by agent-bus start; the resource pool is planned.](diagrams/f-environments-and-controller.svg)
 
 *Today an environment is a machine and OS; a session's agent carries machine, provider and capabilities. The resource pool is planned, not built.*
 
@@ -90,17 +94,73 @@ A **session** is one conversation joined to a project in one role. No server-sid
 
 | Path | Command | Where it works | What happens |
 |---|---|---|---|
-| Launch line | `agent-bus launch print --wake-config <file> --workspace <dir> [--resume]` | Linux, macOS, Windows | Prints the provider command for a new or resumed conversation, and writes the wake file it names. The operator pastes the line into a terminal. It starts nothing itself (`internal/install`). |
-| Terminal seat | `agent-bus seat start` (operator) | Linux, macOS | Starts the seat's provider in a detached terminal session (tmux) through the hidden `launch-child` entry (`internal/launcher`, `internal/cli`). |
-| Hosted seat | `agent-bus seat start` on a seat with `backend: hosted` | Linux, macOS | Runs the provider in a supported local coding-agent host, reached over local HTTP (`internal/hostedtransport`). |
+| Added seat | `agent-bus seat add`, then the printed `agent-bus start --seat <seat>` (operator) | Linux, macOS | One command prepares a terminal seat on this machine and prints its launch line; see [adding a seat](#adding-a-seat-with-one-command). |
+| Launch line | `agent-bus launch print --wake-config <file> --workspace <dir> [--resume]` | Linux, macOS, Windows | Prints the provider command for a new or resumed conversation, and writes the wake file it names. The operator pastes the line into a terminal. It starts nothing itself. For a conversation that already sits in a seat, the seat's recorded workspace wins: a different `--workspace` is refused with `workspace_mismatch`, and the reply names both paths (`internal/install`). |
+| Terminal seat | `agent-bus start --seat <seat>` (operator) | Linux, macOS | Starts the seat's provider in a detached terminal session (tmux) through the hidden `launch-child` entry (`internal/launcher`, `internal/cli`). |
+| Attended seat | `agent-bus start --seat <seat>` on a seat with `backend: attended`, run in a terminal on the seat's machine | Linux, macOS; built for Windows, not yet run on a real one | Runs the provider in the foreground of that terminal, and returns when the provider exits. Refused before anything is reserved with `--json` (`usage_invalid`), without a real terminal (`unsupported`, reason `terminal_required`), or on another machine. See the limits below. |
+| Hosted seat | `agent-bus start --seat <seat>` on a seat with `backend: hosted` | Linux, macOS | Runs the provider in a supported local coding-agent host, reached over local HTTP (`internal/hostedtransport`). |
 
-A **seat** is a named slot for a session, defined by the operator with `agent-bus seat configure --seat <seat> --project <p> --role <r> --machine <m> --backend terminal|hosted --provider <v>` (`internal/membership`). Hosted seats are switched on per suite with `agent-bus controller configure --root <bus root> --hosted-backend on --hosted-program <path> --hosted-home <path>`. The first enable needs both paths; a later enable can omit them and reuse the saved ones, and `--hosted-backend off` switches the feature off (`internal/install`). The provider adapter supports Claude Code only; other providers are refused as `unsupported` (`internal/launcher`).
+A **seat** is a named slot for a session, defined by the operator with `agent-bus seat configure --seat <seat> --project <p> --role <r> --machine <m> --backend terminal|hosted|attended --provider <v>` (`internal/membership`). `seat add` runs that command for you. Hosted seats are switched on per suite with `agent-bus controller configure --root <bus root> --hosted-backend on --hosted-program <path> --hosted-home <path>`. The first enable needs both paths; a later enable can omit them and reuse the saved ones, and `--hosted-backend off` switches the feature off (`internal/install`). The provider adapter supports Claude Code only; other providers are refused as `unsupported` (`internal/launcher`).
 
 Once the provider is running, the conversation enrolls with `agent-bus enroll advance` and its wake channel (`agent-bus attach`) confirms itself; see [concepts](concepts.md).
 
+**Start picks the mode.** `agent-bus start --seat <seat>` needs no `--new` or `--resume`: a seat whose conversation never joined starts new, and one that has joined resumes. If the provider of the current launch is still running, the reply is `ok` with outcome `already_running` and nothing is started. `--new` on a conversation that has joined is refused with `state_conflict`. In the cases where it cannot tell whether the provider is running, start stops nothing. For a probe that reads absent while the session may still be live, and for an attended seat with a launch, it answers `could_not_check` and prints the exact `agent-bus session stop --seat <seat> --launch <id> --epoch <n>` to run once the operator has looked at the terminal. For a terminal seat with any other unknown evidence, the reply is the server's. The `--launch` and `--epoch` pins make a stop or start apply only to the launch the operator saw; a seat that has moved on answers `state_conflict` (`internal/cli`, `internal/membership`).
+
+### Adding a seat with one command
+
+On the machine where the seat will run, the operator runs:
+
+```sh
+agent-bus seat add --project <project> --role <role> [--seat <seat>] [--repo <owner>/<name> | --workspace <dir>]
+```
+
+It prints one line, `agent-bus start --seat <seat>`. Running that line starts the seat, and the seat joins with no pasted prompt, no workspace choice and no approval stop. The seat is a terminal seat with the Claude Code provider; the default seat name is `<project>-<role>-<machine>`.
+
+Before it runs, the machine needs:
+
+- `agent-bus install configure` done for the hat, with the operator credential and a base credential (`agent-bus identity register`) in the same profile;
+- the terminal program (tmux, or the one given to `install configure --terminal-program`) and, for a clone, git with access to the repo;
+- a project whose published policy lists its repos, unless `--workspace` names an existing directory.
+
+What it does, in order (`internal/install`):
+
+1. **Resolve, with no effect.** It checks the seat name on the bus, the project and role, the repo choice, the base credential and the terminal program. A refusal here writes no checkpoint and records nothing on the bus; the seat's state directory and its `provision.lock` already exist.
+2. **Checkpoint.** It creates one conversation reference and saves the resolved inputs in `<state>/agent-bus/seats/<seat>/provision.json`, under a lock, so a second `seat add` for the same seat waits.
+3. **Record the seat** on the bus, with no conversation, role approval, operator profile or workspace yet, so an add that fails later leaves none of them.
+4. **Write the seat's wake config**, `wake.json`, beside the checkpoint. Nothing reads it yet: each `start` writes its own launch config.
+5. **Clone.** With a repo, it clones the default branch from GitHub into a staging directory that carries this seat's marker, checks the clone, puts the seat marker `.agent-bus-seat` in it (ignored through `.git/info/exclude`) and renames it to `<home>/agent-bus-seats/<project>/<seat>`. With `--workspace`, nothing is cloned and that directory is used as it is.
+6. **Approve the workspace** by recording it on the seat in one write with the conversation, the standing role approval and the operator profile, and print the launch line. When the client profile is not the default one, the line starts with the `XDG_CONFIG_HOME` and `XDG_STATE_HOME` settings of the profile that holds the operator credential.
+
+**Running it again.** The same command resumes an interrupted add from its checkpoint: an unfinished clone is deleted and cloned again, and a clone that was already renamed into place is recognized by its marker. Once the add has finished, the same command answers `unchanged` with the same launch line. A rerun that names no repo or workspace repeats the first run's choice.
+
+| Refusal | When | Next step |
+|---|---|---|
+| `usage_invalid` | A malformed seat, project, role or repo; `--repo` together with `--workspace`; an empty workspace. | `agent-bus seat add --help` |
+| `choice_required` | The project lists several repos and `--repo` was not given. | The reply numbers the repos, each with the exact command to rerun. |
+| `repo_unknown` | The project lists no repos, or `--repo` is not in its list. | Name a listed repo or use `--workspace`. |
+| `workspace_exists` | The clone's directory, or its staging directory, already exists and does not carry this seat's marker. The reply names the path. Nothing there is deleted or adopted. | Move it away, or pick another seat name. |
+| `unsafe_location` | A `--workspace` that fails the workspace check, or a state or workspace directory that cannot be written safely. The reply names the role. | Fix the directory. |
+| `credential_missing` | The profile holds no base credential; or it has no client configuration or no operator credential. The reply names the profile searched. | The printed `agent-bus identity register` command; or the printed `agent-bus install configure` command. |
+| `insecure_endpoint` | The pinned trust root is missing or does not match the profile's credentials, or the origin is not HTTPS. | Check the origin and trust root given to `install configure`. |
+| `prerequisite_missing` | The terminal program or git is missing (the reply names the program), the machine is not Linux or macOS, or the clone failed (the reply names git; git's own reason is printed on stderr). | Fix it and run the same command, which the reply prints. |
+| `unsupported` | The client is configured with a launch account (role `launch_account`). | Not supported yet. |
+| `state_conflict` | A rerun with different inputs than the checkpoint (the reply names the checkpoint's path); or the seat already exists on the bus with a conversation, a session, a launch or another workspace, and this machine has no checkpoint for it. | `agent-bus seat status --seat <seat>`; use another seat name for a different recipe. |
+| `bus_unreachable` | The server did not answer. | Run the same command again. |
+
+Refusals from the bus itself, such as an unknown project or role, are passed through unchanged.
+
+**Limits of this version.**
+
+- `seat add` makes terminal seats only, so it does not run on Windows. It never makes an attended seat: an attended provider starts inside the operator's profile and can read the operator credential ([issue 328](../../../issues/328)). Don't use an attended seat for an agent you would not give that credential.
+- The seats root (`<home>/agent-bus-seats`) and the clone source (GitHub over HTTPS, default branch) are fixed. They are constants of the seat machine, not admin settings.
+- The first start of a provider that shows a channel consent screen waits for the operator: after the join deadline, start prints the command that attaches to the seat's terminal so the operator can answer it. Automatic confirmation is built (`internal/launcher`) but not switched on.
+- On macOS, `session stop` cannot end a live attended provider; it reports the process as unknown, and the operator closes the provider's terminal ([issue 276](../../../issues/276)).
+- A seat whose session the operator removed does not start again in this version: `start` answers `state_conflict`, and `--new` on it is refused as well. Add a seat under a new name with `agent-bus seat add --project <project> --role <role> --seat <new-seat>`; start names that command when the bus reports the session as retired. Giving the old seat a fresh conversation is not built for the command line.
+- Not built yet: starting seats at boot (autostart), alerts and a status page for seats that should be up, a seat list and operator questions, `seat restart`, adopting an existing conversation into a seat (`--conversation`), and the provider-specific channel boundary. The seat record already has an `autostart` field; it is always off.
+
 ### Windows
 
-Windows is attended only: the operator starts the provider in the foreground from a `launch print` line. There is no managed seat, because the terminal backend refuses anything but Linux and macOS with `unsupported` (`internal/launcher`). The README's [Windows attended participation](../README.md#windows-attended-participation) section gives the steps and the known limitations.
+Windows is attended only: the operator starts the provider in the foreground from a `launch print` line. There is no terminal seat and no `seat add`, because the terminal backend refuses anything but Linux and macOS with `unsupported` (`internal/launcher`). The README's [Windows attended participation](../README.md#windows-attended-participation) section gives the steps and the known limitations.
 
 ## Platforms
 
@@ -110,6 +170,7 @@ Windows is attended only: the operator starts the provider in the foreground fro
 | CLI and wake channel | yes | yes | yes |
 | `launch print` (attended start) | yes | yes | yes |
 | Terminal seats and `launch-child` | yes | yes | no |
+| `seat add` | yes | yes | no |
 | Hosted seats | yes | yes | no |
 
 Sources: `internal/service`, `internal/launcher`, `internal/install`. The [target design](design/target-design.md#seams) planned the first slice for Linux only; the code has all three service adapters.
@@ -122,4 +183,4 @@ Read next: [roadmap](roadmap.md), where the project is going. For the install fi
 
 ---
 
-Describes main at 267fc8d9.
+Describes main at 267fc8d9, with seat add, the start mode decision, attended seats and store format 6 added for the seat entry point mission, slice 1 ([issue 225](../../../issues/225)).

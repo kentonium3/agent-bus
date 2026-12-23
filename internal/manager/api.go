@@ -71,6 +71,8 @@ type Members interface {
 	CurrentLead(tx *storage.Tx, sessionID, project string, at time.Time) (bool, error)
 	OwnerSession(tx *storage.Tx, project, role, seat string, at time.Time) (session string, live, known bool, err error)
 	OwnerAway(tx *storage.Tx, project, role, seat string, at time.Time) (bool, error)
+	// RoleHolders lists the role's actual holders, by id: id and seat only.
+	RoleHolders(tx *storage.Tx, project, role string, at time.Time) ([]core.SessionView, error)
 }
 
 // Policy reads published roles (the limit-1 owner check), project existence,
@@ -78,8 +80,7 @@ type Members interface {
 type Policy interface {
 	Role(tx *storage.Tx, project, role string) (core.RoleEntry, bool, error)
 	Project(tx *storage.Tx, project string) (bool, error)
-	Expiry(tx *storage.Tx, project string) (core.Expiry, bool, error)
-	ProgramFloors(tx *storage.Tx, project string) (unresponsiveWindows, leadAbsentSeconds int, err error)
+	FlooredExpiry(tx *storage.Tx, project string) (core.Expiry, error)
 }
 
 // Work reads project-scoped requests for lead absence and declared waits.
@@ -91,7 +92,7 @@ type Work interface {
 
 // Requests is messaging's side of a request-subject wait.
 type Requests interface {
-	Holder(tx *storage.Tx, request, session string) (delivery, seat string, leasedOpen bool, err error)
+	Holder(tx *storage.Tx, request, session string) (delivery string, leasedOpen bool, err error)
 	Leased(tx *storage.Tx, delivery string) (seat, role string, leasedOpen bool, err error)
 	Suspend(tx *storage.Tx, delivery string) error
 	Resume(tx *storage.Tx, delivery string, from time.Time, met bool) error

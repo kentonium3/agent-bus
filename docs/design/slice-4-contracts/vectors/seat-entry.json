@@ -12,7 +12,7 @@
         "D110",
         "C-1"
       ],
-      "ci": false,
+      "ci": true,
       "setup": "",
       "steps": [
         {
@@ -39,8 +39,7 @@
             }
           }
         }
-      ],
-      "note": "Run each named case through the public surface in an isolated fixture. WP02 owns the candidate check. Expected red until WP05."
+      ]
     },
     {
       "id": "entry-configure",
@@ -50,7 +49,7 @@
         "C-2",
         "C-3"
       ],
-      "ci": false,
+      "ci": true,
       "setup": "",
       "steps": [
         {
@@ -98,7 +97,7 @@
           }
         }
       ],
-      "note": "Run each named case through the public surface in an isolated fixture. WP05 owns the candidate check. Expected red until WP05."
+      "note": "Run each named case through the public surface in an isolated fixture. WP05 owns the candidate check."
     },
     {
       "id": "entry-role-grant",
@@ -107,7 +106,7 @@
         "D110",
         "C-3"
       ],
-      "ci": false,
+      "ci": true,
       "setup": "",
       "steps": [
         {
@@ -140,7 +139,7 @@
           }
         }
       ],
-      "note": "Run each named case through the public surface in an isolated fixture. WP05 owns the candidate check. Expected red until WP05."
+      "note": "Run each named case through the public surface in an isolated fixture. WP05 owns the candidate check."
     },
     {
       "id": "entry-attended",
@@ -186,7 +185,7 @@
         "D110",
         "C-3"
       ],
-      "ci": false,
+      "ci": true,
       "setup": "",
       "steps": [
         {
@@ -214,7 +213,7 @@
           }
         }
       ],
-      "note": "Run each named case through the public surface in an isolated fixture. WP04 owns the candidate check. Expected red until WP04."
+      "note": "Run each named case through the public surface in an isolated fixture. WP04 owns the candidate check."
     },
     {
       "id": "entry-mode",
@@ -248,9 +247,14 @@
                   "expect": "Resume through session join --conversation C. Session id is unchanged."
                 },
                 "expired": {
-                  "given": "Rule retirement older than seven days",
+                  "given": "The seat view serves session_retirement with cause rule, older than seven days",
                   "when": "Start without flags",
                   "expect": "New conversation on the same seat. No question. Report that the old identity could not resume."
+                },
+                "removed": {
+                  "given": "The session was deliberately removed, or is retired with no retirement served",
+                  "when": "Start without flags",
+                  "expect": "state_conflict. Next command is agent-bus seat questions --seat desk. No new conversation and no dispatch."
                 }
               }
             }
@@ -412,7 +416,7 @@
         "D110",
         "C-8"
       ],
-      "ci": false,
+      "ci": true,
       "setup": "",
       "steps": [
         {
@@ -440,7 +444,7 @@
           }
         }
       ],
-      "note": "Run each named case through the public surface in an isolated fixture. WP03 owns the candidate check. Expected red until WP03."
+      "note": "Run each named case through the public surface in an isolated fixture. WP03 owns the candidate check."
     },
     {
       "id": "entry-questions",
@@ -641,7 +645,7 @@
           }
         }
       ],
-      "note": "Run each named case through the public surface in an isolated fixture. WP07 owns the candidate check. Expected red until WP07."
+      "note": "Run each named case through the public surface in an isolated fixture. WP07 owns the candidate check. Expected red until WP08."
     },
     {
       "id": "entry-restart",
@@ -683,6 +687,11 @@
                   "given": "A newer launch replaced the pinned launch or epoch",
                   "when": "Run the old restart choice",
                   "expect": "state_conflict. The newer provider is unchanged."
+                },
+                "retired-resume-slot-taken": {
+                  "given": "A rule-retired session whose released slot another session has taken, in a role with limit 1",
+                  "when": "The operator starts the seat to resume the retired session",
+                  "expect": "seat.start refuses not_member with reason session_retired, as the seat lifecycle mission ships it, with no limit, occupancy or source. Nothing is reserved."
                 }
               }
             }
@@ -777,7 +786,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 2,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-rev-1"
@@ -786,8 +795,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -802,16 +809,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -824,16 +827,6 @@
                     ]
                   }
                 ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                },
                 "repos": [
                   {
                     "repo": "example/project",
@@ -896,7 +889,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 2,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-rev-1"
@@ -905,8 +898,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -921,16 +912,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -943,16 +930,6 @@
                     ]
                   }
                 ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                },
                 "repos": [
                   {
                     "repo": "example/project",
@@ -1054,6 +1031,9 @@
             },
             "bind": {
               "/data/path": "foreign.dir"
+            },
+            "templates": {
+              "/data/path": "{foreign.dir}/agent-bus-seats/example-project/desk"
             }
           }
         }
@@ -1067,7 +1047,7 @@
         "D110",
         "C-3"
       ],
-      "ci": true,
+      "ci": false,
       "setup": "team_cli",
       "steps": [
         {
@@ -1124,7 +1104,7 @@
                   "operator_profile": null,
                   "conversation_ref": "example-conv-worker",
                   "phase": "requested",
-                  "session_state": null
+                  "session_state": "idle"
                 }
               },
               "next_step": null,
@@ -1216,7 +1196,125 @@
           }
         }
       ],
-      "note": "Operator attempts to reserve the adopted conversation while its original session is live. Close that provider and rerun the plain start command when away. Expected red until WP04."
+      "note": "adoption deferred to slice 2 (scope reset 12-22, FR-013)"
+    },
+    {
+      "id": "entry-live-new",
+      "title": "Refuse a new start while the seat's conversation is live",
+      "cites": [
+        "D110",
+        "C-3"
+      ],
+      "ci": true,
+      "setup": "team_cli",
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "entry-live-new-configure",
+            "body": {
+              "schema_version": 1,
+              "seat": "desk",
+              "project": "example-project",
+              "role": "worker",
+              "machine": "example-machine-operator",
+              "backend": "attended",
+              "provider": "claude_code",
+              "workspace": "/example/path",
+              "conversation_ref": "example-conv-worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.configure.request:1",
+          "subst": {
+            "/http/body/workspace": "workspace.dir"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "seat": {
+                  "id": "desk",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-operator",
+                  "backend": "attended",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "vacant",
+                  "hold": false,
+                  "hold_epoch": 0,
+                  "reservation": null,
+                  "bound_session": null,
+                  "readiness": null,
+                  "autostart": false,
+                  "role_approval": null,
+                  "operator_profile": null,
+                  "conversation_ref": "example-conv-worker",
+                  "phase": "requested",
+                  "session_state": "idle"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/seat/workspace": "workspace.dir"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/start",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "entry-live-new-start",
+            "body": {
+              "schema_version": 1,
+              "seat": "desk",
+              "mode": "new",
+              "launch_proof_sha256": "00000000000000000000000000000000000000000000000000000000000000f1"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.start.request:1",
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.seat.start.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.start",
+              "status": "refused",
+              "code": "session_live",
+              "message": "This conversation still has a live provider.",
+              "data": null,
+              "next_step": {
+                "text": "Close the provider and rerun the start command once the session is away.",
+                "command": "agent-bus start --seat desk"
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/http/body/launch_proof_sha256": "sha256:launch.other.proof"
+          }
+        }
+      ],
+      "note": "The operator's start --seat desk --new sends this seat.start request. The seat's conversation still has a live session, so nothing is replaced."
     },
     {
       "id": "entry-attended-preflight",
@@ -1835,7 +1933,7 @@
         "D110",
         "C-3"
       ],
-      "ci": false,
+      "ci": true,
       "setup": "",
       "steps": [
         {
@@ -1853,7 +1951,65 @@
           }
         }
       ],
-      "note": "Run each named case through the public surface in an isolated fixture. WP04 owns the candidate check. Expected red until WP04."
+      "note": "Run each named case through the public surface in an isolated fixture. WP04 owns the candidate check."
+    },
+    {
+      "id": "entry-admission",
+      "title": "Count reservations and late redemptions against the role limit",
+      "cites": [
+        "D112",
+        "FR-014",
+        "FR-015"
+      ],
+      "ci": true,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "reserved-slot": {
+                  "given": "A role with limit 1, no holder, and an unexpired launch reservation for it",
+                  "when": "Another conversation joins the role through an ordinary join and acknowledges",
+                  "expect": "choice_required with limit 1, occupancy 1 and source admin_settings. The reservation is unchanged."
+                },
+                "expired-reservation": {
+                  "given": "The same reservation, past its join deadline and never bound",
+                  "when": "Another conversation joins the role and acknowledges",
+                  "expect": "ok. The role has one holder."
+                },
+                "late-redemption-full": {
+                  "given": "A launch whose join deadline passed, and another conversation now holding the role's only slot",
+                  "when": "The launched conversation joins with its launch id",
+                  "expect": "state_conflict with reason role_full, the seat, limit 1, occupancy 1 and source admin_settings. next_step.command is agent-bus seat status --seat <S>, where S is the seat in data.seat and no other. Seat, launch and sessions are unchanged."
+                },
+                "late-redemption-room": {
+                  "given": "The same refused launch, after the holder leaves",
+                  "when": "The launched conversation joins again with the same launch id",
+                  "expect": "ok. The session is bound to the seat."
+                },
+                "retained-slot": {
+                  "given": "Two sessions hold a role whose limit is then lowered to 1",
+                  "when": "One of them resumes its seat and the other rejoins from its own conversation",
+                  "expect": "ok for both. Neither is compared with the limit."
+                },
+                "late-redemption-removed-role": {
+                  "given": "A launch whose join deadline passed, for a role that has since left the published policy and has no holder",
+                  "when": "The launched conversation joins with its launch id",
+                  "expect": "state_conflict with reason role_full, the seat, occupancy 0 and source admin_settings: a role that left the policy counts as full. The command names the returned seat."
+                },
+                "two-holders-limit-two": {
+                  "given": "A role whose limit is 2 and two conversations that joined it and hold it",
+                  "when": "A third conversation joins the role, and a new seat for the role is started",
+                  "expect": "Both holders were admitted. The third join gets a menu that lists the role as full with limit 2 and 2 holders. The start refuses choice_required with limit 2, occupancy 2 and source admin_settings, and reserves nothing."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Run each named case through the public surface in an isolated fixture. WP07 owns the candidate check."
     }
   ]
 }

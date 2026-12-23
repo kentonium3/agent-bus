@@ -2,7 +2,7 @@
 work_package_id: WP06
 title: "Retry-safe seat add, operator rendering and launch print"
 dependencies: [WP03, WP05]
-requirement_refs: [FR-001, FR-011, FR-013, NFR-001, NFR-003, C-001, C-003, SC-001]
+requirement_refs: [FR-001, FR-011, NFR-001, NFR-003, C-001, C-003, SC-001]
 planning_base_branch: feat/seat-entry-point
 merge_target_branch: feat/seat-entry-point
 branch_strategy: Planning artifacts for this mission were generated on feat/seat-entry-point. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/seat-entry-point unless the human explicitly redirects the landing branch.
@@ -24,6 +24,18 @@ tags: []
 task_type: implement
 tracker_refs: []
 ---
+## Slice-1 cut (amendment, 2026-12-22)
+
+By lead ruling m-yoiwkxeln7liathg6ne8opn3ji (Kent's scope reset, 2026-12-22) and m-hyvm4zi38ahwpsn4q97898n8az. This section overrides anything below that conflicts with it.
+
+- **Autostart:** slice 1 records `autostart: false` on seat.configure. There is no `--no-autostart` flag and no Windows "autostart unsupported" message. The field stays for the deferred WP08.
+- **Adoption deferred (FR-013):** no `--conversation` flag. The adoption parts of T028 and T031, Quickstart 17 (TestSeatAddAdoptionSameIdentity) and the entry-live-adoption vector are deferred with restart (slice 2). T031 keeps the launch-print workspace mismatch (FR-011, Quickstart 15).
+- **T030:** drop the "reusable golden formatting for server question consumers" (that was for WP10's derived questions). Keep the launch-line formatter in internal/core/operator_profile.go.
+- **Vectors WP06 must turn green:** entry-repo-unknown, entry-foreign-directory and entry-seated-mismatch (slice 4), and cl-launch-seat-workspace (slice 1). Gate CI-faithfully.
+- **Review bar:** fix a finding only if normal operation reaches it, or if it loses data, kills a live provider, or overwrites a conversation or credential (m-ywlkz1akmpvh03a56882yv79wt). Everything else is a one-line known limit.
+- The original requirement_refs listed FR-013 too; it moved to spec.md's "Deferred to later slices".
+- **Grant (lead ruling m-fcgvgnb88rfkay1mje9o59vgmo, 2026-12-22):** WP06 parks entry-live-adoption (docs/design/slice-4-contracts/vectors/seat-entry.json): `ci: false` with the reason "adoption deferred to slice 2 (scope reset 12-22, FR-013)", plus the matching update to TestMoves' exact active/parked list (internal/contracttest/gates), in the same commit. This is an approved expectation change, not a test weakening.
+
 # Work Package Prompt: WP06 – Retry-safe seat add, operator rendering and launch print
 
 ## ⚡ Do This First: Load Agent Profile

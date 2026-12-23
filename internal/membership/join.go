@@ -330,7 +330,9 @@ func (s *Service) newJoin(c *op.Call, body joinBody, intents []intentRecord) (co
 			return contract.Result{}, err
 		}
 		if r.LaunchID != nil {
-			err = s.afterWorkspace(c.Tx, &r, policy)
+			if err = s.seatGrant(c, &r, policy); err == nil {
+				err = s.afterWorkspace(c.Tx, &r, policy)
+			}
 		} else {
 			reference := body.WorkspaceRef
 			menu := newestIntent(intents)
@@ -365,6 +367,8 @@ func (s *Service) newJoin(c *op.Call, body joinBody, intents []intentRecord) (co
 	return joinResult(c, r, presentedPolicy(r, policy), nil), nil
 }
 
+// joinRoleOpen reports whether the menu offers the role (joinMenu's rule). The
+// admission itself is compared when the join is acknowledged.
 func (s *Service) joinRoleOpen(tx *storage.Tx, body joinBody) (bool, error) {
 	if body.Project == "" {
 		return false, nil
@@ -373,8 +377,8 @@ func (s *Service) joinRoleOpen(tx *storage.Tx, body joinBody) (bool, error) {
 	if err != nil || !ok {
 		return false, err
 	}
-	occupied, err := s.occupiedSlots(tx)
-	return occupied[core.IntentScope{Project: body.Project, Role: body.Role}] < role.Limit, err
+	occupied, err := s.occupancies(tx, "", tx.Now())
+	return occupied[core.IntentScope{Project: body.Project, Role: body.Role}].Holders < role.Limit, err
 }
 
 func (s *Service) pendingJoinResult(c *op.Call, r intentRecord) (contract.Result, error) {
@@ -435,9 +439,12 @@ func presentedPolicy(r intentRecord, policy core.PolicyView) any {
 	if role.Grants == nil {
 		role.Grants = []string{}
 	}
-	return map[string]any{"digest": r.PresentedDigest, "policy": map[string]any{
-		"schema_version": 1, "project": r.Scope.Project, "role": role, "expiry": policy.Expiry,
-	}}
+	presented := map[string]any{"schema_version": 1, "project": r.Scope.Project, "role": role, "expiry": policy.Expiry}
+	// Repo pointers ride beside the role, outside the presented digest (AD-11).
+	if len(policy.Repos) != 0 {
+		presented["repos"] = policy.Repos
+	}
+	return map[string]any{"digest": r.PresentedDigest, "policy": presented}
 }
 
 type joinData struct {
@@ -555,16 +562,17 @@ func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, inte
 	}
 	var seat seatRecord
 	if body.LaunchID != "" {
+		// The session already holds its slot, so nothing is compared (FR-014).
 		seat, err = s.intentSeat(c, r, true)
 		if err != nil {
 			return contract.Result{}, err
 		}
-		open, err := s.seatSlot(c.Tx, seat, policy.Role.Limit, true)
-		if err != nil {
-			return contract.Result{}, err
-		}
-		if !open {
-			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+		// The predecessor's grant is consumed. An eligible resume launch on an
+		// approved seat gets its own, as a new launch does.
+		if r.Session == nil {
+			if err := s.seatGrant(c, &r, policy); err != nil {
+				return contract.Result{}, err
+			}
 		}
 	}
 	var approvalID string
@@ -764,4 +772,21 @@ func (s *Service) presentContinuity(c *op.Call, r intentRecord, sessionID string
 
 func sameString(a, b *string) bool {
 	return a == nil && b == nil || a != nil && b != nil && *a == *b
+}
+
+// seatGrant asks governance for the seat's grant on a new launch-bound join to
+// a role that needs approval. Without a grant the join waits as before.
+func (s *Service) seatGrant(c *op.Call, r *intentRecord, policy core.PolicyView) error {
+	if !policy.Role.NeedsApproval || s.deps.SeatGrants == nil {
+		return nil
+	}
+	seat, launch, err := s.unboundLaunch(c.Tx, *r.LaunchID, r.ConversationRef)
+	if err != nil {
+		return err
+	}
+	id, err := s.deps.SeatGrants.IssueSeatGrant(c.Tx, r.ID, seat.ID, launch.ID, r.ConversationRef, *r.Scope, c.Now)
+	if id != "" {
+		r.Approval = &id
+	}
+	return err
 }

@@ -1193,7 +1193,7 @@ func (c slowAck) run(t *testing.T, f *attachAcceptance, change recordChange) {
 func seededAck(t *testing.T, f *attachAcceptance, start func() *runningAttach) attachMint {
 	t.Helper()
 	f.mapWorkspace()
-	digest := f.publishRole(1, 4, false)
+	digest := f.publishRole(1, false)
 	intent := f.agentJoin("seed", "", "")
 	p := start()
 	nonce := p.instructions(intent.ID, digest)
@@ -1222,7 +1222,7 @@ func (f *attachAcceptance) seededPoll(m attachMint) (*attachGate, attachRequest)
 func (f *attachAcceptance) ownCredentials() (credentialA, credentialB string, digests map[string]string) {
 	f.t.Helper()
 	f.mapWorkspace()
-	digests = f.publishRoles(1, 4, false, f.expiry, attachRole, otherRole)
+	digests = f.publishRoles(1, false, attachRole, otherRole)
 	credentialA, err := cli.GenerateSecret()
 	attachMust(f.t, err)
 	credentialB, err = cli.GenerateSecret()
@@ -1290,7 +1290,7 @@ func slowAckCases() []slowAckCase {
 		// answers the poll with a plain conflict and attach must follow B.
 		{"role_choice_moves_to_intent_B", func(t *testing.T, f *attachAcceptance) slowAck {
 			f.mapWorkspace()
-			digest := f.publishRole(1, 4, false)
+			digest := f.publishRole(1, false)
 			p := f.startWait()
 			a := p.joinRead(1).data.Intent.ID
 			p.notification(a, "", "--role "+attachRole+" --from-intent "+a)
@@ -1718,7 +1718,7 @@ func TestAttachWaitStatus(t *testing.T) {
 	t.Run("attach_killed", func(t *testing.T) {
 		f := newAttachWait(t)
 		f.mapWorkspace()
-		digest := f.publishRole(1, 4, false)
+		digest := f.publishRole(1, false)
 		intent := f.agentJoin("seed", "", "")
 		acks := f.gate(false, acknowledgement)
 		f.cliStart(acknowledgeArgs(intent.ID, digest, "")...)

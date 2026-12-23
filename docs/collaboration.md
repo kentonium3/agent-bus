@@ -62,7 +62,7 @@ Each surface presents it differently:
 | 2 | `refused` | The server or the client refused it. |
 | 3 | `uncertain` | The outcome is not known, for example `outcome_unknown` after a lost reply. |
 
-**Retry keys and attempts.** Writes carry an `Idempotency-Key`. The one exception is the wake channel's observation report, which refuses the header and takes its retry key from the observation's own id (`internal/status`). A retry with the same key replays the saved result instead of acting twice (`internal/api`). The CLI keeps a local attempt record for each write. If it cannot tell whether a write landed, it reports `outcome_unknown` with a next step that names `--attempt`, so the same write can be retried safely (`internal/cli`).
+**Retry keys and attempts.** Writes carry an `Idempotency-Key`. The one exception is the wake channel's observation report, which refuses the header and takes its retry key from the observation's own id (`internal/status`). A retry with the same key replays the saved result instead of acting twice (`internal/api`). The CLI keeps a local attempt record for each write. If it cannot tell whether a write landed, it reports `outcome_unknown` with a next step that names `--attempt`, so the same write can be retried safely (`internal/cli`). Running a command again with the same retry key is not that retry: it is refused with `retry_key_reused` when the request differs, as it does for a `+DURATION` deadline, which is worked out again on each run. Use `--attempt` to retry the original write.
 
 ## Message kinds
 
@@ -171,13 +171,13 @@ A **commitment** records that a role or seat keeps moving toward a statement (`a
 
 Without counted progress, the commitment climbs a ladder. Each stage is entered once per episode, and the next counted progress ends the episode:
 
-| Stage | When (policy `expiry`, defaults) | What happens |
+| Stage | When (bus settings, defaults) | What happens |
 |---|---|---|
 | quiet | no progress for the window W (`commitment_window_seconds`, 1 hour) | The owner's live session is prompted and the live lead told. |
 | unresponsive | still quiet N×W after that (`commitment_unresponsive_windows`, 3) | An operator step is recorded and the lead told. |
 | abandoned | still unresponsive A later (`commitment_abandoned_seconds`, 1 day) | The lead gets a reassignment proposal. |
 
-The windows and limits in this section are admin-configurable for each project through its policy's `expiry` ([issue 252](../../../issues/252)); the table shows the defaults. A program's `floors` can raise N and the lead-absence limit for its projects, never lower them. Only the operator pauses a commitment (`commitment pause` and `resume`) while its owner is away; a paused commitment does not go quiet, but is abandoned after the away limit (`commitment_away_limit_seconds`, 3 days). A project with no live lead for `lead_absent_seconds` (600 by default) while it owes work gets one operator step and one alert retained for the next lead. Lead alerts raised with no live lead wait for the next lead. Operator steps are recorded at a named seam (`OperatorChannel`); delivering them to the operator is separate work.
+The windows and limits in this section are bus settings, which the bus administrator sets for every project or for one ([the bus settings file](operator/admin-settings.md)); the table shows the defaults. A program floor, also a bus setting, can raise N and the lead-absence limit for the program's projects, never lower them. Only the operator pauses a commitment (`commitment pause` and `resume`) while its owner is away; a paused commitment does not go quiet, but is abandoned after the away limit (`commitment_away_limit_seconds`, 3 days). A project with no live lead for `lead_absent_seconds` (600 by default) while it owes work gets one operator step and one alert retained for the next lead. Lead alerts raised with no live lead wait for the next lead. Operator steps are recorded at a named seam (`OperatorChannel`); delivering them to the operator is separate work.
 
 The bus records and alerts only. It never assigns, reassigns or changes work because of a commitment. The roster shows each eligible candidate's active commitments as a fact, not a stall.
 
@@ -188,14 +188,24 @@ A **wait** records that someone is blocked on something the bus cannot see, so t
 - **Awaited event.** One of four kinds: `operator` (a decision by the operator), `commitment` (another commitment ends), `obligation` (another request closes) or `external` (anything outside the bus, such as a CI run or a PR review). `--ref` names it.
 
 While a wait is open, its subject is held: a request raises no `inactive` alert, and a commitment does not go quiet. A wait ends in one of four ways:
-- **Met.** A member reports the external event (`agent-bus event report --ref R`), the awaited commitment is kept or the awaited request completes, or the operator clears an operator wait with a decision reference. A met wait counts as progress.
+- **Met.** A member reports the external event (`agent-bus event report --conversation C --ref R`), the awaited commitment is kept or the awaited request completes, or the operator clears an operator wait with a decision reference. A met wait counts as progress.
 - **Cleared.** The declaring seat, the request's holder, the commitment's owner or the lead, or the operator clears it (`agent-bus wait clear`), or its subject ends or is released.
-- **Expired.** The deadline passes. The request then raises its `inactive` alert, to the holder and the lead, and the commitment goes quiet.
+- **Expired.** The deadline passes. A request that no other wait holds then raises its `inactive` alert, to the holder and the lead, unless the holder's session is away. A commitment that no other wait or pause holds goes quiet.
 - **Failed.** The awaited commitment or request ends another way. The effect is the same as an expiry.
 
 Refs are opaque. The bus compares a reported ref with a wait's ref for exact equality within the project and never parses one: `pr:x#1` does not meet `pr:x#10`. The bus never polls an outside system, and it never assigns, reassigns, cancels or otherwise changes work because of a wait.
 
-A wait's deadline and its renewals (`agent-bus wait renew`) are limited. The limits are fixed defaults in the code until the admin configuration file of [issue 252](../../../issues/252) exists: no policy member, command or flag sets them. Only the operator can extend a wait past them. A refused declare or renew names the latest deadline or the command to run next.
+A wait's deadline and its renewals (`agent-bus wait renew`) are limited. The limits are fixed defaults in the code, which [issue 296](../../../issues/296) makes bus settings: no setting, policy member, command or flag sets them today. Only the operator can extend a wait past them. A refused declare or renew names the latest deadline or the command to run next.
+
+Known limits:
+- A report or a renewal that lands after the deadline but before the next expiry sweep wins over the expiry. Listing waits is a read and does not renew a live session's lease. An away session's first call before its hold ends, a list included, returns it with a new lease.
+- When a request has several assignees, the first obligation to close decides the outcome of a wait on that request.
+- A conversation ref that starts with `--` breaks the generated `--conversation <ref>` command; `--conversation=<ref>` avoids it. Refs that a host generates do not start with `--`.
+- After `work defer` and `work begin` on the same delivery, a new wait for the same event inherits the renewals already spent, because the budget counts ended waits on that delivery.
+- Successive waits on new events can keep a subject held. Each open wait shows in the list of waits and on the relevant roster entry. Other stall triggers still apply when their own conditions are met.
+- If the policy's `inactive` window is lengthened after the last open wait on a delivery is cleared and before the restarted window ends, the old deadline stays armed. When it fires, the new window is counted from the last recorded activity or the holder's return from away, not from the clear, so the alert can come before a full new window has passed after the clear.
+- An `inactive` alert raised while no lead was live is still sent to a lead who arrives while a later wait holds the request, if the same stall episode is still current and the delivery is still leased.
+- If a seated holder rejoins without its seat while a wait the holder declared from that seat is open, the end of that wait neither restarts the window nor raises the alert. The `inactive` rule resumes at the next activity that arms the `inactive` timer. The end of a wait that the operator declared still acts.
 
 `agent-bus wait list --conversation C` shows a member its project's open waits, and `--state all` adds the ended ones. `--kind operator` narrows the list to the decisions that agents are waiting for. Without `--conversation` the command uses the operator's credential: `agent-bus wait list --kind operator` is the operator's queue across every project. A commitment's read, a request's `work read` and the roster each show the open waits that concern them, as a fact and never as a stall or an exclusion.
 

@@ -177,16 +177,12 @@ func (s *Service) sessionView(tx *storage.Tx, r *sessionRecord) (core.SessionVie
 	return view, nil
 }
 
+// expiryFor returns the project's effective lease and retirement from the
+// admin settings. A project with no published policy has them too.
 func (s *Service) expiryFor(tx *storage.Tx, project string) (lease, retirement time.Duration, err error) {
-	policy, ok, err := s.deps.Policies.Current(tx, project)
-	if err != nil {
-		return 0, 0, err
-	}
-	if !ok {
-		return 90 * time.Second, 7 * 24 * time.Hour, nil
-	}
-	return time.Duration(policy.Expiry.SessionLeaseSeconds) * time.Second,
-		time.Duration(policy.Expiry.RetirementSeconds) * time.Second, nil
+	expiry, _, err := s.deps.Policies.Expiry(tx, project)
+	return time.Duration(expiry.SessionLeaseSeconds) * time.Second,
+		time.Duration(expiry.RetirementSeconds) * time.Second, err
 }
 
 func (s *Service) State(tx *storage.Tx, sessionID string) (string, bool, error) {
@@ -354,25 +350,49 @@ func (s *Service) refresh(c *op.Call) (contract.Result, error) {
 	return contract.Result{Code: contract.CodeOK, Data: map[string]any{"session": view, "expiry": expiry}}, nil
 }
 
-// replayCurrentExpiry swaps the project's current expiry into a replayed
-// result that carries a session, so a retry never restores old timers or a
-// receipt saved before expiry was served (D103). The saved session is kept.
+// replayCurrentExpiry answers a replayed result that carries a session. When
+// that session is still the caller's live binding at the receipt's
+// incarnation, the replay renews it as the first answer did and puts the
+// actual deadline into the saved session (AD-4). Any other replay renews
+// nothing and keeps the saved session as it is. Either way the
+// project's current expiry replaces the saved one, so a retry never restores
+// old timers or a receipt saved before expiry was served (D103).
 func (s *Service) replayCurrentExpiry(c *op.Call, saved contract.Result) (contract.Result, error) {
 	raw, ok := saved.Data.(json.RawMessage)
 	var data map[string]json.RawMessage
 	if !ok || json.Unmarshal(raw, &data) != nil {
 		return saved, nil
 	}
-	var session struct{ Project string }
+	var session struct {
+		ID, Project string
+		Incarnation uint64
+	}
 	if json.Unmarshal(data["session"], &session) != nil || session.Project == "" {
 		return saved, nil
 	}
-	expiry, err := s.currentExpiry(c.Tx, session.Project)
-	if err != nil || expiry == nil {
+	deadline, err := s.renewReplayed(c, session.ID, session.Incarnation)
+	if err != nil {
 		return saved, err
 	}
-	if data["expiry"], err = json.Marshal(expiry); err != nil {
+	expiry, err := s.currentExpiry(c.Tx, session.Project)
+	if err != nil || deadline == "" && expiry == nil {
 		return saved, err
+	}
+	if deadline != "" {
+		// The reply stays the original one: later presence or notices are not shown.
+		var members map[string]json.RawMessage
+		if err = json.Unmarshal(data["session"], &members); err != nil {
+			return saved, err
+		}
+		members["lease_deadline"], _ = json.Marshal(deadline)
+		if data["session"], err = json.Marshal(members); err != nil {
+			return saved, err
+		}
+	}
+	if expiry != nil {
+		if data["expiry"], err = json.Marshal(expiry); err != nil {
+			return saved, err
+		}
 	}
 	encoded, err := json.Marshal(data)
 	if err != nil {
@@ -380,6 +400,53 @@ func (s *Service) replayCurrentExpiry(c *op.Call, saved contract.Result) (contra
 	}
 	saved.Data = json.RawMessage(encoded)
 	return saved, nil
+}
+
+// renewReplayed renews the session of a replayed receipt and returns its
+// actual deadline. It returns "" and writes nothing unless the session is the
+// caller's own: live, at the receipt's incarnation, the caller's agent, and
+// either the calling session itself or, for a join replayed with the agent's
+// base credential, the session of the conversation the join names, whose
+// active credential is still the bearer that join presented. A launch-channel
+// confirmation never renews, as its first answer did not.
+func (s *Service) renewReplayed(c *op.Call, id string, incarnation uint64) (string, error) {
+	r, ok, err := s.loadSession(c.Tx, id)
+	if err != nil || !ok || !r.live() || r.Incarnation != incarnation || r.Agent != c.Principal.AgentID || IsLaunchChannelConfirmation(c.Body) {
+		return "", err
+	}
+	own := c.Principal.SessionID == id
+	if c.Principal.Kind != op.Session {
+		var body joinBody
+		bearers, wired := s.deps.Credentials.(interface {
+			SessionBearer(tx *storage.Tx, hash, agent, session string) (bool, error)
+		})
+		if own = wired && json.Unmarshal(c.Body, &body) == nil && body.ConversationRef == r.ConversationRef; own {
+			own, err = bearers.SessionBearer(c.Tx, body.BearerSHA256, r.Agent, id)
+		}
+	}
+	if err != nil || !own {
+		return "", err
+	}
+	// A session's write has the pipeline's clock check. A base credential's has
+	// none, so sample the clock here, just before the write.
+	at, err := c.WriteRenewalTime()
+	if err != nil {
+		return "", err
+	}
+	if c.RenewalTime == nil && s.clock != nil && s.clock.Now().After(at) {
+		at = s.clock.Now()
+		c.Tx.SetNow(at)
+	}
+	deadline, err := contract.ParseTime(r.LeaseDeadline)
+	if err != nil || !deadline.After(at) {
+		return "", err
+	}
+	view, err := s.Activity(c.Tx, id, nil, at)
+	if err != nil {
+		return "", err
+	}
+	c.Renewed = &view
+	return view.LeaseDeadline, nil
 }
 
 // currentExpiry reads the project's current published expiry: the operational

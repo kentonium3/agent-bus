@@ -16,8 +16,8 @@ The terms used throughout:
 
 A few more terms recur:
 - **Bearer**: a credential sent in the `Authorization` header.
-- **Bus root**: the directory a control suite lives in, holding its store, its endpoint settings and its certificates ([deployment](deployment.md#files-in-the-bus-root)).
-- **Digest**: a SHA-256 hash over published governance. The operator approves the project digest, which covers the whole policy including timers; a session acknowledges its role's digest, which leaves timers out. Acknowledgement in a project is advisory ([concepts](concepts.md#where-definitions-live)).
+- **Bus root**: the directory a control suite lives in, holding its store, its endpoint settings, its bus settings file and its certificates ([deployment](deployment.md#files-in-the-bus-root)).
+- **Digest**: a SHA-256 hash over published governance. The operator approves the project digest, which covers the whole policy; a session acknowledges its role's digest. Timers, limits and capacities are bus settings, not governance, so no digest covers them. Acknowledgement in a project is advisory ([concepts](concepts.md#where-definitions-live)).
 - **Lease**: a session's time-limited hold on its membership, renewed by refreshes and reads ([concepts](concepts.md#a-sessions-life)).
 - **Obligation**: the open commitment a work request creates, closed only by a guarded finish or an authorized cancel ([concepts](concepts.md#work-obligations)).
 - **Seat**: an operator-defined slot that starts a session for a project and role on a given machine ([deployment](deployment.md#starting-sessions)).
@@ -139,7 +139,7 @@ Hosted seats use their own path (`internal/hostedtransport`), not the `Backend` 
 | T2 | The manager never changes another component's records | The manager writes only alerts, but its sweeper drives other owners' deadline rules through their own code | [Component: manager](design/target-design.md#component-manager) |
 | T3 | Codex and hosted seats are unimplemented and return `unsupported` | Hosted seats exist on Linux and macOS, switched per suite; hosted Codex launch stays closed in shipped builds | [Seams](design/target-design.md#seams) |
 | T4 | The first slice runs on Linux under its user service manager | launchd, systemd and Task Scheduler adapters exist | [Seams](design/target-design.md#seams) |
-| T5 | Commands including `agent-bus start`, `review run`, `endpoint move`, `capacity request`, `cutover`, `evidence` and `identity configure` | None of these is in the command table; seats are launched with `seat start` | [Command catalogue](design/target-design.md#command-catalogue) |
+| T5 | Commands including `agent-bus start`, `review run`, `endpoint move`, `capacity request`, `cutover`, `evidence` and `identity configure` | Of these, only `agent-bus start --seat <seat>` is in the command table | [Command catalogue](design/target-design.md#command-catalogue) |
 | T6 | Status pages that a browser renders | One HTML page at `/`, which needs the operator credential, plus unauthenticated health checks | [Component: status](design/target-design.md#component-status) |
 | T7 | `response` is accepted as a synonym for `reply` | `response` is refused with a pointer to `message reply`. (Program `progress` becoming `note` matches the design.) | [Unified message kinds (M5)](design/target-design.md#unified-message-kinds-m5) |
 | T8 | (The document as a whole) | The design marks itself superseded; read it for intent and contracts, and this document for what runs | [Summary](design/target-design.md#summary) |

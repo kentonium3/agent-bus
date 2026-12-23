@@ -125,8 +125,9 @@ func (s *Service) joinLaunch(c *op.Call, body joinBody) (contract.Result, error)
 	if err != nil {
 		return contract.Result{}, err
 	}
+	var current intentRecord
 	if body.FromIntent != "" {
-		current := newestIntent(intents)
+		current = newestIntent(intents)
 		if current.ID != body.FromIntent || !current.pending() || current.LaunchID == nil || *current.LaunchID != launch.ID ||
 			current.BearerSHA256 != body.BearerSHA256 || base != "" && current.Principal.Base != base {
 			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
@@ -141,6 +142,28 @@ func (s *Service) joinLaunch(c *op.Call, body joinBody) (contract.Result, error)
 		}
 		if err != nil {
 			return contract.Result{}, err
+		}
+	}
+	if body.AttachHandle == "" && r.Backend == "hosted" && hostedReRead(launch, body) &&
+		(launch.Mode == "resume") == (c.Principal.Kind == op.Session) {
+		// A read, not an admission: it compares, binds, rotates and creates
+		// nothing. The acknowledgement of what it shows is compared.
+		return s.pendingJoinResult(c, current)
+	}
+	if gone.ID == "" && c.Principal.Kind == op.Base {
+		// A new conversation adds a holder. Its own reservation is left out,
+		// so it has room until the launch deadline; after that the slot may
+		// be taken. The refusal changes nothing, so the launch can be
+		// redeemed again once a slot is free.
+		room, err := s.roleOccupancy(c.Tx, core.IntentScope{Project: r.Project, Role: r.Role}, r.ID, c.Now)
+		if err != nil {
+			return contract.Result{}, err
+		}
+		if !room.open() {
+			data := room.data()
+			data["reason"], data["seat"] = "role_full", r.ID
+			return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithData(data).
+				WithCommand("agent-bus seat status --seat " + r.ID)
 		}
 	}
 	if body.AttachHandle != "" {

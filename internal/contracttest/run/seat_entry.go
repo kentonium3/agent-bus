@@ -15,6 +15,7 @@ import (
 // D110 assigns each native fixture to one owner. The vector supplies observations,
 // never a test selector, path or executable.
 var seatEntryDrivers = map[string]struct{ pkg, test string }{
+	"entry-admission":         {"internal/membership", "TestSeatEntryAdmission"},
 	"entry-attach-pointers":   {"internal/wake", "TestAttachRepoPointers"},
 	"entry-attended":          {"internal/cli", "TestAttendedSeatLifecycle"},
 	"entry-autostart-run":     {"internal/cli", "TestAutostartReconcileTable"},
@@ -40,7 +41,10 @@ var seatEntryDrivers = map[string]struct{ pkg, test string }{
 }
 
 func init() {
-	register(registration{"seated_workspace", setupSeatedWorkspace, managedOnly})
+	// The reused "seated" chain configures a terminal seat, which the contract
+	// limits to Linux and macOS, so Windows declares the action pending
+	// (kentonium3/agent-bus#335).
+	register(registration{"seated_workspace", setupSeatedWorkspace, launchHarnessSupport})
 	register(registration{"seat_entry_check", runSeatEntryCheck, managedOnly})
 }
 

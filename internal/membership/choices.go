@@ -2,7 +2,6 @@ package membership
 
 import (
 	"fmt"
-	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
@@ -35,46 +34,24 @@ type fullRole struct {
 	Approver string `json:"approver"`
 }
 
-func (s *Service) occupiedSlots(tx *storage.Tx) (map[core.IntentScope]int, error) {
-	return s.occupiedSlotsAt(tx, tx.Now())
-}
-
-// occupiedSlotsAt counts the sessions that hold a role slot at now. Each is
-// judged by its effective state, so one past its retirement deadline that the
-// sweep has not reached holds none.
-func (s *Service) occupiedSlotsAt(tx *storage.Tx, now time.Time) (map[core.IntentScope]int, error) {
-	records, err := s.sessions(tx, func(r sessionRecord) bool { return !r.departed() })
-	if err != nil {
-		return nil, err
-	}
-	occupied := make(map[core.IntentScope]int)
-	for i := range records {
-		if _, err := s.effective(tx, &records[i], now); err != nil {
-			return nil, err
-		}
-		if !records[i].departed() {
-			occupied[core.IntentScope{Project: records[i].Project, Role: records[i].Role}]++
-		}
-	}
-	return occupied, nil
-}
-
 // joinMenu computes the menu for an open intent as it is now. Each published
 // role is a choice or a full role, in published order (AD-6). A reply never
-// shows the choices saved on an available intent (AD-7).
+// shows the choices saved on an available intent (AD-7). A role is full by
+// its holders and the settings limit (D107): a reservation or a hold for
+// commitments can still refuse the join, and that refusal states why.
 func (s *Service) joinMenu(tx *storage.Tx, r intentRecord) ([]intentChoice, []fullRole, error) {
 	roles, err := s.deps.Policies.Roles(tx)
 	if err != nil {
 		return nil, nil, err
 	}
-	occupied, err := s.occupiedSlots(tx)
+	occupied, err := s.occupancies(tx, "", tx.Now())
 	if err != nil {
 		return nil, nil, err
 	}
 	var choices []intentChoice
 	full := []fullRole{}
 	for _, role := range roles {
-		holders := occupied[core.IntentScope{Project: role.Project, Role: role.Role}]
+		holders := occupied[core.IntentScope{Project: role.Project, Role: role.Role}].Holders
 		if holders < role.Limit {
 			command := fmt.Sprintf(menuJoinCommand, r.ConversationRef, role.Project, role.Role, r.ID)
 			choices = append(choices, intentChoice{Number: len(choices) + 1, Label: fmt.Sprintf(joinLabel, role.Project, role.Role), Command: &command, Approver: "agent"})

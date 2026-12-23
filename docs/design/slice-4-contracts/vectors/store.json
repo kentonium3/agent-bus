@@ -334,7 +334,10 @@
                     "process": "unknown"
                   },
                   "bound_session": null,
-                  "conversation_ref": null
+                  "conversation_ref": null,
+                  "autostart": false,
+                  "role_approval": null,
+                  "operator_profile": null
                 },
                 "ignore": [
                   "/revision",

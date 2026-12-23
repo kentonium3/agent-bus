@@ -19,6 +19,10 @@ type invocation struct {
 
 func parseArgs(args []string) (invocation, *contract.Refusal) {
 	inv := invocation{json: wantsJSON(args), values: make(map[string][]string)}
+	// "--help admin" selects the admin list: an empty command of that class.
+	if slices.Equal(args, []string{"--help", admin}) {
+		inv.class, args = admin, args[:1]
+	}
 	if slices.Equal(args, []string{"--help"}) {
 		inv.help = true
 		return inv, nil
@@ -115,7 +119,11 @@ func parseArgs(args []string) (invocation, *contract.Refusal) {
 			choices++
 		}
 	}
-	if len(inv.oneOf) > 0 && choices != 1 {
+	// A start with no mode decides it; both pins come together or not at all.
+	if (inv.values["launch"] == nil) != (inv.values["epoch"] == nil) {
+		return inv, usage(inv.command)
+	}
+	if len(inv.oneOf) > 0 && choices != 1 && !(inv.operation == "seat.start" && choices == 0) {
 		if inv.operation == "session.remove" && choices == 0 {
 			return inv, contract.Refuse(contract.CodeConfirmationRequired)
 		}
@@ -178,6 +186,11 @@ func (inv invocation) request(stdin io.Reader) (Request, error) {
 		}
 	case "seat.pause":
 		body["release"] = inv.values["release"] != nil
+	case "seat.configure":
+		// Only a terminal seat autostarts. Refused here, before any request.
+		if backend := inv.values["backend"]; inv.values["autostart"] != nil && (len(backend) == 0 || backend[0] != "terminal") {
+			return Request{}, usage(inv.command)
+		}
 	case "seat.start":
 		if inv.values["seat"] != nil && (inv.values["project"] != nil || inv.values["role"] != nil) {
 			return Request{}, usage(inv.command)
@@ -200,7 +213,9 @@ func (inv invocation) request(stdin io.Reader) (Request, error) {
 		value := values[0]
 		switch o.name {
 		case "conversation":
-			req.Conversation = value
+			if inv.operation != "seat.configure" { // There it is the seat's recorded conversation, not a credential scope.
+				req.Conversation = value
+			}
 		case "root":
 			req.Root = value
 		}
