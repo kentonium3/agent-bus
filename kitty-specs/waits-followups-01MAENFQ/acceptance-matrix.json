@@ -58,10 +58,10 @@
       "criterion_id": "FR-006",
       "description": "Verify FR-006 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "WP02: event report example carries --conversation C; scoping test green; Codex high approve",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-23T05:38:16.592436+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
