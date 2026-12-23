@@ -226,6 +226,8 @@ sequenceDiagram
 - **KL-5** A hand join that recorded no workspace reference is accepted with the existing `workspace_unverified` warning.
 - **KL-6** `workspace_mismatch`'s next step names the session's workspace path only when the current directory matches its reference; otherwise it keeps a `--workspace` placeholder, because the bus stores only the reference (finding 9).
 - **KL-7** (added 2026-12-23 after post-plan round 2, item 6; lead ruling m-9c75jzbbidsnefsw6atbafnrty, not fixed) A client upgraded between a legacy add's final `seat.configure` and its reply resends key 1 with `if_conversation`, and gets `retry_key_reused` if the old write committed (`internal/api/retry.go:64`).
+- **KL-8** (fold-check, 2026-12-23) A lost reply followed by the hand session leaving reconciles first and reports `credential_missing` instead of reaching `fresh`. `attempt discard` clears it.
+- **KL-9** (fold-check, 2026-12-23) Restoring an absent seat profile removes its directory under a lock file that lives inside it. That's fine on Linux (C-001), and may need rework for Windows.
 
 ## Project Structure
 
