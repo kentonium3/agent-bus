@@ -108,11 +108,11 @@
       "criterion_id": "FR-011",
       "description": "Verify FR-011 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "WP06 vectors (cl-launch-seat-workspace and positive control) at 65a48a72",
+      "pass_fail": "pass",
+      "verified_by": "lab-worker-c",
+      "verified_at": "2026-12-23T02:50:32.169109+00:00",
+      "notes": "launch print refuses a mismatched workspace with workspace_mismatch"
     },
     {
       "criterion_id": "FR-012",
