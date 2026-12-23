@@ -331,6 +331,14 @@ agent-bus controller settings check --root <R>
 Compare each project's values with the exports you last published. Then start
 the controller. Convert each export before its next publish.
 
+**To go back** to the older release, use `agent-bus install rollback`. It
+switches to the previous release and puts back the store as it was before the
+update, with its sessions and credentials. What happened on the bus after the
+update is lost. Restoring the migration's snapshot with the older binary's
+`controller restore` also goes back, but it is a reset: it retires every
+session and revokes every credential, and every agent must enrol again. The
+older binary ignores the settings file.
+
 A rerun on a migrated store changes nothing and answers `unchanged`. If the
 settings file is missing or faulty by then, it refuses like a start does.
 
