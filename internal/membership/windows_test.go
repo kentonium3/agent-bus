@@ -33,7 +33,7 @@ func TestAwayWindowsStayConstants(t *testing.T) {
 			t.Fatal(err)
 		}
 		for n, line := range strings.Split(string(raw), "\n") {
-			if text := strings.TrimSpace(line); path == excusedFile && excused[text] {
+			if text := strings.TrimSpace(line); filepath.ToSlash(path) == excusedFile && excused[text] {
 				delete(excused, text)
 				continue
 			}
