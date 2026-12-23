@@ -57,9 +57,8 @@ const (
 	// pickUpTarget is the product's target for picking up a saved session
 	// (NFR-001). It's measured in real time, so a slow runner can miss it.
 	pickUpTarget = time.Second
-	// pickUpCeiling fails a pick-up. A runner once paused attach for just over
-	// 1 second (agent-bus#359); normal is about 25 ms here and 250 ms at real
-	// speed.
+	// pickUpCeiling fails a pick-up. One on a CI runner took just over 1 second
+	// (agent-bus#359); normal is about 25 ms here and 250 ms at real speed.
 	pickUpCeiling = 5 * time.Second
 	// waitLook is how often a test looks at local state that sends no signal.
 	waitLook = 5 * time.Millisecond
