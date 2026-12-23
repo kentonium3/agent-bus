@@ -1,7 +1,7 @@
 {
-  "event_count": 175,
-  "last_event_id": "01MAH2DGGSWBRFZ48FFAKN8BFV",
-  "materialized_at": "2026-12-23T09:06:18.668570+00:00",
+  "event_count": 177,
+  "last_event_id": "01MAHKK69ENYD8QRS0DRQZD8F4",
+  "materialized_at": "2026-12-23T14:06:30.702500+00:00",
   "mission_number": "",
   "mission_slug": "admin-settings-01MADCDS",
   "mission_type": "software-dev",
@@ -13,8 +13,8 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 1,
-    "in_review": 0,
+    "in_progress": 0,
+    "in_review": 1,
     "planned": 0
   },
   "work_packages": {
@@ -522,14 +522,14 @@
     },
     "WP13": {
       "actor": "claude",
-      "agent": "claude:claude-fable-5-2:implementer-ivan",
+      "agent": "claude:claude-sonnet-5-6:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "in_progress",
-      "last_event_id": "01MAH2DGGSWBRFZ48FFAKN8BFV",
-      "last_transition_at": "2026-12-23T09:06:18.668570+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAHKK69ENYD8QRS0DRQZD8F4",
+      "last_transition_at": "2026-12-23T14:06:30.702500+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-22T00:11:29Z – unknown – README.md still says a capacity proposal changes nothing until the project policy is changed. Correct it with the other documentation (it isn't in owned_files; record the edit).",
@@ -564,12 +564,25 @@
         "- 2026-12-23T05:44:16Z – lab-worker-g – 2026-12-23: merge of main 94058895 (3b671bc5, 5447bbd7, f4218016) and the ruled expectation changes (3006b35b) reviewed by reviewer-renata on Claude Sonnet 5.6 (budget fallback for Codex): APPROVE, no finding at the bar. Conflicts resolved by Claude Opus 5.6; tests converted by Claude Fable 5.2. Not seen by Codex: include in the post-merge brief. Four main tests are absent on purpose, removed by WP05 (daa2df77) and WP11 (5191fd40): TestExportV2RoundTrip, TestRestoreProcessInterruptions, TestTimerOnlyChangeKeepsAcknowledgementDigests, TestTimerOnlyRepublishKeepsStandingAndNotifiesNoOne. git's spec-kitty merge driver refused a plain replay of 3b671bc5 for mission B's status log (concurrent transitions of its WP01); the merge took main's file whole, and mission B's record equals main's.",
         "- 2026-12-23T06:11:26Z – lab-worker-g – 2026-12-23: CI recipe on 3006b35b (integrated tree before WP07). Slices 4a (38), 5 (81) and 6 (56) pass with no failure; hosted suite, maintain and all five rehearsals pass. Slice 4: 85 pass, 5 fail (4 for mission C, 1 for WP07). Slice 1: 402 pass, 18 fail: 14 for WP07, 1 for mission C (cl-launch-seat-workspace), and 3 for this package: commitment-restart step 26, lead-absent step 25, msg-work-related step 46. Read from the vectors, not yet proven by a retimed run: each restarts the server and then expects a lapse on the short fixture lease, which the 90 s restart floor (AD-4, surfaces.md, D112) now delays. msg-work-related: move the offsets after the restart. lead-absent: lengthen the wait at step 24, and check later waits. commitment-restart: a longer wait alone may not do, because the unresponsive step must still come after the lead lapses and the commitment window is 8 s; if it needs another settings value or anything beyond times, ask the lead first. The four named vectors lx-restart-floor, lx-restart-floor-live, alert-session-away-restart and lx-away-restart did not fail in this run; check that the first two still prove the 90 s floor.",
         "- 2026-12-23T06:35:41Z – lab-worker-g – 2026-12-23: PR known limits from WP07, by the lead's rulings m-gsq6nwjnz8vf7y5wpt7fnhxy5a and m-faq7dqc8dlvp2wi6o2klctdtyo. (1) The join menu counts holders only (D107), so it can offer a role that is full through a seat reservation (until the launch deadline) or because it owns a commitment (until that ends); the acknowledgement is then refused with the numbers. (2) start --resume of a seat whose session was retired by rule, inside the resume window, is refused state_conflict; seat-restart-01MAGJTN FR-002 (worker B) changes it, not mission C as the round 1 feedback said, and must use roleOccupancy; the lead tells worker B. (3) Starting a seat or offering a role that left the policy answers not_found, and an acknowledgement a bare state_conflict; nobody is admitted. Also: turn entry-admission on once mission C is on main.",
-        "- 2026-12-23T09:06:14Z – lab-worker-g – 2026-12-23: the HOLD is lifted in part by the lead's ruling m-7j2e2kt37ttw7rqijee9k2ymc9. Now: the three retimings, end-to-end and repair tests, operator documentation, README and admin-settings.md corrections, lean audit. After mission C is on main: the second main merge, as its own commit in this package's lane; entry-admission on; checks against C's seat writer and repo list; all final gates. Store format 7 is confirmed; at that merge, check that nothing else on main has claimed 7, and tell the lead before renumbering."
+        "- 2026-12-23T09:06:14Z – lab-worker-g – 2026-12-23: the HOLD is lifted in part by the lead's ruling m-7j2e2kt37ttw7rqijee9k2ymc9. Now: the three retimings, end-to-end and repair tests, operator documentation, README and admin-settings.md corrections, lean audit. After mission C is on main: the second main merge, as its own commit in this package's lane; entry-admission on; checks against C's seat writer and repo list; all final gates. Store format 7 is confirmed; at that merge, check that nothing else on main has claimed 7, and tell the lead before renumbering.",
+        "- 2026-12-23T09:16:34Z – lab-worker-g – shell_pid=2118589 – 2026-12-23, documentation part done at 20943193 (Claude Fable 5.2). Files outside owned_files: README.md, docs/collaboration.md (it still put commitment thresholds in the policy's expiry), docs/design/admin-settings.md (lead's instruction), docs/design/slice-1-contracts/README.md (counts). New known limit: controller settings check on a store older than format 7 with no settings file answers unreadable and names settings init, which then refuses migration_required with the migrate command. Rollout notes are a draft; the dry migration is being changed so that its main path copies no credential.",
+        "- 2026-12-23T10:19:50Z – lab-worker-g – shell_pid=2118589 – 2026-12-23, retimings and tests done at 245f60b5 (Claude Fable 5.2). Lead's ruling m-g6nspczohcegpgpcvf95ogynmg approved: commitment-restart expects 100 in place of 8 in three expiry blocks, the retimings, the frozen-superseded digests and the new renew_test assertion. D112 lists them. Files outside owned_files: slice-1 README.md, contract-tests.md, freeze.md, the vectors, gates testdata, internal/api/renew_test.go, internal/e2e/path_test.go, internal/storage/migrate/settings_test.go. Review by reviewer-renata on Sonnet 5.6 (docs and tests only, budget fallback) is running.",
+        "- 2026-12-23T10:25:08Z – lab-worker-g – shell_pid=2118589 – 2026-12-23, lead's ruling m-igav9on1p9ntnkvr0r8dxnjmrs: merge C (84d73e25) and main (f43a11b7) into this lane now, as own commits; C's later fixes come with one small merge once C is on main; no PR into main before that. Review of part A and B by reviewer-renata on Sonnet 5.6: one finding (install rollback works only until the store is written), fixed at 933d8aab by Claude Opus 5.6. Contract sentence for settings init: 67ab6dca.",
+        "- 2026-12-23T12:00:53Z – lab-worker-g – shell_pid=2118589 – 2026-12-23, main f43a11b7 and mission C 84d73e25 merged (cd0275ff, 65e1549e) and the C-dependent checks done, 84247e82 to 038698ac (Claude Fable 5.2). Lead's ruling m-uronreg2rq27oa8v3ue5bypf7l: case retired-resume-slot-taken moved to the parked entry-restart, 68acac7c (Claude Opus 5.6). Codex gpt-6.2-astra, medium, round 1 on 038698ac: REJECT with two findings, both in the entry-admission test and none in the product. Disposition under Kent's review bar, as known limits: (1) the entry-admission driver calls the membership handlers in process and not the candidate binary; configured limits of 2 and 3 and the comparison run through the binary in other vectors, among them join-lowered-limit. (2) the late-redemption subtests build on expired-reservation and cannot be run alone. Codex note: no test redeems a launch that was outstanding across the 6 to 7 migration. Still open: one small merge once C is on main, then the full CI recipe.",
+        "- 2026-12-23T14:05:20Z – lab-worker-g – shell_pid=2118589 – 2026-12-23, final round. main 0e6b638b (mission C, #347) merged as f64b2c72 (Claude Opus 5.6). All Linux gates on f64b2c72 without a product failure: slice 1 420, 4 97, 4a 39, 5 81, 6 56 with 2 CI-only exclusions; hosted 2, maintain 1, rehearsals 5; every Linux Go step of ci.yml except the service smoke and TestHostedLive, left to GitHub CI. Windows and macOS: not run. Review of f64b2c72, e0f0edae, 933d8aab, 67ab6dca and 68acac7c by reviewer-renata on Claude Sonnet 5.6 (Codex budget fallback): APPROVE, no finding. T069 lean audit: no leftover reader of the old sources; the only new name unused outside tests is adminsettings.Names, which the everyday-surface test needs. Quickstart owners checked by a second Sonnet 5.6 reviewer; every step has an owner test, steps 3, 4, 7 and 8 as a chain of tests and not as one run. Open, asked of the lead: SC-005 is not met for role_owner_ambiguous, whose command lacks --statement.",
+        "f64b2c72: all Linux gates clean. Lead approved adding --statement to the role_owner_ambiguous command; it goes in with the whole-diff review's fixes"
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 2118589,
-      "shell_pid_created_at": "1798016772.91"
+      "role": "reviewer",
+      "shell_pid": 3132234,
+      "shell_pid_created_at": "1798034787.85",
+      "subtasks": {
+        "T065": "done",
+        "T066": "done",
+        "T067": "done",
+        "T068": "done",
+        "T069": "done"
+      }
     }
   }
 }
