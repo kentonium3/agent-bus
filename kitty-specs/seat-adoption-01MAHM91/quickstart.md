@@ -10,11 +10,11 @@ Run on a scratch bus root with its own hat and ports (never the live bus), termi
    - `agent-bus start --seat <slug>` refuses `session_live`.
 3. **Stop and finish.** Stop the provider, then **wait until the session is observed away** (`session list` or `seat status --seat <slug>`). Stopping a hand provider does not end its lease; it lapses at its deadline (`internal/membership/expiry.go:153`). Then run `agent-bus start --seat <slug> --provider-exited`.
    - Expect: the same session id, the seat enrolled, and the old profile's bearer refused with the credential-recovery step.
-4. **Stopped adoption (US1).** Repeat steps 1 and 2 on a second conversation, stopping the provider and waiting for the observed lapse first, and run `seat add … --provider-exited`.
+4. **Stopped adoption (US1).** Repeat steps 1 and 2 on a second conversation, stopping the provider and waiting for the observed lapse first, and run `seat add … --seat P-R-stopped --provider-exited`. Step 2's default slug is already taken, so this case and step 5 each name their own slug (revised 2026-12-23 after post-plan round 2, PARTLY 11).
    - Expect: `adoption.credential: moved`.
    - **Before the first start, check credentials without an ordinary authenticated probe:** presenting the seat profile's new bearer to an ordinary command would bring the away session back (`internal/membership/sessions.go:246-250`), and start would then refuse `session_live`. Present only the old copy (expect `unauthenticated`), and confirm the move from `seat status` (`adoption.credential: seat`). The side-effect-free check of the new copy is the test build's `Lookup` probe (plan IC-06).
-   - Then `start --seat <slug>` resumes with the same session id.
-5. **Lost reply (US3).** Interrupt `seat add` after the server commits (fault injection in the test build), then rerun the same command.
+   - Then `start --seat P-R-stopped` resumes with the same session id.
+5. **Lost reply (US3).** On a third conversation, interrupt `seat add … --seat P-R-lost --provider-exited` after the server commits (fault injection in the test build), then rerun the same command.
    - Expect: the same seat, no second credential, and the seat profile holding the one usable bearer.
 6. **Secret scan (NFR-001, NFR-002).** Grep every response, CLI attempt file, `provision.json`, server journal and log, and both renderings, for each bearer used: the source bearer, the replacement, and the bearer after the first launch-bound join rotated it (`internal/membership/join.go:621`). Expect 0 hits.
    - Inspect attempt files **at publication**, through the test build's publication hook (`internal/cli/attempts.go:78`), because settlement removes them (`attempts.go:195-197`).

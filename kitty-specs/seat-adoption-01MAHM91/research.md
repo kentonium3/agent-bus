@@ -44,6 +44,16 @@ Citations are to main at 0e6b638b, with paths under `internal/` unless they star
    - The generic writer allocates a fresh attempt reference even when a retry key is supplied (`cli/attempts.go:453`), and `finish` records `pending_reconciliation` against that reference (`attempts.go:546`). A rerun would not find its own record. Adoption therefore derives its reference before staging, as `seat.start` already does: `sha256(operation \0 origin \0 seat \0 key)[:16]` (`cli/seat_attempt.go:98-104`).
    - Keys: `retry_keys[0]` is `seat add`'s `seat.adopt`; `retry_keys[1]` is the deferred move's `seat.adopt` at `start --seat S --provider-exited`. Each has its own pinned attempt. Adoption sends no `seat.configure` (finding 5), so both existing slots are free.
    - Every entry point takes the provision lock, then the attempt lock, and if a staged `adoption` candidate exists for a pinned reference, reconciles it (lost reply, below) **before** it reads the source entry or interprets `--provider-exited`. So a committed `seat` mark from a lost reply is promoted, never refused as "flag on a moved seat" or "no source entry". `attempt replay` of a `seat.adopt` hands off to the seat flow, as hosted `seat.start` does (`cli/recovery.go:113-118`), so it too takes the provision lock first.
+   - (revised 2026-12-23 after post-plan round 2, item 2) Recovery enters from the **pinned attempt and the checkpoint**, not from the presence of a pending entry, which disappears on promotion while the attempt can still be unsettled (`cli/renew.go:39-44`). One interruption leaves one of these states:
+
+     | State on disk | Next action |
+     |---|---|
+     | Candidate durable, attempt record absent (crash at `published("pending_unrecorded")`, `cli/secrets.go:324-327`) | Nothing was sent, since transmission follows the record. Rebuild the identical intent from the checkpoint and the candidate's digest under the same key, record it, and continue |
+     | `unchanged` verified, candidate gone, attempt unsettled | The outcome was persisted before cleanup (below): finish cleanup and answer from the checkpoint, sending nothing. A new candidate would change the digest under a used key |
+     | `moved` promoted, no pending entry, source not yet deleted or deferred start unfinished | Check the promoted seat-profile entry's bearer digest against the intent's `bearer_sha256`, compare-delete the source, settle, and let `start` continue into its launch: the mark is `seat`, so the flag is already satisfied |
+
+   - **Outcome before cleanup** (item 2): the bearer-free outcome `{credential, reason, source_entry}` goes into `provision.json` before the candidate is dropped, the source compare-deleted or the attempt settled. So an `approved` rerun reproduces its answer after the source entry or the mark is gone (today a finished add answers from the checkpoint, `install/seatadd.go:172-177`).
+   - **Discard** (item 2): `attempt discard` of a `seat.adopt` hands off to the seat flow under the provision lock before the generic discard can erase the record (`cli/recovery.go:95-100`). It refuses `state_conflict`, naming the rerun, while `seat status` shows the mark `seat` for S; otherwise it drops the candidate and the attempt.
 
 1. **Read the source entry.**
    - The CLI locks the default profile's `bearers.json` and reads the session entry for C (`cli/bearers.go:160`). It copies the entry and the base into memory, then unlocks.
@@ -57,6 +67,7 @@ Citations are to main at 0e6b638b, with paths under `internal/` unless they star
      - it holds no operator (`checkLaunchProfile`, `cli/launch_child.go:143`);
      - its base is absent, or its `Base.Agent` equals the source base's agent (resume requires that, `launch_child.go:146`);
      - it has no session entry for C (`sessionFor`, `bearers.go:160`).
+   - (added 2026-12-23 after post-plan round 2, item 3) If the seat profile has no `bearers.json`, the checkpoint records `seat_profile_created` before staging. When this attempt's candidate is dropped and the store holds nothing but the tuple, the CLI removes `bearers.json` and the directories it created, under the child lock, restoring the prior absence. Today dropping the last entry still publishes an empty structured store (`cli/bearers.go:137-151`).
    - Then write the tuple if absent and insert a pending entry `{kind: "adoption", attempt, conversation_ref: C, replaces_session: S, scope: {P, R}, intent: null, bearer}`, published with fsync. A missing base is **not** written here: it is installed in the promotion write (step 6), never before acceptance. Unrelated entries are never touched.
    - Only after that is the intent recorded, with `bearer_sha256` as the body's digest. This is the same order as `prepareSecret` (`cli/secrets.go:327-340`).
    - The sweep exempts kind `adoption`, because its attempt lives in the default profile. New-mode `initializeProfile` also keeps it: today it clears `Pending` when the base is absent or differs (`launch_child.go:168-170`).
@@ -70,6 +81,7 @@ Citations are to main at 0e6b638b, with paths under `internal/` unless they star
      - the operator authenticates as today; the second bearer goes through `Authenticator.Lookup` (`identity/issuer.go:35`), which also returns operator, base and registration kinds (`issuer.go:75-80`). Anything but an `op.Session` principal whose agent and session equal the body's is `unauthenticated`;
      - it doesn't call `SessionGate.Authorize`, which would bring an away session back in place (`api/pipeline.go:336`);
      - lockout failure counters are cleared (`clearFailures`, `pipeline.go:325-329`) only after both credentials pass. A failure of either counts toward lockout, as today.
+   - **Checks before writes** (added 2026-12-23 after post-plan round 2, item 3). The seat is built in memory and every eligibility check below runs before the first seat, approval or mark write. Some refusals commit, such as an expired rule-retired session's `not_member` (`membership/resume.go:64-65`), and a committing refusal commits the transaction's earlier writes (`storage/tx.go:54-57`). Only the due transitions, which every route applies, may commit with it.
    - **The seat** (revised 2026-12-23 after post-plan round 1, finding 5): `seat.adopt` creates the requested seat record, or validates an existing vacant one with the same configuration, and approves its workspace and role in this transaction, reusing `seat.configure`'s checks (`membership/seats.go:302-357`). No `seat.configure` precedes it on the adoption path.
    - It applies due transitions (`membership/expiry.go:120`) and checks:
      - the subject's session and agent match the body;
@@ -78,6 +90,7 @@ Citations are to main at 0e6b638b, with paths under `internal/` unless they star
      - the session is unseated, not left, and resumable by slice 2's rule.
    - It checks the seat is terminal and vacant, with no reservation and no bound session, its conversation null or C, and its pending mark null or naming S (`conversationUnowned`, `membership/seats.go:221-231`).
    - It checks the workspace (R-5).
+   - **Deferred form** (added 2026-12-23 after post-plan round 2, item 4). A body without the seat configuration is the deferred move from `start`. It requires an existing mark `{session: S, credential: "source"}`, else `state_conflict`, and carries `workspace_ref` recomputed from the checkpoint's workspace. The server compares it with the newest joined intent in the swap transaction, because hand continuity may have changed the workspace since `seat add` (`membership/join.go:551-556`). A mismatch refuses `workspace_mismatch` and leaves the hand credential usable.
    - It writes the seat, with the pending-adoption mark `{session: S, credential: "source"}` (R-3). The mark is monotonic (revised 2026-12-23 after post-plan round 1, finding 4): an existing `seat` mark is never written back to `source`.
    - If the exit proof holds (R-4), it calls `ReplaceSession(subject credential, bearer_sha256)`. That function is already on the membership interface (`identity/credentials.go:224-243`). The old credential is revoked, while presence, state, lease, incarnation and claims are unchanged. The mark becomes `credential: "seat"`.
    - **Repeats** (finding 4): if the mark already names S with `seat` and the subject credential is the one indexed by the body's `bearer_sha256`, it answers `moved` again without writing. That also covers a rerun whose receipt has expired. A `seat` mark with any other candidate refuses `state_conflict`: nothing re-rotates.
@@ -91,8 +104,17 @@ Citations are to main at 0e6b638b, with paths under `internal/` unless they star
 
 **Lost reply.** The rerun loads the pinned attempt and its staged `adoption` entry and resends the same body and key, presenting the staged bearer first. (revised 2026-12-23 after post-plan round 1, findings 1 and 2)
 - A verified `moved`, fresh or replayed, promotes (step 6).
-- On `unauthenticated` for the session header, it reads the current source entry under its lock and presents the source bearer instead.
-- **A lost `unchanged` is confirmed by that fallback.** The receipt is served only after the second header authenticates as session S (step 5), through `Lookup` with no session-gate side effect. So a replayed `unchanged` under the source bearer proves the hand provider's bearer still works, and only then is the candidate dropped.
+- **The 401 branch** (revised 2026-12-23 after post-plan round 2, item 1). An `unauthenticated` reply doesn't say which header failed (`identity/issuer.go:29-33`). The CLI then reads `seat status --seat S` with the operator credential alone, which cannot revive a session:
+  - that read is also refused: the operator credential failed; keep everything, report operator recovery;
+  - the mark is `seat` for S: the move committed but the candidate was refused, an anomaly; keep the candidate and attempt, report `credential_missing`;
+  - no mark, or `source`: the move did not commit, so the candidate probe failed. The attempt is kept, and the probe never authorizes a source retry by itself.
+- **Source retry: receipt-only recovery plus a fresh declaration** (item 1). Chosen over binding the request to the observed away episode, because it needs no new body member or server check and is as safe: the operator re-asserts the exit at the moment the destructive request runs. The source bearer is presented only when:
+  - the body is not flagged (`provider_exited: false`), which cannot move a credential; or
+  - the operator has just declared again, by rerunning the command that carries `--provider-exited` (`seat add … --provider-exited`, or `start --seat S --provider-exited`); and in both cases
+  - the current source entry still equals `adoption-source.sha256`, the same predecessor check renewal makes (`cli/renew.go:46-51`). A hand provider that rejoined has rotated its bearer (`membership/join.go:621`), so the check fails; the not-committed attempt and its candidate are then discarded and the adoption starts again from the current entry with new keys.
+  
+  `attempt replay` and `start --seat S` without the flag are receipt-only: they present the candidate and, for a flagged body, nothing else. A provider that returned in place and lapsed again keeps its bearer and incarnation (`membership/expiry.go:288-289`, a new episode at `:159`), so only the fresh declaration covers it. A committed move stays recoverable with the candidate alone.
+- **A lost `unchanged` is confirmed by the source fallback.** The receipt is served only after the second header authenticates as session S (step 5), through `Lookup` with no session-gate side effect. So a replayed `unchanged` under the source bearer proves the hand provider's bearer still works, and only then is the candidate dropped.
 - The server never mints or returns anything, and the body is identical, so `retry_key_reused` can't happen.
 - If neither bearer authenticates, the candidate is kept and the CLI reports `credential_missing` with the identity-recovery step.
 
@@ -179,15 +201,17 @@ The server decides inside the transaction, after applying due transitions. The t
 
 - **"No launch journal":** while `credential == "source"`, `seat.start` refuses, so no reservation can exist. The server's test is therefore `pending_adoption.credential == "source"` and `reservation == nil`.
 - **The flag on any other seat:** a seat with no pending mark, or one with a local dispatch journal (`cli/start_decision.go:98-111`), refuses `state_conflict` and names the plain start command.
+- **Departure first** (added 2026-12-23 after post-plan round 2, item 5). Before the source guard, the source lookup and the flag check, `start` routes a marked session that has left or been deliberately removed (`Retirement.Cause == "deliberate"`, `membership/remove.go:138, 160`), or that is rule-retired past resumption, to slice 2's `fresh`, which clears the mark. `departed()` covers both kinds of retirement (`membership/sessions.go:19`), so the test reads the cause. A rule-retired session that can still resume (`membership/resume.go:48-58`) keeps the guard.
 - **`start --seat S`:** when `adoption.credential == "source"`:
   - a live session refuses `session_live` (the existing branch, `start_decision.go:172-174`);
   - an away session without the flag refuses `could_not_check`, naming the flag;
-  - otherwise the CLI runs R-2 without the workspace members, re-reads the seat, and continues into slice 2's disposition and launch-bound join.
+  - otherwise the CLI runs R-2 in the deferred form (seat configuration omitted, `workspace_ref` recomputed from the checkpoint, item 4), re-reads the seat, and continues into slice 2's disposition and launch-bound join.
   - (revised 2026-12-23 after post-plan round 1, finding 2) The deferred move uses `retry_keys[1]` and its own pinned attempt, never `seat add`'s. Before any of the checks above, `start` takes the provision lock and reconciles a staged candidate for either pinned attempt (R-2 step 0). So a deferred move whose reply was lost promotes on rerun instead of refusing its own committed `seat` mark. Reconciliation also runs before `initializeProfile`.
 
 ## R-5 Refusals and the workspace check (FR-002, FR-003)
 
 Every code already exists (`contract/codes.go`). None is new. `workspace_mismatch` is today an install-only code with no HTTP status (`docs/design/slice-1-contracts/catalogue.json:740-747`), so the server would send 500 (`contract/envelope.go:83-91`), and the client's response code set omits it (`cli/client.go:189-194`), turning the refusal into `outcome_unknown` (revised 2026-12-23 after post-plan round 1, finding 9). D122 gives it HTTP 409, admits it in that set, and gives it a `seat.adopt` context.
+- (added 2026-12-23 after post-plan round 2, PARTLY 9) The client accepts a refusal only if its next-step text equals the code-wide text (`cli/client.go:286`), and the envelope pins that text to "Run from the seat workspace, or drop --workspace." (`docs/design/slice-1-contracts/schemas/envelope.schema.json:2440-2464`). So the code-wide text becomes context-free ("Rerun with --workspace naming the recorded workspace.") in the catalogue and the envelope together, and the exact command travels in `next_step.command`. The closed `refusal_data` shape (`docs/design/slice-1-contracts/schemas/common.schema.json:1987`, closed at `:2269`) gains `workspace_ref`, allowed only with `workspace_mismatch`. The HTTP-to-CLI vector checks all three.
 
 | Case | Code | Next step |
 |---|---|---|
@@ -220,10 +244,12 @@ A hand join with no workspace reference is accepted, with the existing `workspac
   - So adopting C2 over a C1 checkpoint refuses `state_conflict`, and C1's result is never returned.
   - A legacy checkpoint without `mode` reads as `mode: "new"`, so a part-way slice-1 add resumes unchanged (added 2026-12-23 after post-plan round 1, finding 10). The local schema and the runtime read both accept the new members and steps (contract-deltas CD-12).
 - **Steps** (revised 2026-12-23 after post-plan round 1, finding 5): `resolved` (checkpoint, keys) `→ adopted` (`seat.adopt` accepted with `retry_keys[0]`; the wake configuration is published only now, `install/wakeconfig.go:99`) `→ promoted` (moved only) `→ approved`. The adoption path sends no `seat.configure` and has no `workspace_ready` step: W is an existing directory checked before `resolved`, and `seat.adopt` creates the seat with its workspace and approval (R-2 step 5). A new-seat add keeps today's steps.
+- **Also stored** (added 2026-12-23 after post-plan round 2, items 2 and 3): the bearer-free `outcome {credential, reason, source_entry}`, written before cleanup, and `seat_profile_created`.
 - **Never stored there:** a bearer, SHA-256(bearer), or the source proof. The two attempt references are derived from the keys (R-2 step 0), not stored.
 - **Resume, by step:**
   - `resolved`: reconcile a staged candidate for the pinned attempt first, then send again;
-  - `adopted` with no reply: reconcile (R-2);
+  - `adopted` with no reply: reconcile (R-2), entering from the pinned attempt even with no pending entry (revised 2026-12-23 after post-plan round 2, item 2);
+  - `adopted` with a persisted outcome: finish cleanup, send nothing;
   - `promoted`: compare-delete the source;
   - `approved`: return the same answer.
   
@@ -238,26 +264,27 @@ A hand join with no workspace reference is accepted, with the existing `workspac
 
 Re-estimated 2026-12-23 after post-plan round 1, finding 12, assuming the recommended C-003 scope. The first estimate's test rows summed to 1,300, not 1,200. Tests follow one owning test per failure mode and reuse the existing recovery fixtures (`install/seatadd_recovery_test.go`).
 
-- **Non-test Go, about 780 lines (was 540):**
-  - api header, pipeline subject and authentication order: 55 (was 40)
-  - membership `seat.adopt` creating the seat, and the mark with its pinning across configure, removal, `fresh` and `conversationHeld`: 200 (was 150)
-  - transactional configure, `if_conversation` (membership shape and check, `seat add` sending it): 25 (new)
+- **Non-test Go, about 925 lines** (revised 2026-12-23 after post-plan round 2; 780 after round 1, 540 first):
+  - api header, pipeline subject, authentication order, and the logger's code list (item 7): 58 (was 55)
+  - membership `seat.adopt` creating the seat after every check (item 3), the deferred form's workspace recheck (item 4), and the mark with its pinning across configure, removal, `fresh` and `conversationHeld`: 225 (was 200)
+  - transactional configure, `if_conversation` (membership shape and check, `seat add` sending it): 25
   - store format 8: 35
-  - CLI adoption flow: staging, destination validation, verified promotion, reply screen, cross-profile settlement and source compare-delete: 230 (was 165)
-  - durable deferred-start recovery: pinned references, the second key, reconcile-first in start and replay, and the `initializeProfile` exemption: 60 (new)
-  - `seat add`: the adopt recipe, legacy `mode`, initial-refusal release, wake after acceptance: 105 (was 90)
+  - CLI adoption flow: staging, destination validation, verified promotion, reply screen, the 401 branch and fresh-declaration rule (item 1), restoring an absent child profile (item 3), cross-profile settlement and source compare-delete: 285 (was 230)
+  - durable recovery: pinned references, the second key, entry from attempt and checkpoint in the three states, persisted outcome, discard hand-off (item 2), departure-first routing in start (item 5), and the `initializeProfile` exemption: 120 (was 60)
+  - `seat add`: the adopt recipe, legacy `mode`, initial-refusal release, wake after acceptance: 105
   - start: 45
-  - help, and the `workspace_mismatch` next step: 25 (was 15)
-- **Tests, about 1,700 lines (was stated as 1,200; its rows summed to 1,300):**
-  - pipeline subject and order: 150 (was 120)
-  - membership adopt, mark monotonicity and pinning: 420 (was 350)
-  - transactional configure: 60 (new)
+  - help, and the `workspace_mismatch` next step: 25
+- **Tests, about 1,930 lines** (revised 2026-12-23 after post-plan round 2; 1,700 after round 1):
+  - pipeline subject and order: 150
+  - membership adopt, mark monotonicity and pinning, checks before writes, deferred workspace recheck: 470 (was 420)
+  - transactional configure: 60
   - format 8: 150
-  - CLI fault injection at each step, including the lost reply and cross-profile settlement: 400 (was 330)
-  - durable deferred-start recovery: 120 (new)
-  - `seat add`, including the legacy checkpoint, initial refusal and the CLI `workspace_mismatch` vector: 180 (was 150)
+  - CLI fault injection at each step, including the lost reply, the 401 branch, cross-profile settlement and child-profile absence: 470 (was 400)
+  - durable recovery, including the three publication-fault states and departure-first start: 230 (was 120)
+  - `seat add`, including the legacy checkpoint, initial refusal and the CLI `workspace_mismatch` vector: 180
   - start: 100
-  - the NFR-001 scan: 120 (was 100). It covers responses, receipts, CLI attempts at publication, `provision.json`, logs and both renderers, for the source bearer, the replacement and the post-join bearer.
+  - the NFR-001 scan: 120. It covers responses, receipts, CLI attempts at publication, `provision.json`, logs and both renderers, for the source bearer, the replacement and the post-join bearer.
+- Item 7's log, controller-status and stored-seat schema changes are contract edits owned by the existing contract gates, with no new test rows.
 - **Literal C-003** (R-2 scope decision) would add roughly 150 non-test and 250 test lines.
 - **Comparison:** round 2 called R-10's 335 lines not credible. This estimate is measured against the chosen protocol, and it is re-estimated after Kent's decision (NFR-004).
 

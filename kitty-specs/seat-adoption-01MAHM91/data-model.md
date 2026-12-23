@@ -18,6 +18,8 @@ New optional member `pending_adoption`:
 - `pending_adoption` is never read by wake, readiness or `SeatApproval`. Holds read it only to make the marked session hold C in every scope against fresh joins (`conversationHeld`).
 - (added 2026-12-23 after post-plan round 1, finding 4) Monotonic: `seat` never becomes `source`. A repeat for the same session is idempotent; a different candidate is refused once `seat`, so the credential rotates at most once.
 - (finding 4) While a mark exists and its session has not left or been removed, the seat's `conversation_ref`, project, role and the marked session are pinned: `seat.configure` refuses changing them, `seat.start` never returns slice 2's `fresh`, and competing fresh joins on C are refused. The hand provider's continuity rejoin works while `source`.
+- (added 2026-12-23 after post-plan round 2, item 3) `seat.adopt` writes nothing to the seat, approval or mark before its last eligibility check; only due transitions may commit with a committing refusal.
+- (added 2026-12-23 after post-plan round 2, item 5) A rule-retired session that can still resume keeps the `source` guard; one that left or was deliberately removed (`Retirement.Cause == "deliberate"`) does not.
 - (finding 4) Removal while `source` retires the seat and clears the mark. Removal while `seat` is refused, naming `start --seat S`. Once the marked session has left or been removed, removal and `fresh` clear the mark.
 
 **Transitions**
@@ -32,6 +34,8 @@ null --seat.adopt (--provider-exited, not live)--> {credential: seat}
 {seat} --seat removal--> refused state_conflict, next step start --seat S
 {seat} --first launch-bound join (bindSeat)--> null   (session.seat = seat, bound_session = session)
 any --marked session left or removed, then removal or fresh--> null
+any --start, marked session left, deliberately removed or no longer resumable--> fresh, mark cleared   (round 2, item 5; checked before the source guard and the flag)
+{source} --deferred seat.adopt (no seat configuration, workspace_ref rechecked)--> {seat}   (round 2, item 4; refused without an existing source mark for S)
 ```
 
 **Format 8.** Shape widening only (no row rewrite), built on #252's format 7. `CurrentFormat` goes 7 to 8. Rollback is through the pre-migration snapshot (KL-2).
@@ -57,7 +61,8 @@ New pending-entry kind `adoption`: `{attempt, kind: "adoption", intent: null, co
 (revised 2026-12-23 after post-plan round 1, findings 1 and 6)
 - **Before staging:** the profile's tuple is empty or the source's, it has no operator, its base is absent or has the source base's agent, and it has no entry for C. Otherwise nothing is staged.
 - **Promoted** to `sessions[]` as `{conversation_ref, session, project, role, bearer, seat}` only on a verified `moved` (seat, session and candidate match). A missing base is installed in the same write.
-- **Dropped** only on a verified `unchanged` or a definite refusal, and never once it has authenticated as the subject. **Kept** on anything inconclusive. Unrelated entries are never touched.
+- **Dropped** only on a verified `unchanged` or a definite refusal, and never once it has authenticated as the subject. **Kept** on anything inconclusive, including a `401` that the operator-only `seat status` read attributes to the candidate (revised 2026-12-23 after post-plan round 2, item 1). Unrelated entries are never touched.
+- **Prior absence restored** (added 2026-12-23 after post-plan round 2, item 3): if the checkpoint says `seat_profile_created` and, after the drop, the store holds only the tuple, `bearers.json` and the directories this attempt created are removed.
 
 ### `<seat dir>/provision.json`
 
@@ -67,6 +72,8 @@ New pending-entry kind `adoption`: `{attempt, kind: "adoption", intent: null, co
 | `adopt_session` | session id, adopt only |
 | `provider_exited` | bool, adopt only |
 | `conversation` | the requested C when adopting |
+| `outcome` | adopt: bearer-free `{credential, reason, source_entry}`, written before the candidate is dropped, the source deleted or the attempt settled, so an `approved` rerun repeats its answer (added 2026-12-23 after post-plan round 2, item 2) |
+| `seat_profile_created` | adopt: bool, the seat profile had no `bearers.json` before staging (round 2, item 3) |
 | `retry_keys` | adopt: `[0]` `seat add`'s `seat.adopt`, `[1]` the deferred move's at `start` (finding 2) |
 | `step` | adopt: `resolved → adopted → promoted → approved` (revised 2026-12-23 after post-plan round 1, finding 5; was `resolved → requested → workspace_ready → adopted → promoted → approved`). New: unchanged |
 

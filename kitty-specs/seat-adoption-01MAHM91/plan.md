@@ -19,7 +19,7 @@ A live session is recorded and left running, and its credential step runs at the
 
 **The credential design goes to Kent for a decision before the build (C-003).** It is research R-2: one recommended option, R, with alternatives A1 to A3. Next to it is a scope decision: whether C-003 covers the adopted session's bearers only (recommended) or also slice 1's launch-protocol secrets (research R-2, added 2026-12-23 after post-plan round 1, finding 3).
 
-**Post-plan round 1** (Codex gpt-6.2-astra high, 2026-12-23: REQUEST CHANGES, 10 blockers and 2 notes) is folded in below and in research R-2 to R-7, each change marked with its finding.
+**Post-plan round 1** (Codex gpt-6.2-astra high, 2026-12-23: REQUEST CHANGES, 10 blockers and 2 notes) is folded in below and in research R-2 to R-7, each change marked with its finding. **Post-plan round 2** (same reviewer, REQUEST CHANGES) is folded per lead ruling m-9c75jzbbidsnefsw6atbafnrty: items 1–5 and 7 and the round-1 threads marked PARTLY, each marked "after post-plan round 2"; item 6 is a known limit (KL-7).
 
 ## Technical Context
 
@@ -45,7 +45,7 @@ A live session is recorded and left running, and its credential step runs at the
 - contracts first (C-004);
 - the security property, C-003;
 - the review bar: fix only what normal operation can reach, or what is destructive.
-**Scale/Scope**: about 780 non-test Go lines and 1,700 test lines (re-estimated 2026-12-23 after post-plan round 1, finding 12; was 540 and 1,200), across `internal/api`, `internal/membership`, `internal/storage/migrate`, `internal/cli` and `internal/install` (research R-7).
+**Scale/Scope**: about 925 non-test Go lines and 1,930 test lines (revised 2026-12-23 after post-plan round 2; 780 and 1,700 after round 1, finding 12; 540 and 1,200 first), across `internal/api`, `internal/membership`, `internal/storage/migrate`, `internal/cli` and `internal/install` (research R-7).
 
 **Base and order.** This plan is written against main 0e6b638b. The build waits for three things (C-002):
 - slice 2 (`seat-restart-01MAGJTN`) on main, which provides the resume decision and the launch-bound join first;
@@ -82,6 +82,8 @@ The credential design (AD-2) is pending Kent's decision.
   - **The reply and receipt** carry no secret. The reply echoes seat, session and a candidate tag derived from the digest (finding 1).
   - **After the reply,** the CLI screens it for every known bearer and hash first (finding 8). Only a verified `moved` for the expected seat, session and candidate promotes the staged entry to `sessions[]` and then compare-deletes the source entry. A verified `unchanged` or a definite refusal drops only the candidate; anything inconclusive keeps it (revised 2026-12-23, finding 1).
   - **A lost reply** is reconciled by presenting the staged bearer first, then the source one. A replayed `unchanged` under the source bearer confirms that bearer still works. Nothing is minted again.
+  - (revised 2026-12-23 after post-plan round 2, item 1) A `401` is disambiguated by an operator-only `seat status` read. Automatic recovery is receipt-only for a flagged body: the source bearer is presented for a move only after the operator declares `--provider-exited` again, and only while the source entry still matches the saved predecessor. A committed move recovers with the candidate alone.
+  - (item 3) The server builds the seat in memory and finishes every eligibility check before its first write. A dropped candidate restores a seat profile that did not exist before.
   - **Why a second header:**
     - the pipeline accepts exactly one `Authorization` header (`api/pipeline.go:259-265`);
     - the client attempt journal stores whole request bodies (`cli/attempts.go:41-45, 486-495`), so a bearer in the body would be journaled;
@@ -92,6 +94,7 @@ The credential design (AD-2) is pending Kent's decision.
   - The seat record gains `pending_adoption {session, credential: source|seat, recorded_at}`. It is separate from `session.seat`.
   - Wake, readiness, seat holds and ordinary rejoin don't read it, so a live hand provider is undisturbed. Only the conversation hold reads it, to refuse competing fresh joins on C (finding 4).
   - The first launch-bound join's `bindSeat` consumes it.
+  - (added 2026-12-23 after post-plan round 2, item 5) A marked session that left, was deliberately removed, or can no longer resume goes to slice 2's `fresh` before the source guard and the flag are considered. A rule-retired session that can still resume keeps the guard.
   - (revised 2026-12-23 after post-plan round 1, finding 4) It is monotonic: `seat` never returns to `source`, a repeat for the same session is idempotent, and nothing rotates twice. While it exists, the seat's C, scope and session are pinned: `seat.configure` cannot replace C, slice 2's `fresh` and competing fresh joins are refused, and the hand provider's continuity rejoin keeps working while `source`. Removal clears it while `source` and is refused while `seat`, naming `start --seat S`.
   - Slice 2's `resumeSeat` also selects the marked session once its credential is `seat`, waiving the launch-id intent requirement for that session only.
   - It is store format 8: shape widening only, no row rewrite.
@@ -113,6 +116,7 @@ The credential design (AD-2) is pending Kent's decision.
   - `provision.json` pins the adoption mode, session, conversation and flag, and never holds a bearer, a bearer's digest or the source proof. A legacy checkpoint without `mode` is a new-seat recipe (finding 10).
   - The adoption steps are `resolved → adopted → promoted → approved` (revised 2026-12-23 after post-plan round 1, finding 5; was `resolved → requested → workspace_ready → adopted → promoted → approved`). Wake configuration is published only after acceptance. A definite refusal of the first `seat.adopt` removes the checkpoint and adoption-owned staging, so the corrected command starts clean.
   - `retry_keys[0]` is `seat add`'s `seat.adopt`, `retry_keys[1]` the deferred move's at `start`, each with an attempt reference derived from its key (finding 2).
+  - (revised 2026-12-23 after post-plan round 2, items 2 and 4) Recovery enters from the pinned attempt and the checkpoint even with no pending entry, and covers the three interruption states in research R-2 step 0. The bearer-free outcome is checkpointed before cleanup, and adoption discard goes through the provision lock. The deferred move requires an existing `source` mark and rechecks the workspace reference in its swap transaction.
   - Every resumed `seat add`, new or adoption, re-reads the seat before its final write, and refuses `state_conflict` on a different recorded conversation (FR-009). The final write also checks "unset or equal" in its own transaction: `seat.configure` gains `if_conversation`, and `seat.adopt` checks it itself (revised 2026-12-23, finding 7).
 - **AD-7 Documentation (FR-010).**
   - `seat add` help and the guide describe adoption.
@@ -162,7 +166,7 @@ sequenceDiagram
 | P12 Few dependencies | Standard library only. |
 | P15 Fix forward | Format 8 is a widening step on the existing migration path. |
 | Review rule | The post-plan review is Codex gpt-6.2-astra at high, with a named security lens. The build is by a different model from its reviewer. |
-| Lean rule | KL-1 to KL-5 are one-line known limits. |
+| Lean rule | KL-1 to KL-7 are one-line known limits. |
 
 ## Implementation Concern Map
 
@@ -172,6 +176,7 @@ sequenceDiagram
 - **Affected surfaces**:
   - `docs/design/slice-4-contracts/` (schemas for `seat.adopt`, `seat.add`, `seat.start`, `seat.status`, `seat.configure`'s `if_conversation`; the local `seat-provision` schema; `surfaces.md`; the new `vectors/seat-adoption.json`);
   - `docs/design/slice-1-contracts/schemas/local/bearer-store.schema.json` (pending kind `adoption`) and the catalogue's `workspace_mismatch` HTTP status (revised 2026-12-23, findings 9 and 10);
+  - the envelope's `workspace_mismatch` text, `refusal_data.workspace_ref`, the stored seat schema, the slice-5 log-line schema and the controller-status change names (added 2026-12-23 after post-plan round 2, item 7 and PARTLY 9);
   - `docs/design/slice-1-contracts/freeze.md` (D122);
   - the catalogue and the contract standard's authentication section, for the second header.
 - **Sequencing/depends-on**: none
@@ -220,6 +225,7 @@ sequenceDiagram
 - **KL-4** A failed subject lookup during reconciliation adds one lockout count, as `replayRenewal` does.
 - **KL-5** A hand join that recorded no workspace reference is accepted with the existing `workspace_unverified` warning.
 - **KL-6** `workspace_mismatch`'s next step names the session's workspace path only when the current directory matches its reference; otherwise it keeps a `--workspace` placeholder, because the bus stores only the reference (finding 9).
+- **KL-7** (added 2026-12-23 after post-plan round 2, item 6; lead ruling m-9c75jzbbidsnefsw6atbafnrty, not fixed) A client upgraded between a legacy add's final `seat.configure` and its reply resends key 1 with `if_conversation`, and gets `retry_key_reused` if the old write committed (`internal/api/retry.go:64`).
 
 ## Project Structure
 
