@@ -51,8 +51,12 @@ func (s *Service) resumeDecision(tx *storage.Tx, r sessionRecord, now time.Time)
 			return nil, err
 		}
 		if !now.After(at.Add(ResumeWindow)) {
-			free, err := s.slotFree(tx, core.IntentScope{Project: r.Project, Role: r.Role}, now)
-			if err != nil || free {
+			exclude := ""
+			if r.Seat != nil {
+				exclude = *r.Seat
+			}
+			room, err := s.roleOccupancy(tx, core.IntentScope{Project: r.Project, Role: r.Role}, exclude, now)
+			if err != nil || room.open() {
 				return nil, err
 			}
 		}
@@ -63,17 +67,6 @@ func (s *Service) resumeDecision(tx *storage.Tx, r sessionRecord, now time.Time)
 	}
 	return contract.Refuse(contract.CodeNotMember).WithData(data).
 		WithCommand(core.EnrolCommand(r.ConversationRef, r.Project, r.Role)).Committing(), nil
-}
-
-// slotFree reports whether the role has room for one more session at now. A
-// role that the current policy no longer has has none.
-func (s *Service) slotFree(tx *storage.Tx, scope core.IntentScope, now time.Time) (bool, error) {
-	role, ok, err := s.deps.Policies.Role(tx, scope.Project, scope.Role)
-	if err != nil || !ok {
-		return false, err
-	}
-	occupied, err := s.occupiedSlotsAt(tx, now)
-	return occupied[scope] < role.Limit, err
 }
 
 // conversationHeld is the one holder rule (D109). Another session of the agent

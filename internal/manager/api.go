@@ -71,6 +71,8 @@ type Members interface {
 	CurrentLead(tx *storage.Tx, sessionID, project string, at time.Time) (bool, error)
 	OwnerSession(tx *storage.Tx, project, role, seat string, at time.Time) (session string, live, known bool, err error)
 	OwnerAway(tx *storage.Tx, project, role, seat string, at time.Time) (bool, error)
+	// RoleHolders lists the role's actual holders, by id: id and seat only.
+	RoleHolders(tx *storage.Tx, project, role string, at time.Time) ([]core.SessionView, error)
 }
 
 // Policy reads published roles (the limit-1 owner check), project existence,

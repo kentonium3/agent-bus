@@ -139,7 +139,7 @@ func (s *Service) offer(c *op.Call) (contract.Result, error) {
 	if target.State != intentAvailable {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 	}
-	role, found, err := s.deps.Policies.Role(c.Tx, body.Project, body.Role)
+	_, found, err := s.deps.Policies.Role(c.Tx, body.Project, body.Role)
 	if err != nil {
 		return contract.Result{}, err
 	}
@@ -147,12 +147,12 @@ func (s *Service) offer(c *op.Call) (contract.Result, error) {
 		return contract.Result{}, contract.Refuse(contract.CodeNotFound)
 	}
 	scope := core.IntentScope{Project: body.Project, Role: body.Role}
-	occupied, err := s.occupiedSlots(c.Tx)
+	room, err := s.roleOccupancy(c.Tx, scope, "", c.Now)
 	if err != nil {
 		return contract.Result{}, err
 	}
-	if occupied[scope] >= role.Limit {
-		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+	if !room.open() {
+		return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithData(room.data())
 	}
 	target.State = intentOffered
 	target.Scope = &scope
@@ -175,12 +175,12 @@ func (s *Service) answerOffer(c *op.Call, r intentRecord, body joinBody) (contra
 		}
 		return menuResult(c, r, full), nil
 	}
-	open, err := s.joinRoleOpen(c.Tx, body)
+	room, err := s.roleOccupancy(c.Tx, core.IntentScope{Project: body.Project, Role: body.Role}, "", c.Now)
 	if err != nil {
 		return contract.Result{}, err
 	}
-	if !open {
-		return contract.Result{}, s.returnToMenu(c.Tx, &r)
+	if !room.open() {
+		return contract.Result{}, s.returnToMenu(c.Tx, &r, room)
 	}
 	policy, err := s.intentPolicy(c.Tx, r)
 	if err != nil {
