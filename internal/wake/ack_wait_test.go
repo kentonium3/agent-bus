@@ -1860,6 +1860,20 @@ func TestAckWaitStartupResetComesBeforeJoin(t *testing.T) {
 		}
 		return real(l, conv)
 	})
+	// Reading the file only after the write has finished also keeps the test
+	// from reading while Windows replaces it.
+	waiting := make(chan struct{}, 1)
+	write := writeAttachWait
+	seam(t, &writeAttachWait, func(l *cli.Local, wait cli.AttachWait) error {
+		err := write(l, wait)
+		if err == nil && wait.Waiting {
+			select {
+			case waiting <- struct{}{}:
+			default:
+			}
+		}
+		return err
+	})
 	a := p.attach(t, second, plainConflict)
 	t.Cleanup(release)
 	a.peer.handshake()
@@ -1872,8 +1886,7 @@ func TestAckWaitStartupResetComesBeforeJoin(t *testing.T) {
 	}
 	release()
 	awaitEvent(t, ctx, a.conflicted, "the conflict")
-	eventually(t, "the wait to begin", func() bool { return reads.Load() >= 2 })
-	time.Sleep(2 * second)
+	awaitEvent(t, ctx, waiting, "the wait to begin")
 	p.wantFile("while waiting, after the reset", cli.AttachWait{Intent: intentID, Attempt: ackA, Deadline: deadline, Waiting: true})
 	must(t, a.peer.input.Close())
 	a.peer.finish(0, p.bus)
