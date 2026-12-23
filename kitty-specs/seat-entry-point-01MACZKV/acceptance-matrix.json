@@ -141,12 +141,14 @@
     {
       "criterion_id": "FR-013",
       "description": "Verify FR-013 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "proof_type": "scope_reset",
+      "evidence": "lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "pass_fail": "deferred",
+      "verified_by": "lab-worker-c",
+      "verified_at": "2026-12-23T02:51:22.350266+00:00",
+      "notes": "Adoption deferred to slice 2 (scope reset 2026-12-22). Lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "deferral_reason": "Out of slice-1 scope after the 2026-12-22 scope reset; lead ruling m-jyq00kfr43gjf7uwqae0yoh5er",
+      "deferral_follow_up": "kentonium3/agent-bus#225"
     },
     {
       "criterion_id": "FR-014",
