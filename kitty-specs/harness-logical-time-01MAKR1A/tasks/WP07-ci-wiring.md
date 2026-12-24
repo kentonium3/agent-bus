@@ -10,7 +10,7 @@ requirement_refs:
 - SC-005
 planning_base_branch: feat/harness-logical-time
 merge_target_branch: feat/harness-logical-time
-branch_strategy: Planned on feat/harness-logical-time; completed changes merge back into feat/harness-logical-time.
+branch_strategy: Planning artifacts for this mission were generated on feat/harness-logical-time. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/harness-logical-time unless the human explicitly redirects the landing branch.
 subtasks:
 - T039
 - T040
@@ -28,7 +28,6 @@ authoritative_surface: internal/buildgate/
 create_intent:
 - .github/workflows/equivalence.yml
 execution_mode: code_change
-agent: claude
 model: opus
 owned_files:
 - .github/workflows/ci.yml
@@ -46,6 +45,7 @@ owned_files:
 role: implementer
 tags: []
 task_type: implement
+tracker_refs: []
 ---
 
 # Work Package Prompt: WP07 – CI wiring

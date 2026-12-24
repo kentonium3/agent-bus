@@ -16,7 +16,7 @@ requirement_refs:
 - C-009
 planning_base_branch: feat/harness-logical-time
 merge_target_branch: feat/harness-logical-time
-branch_strategy: Planned on feat/harness-logical-time; completed changes merge back into feat/harness-logical-time.
+branch_strategy: Planning artifacts for this mission were generated on feat/harness-logical-time. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/harness-logical-time unless the human explicitly redirects the landing branch.
 subtasks:
 - T045
 - T046
@@ -34,13 +34,13 @@ authoritative_surface: kitty-specs/harness-logical-time-01MAKR1A/research/receip
 create_intent:
 - kitty-specs/harness-logical-time-01MAKR1A/research/receipt.md
 execution_mode: planning_artifact
-agent: claude
 model: sonnet
 owned_files:
 - kitty-specs/harness-logical-time-01MAKR1A/research/receipt.md
 role: implementer
 tags: []
 task_type: implement
+tracker_refs: []
 ---
 
 # Work Package Prompt: WP08 – Proof and receipt

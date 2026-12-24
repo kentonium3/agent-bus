@@ -16,7 +16,7 @@ requirement_refs:
 - C-004
 planning_base_branch: feat/harness-logical-time
 merge_target_branch: feat/harness-logical-time
-branch_strategy: Planned on feat/harness-logical-time; completed changes merge back into feat/harness-logical-time.
+branch_strategy: Planning artifacts for this mission were generated on feat/harness-logical-time. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/harness-logical-time unless the human explicitly redirects the landing branch.
 subtasks:
 - T032
 - T033
@@ -38,7 +38,6 @@ create_intent:
 - internal/contracttest/run/catchup_diff_test.go
 - internal/contracttest/run/testdata/catchuppkg/package.json
 execution_mode: code_change
-agent: claude
 model: opus
 owned_files:
 - internal/contracttest/run/catchup.go
@@ -50,6 +49,7 @@ owned_files:
 role: implementer
 tags: []
 task_type: implement
+tracker_refs: []
 ---
 
 # Work Package Prompt: WP06 – Batch in the harness

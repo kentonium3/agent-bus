@@ -9,7 +9,7 @@ requirement_refs:
 - FR-003
 planning_base_branch: feat/harness-logical-time
 merge_target_branch: feat/harness-logical-time
-branch_strategy: Planned on feat/harness-logical-time; completed changes merge back into feat/harness-logical-time.
+branch_strategy: Planning artifacts for this mission were generated on feat/harness-logical-time. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/harness-logical-time unless the human explicitly redirects the landing branch.
 subtasks:
 - T007
 - T008
@@ -30,7 +30,6 @@ create_intent:
 - internal/buildgate/harnessdiff/compare_test.go
 - internal/buildgate/harnessdiff/README.md
 execution_mode: code_change
-agent: claude
 model: opus
 owned_files:
 - internal/buildgate/harnessdiff/main.go
@@ -40,6 +39,7 @@ owned_files:
 role: implementer
 tags: []
 task_type: implement
+tracker_refs: []
 ---
 
 # Work Package Prompt: WP02 – Comparison tool

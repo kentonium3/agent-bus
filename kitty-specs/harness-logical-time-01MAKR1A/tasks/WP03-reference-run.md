@@ -11,7 +11,7 @@ requirement_refs:
 - C-006
 planning_base_branch: feat/harness-logical-time
 merge_target_branch: feat/harness-logical-time
-branch_strategy: Planned on feat/harness-logical-time; completed changes merge back into feat/harness-logical-time.
+branch_strategy: Planning artifacts for this mission were generated on feat/harness-logical-time. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/harness-logical-time unless the human explicitly redirects the landing branch.
 subtasks:
 - T013
 - T014
@@ -32,13 +32,13 @@ create_intent:
 - internal/buildgate/harnessdiff/reference/expect-batch.json
 - internal/buildgate/harnessdiff/reference/noise.json
 execution_mode: code_change
-agent: claude
 model: opus
 owned_files:
 - internal/buildgate/harnessdiff/reference/**
 role: implementer
 tags: []
 task_type: implement
+tracker_refs: []
 ---
 
 # Work Package Prompt: WP03 – Reference runs and fault check
