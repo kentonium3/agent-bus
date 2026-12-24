@@ -32,6 +32,7 @@
   "purpose_context": "agent-bus#354: a host service that is not a bus session, starting with the UPS monitor, reports a power level to the controller with its own narrow credential. The controller tells project leads first and falls back to telling seats directly when a lead does not acknowledge in time or no lead is live, under an admin-set delivery policy. Signals are data: they grant nothing, and the bus takes no action on them. This mission delivers the first slice, the power signal on the controller host.",
   "purpose_tldr": "Let a host service such as a UPS monitor warn leads and agents through the bus, safely and in time",
   "slug": "external-signals-01MAK5PZ",
+  "status_phase": "1",
   "target_branch": "feat/external-signals",
   "topology": "lanes_with_coord",
   "topology_decision": {

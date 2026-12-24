@@ -2,7 +2,7 @@
   "mission_slug": "external-signals-01MAK5PZ",
   "mission_number": "",
   "mission_type": "software-dev",
-  "overall_verdict": "pending",
+  "overall_verdict": "pass",
   "criteria": [
     {
       "criterion_id": "FR-001",
