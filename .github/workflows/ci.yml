@@ -54,7 +54,7 @@ jobs:
             exit 0
           }
           if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then full 'this is not a pull request'; fi
-          permitted_base=main
+          permitted_base=probe/ci-cancel2-base
           if [[ "$BASE_REF" != "$permitted_base" ]]; then full "the base is not $permitted_base"; fi
           commits="$(git --no-replace-objects rev-list --parents -n 1 HEAD)" || full 'the tested commit is unreadable'
           # The base is the first parent of the tested merge. The event's base commit can be older than that.
@@ -379,6 +379,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          sleep 240 # probe: cancel the run now
           if [[ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]]; then echo 'the checkout is not the tested commit' >&2; exit 1; fi
           if ! jq -e 'all(.[]; .result != "cancelled")' <<<"$NEEDS"; then echo 'the run was cancelled' >&2; exit 1; fi
           jq -c '[{slot: 1, need: .s1_windows_1}, {slot: 2, need: .s1_windows_2}, {slot: 3, need: .s1_windows_3}, {slot: 4, need: .s1_windows_4}]
@@ -442,6 +443,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          sleep 240 # probe: cancel the run now
           if [[ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]]; then echo 'the checkout is not the tested commit' >&2; exit 1; fi
           if ! jq -e 'all(.[]; .result != "cancelled")' <<<"$NEEDS"; then echo 'the run was cancelled' >&2; exit 1; fi
           jq -c '[{slot: 1, need: .s1_ubuntu_1}, {slot: 2, need: .s1_ubuntu_2}, {slot: 3, need: .s1_ubuntu_3}]
@@ -505,6 +507,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          sleep 240 # probe: cancel the run now
           if [[ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]]; then echo 'the checkout is not the tested commit' >&2; exit 1; fi
           if ! jq -e 'all(.[]; .result != "cancelled")' <<<"$NEEDS"; then echo 'the run was cancelled' >&2; exit 1; fi
           jq -c '[{slot: 1, need: .s1_macos_1}, {slot: 2, need: .s1_macos_2}]
@@ -934,7 +937,7 @@ jobs:
         shell: bash
         run: |
           work=run
-          if [[ "$SELECT_RESULT" == success && "$DECISION" == omit:slice5 ]]; then work=omit; fi
+          if [[ "$SELECT_RESULT" == success && "$DECISION" == omit:slice5 ]]; then work=omit; sleep 240; fi
           echo "work=$work" | tee -a "$GITHUB_OUTPUT"
       - id: checkout
         if: steps.guard.outputs.work == 'run'
