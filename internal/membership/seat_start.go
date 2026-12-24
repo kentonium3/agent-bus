@@ -35,6 +35,8 @@ type seatStartResult struct {
 	Seat    seatView        `json:"seat"`
 	Launch  *seatLaunchView `json:"launch"`
 	Current *seatView       `json:"current"`
+	// The restart path the server decided (D121). A first start has none.
+	Disposition string `json:"disposition,omitempty"`
 }
 
 func seatStartScope(c *op.Call) ([]any, error) {
@@ -99,14 +101,17 @@ func (s *Service) startSeatWithAdmission(c *op.Call, admitted bool) (contract.Re
 	}
 	var resume sessionRecord
 	var predecessor intentRecord
+	disposition := "resume"
 	if body.Mode == "resume" {
-		resume, predecessor, err = s.resumeSeat(c, r)
+		resume, predecessor, err = s.restartSeat(c, r)
 		if errors.Is(err, errSeatContinuity) {
 			return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithData(data)
 		}
 		if err != nil {
 			return contract.Result{}, err
 		}
+	} else if disposition, err = s.newStartDisposition(c.Tx, r); err != nil {
+		return contract.Result{}, err
 	}
 	wait := intentChoice{Number: 1, Label: "Wait", Approver: "agent"}
 	switch {
@@ -117,8 +122,8 @@ func (s *Service) startSeatWithAdmission(c *op.Call, admitted bool) (contract.Re
 		command := fmt.Sprintf("agent-bus session join --conversation %s --project %s --role %s", contract.NewConversationRef(), r.Project, r.Role)
 		return contract.Result{}, seatChoice(r.ID, wait, &command, "Join interactively; this role needs operator approval per conversation", "agent")
 	}
-	// A resume brings back a session that already holds its slot. A new
-	// conversation adds a holder and is compared.
+	// A resume was admitted by resumeDecision, which compares a rule-retired
+	// session's room there. Only a new conversation is compared here.
 	if resume.ID == "" {
 		room, err := s.roleOccupancy(c.Tx, core.IntentScope{Project: r.Project, Role: r.Role}, r.ID, c.Now)
 		if err != nil {
@@ -186,7 +191,17 @@ func (s *Service) startSeatWithAdmission(c *op.Call, admitted bool) (contract.Re
 		return contract.Result{}, err
 	}
 	c.Pending = true
-	return s.seatLaunchResult(c, r, &launch.seatLaunchView, contract.CodeOK)
+	return contract.Result{Code: contract.CodeOK, Data: seatStartResult{Seat: s.seatView(c, r), Launch: &launch.seatLaunchView, Disposition: disposition}}, nil
+}
+
+// newStartDisposition is fresh when the seat had a session, whose
+// conversation a fresh decision replaced. A first start says nothing.
+func (s *Service) newStartDisposition(tx *storage.Tx, r seatRecord) (string, error) {
+	prior, err := s.sessions(tx, func(session sessionRecord) bool { return session.Seat != nil && *session.Seat == r.ID })
+	if err != nil || len(prior) == 0 {
+		return "", err
+	}
+	return "fresh", nil
 }
 
 func seatChoice(id string, wait intentChoice, command *string, label, approver string) error {

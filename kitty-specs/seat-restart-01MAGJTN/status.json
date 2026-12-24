@@ -1,0 +1,282 @@
+{
+  "event_count": 90,
+  "last_event_id": "01MAJJJEJ750BX024DF48J4XCE",
+  "materialized_at": "2026-12-23T23:07:52.263776+00:00",
+  "mission_number": "31",
+  "mission_slug": "seat-restart-01MAGJTN",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 6,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "claude:claude-opus-5-5:reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 1,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01MAJJJA2A7CA3D9CJ2WE2MGMP",
+      "last_transition_at": "2026-12-23T23:07:47.658160+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-23T14:24:01Z – claude – shell_pid=3035769 – cap delta: none (measured). internal/buildgate passes at 920c28f2; the only non-test Go change is internal/contracttest/run/seat_entry.go +5 lines, and that package has no line cap.",
+        "- 2026-12-23T14:24:14Z – claude – shell_pid=3035769 – release-to-away (analysis-2 I15): placed in slice-4 vectors/seat-entry.json as entry-restart case release-to-away, not in slice-1 session-away.json. That suite has no seat, reservation or session stop actions, and TestScope refuses seat operations anywhere in the slice-1 package. It is red until WP06 with the other entry-restart cases; WP02 proves it by unit test and has no marker to remove. session-away.json is unchanged.",
+        "- 2026-12-23T14:24:15Z – claude – shell_pid=3035769 – attach vectors (T004): attach-resume-launch-first and attach-reconnect-current-binding are in slice-1 cli-attach.json as seat_entry_check steps, because slice-1 actions cannot reserve a seat launch. internal/contracttest/run/seat_entry.go maps both to internal/wake TestAttachLaunchFirst with subtests away-new-reservation and current-binding. WP04 writes that test in launch_first_test.go. No new harness action.",
+        "- 2026-12-23T14:24:16Z – claude – shell_pid=3035769 – out-of-map: docs/design/slice-1-contracts/contract-tests.md, two index rows for the new attach vectors (validation requires a row per vector).",
+        "- 2026-12-23T14:24:18Z – claude – shell_pid=3035769 – out-of-map: docs/design/slice-4-contracts/surfaces.md, new section Restart a stopped seat (D121). It is where state_conflict next steps are catalogued per reason; it holds the commands for conversation_changed, not_fresh_eligible, fresh and recover.",
+        "- 2026-12-23T14:24:19Z – claude – shell_pid=3035769 – out-of-map: internal/wake/testdata/tool-schema-bundles.json regenerated. Every MCP tool output bundles refusal_data from common.schema.json, so TestToolSchemaBundles fails without it. Diff is only refusal_data (two reasons, disposition).",
+        "- 2026-12-23T14:24:21Z – claude – shell_pid=3035769 – out-of-map: internal/contracttest/run/registry_test.go (beside owned seat_entry.go). TestFrozenPendingSnapshot gains the two attach vectors as harness:seat_entry_check, count 117 to 119.",
+        "- 2026-12-23T14:24:22Z – claude – shell_pid=3035769 – catalogue (T002): slice-4 catalogue.json is unchanged; its codes list is empty and state_conflict, not_member and unauthenticated are slice-1 codes with one fixed next-step text per code. The reasons conversation_changed and not_fresh_eligible are in slice-1 common.schema.json; their exact commands are in slice-4 surfaces.md and the entry-restart cases.",
+        "- 2026-12-23T14:24:23Z – claude – shell_pid=3035769 – disposition scope (T001): refusal_data.disposition is in common.schema.json, and the seat.start response schemas tie recover to unauthenticated and fresh to not_member or state_conflict. The envelope rule that would refuse it on other operations is not added: TestScope refuses the seat.start token in the slice-1 package.",
+        "- 2026-12-23T14:24:25Z – claude – shell_pid=3035769 – for WP03: disposition is optional in the ok data schema. 33 existing ok seat.start expectations in 23 slice-4 vectors and the seated fixture match bodies exactly, so sending it on every ok reply breaks them until they are updated. No WP owns those vector files. Needs a lead ruling before WP03 T013.",
+        "Ready for review at 920c28f2: schemas, vectors, runner mappings, freeze row D121 and pins. CI-faithful vectorgate: slice 1 passed 414 with 2 pending (attach-resume-launch-first, attach-reconnect-current-binding, WP04); slice 4 passed 96 of 98 with 2 pending (entry-restart WP06, entry-mode WP05); slices 4a, 5 and the slice-4 base green; zero harness gaps. go test untagged exit 0; tagged run fails only internal/launcher (import cycle) and TestHostedRenewGate/stopped, both reproduced on base f75728c7. See history notes for placements, out-of-map edits and the open question for WP03.",
+        "Round 1 (reviewer-renata, Opus 5.5, same-vendor): approve-quality, two wording fixes S1/S2 requested",
+        "Review round 1 fixed at 5ceab295, wording only. S1: recover keeps the fixed unauthenticated texts and next_step.command is the operator's identity issue command, whose output gives the register step. S2: removed-unknown-history names its trigger (not_member, session_retired, no disposition, vacant seat view with session_state retired and no session_retirement); the in-window slot-taken refusal passes through. disposition wording follows lead ruling m-0ct43ayhorcqolm68cb4yyb640. Freeze-row and slice4b pins regenerated. Slice-4 vectorgate: passed 96 of 98, zero gaps, pending entry-restart (WP06) and entry-mode (WP05).",
+        "Review round 2 passed (reviewer-renata, Claude Opus 5.5, 2026-12-23; implementer Fable 5.2 as implementer-ivan; same-vendor review per lead routing m-w3ur0lp5f9h47p2gdtu8c5yeqn). S1/S2 fixed in 5ceab295. Pre-existing tagged failures on 0e6b638b: agent-bus#348 launcher import cycle; internal/api TestHostedRenewGate/stopped (lab-worker-e filing)."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/seat-restart-01MAGJTN/tasks/WP01-restart-contracts/review-cycle-2.md",
+        "reference": "review-cycle://seat-restart-01MAGJTN/WP01-restart-contracts/review-cycle-2.md",
+        "reviewer": "claude:claude-opus-5-5:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3560728,
+      "shell_pid_created_at": "1798039361.26",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done",
+        "T006": "done"
+      }
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01MAJJJAZ30809DP71G4QQKSJX",
+      "last_transition_at": "2026-12-23T23:07:48.579488+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-23T15:37:19Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=3576145 – cap delta: membership +45 lines (measured: 6542 against cap 6497)",
+        "- 2026-12-23T15:37:21Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=3576145 – T010: no vector marker removed. Lead dispatch ruling: release-to-away is an entry-restart case in slice-4 seat-entry.json (not slice-1 session-away.json) and stays Expected red until WP06; proved by TestSeatRestartRelease/release-to-away, /killed-lease-live and /stale-pins in restart_release_test.go",
+        "Ready for review: session.stop release restart settles the bound session through restartRelease (advance, move the stored lease key to the evidence time, lapse); live becomes away with claims held, no stale session_lease key; no marker keeps stop. Fences run before any change. Cap delta membership +45. Reds: buildgate cap by +45, and pre-existing launcher import cycle (agent-bus#348) and api TestHostedRenewGate/stopped under the tags.",
+        "Round 1 (Codex gpt-6.2-astra medium): REJECT - refused restart writes SeatEvidence; duplicate test",
+        "- 2026-12-23T15:45:07Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=3774628 – cap delta (updated, review round 1 fix): membership +50 lines (measured: 6547 against cap 6497); replaces the earlier +45",
+        "Review round 1 fixes (23cb39c4): a marked restart with a stale pin returns state_conflict before the SeatEvidence hook (stale-pins asserts zero hook calls); duplicate TestRestartReleaseKeepsClaims removed. Cap delta membership +50. Known limits: attended witnessed-stop binding bypass; rule/session_lease stamp.",
+        "Review round 2 passed (Codex gpt-6.2-astra medium, 2026-12-23; implementer Claude Fable 5.2; cross-vendor). R1 blocker fixed in 23cb39c4: refused marked restart records no seat evidence. Known limits: attended witnessed stop can bypass bound_session pin (out of scope C-002); restart release write stamped rule/session_lease (audit only). Cap delta membership +50 for WP06. Pre-existing on 0e6b638b: agent-bus#348; internal/api TestHostedRenewGate/stopped."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/seat-restart-01MAGJTN/tasks/WP02-restart-release-to-away/review-cycle-2.md",
+        "reference": "review-cycle://seat-restart-01MAGJTN/WP02-restart-release-to-away/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3895012,
+      "shell_pid_created_at": "1798040739.85",
+      "subtasks": {
+        "T007": "done",
+        "T008": "done",
+        "T009": "done",
+        "T010": "done"
+      }
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 2,
+      "implementer_of_record": "claude:claude-opus-5-5:orchestrator",
+      "lane": "done",
+      "last_event_id": "01MAJJJBVPC5VBX3ENBKACYP0J",
+      "last_transition_at": "2026-12-23T23:07:49.494638+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-23T15:26:42Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=3576145 – Ruling m-0ct43ayhorcqolm68cb4yyb640 in force: disposition is emitted only on restart paths (a seat with a recorded conversation that has a session: resume, or fresh after a fresh decision); a first-ever start replies exactly as today; on refusals only refusal_data.disposition fresh (fresh-eligible resume refusal) or recover (revoked base, unauthenticated).",
+        "- 2026-12-23T15:37:23Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=3576145 – Out-of-map: internal/membership/resume.go — extracted resumeWindowOpen from resumeDecision (same comparison, no behaviour change) so seat.start and the configure fence tell past-window (fresh) from an in-window refusal without a second reading of the window.",
+        "- 2026-12-23T15:48:52Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=3576145 – cap delta: membership +137 lines (measured: 6492 at lane base 8767fd2b, 6629 at dbfc2e24; cap 6497)",
+        "- 2026-12-23T15:48:56Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=3576145 – T012 left open at dbfc2e24: resumeSeat uses resumeDecision in any state (done); the room check by agent-bus#252 roleOccupancy and its test (a resume into a full role refused with limit, occupancy and source) wait for agent-bus#252 on main (TODO in seat_start.go). Not moved to for_review; orchestrator decides.",
+        "- 2026-12-23T16:34:39Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=3576145 – Out-of-map per lead m-cpd2li1dqvnayiq19srturhsvs: docs/design/slice-4-contracts/vectors/seat-acceptance.json accept-stop-lost-reply-replacement step 1 gains data.disposition resume on the HTTP resume ok.",
+        "- 2026-12-23T16:34:40Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=3576145 – Out-of-map per lead m-cpd2li1dqvnayiq19srturhsvs: seat-acceptance.json accept-resume-capacity-and-title step 13 gains data.disposition resume on the CLI start --resume ok.",
+        "- 2026-12-23T16:34:41Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=3576145 – Out-of-map per lead m-cpd2li1dqvnayiq19srturhsvs: internal/membership/seat_grant_test.go TestSeatRoleApprovalGrant resume and expired now use times past the resume window and expect not_member (committing) from the join and from start resume.",
+        "- 2026-12-23T16:34:43Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=3576145 – Out-of-map, corrects WP01 wording per lead m-cpd2li1dqvnayiq19srturhsvs: surfaces.md recover row, seat-entry.json revoked case and the D121 freeze row name the two steps (identity issue command, then identity register on the seat's machine with that secret file) instead of saying register comes from the issue output; freeze-rows and slice4b pins regenerated. No identity code change.",
+        "- 2026-12-23T16:34:44Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=3576145 – Decision kept per lead m-cpd2li1dqvnayiq19srturhsvs: seat.start checks a revoked base for an away or gone session too (recover, or fresh when an unrevoked agent is registered for the seat's machine and provider). This is deliberately stricter than B's resumeDecision, which checks it only for a retired session.",
+        "- 2026-12-23T16:34:46Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=3576145 – Process note: in the first round (dbfc2e24) the code was written before the tests; ten mutations of the new logic were run instead of red-first. The lead accepted this for WP03 only (m-cpd2li1dqvnayiq19srturhsvs).",
+        "- 2026-12-23T16:34:47Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=3576145 – Per lead m-zqoavf4yt2egbj510yn8m8dcv0: launchReconnectHint (seat_join.go) also hints an away session on its own current binding, with the same data.launch view as gone and retired; TestLaunchReconnectHintForAwaySession was red first on the dbfc2e24 logic. Stale launch and wrong proof stay unhinted.",
+        "- 2026-12-23T16:40:40Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=3576145 – cap delta (updated at 94490b0f): membership +137 lines (measured: 6492 at lane base 8767fd2b, 6629 at 94490b0f; cap 6497). The fix round added no non-test lines.",
+        "- 2026-12-23T17:26:16Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=3576145 – Out-of-map per lead m-zqoavf4yt2egbj510yn8m8dcv0 and WP04's approved review (lane-d 90359f2a): docs/design/slice-4-contracts/surfaces.md attach paragraph now says a current verified binding's launch-bound join is refused forbidden (capability base) and attach refreshes and reconnects, an away session on its own binding continues through the reconnect hint, and no launch id reconnects as before; slice4b pins regenerated.",
+        "T012 (roleOccupancy room check) moved out of WP03 on 2026-12-23 by lead ruling m-fe5bfh2h7ksju43uxuulm1xgbd: agent-bus#252 landed on main after this mission's base (0e6b638b) and a mid-flight rebase is unsupported. The check plus its red-first test (retired-resume-slot-taken) land post-consolidation on feat/seat-restart, after one main-integration merge, with their own Codex medium review. Ready for review at 37047548.",
+        "- 2026-12-23T20:31:43Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=797057 – Review round 1 fixes (Codex findings 1 and 2), red first: removed-unknown-history in TestSeatStartDisposition, unknown history in TestSeatConfigureExpectedConversation, and TestSeatResumeJoinRefusesAnotherSessionBeforeTheDecision each failed for the stated reason before the fix. resumeDecision is unchanged.",
+        "- 2026-12-23T20:31:44Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=797057 – cap delta (updated): membership +144 lines (measured: 6492 at lane base 8767fd2b, 6636 now; cap 6497). Round 2 added +7.",
+        "Round 2 at 9870436e: review round 1 findings 1 (unknown retirement history is not fresh) and 2 (resume redemption checks its caller before the decision) fixed red-first. Reds: size cap membership +144, agent-bus#348, TestHostedRenewGate/stopped. roleOccupancy room check stays out (lead m-fe5bfh2h7ksju43uxuulm1xgbd).",
+        "Review passed round 2 (Codex gpt-6.2-astra medium, 2026-12-23; implementer Claude Fable 5.2) at 9870436e. R1 unknown history not fresh, R2 ownership before decision: fixed. Recorded: code-before-tests with ten mutations accepted for WP03 only (lead); stricter revoked check than B (deliberate); WP01 recover wording corrected; three approved out-of-map edits. Room check (roleOccupancy) deliberately absent, lands post-consolidation per lead m-fe5bfh2h7ksju43uxuulm1xgbd. Known limits: live holder masks B refusal; fresh after manual configure on used seat; retired-resume slot race (deferred room check). Slice-4 vectorgate 96/98 (entry-mode, entry-restart pending WP05/WP06). Pre-existing: agent-bus#348, TestHostedRenewGate/stopped. Cap membership +144 (WP06).",
+        "Attribution commit adfd0ab2 (test-only rename restartFixture -> seatStartFixture) per consolidate's reconciliation refusal and lead m-25a03einrc2mx2hyiruif2eza7; blobs 70ee72a895 and db5d958ca6 identical to lane-e.",
+        "Re-review round 3 (Codex gpt-6.2-astra medium, 2026-12-23), scoped to attribution commit adfd0ab2: test-only rename restartFixture -> seatStartFixture in two files; blobs identical to lane-e (70ee72a895, db5d958ca6); no assertion or non-test change. Lead m-25a03einrc2mx2hyiruif2eza7. Prior WP03 approval (round 2, 9870436e) stands for the WP's code."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/seat-restart-01MAGJTN/tasks/WP03-seat-start-disposition/review-cycle-2.md",
+        "reference": "review-cycle://seat-restart-01MAGJTN/WP03-seat-start-disposition/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 1775489,
+      "shell_pid_created_at": "1798067187.94",
+      "subtasks": {
+        "T011": "done",
+        "T012": "done",
+        "T013": "done",
+        "T014": "done",
+        "T015": "done",
+        "T016": "done"
+      }
+    },
+    "WP04": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 2,
+      "implementer_of_record": "claude:claude-opus-5-5:orchestrator",
+      "lane": "done",
+      "last_event_id": "01MAJJJCRJJQVT66RMWXQSSSE2",
+      "last_transition_at": "2026-12-23T23:07:50.418855+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-23T15:50:53Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=3576145 – cap delta: wake +24 lines (measured: 3135 against cap 3111)",
+        "- 2026-12-23T15:50:54Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=3576145 – out-of-map: docs/design/slice-1-contracts/vectors/cli-attach.json, removed the Expected red until WP04 note of attach-resume-launch-first (T020); internal/contracttest/run/conformance_test.go, the two D121 attach vectors pass against the stub target because a fixed wake test observes them, so they join stubConformancePasses",
+        "610a4fc1: launch-bound join before the first refresh, one attempt, fallback to an ordinary reconnect on forbidden or state_conflict. NEEDS LEAD RULING: no stored record tells a new reservation from the current binding, so per T018 the join goes first in both cases; on the current binding it is refused once and then refresh follows. The attach-reconnect-current-binding vector text says no join is sent, so its note is left in place. Slice 1 gate 416 passed, 0 failures. wake cap +24.",
+        "Round 1 (Codex gpt-6.2-astra medium): REJECT - fallback refresh revives away session unbound on a genuine join refusal",
+        "- 2026-12-23T16:39:03Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=4122363 – cap delta (replaces +24): wake +28 lines (measured: 3139 against cap 3111) after review round 1",
+        "- 2026-12-23T16:39:05Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=4122363 – out-of-map, review round 1 fix 2 (lead m-zqoavf4yt2egbj510yn8m8dcv0): cli-attach.json attach-reconnect-current-binding title and expect now say one refused launch-bound join (T018 prefer-the-join fallback), then one refresh and the seat read, red note removed; the matching rows in slice-1 and slice-4 contract-tests.md; slice4b-contract-pins.txt regenerated for slice-4 contract-tests.md",
+        "1c2f43bb, review round 1 fixes: refresh only after forbidden with capability base; every other refusal ends attach with its code and command and no refresh; reconnect hint path kept (gone and away); routing test red first on 610a4fc1; current-binding vector text amended and pins regenerated. Slice 1 gate 416 passed, 0 failures. wake cap +28.",
+        "- 2026-12-23T17:21:50Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=4122363 – out-of-map (lead ruling m-zqoavf4yt2egbj510yn8m8dcv0): docs/design/slice-1-contracts/freeze.md row D121, the current-binding clause now matches the amended attach-reconnect-current-binding vector (one launch-bound join refused forbidden, capability base, then refresh and reconnect); freeze-rows.txt pin regenerated for D121 only",
+        "Review round 2 passed (Codex gpt-6.2-astra medium, 2026-12-23; implementer Claude Fable 5.2; cross-vendor). R1 blocker fixed in 1c2f43bb: refresh only after forbidden/base; other refusals end attach, zero refreshes. D121 aligned 90359f2a. Two-diff review with WP03 hint 94490b0f per lead m-122n4zchgd5jrsoy5r45syu62q; live combination first proven at WP06 and Stage A. Known limit: client hint predicate matches code+launch_id+conversation_ref, broader than the exact server shape. slice-4 surfaces.md:486-487 'no join' prose fixed in WP03 lane. Cap wake +28. Pre-existing: agent-bus#348. Readiness flake filed agent-bus#356.",
+        "Incorporation of lane-c into lane-d (12512d63) per consolidate's remedy and lead m-96zq2klx2njbv3z7jhakfq4bg3; D121 and freeze-rows byte-identical to approved a32dc866; no code change.",
+        "Re-review round 3 (Codex gpt-6.2-astra medium, 2026-12-23), scoped to the incorporation merge 12512d63 (lane-c into lane-d) per consolidate's remedy and lead m-96zq2klx2njbv3z7jhakfq4bg3: merge brings exactly lane-c's approved changes; D121 combines both parents byte-for-byte; freeze.md and freeze-rows.txt identical to approved lane-e a32dc866; Go files match lane-c's blobs. Prior WP04 approval (round 2, 90359f2a) stands for the WP's own code."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/seat-restart-01MAGJTN/tasks/WP04-wake-launch-join-first/review-cycle-2.md",
+        "reference": "review-cycle://seat-restart-01MAGJTN/WP04-wake-launch-join-first/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 1763379,
+      "shell_pid_created_at": "1798066896.92",
+      "subtasks": {
+        "T017": "done",
+        "T018": "done",
+        "T019": "done",
+        "T020": "done"
+      }
+    },
+    "WP05": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01MAJJJDNZHSGA9K8H3X8S2AVN",
+      "last_transition_at": "2026-12-23T23:07:51.359075+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-23T21:07:30Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=942592 – cap delta: cli +9 lines (measured: help.go +1, seat_attempt.go +21, start_decision.go -13; TestSizeGate cli 10991 vs cap 10982). membership +0 and wake +0 from WP05 (their overages are WP02/WP03/WP04's).",
+        "- 2026-12-23T21:07:32Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=942592 – out-of-map: docs/design/slice-4-contracts/vectors/seat-entry.json and contract-tests.md (T026: removed 'Expected red until WP05.' from entry-mode) and internal/contracttest/gates/testdata/slice4b-contract-pins.txt (regenerated with -update-slice4b-pins for those two files; three pin lines changed).",
+        "- 2026-12-23T21:07:34Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=942592 – out-of-map: internal/cli/attended_start_test.go (+8: seatBus.replayStart, so the fake replays a settled start receipt and identity_resumed:false is observable) and internal/api/seat_routes_test.go (TestStartLeavesServedIdleSession pinned the behaviour AD-2 reverses; now TestStartReleasesServedIdleSessionToAway, proving on the real server that start's stop leaves the idle session away).",
+        "Ready for review: commit 8865cb69 on lane-e (pushed). start's own stop now releases a bound idle or working session with release restart; a refused decided resume follows seat.start's disposition (fresh, recover, unknown history to seat questions, pass-through otherwise); resumeWindow, resumeStartsFresh and the TestAwayWindowsStayConstants exception deleted; a launch profile that cannot resume asks the server check-only first; help line added. Slice-4 vectorgate: 97 passed, 1 product failure (entry-restart, expected red until WP06); entry-mode and all 16 cli-start vectors pass. go test untagged: only TestSizeGate red; tagged: TestSizeGate plus the two pre-existing failures (launcher import cycle agent-bus#348, TestHostedRenewGate/stopped). Cap delta cli +9. Needs a lead ruling: the frozen next step 'agent-bus seat questions --seat S' is not a command this CLI parses.",
+        "- 2026-12-23T21:27:41Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1210315 – cap delta (round 2, replaces the earlier note): cli +14 lines total (measured: help.go +1, seat_attempt.go +26, start_decision.go -13; TestSizeGate cli 10996 vs cap 10982). membership +0, wake +0 from WP05.",
+        "Round 2 ready: commit 693963b7 on lane-e (pushed). Fix 1: on a launch profile that cannot resume, a check-only refusal of the resume now goes through refusedResume; only the reply that offers the start itself keeps the local continuity error. Red-first tests unknown-history and slot-taken on a stale profile. Fix 2: check-only described as reserving no launch and recording no local attempt. Slice-4 vectorgate: 97 passed, 1 product failure (entry-restart, expected red until WP06). go test untagged: only TestSizeGate; tagged: TestSizeGate plus the two pre-existing failures. Cap delta cli +14 total.",
+        "Review passed round 2 (Codex gpt-6.2-astra medium, 2026-12-23; implementer Claude Fable 5.2) at 693963b7. R1 check-only server refusals reach refusedResume; R2 wording: fixed. Known limits: start --attempt replay after a lost reply does not restore an implicit resume; KL-1; the frozen next step 'seat questions --seat S' is not a parsed command yet (lead m-aq3nyyhh6e9xwcwzhg5zfxzlis, tracked agent-bus#361, CAP-SEAT-QUESTIONS); fake-bus positive control offers --new instead of the requested mode (fixture note). Process: at the WP05 claim, dependency-lane auto-merge conflicted (D121 text; restartFixture type clash) and was resolved per the tool's remedy in merge a32dc866; an implement re-run mid-merge refused DESTRUCTIVE_OP_ONLY_COPY from its self-heal, protecting the worktree (lead m-n9b8k1ildvfd0xjjaal32pgpqp). docs/deployment.md:154 fixed in WP06. Slice-4 97/98 (entry-restart pending WP06). Pre-existing: agent-bus#348, TestHostedRenewGate/stopped. Cap cli +14 (WP06)."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/seat-restart-01MAGJTN/tasks/WP05-cli-start-restart/review-cycle-2.md",
+        "reference": "review-cycle://seat-restart-01MAGJTN/WP05-cli-start-restart/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 1336124,
+      "shell_pid_created_at": "1798061328.09",
+      "subtasks": {
+        "T021": "done",
+        "T022": "done",
+        "T023": "done",
+        "T024": "done",
+        "T025": "done",
+        "T026": "done"
+      }
+    },
+    "WP06": {
+      "actor": "merge",
+      "agent": "claude:claude-opus-5-5:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01MAJJJEJ750BX024DF48J4XCE",
+      "last_transition_at": "2026-12-23T23:07:52.263776+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-23T21:39:07Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1340787 – out-of-map: docs/design/slice-4-contracts/vectors/seat-entry.json, contract-tests.md and internal/contracttest/gates/testdata/slice4b-contract-pins.txt: removed the seat-restart 'Expected red until WP06.' notes and re-pinned, as the WP's driver section directs",
+        "- 2026-12-23T21:39:08Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1340787 – out-of-map: docs/deployment.md limits list corrected to the restart behaviour (lead ruling m-aq3nyyhh6e9xwcwzhg5zfxzlis); seat questions next step noted as not built (agent-bus#361)",
+        "- 2026-12-23T21:39:10Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1340787 – cap delta (measured, base 0e6b638b): membership +199 lines (cap 6497 to 6691), cli +14 (10982 to 10996), wake +28 (3111 to 3139)",
+        "- 2026-12-23T22:02:13Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1340787 – run 1 (lane-f, binary from 4b495a94): R1 4/4 under 7 s, R2 3 clean passes (2 more replied with no separate wake notice, assigned inside the post-restart turn), R4 and R5 pass; teardown clean; slice-4 vectorgate 98/98",
+        "Ready for review: TestSeatRestartUsesMissionB (10 cases), vectorgate 98/98, caps raised to measured counts (membership 6691, cli 10996, wake 3139), deployment.md corrected, run 1 record in docs/acceptance/seat-restart-stage-a.md. Tests: untagged exit 0; tagged only agent-bus#348 and TestHostedRenewGate/stopped.",
+        "- 2026-12-23T22:09:29Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1538378 – out-of-map (round 2, lead ruling m-yfeop31224vwv155cafwp2hpk6): removed mission C's six stale 'Expected red until WP06.' notes: docs/design/slice-4-contracts/vectors/seat-entry.json (entry-provision, entry-profile, entry-repo-unknown, entry-foreign-directory, entry-seated-mismatch) and docs/design/slice-1-contracts/vectors/cli-local.json (cl-launch-seat-workspace); slice4b pins regenerated, freeze rows unchanged",
+        "Round 2 (docs only), 3df77e7f: R2 cause rewritten to the poller cadence (agent-bus#363), R2 accepted with that known limit; six stale mission C red notes removed and slice-4b pins regenerated. Gates at 3df77e7f: slice 4 98/98, slice 1 416/416, no gaps or exclusions.",
+        "- 2026-12-23T22:48:49Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1538378 – round 2 correction: restored 'Expected red until WP06.' on entry-provision and entry-profile (ci false, not run by any gate; their drivers have no per-case subtests, so the check would fail if enabled). Four of the six stale notes removed, two kept; needs a lead ruling",
+        "Review passed round 2 (reviewer-renata on Claude Opus 5.5, SAME-VENDOR review: implementer Claude Fable 5.2; 2026-12-23) at 49174c7f. Driver TestSeatRestartUsesMissionB (10 entry-restart cases, real service, C-001); caps at measured counts (membership 6691, cli 10996, wake 3139; reviewer re-measured); deployment.md restart wording with agent-bus#361; run 1 on lane-f base 0e6b638b: R1 x4, R4, R5 pass; R2 accepted with known limit agent-bus#363 (poller reads once per heartbeat while claims are leased; lead m-yfeop31224vwv155cafwp2hpk6). Run 2 (R1, R2 on the integrated branch) pending after consolidation (lead m-htb7a5orziq77yxzy6hnvht0mc). 4 of 6 stale mission-C red notes removed; entry-provision and entry-profile kept (ci false, still true). Slice-4 98/98, slice-1 416/416. Pre-existing: agent-bus#348, TestHostedRenewGate/stopped."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/seat-restart-01MAGJTN/tasks/WP06-restart-acceptance/review-cycle-2.md",
+        "reference": "review-cycle://seat-restart-01MAGJTN/WP06-restart-acceptance/review-cycle-2.md",
+        "reviewer": "claude:claude-opus-5-5:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 1745737,
+      "shell_pid_created_at": "1798066370.93",
+      "subtasks": {
+        "T027": "done",
+        "T028": "done",
+        "T029": "done",
+        "T030": "done"
+      }
+    }
+  }
+}

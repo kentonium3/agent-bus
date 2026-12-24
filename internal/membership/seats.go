@@ -23,7 +23,8 @@ var (
 	// The attended backend takes a native path; a server-launched seat a POSIX one.
 	seatNativePath = &contract.Shape{Kind: contract.String, HasMaxLen: true, MaxLen: 4096,
 		Pattern: contract.PatternedString(`^(/|[A-Za-z]:[\\/]|\\\\[^\\/\r\n\x{2028}\x{2029}]+[\\/])[^\r\n\x{2028}\x{2029}]*$`).Pattern}
-	seatQuery = object(contract.Member{Name: "seat", Shape: slugShape}, contract.Member{Name: "menu", Shape: strEnum("true")},
+	seatConversationShape = contract.PatternedString(`^[A-Za-z0-9._:-]{1,128}$`)
+	seatQuery             = object(contract.Member{Name: "seat", Shape: slugShape}, contract.Member{Name: "menu", Shape: strEnum("true")},
 		contract.Member{Name: "project", Shape: &contract.Shape{Kind: contract.String, HasMaxLen: true, MaxLen: 256}},
 		contract.Member{Name: "role", Shape: &contract.Shape{Kind: contract.String, HasMaxLen: true, MaxLen: 256}})
 )
@@ -45,7 +46,8 @@ var seatConfigureShape = func() *contract.Shape {
 		contract.Member{Name: "workspace", Shape: seatNativePath}, contract.Member{Name: "remove", Shape: boolShape},
 		contract.Member{Name: "autostart", Shape: boolShape}, contract.Member{Name: "role_approval", Shape: boolShape},
 		contract.Member{Name: "operator_profile", Shape: nullable(object(contract.RequiredMember("config_home", seatNativePath), contract.RequiredMember("state_home", seatNativePath)))},
-		contract.Member{Name: "conversation_ref", Shape: nullable(contract.PatternedString(`^[A-Za-z0-9._:-]{1,128}$`))})
+		contract.Member{Name: "conversation_ref", Shape: nullable(seatConversationShape)},
+		contract.Member{Name: "expected_conversation", Shape: seatConversationShape})
 	shape.Check = func(o *contract.Object) *contract.Refusal {
 		backend, _ := o.Get("backend")
 		if autostart, _ := o.Get("autostart"); autostart == true && backend != "terminal" {
@@ -280,6 +282,7 @@ func (s *Service) configureSeat(c *op.Call) (contract.Result, error) {
 		RoleApproval    *bool                   `json:"role_approval"`
 		OperatorProfile given[*operatorProfile] `json:"operator_profile"`
 		Conversation    given[*string]          `json:"conversation_ref"`
+		Expected        *string                 `json:"expected_conversation"`
 	}
 	if err := json.Unmarshal(c.Body, &body); err != nil {
 		return contract.Result{}, err
@@ -297,6 +300,11 @@ func (s *Service) configureSeat(c *op.Call) (contract.Result, error) {
 	}
 	if body.Provider != "claude_code" && !(body.Backend == "hosted" && body.Provider == "codex") {
 		return contract.Result{}, contract.Refuse(contract.CodeUnsupported).WithData(map[string]any{"supported": []string{"claude_code"}})
+	}
+	if body.Expected != nil {
+		if err := s.freshFence(c, r, body.Seat, *body.Expected); err != nil {
+			return contract.Result{}, err
+		}
 	}
 	// Machine, backend and provider are fixed. Omitted members keep their values.
 	next := r
@@ -360,6 +368,29 @@ func (s *Service) configureSeat(c *op.Call) (contract.Result, error) {
 		return contract.Result{}, err
 	}
 	return s.configureResult(c, next, contract.CodeOK, entry)
+}
+
+// freshFence guards a fresh start's configure in the transaction that writes
+// (D121): the seat still records the conversation the start was decided on,
+// and that conversation's session still can never resume.
+func (s *Service) freshFence(c *op.Call, r seatRecord, seat, expected string) error {
+	reason := "conversation_changed"
+	if r.ConversationRef != nil && *r.ConversationRef == expected {
+		session, found, err := s.seatOwnSession(c.Tx, r)
+		if err == nil && found {
+			_, err = s.effective(c.Tx, &session, c.Now)
+		}
+		if err != nil {
+			return err
+		}
+		if found {
+			if fresh, _, err := s.freshEligible(c.Tx, r, session, c.Now); err != nil || fresh != nil {
+				return err
+			}
+		}
+		reason = "not_fresh_eligible"
+	}
+	return contract.Refuse(contract.CodeStateConflict).WithData(map[string]any{"reason": reason}).WithCommand("agent-bus start --seat " + seat)
 }
 
 // configureResult serves the entry members to a request that names one. A

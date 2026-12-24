@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -52,6 +53,7 @@ func TestStartSeatModeDecision(t *testing.T) {
 		{"vacant, away session", seatView{State: "vacant", Session: "away"}, "unknown", launcher.Unknown, startDecision{startResume, "session_resumable"}},
 		{"vacant, rule-retired session", seatView{State: "vacant", Session: "retired"}, "unknown", launcher.Unknown, startDecision{startResume, "session_resumable"}},
 		{"process alive", seatView{State: "ready", Launch: launch}, "completed", launcher.Alive, startDecision{startLeave, "process_alive"}},
+		{"process alive, bound working session", seatView{State: "ready", Launch: launch, Session: "working", Bound: "s-1"}, "completed", launcher.Alive, startDecision{startLeave, "process_alive"}},
 		{"completed and absent", seatView{State: "uncertain", Launch: launch}, "completed", launcher.Absent, startDecision{startStop, "completed_dispatch_absent"}},
 		{"outstanding dispatch", seatView{State: "starting", Launch: launch}, "unknown", launcher.Absent, startDecision{startLeave, "evidence_unknown"}},
 		{"unknown process", seatView{State: "ready", Launch: launch, Session: "idle"}, "completed", launcher.Unknown, startDecision{startLeave, "evidence_unknown"}},
@@ -60,9 +62,11 @@ func TestStartSeatModeDecision(t *testing.T) {
 			t.Errorf("%s: decision = %+v, want %+v", row.name, got, row.want)
 		}
 	}
-	// Risk guarded (round 7): this is the decision autostart shares (its caller
-	// is WP08's, so the rows run here directly). An absent probe must not stop a
-	// bound session that is live or of unknown state; another boot still does.
+	// Risk guarded (round 7; D121): this is the decision autostart shares (its
+	// caller is WP08's, so the rows run here directly). A killed provider whose
+	// lease is still live must not strand its seat: an absent probe releases a
+	// bound idle or working session too (AD-2). A bound session whose state the
+	// server does not serve is still left alone; another boot still releases it.
 	stop, leave := startDecision{startStop, "completed_dispatch_absent"}, startDecision{startLeave, "evidence_unknown"}
 	for _, row := range []struct {
 		session  sessionState
@@ -70,7 +74,7 @@ func TestStartSeatModeDecision(t *testing.T) {
 		rebooted bool
 		want     startDecision
 	}{
-		{"working", "s-1", false, leave}, {"idle", "s-1", false, leave}, {"", "s-1", false, leave},
+		{"working", "s-1", false, stop}, {"idle", "s-1", false, stop}, {"", "s-1", false, leave},
 		{"away", "s-1", false, stop}, {"gone", "s-1", false, stop}, {"", "", false, stop}, {neverJoined, "", false, stop},
 		{"working", "s-1", true, stop}, {"", "s-1", true, stop},
 	} {
@@ -122,58 +126,66 @@ func TestStartSeatModeDecision(t *testing.T) {
 			t.Fatalf("starts = %v, dispatched = %+v", bus.starts, *dispatched)
 		}
 	})
-	// Mission B refuses every session that cannot resume in the same words
-	// (A-6): a deliberate removal, a taken place and a session past its
-	// window. The seat view's session_retirement tells them apart (lead ruling,
-	// 2026-12-21). A removed session must never be re-enrolled: a deliberate
-	// retirement, or a retired session with no cause served, leaves the seat
-	// alone. Its next step is a command that exists: seat add under a new name
-	// (lead grant m-gwmucb7ghoa86mukryhguou59c).
+	// Risk guarded (D121, AD-6): the server alone decides whether a refused
+	// resume starts fresh. The CLI follows seat.start's disposition and computes
+	// no window: each view below serves a retirement that the deleted client
+	// rule would not have started fresh from (inside seven days, deliberate, or
+	// none). The replacement names the conversation it was decided on, so the
+	// server can refuse to overwrite a newer one.
 	retired, left := joinRefusals(t)
-	for name, retirement := range map[string]any{"removed": map[string]any{"cause": "deliberate", "at": "2026-01-01T00:00:00.000Z"}, "removed-uncaused": nil} {
+	recent := contract.FormatTime(time.Now().UTC().Add(-time.Hour))
+	for name, row := range map[string]struct {
+		retirement any
+		data       map[string]any
+	}{
+		"expired":           {map[string]any{"cause": "rule", "at": recent}, map[string]any{"disposition": "fresh", "reason": "session_retired"}},
+		"removed-confirmed": {map[string]any{"cause": "deliberate", "at": recent}, map[string]any{"disposition": "fresh", "reason": "session_retired"}},
+		"re-registered":     {nil, map[string]any{"disposition": "fresh"}}, // A revoked base that a new agent replaced.
+	} {
 		t.Run(name, func(t *testing.T) {
 			bus := newSeatBus(t, "terminal")
-			bus.view["session_state"], bus.view["session_retirement"] = "retired", retirement
-			bus.refuseStart = retired
+			bus.view["session_state"], bus.view["session_retirement"] = "retired", row.retirement
+			bus.refuseStart, bus.replayStart = disposed(contract.CodeNotMember, row.data, "agent-bus start --seat desk"), true
 			dispatched := detachedChild(t)
-			exit, stdout := bus.run("start", "--seat", "desk", "--json")
-			if exit != 2 || len(bus.starts) != 1 || len(bus.configures) != 0 || len(*dispatched) != 0 || bus.view["conversation_ref"] != "recorded-conversation" ||
-				!strings.Contains(stdout, `"code":"state_conflict"`) || !strings.Contains(stdout, `"command":"agent-bus seat add --project project --role worker --seat \u003cnew-seat\u003e"`) {
-				t.Fatalf("exit %d, starts %v, configures %v, output %s", exit, bus.starts, bus.configures, stdout)
-			}
-			// The command is one the grammar takes once the name is filled in.
-			if inv, refusal := parseArgs([]string{"seat", "add", "--project", "project", "--role", "worker", "--seat", "desk-2"}); refusal != nil || inv.operation != "seat.add" {
-				t.Fatalf("the next step is not a command: %v", refusal)
+			_, stdout := bus.run("start", "--seat", "desk", "--json")
+			fresh, _ := bus.view["conversation_ref"].(string)
+			if len(bus.starts) < 2 || bus.starts[0]["mode"] != "resume" || bus.starts[1]["mode"] != "new" || len(bus.configures) != 1 ||
+				bus.configures[0]["seat"] != "desk" || bus.configures[0]["expected_conversation"] != "recorded-conversation" ||
+				fresh == "" || fresh == "recorded-conversation" || bus.configures[0]["conversation_ref"] != fresh ||
+				len(*dispatched) != 1 || (*dispatched)[0].Conversation != fresh || (*dispatched)[0].Mode != "new" ||
+				!strings.Contains(bus.stderr.String(), "could not resume") || !strings.Contains(stdout, `"identity_resumed":false`) {
+				t.Fatalf("starts = %v, configures = %v, dispatched = %+v, output %s, stderr = %s", bus.starts, bus.configures, *dispatched, stdout, bus.stderr.String())
 			}
 		})
 	}
-	// A rule retirement that B refuses is past its window: the same seat starts
-	// a fresh conversation, with no question, and says the old identity is gone.
-	t.Run("expired", func(t *testing.T) {
+	// Risk guarded (D121, lead ruling for WP05): a removed session must never be
+	// re-enrolled on a guess. B's refusal with no disposition, on a vacant seat
+	// whose view serves a retired session and no retirement, is unknown history:
+	// the operator is sent to the seat's questions, and nothing is recorded or
+	// dispatched.
+	t.Run("removed-unknown-history", func(t *testing.T) {
 		bus := newSeatBus(t, "terminal")
-		bus.view["session_state"], bus.view["session_retirement"] = "retired", map[string]any{"cause": "rule", "at": "2026-01-01T00:00:00.000Z"}
+		bus.view["session_state"] = "retired"
 		bus.refuseStart = retired
 		dispatched := detachedChild(t)
-		bus.run("start", "--seat", "desk", "--json")
-		fresh, _ := bus.view["conversation_ref"].(string)
-		if len(bus.starts) < 2 || bus.starts[0]["mode"] != "resume" || bus.starts[1]["mode"] != "new" || len(bus.configures) != 1 ||
-			bus.configures[0]["seat"] != "desk" || fresh == "" || fresh == "recorded-conversation" ||
-			len(*dispatched) != 1 || (*dispatched)[0].Conversation != fresh || !strings.Contains(bus.stderr.String(), "could not resume") {
-			t.Fatalf("starts = %v, configures = %v, dispatched = %+v, stderr = %s", bus.starts, bus.configures, *dispatched, bus.stderr.String())
+		exit, stdout := bus.run("start", "--seat", "desk", "--json")
+		if exit != 2 || len(bus.starts) != 1 || len(bus.configures) != 0 || len(*dispatched) != 0 || bus.view["conversation_ref"] != "recorded-conversation" ||
+			!strings.Contains(stdout, `"code":"state_conflict"`) || !strings.Contains(stdout, `"command":"agent-bus seat questions --seat desk"`) {
+			t.Fatalf("exit %d, starts %v, configures %v, output %s", exit, bus.starts, bus.configures, stdout)
 		}
 	})
-	// Codex WP05 round 1 finding 6: B also refuses a rule retirement inside
-	// its window (its slot or conversation is taken), and that refusal's next
-	// step must reach the operator with the conversation kept. The window is
-	// seven days from retirement.at, inclusive (D109): one side of it keeps
-	// the refusal and the other starts fresh.
-	for name, age := range map[string]time.Duration{"in-window": 7*24*time.Hour - time.Minute, "past-window": 7*24*time.Hour + time.Minute} {
+	// Risk guarded (plan round 2, finding 3): the same refusal with a rule
+	// retirement served is a place taken, which B refuses inside the window.
+	// Turning it into fresh would discard a resumable conversation, so B's own
+	// answer and next step reach the operator, whatever the retirement's age:
+	// with no disposition the CLI computes nothing.
+	for name, age := range map[string]time.Duration{"slot-taken-in-window": time.Hour, "slot-taken-old-retirement": 30 * 24 * time.Hour} {
 		t.Run(name, func(t *testing.T) {
 			bus := newSeatBus(t, "terminal")
 			at := contract.FormatTime(time.Now().UTC().Add(-age))
 			bus.view["session_state"], bus.view["session_retirement"] = "retired", map[string]any{"cause": "rule", "at": at}
 			bus.refuseStart = retired
-			detachedChild(t)
+			dispatched := detachedChild(t)
 			_, stdout := bus.run("start", "--seat", "desk", "--json")
 			// B's own next step, as its frozen refusal gives it.
 			var refusal struct {
@@ -182,45 +194,81 @@ func TestStartSeatModeDecision(t *testing.T) {
 			if json.Unmarshal(retired(map[string]any{"mode": "resume"}), &refusal) != nil || !strings.HasPrefix(refusal.Next.Command, "agent-bus enroll advance ") {
 				t.Fatalf("B's refusal names no next step: %+v", refusal)
 			}
-			kept := len(bus.configures) == 0 && bus.view["conversation_ref"] == "recorded-conversation" && strings.Contains(stdout, `"code":"not_member"`) &&
-				strings.Contains(stdout, `"reason":"session_retired"`) && strings.Contains(stdout, `"command":"`+refusal.Next.Command+`"`)
-			if kept != (name == "in-window") {
+			if len(bus.configures) != 0 || len(*dispatched) != 0 || bus.view["conversation_ref"] != "recorded-conversation" || !strings.Contains(stdout, `"code":"not_member"`) ||
+				!strings.Contains(stdout, `"reason":"session_retired"`) || !strings.Contains(stdout, `"command":"`+refusal.Next.Command+`"`) {
 				t.Fatalf("configures %v, output %s", bus.configures, stdout)
 			}
 		})
 	}
-	// The replacement is fenced: a conversation recorded or a retirement
-	// changed after the decision is not overwritten.
-	for name, change := range map[string]func(*seatBus){
-		"conversation-changed": func(bus *seatBus) { bus.view["conversation_ref"] = "other-conversation" },
-		"retirement-changed": func(bus *seatBus) {
-			bus.view["session_retirement"] = map[string]any{"cause": "deliberate", "at": "2026-01-01T00:00:00.000Z"}
-		},
+	// Risk guarded (D121, AD-7): a revoked base with no replacement cannot be
+	// started at all. The operator gets the recovery command, and nothing is
+	// recorded, reserved again or dispatched.
+	t.Run("recover", func(t *testing.T) {
+		const issue = "agent-bus identity issue --max-registrations 1 --expires-in-seconds 3600 --secret-out <FILE>"
+		bus := newSeatBus(t, "terminal")
+		bus.view["session_state"] = "away"
+		bus.refuseStart = disposed(contract.CodeUnauthenticated, map[string]any{"disposition": "recover"}, issue)
+		dispatched := detachedChild(t)
+		exit, stdout := bus.run("start", "--seat", "desk", "--json")
+		if exit == 0 || len(bus.starts) != 1 || len(bus.configures) != 0 || len(*dispatched) != 0 || bus.view["conversation_ref"] != "recorded-conversation" ||
+			!strings.Contains(stdout, `"code":"unauthenticated"`) || !strings.Contains(stdout, `"disposition":"recover"`) ||
+			!strings.Contains(stdout, `agent-bus identity issue --max-registrations 1`) ||
+			!strings.Contains(bus.stderr.String(), "agent-bus identity register --registration-secret-file <FILE> --provider claude_code --model <MODEL>") || !strings.Contains(bus.stderr.String(), "the profile it launches from (this account on ") {
+			t.Fatalf("exit %d, starts %v, configures %v, output %s, stderr %s", exit, bus.starts, bus.configures, stdout, bus.stderr.String())
+		}
+	})
+	// Risk guarded (post-merge review, finding 1; D121): the server answers
+	// fresh for a revoked base because some unrevoked agent is registered for
+	// the seat's machine and provider. If the launch account's base is not
+	// that agent, a fresh start replaces the conversation, launches on the
+	// revoked base, cannot enrol, and the next start offers no recovery.
+	for name, held := range map[string]bool{
+		"revoked base with an unrelated agent on the same machine and provider gives recover, not fresh": false,
+		"revoked base replaced in the launch account starts fresh":                                       true,
 	} {
 		t.Run(name, func(t *testing.T) {
+			const named = "a-00000000000000000000000002"
 			bus := newSeatBus(t, "terminal")
-			bus.view["session_state"], bus.view["session_retirement"] = "retired", map[string]any{"cause": "rule", "at": "2026-01-01T00:00:00.000Z"}
-			bus.refuseStart = retired
-			reads := 0
-			bus.onStatus = func() {
-				if reads++; len(bus.starts) == 1 && reads == 3 {
-					change(bus)
+			bus.view["session_state"], bus.view["session_retirement"] = "retired", nil
+			bus.refuseStart, bus.replayStart = disposed(contract.CodeNotMember, map[string]any{"disposition": "fresh", "replacement_agents": []string{named}}, "agent-bus start --seat desk"), true
+			dispatched := detachedChild(t)
+			inner, checked := invokeSeatChild, 0
+			invokeSeatChild = func(child launcher.Child, ctx context.Context, mode string, input launcher.ChildInput) launcher.ChildResult {
+				if mode == "--check" && len(input.Agents) != 0 {
+					if checked++; !slices.Equal(input.Agents, []string{named}) || input.Mode != "new" || input.Seat != "desk" {
+						t.Errorf("identity check input = %+v", input)
+					}
+					if !held { // The launch account's base is for another agent, or it has none.
+						return launcher.ChildResult{Failure: "identity"}
+					}
 				}
+				return inner(child, ctx, mode, input)
 			}
-			detachedChild(t)
+			t.Cleanup(func() { invokeSeatChild = inner })
 			exit, stdout := bus.run("start", "--seat", "desk", "--json")
-			if exit != 2 || len(bus.configures) != 0 || len(bus.starts) != 1 || !strings.Contains(stdout, `"code":"state_conflict"`) {
-				t.Fatalf("exit %d, reads %d, configures %v, starts %v, output %s", exit, reads, bus.configures, bus.starts, stdout)
+			if held {
+				if exit != 0 || checked != 1 || len(bus.configures) != 1 || len(*dispatched) != 1 || !strings.Contains(stdout, `"identity_resumed":false`) {
+					t.Fatalf("exit %d, checks %d, configures %v, dispatched %+v, output %s", exit, checked, bus.configures, *dispatched, stdout)
+				}
+				return
+			}
+			// The JSON output escapes the <FILE> and <MODEL> placeholders.
+			const register, provider = "agent-bus identity register --registration-secret-file ", " --provider claude_code --model "
+			if exit != 2 || checked != 1 || len(bus.starts) != 1 || len(bus.configures) != 0 || len(*dispatched) != 0 || bus.view["conversation_ref"] != "recorded-conversation" ||
+				!strings.Contains(stdout, `"code":"unauthenticated"`) || !strings.Contains(stdout, `"disposition":"recover"`) || !strings.Contains(stdout, register) || !strings.Contains(stdout, provider) ||
+				!strings.Contains(bus.stderr.String(), "agent-bus identity issue --max-registrations 1") || !strings.Contains(bus.stderr.String(), "the profile it launches from") {
+				t.Fatalf("exit %d, checks %d, starts %v, configures %v, dispatched %+v, output %s, stderr %s", exit, checked, bus.starts, bus.configures, *dispatched, stdout, bus.stderr.String())
 			}
 		})
 	}
 	// Codex WP05 round 2 finding 6: the seat moved from the attempted
 	// conversation to another expired one before the refusal was handled. No
-	// resume of that one was attempted, so it is not replaced.
+	// resume of that one was attempted, so it is not replaced. (A change the
+	// client cannot see is the server's to refuse, by expected_conversation.)
 	t.Run("moved-to-another-conversation", func(t *testing.T) {
 		bus := newSeatBus(t, "terminal")
 		bus.view["session_state"], bus.view["session_retirement"] = "retired", map[string]any{"cause": "rule", "at": "2026-01-01T00:00:00.000Z"}
-		bus.refuseStart = retired
+		bus.refuseStart = disposed(contract.CodeNotMember, map[string]any{"disposition": "fresh", "reason": "session_retired"}, "agent-bus start --seat desk")
 		bus.onStatus = func() {
 			if len(bus.starts) == 1 { // Every read after the refusal agrees on the other conversation.
 				bus.view["conversation_ref"], bus.view["session_retirement"] = "other-conversation", map[string]any{"cause": "rule", "at": "2026-01-02T00:00:00.000Z"}
@@ -336,6 +384,17 @@ func TestStartSeatModeDecision(t *testing.T) {
 	})
 }
 
+// disposed is seat.start's refusal of a resume with the given code, data and
+// next command (D121). Any other mode is served.
+func disposed(code contract.Code, data map[string]any, command string) func(map[string]any) []byte {
+	return func(body map[string]any) []byte {
+		if body["mode"] != "resume" {
+			return nil
+		}
+		return contract.RefusalEnvelope("seat.start", contract.Refuse(code).WithData(data).WithCommand(command))
+	}
+}
+
 // joinRefusals reads mission B's own frozen answers to a session join that
 // cannot resume (A-6), so these tests cannot drift from what B emits. B emits
 // them at session.join; a seat start relays them under its own operation.
@@ -418,12 +477,13 @@ func TestTerminalRecordedConversation(t *testing.T) {
 	}
 }
 
-// Risk guarded (round 7): "absent" from the terminal probe is not proof while
-// the seat's session may be live. A tmux socket file can vanish while tmux and
-// the provider run on, and an explicit stop ends even a current lease. So a
-// start stops nothing for a bound session that is live, or whose state the
-// server does not serve, and sends the operator to the seat status. A session
-// known not to be live, or no bound session, still releases and goes on.
+// Risk guarded (round 7; D121, AD-2): a provider killed while its lease is
+// live must restart with one command, and the release must not end its
+// session. Two absent probes on a completed dispatch release the launch even
+// for a bound idle or working session, and start's own stop says
+// release "restart", so the server leaves that session away with its claims.
+// A bound session whose state the server does not serve is still left alone,
+// and the operator is sent to the seat status (KL-1 stays as accepted).
 func TestStartKeepsLiveSessionOnAbsentProbe(t *testing.T) {
 	const bound = "s-00000000000000000000000001"
 	// absentSeat is a terminal seat whose completed launch now probes absent.
@@ -459,9 +519,26 @@ func TestStartKeepsLiveSessionOnAbsentProbe(t *testing.T) {
 		t.Run(session, func(t *testing.T) {
 			bus, dispatched := absentSeat(t, "ready")
 			bus.view["session_state"], bus.view["bound_session"] = session, bound
-			refused(t, bus, dispatched, "ready")
+			bus.onStop = func() { bus.view["session_state"], bus.view["bound_session"] = "away", nil } // The restart release.
+			started := len(bus.starts)
+			exit, stdout := bus.run("start", "--seat", "desk", "--json")
+			if len(bus.stops) != 1 || bus.stops[0]["process"] != "absent" || bus.stops[0]["dispatch"] != "completed" || bus.stops[0]["release"] != "restart" ||
+				bus.stops[0]["bound_session"] != bound || bus.stops[0]["launch_id"] != seatBusLaunch ||
+				len(bus.starts) == started || bus.starts[started]["mode"] != "resume" || len(*dispatched) != 1 {
+				t.Fatalf("exit %d, stops %v, starts %v (were %d), dispatched %d, output %s", exit, bus.stops, bus.starts, started, len(*dispatched), stdout)
+			}
 		})
 	}
+	// Risk guarded (D121, analysis U1): only start's own stop is a restart
+	// release. An operator's explicit stop must keep ending the session, so it
+	// never carries the member.
+	t.Run("explicit stop sends no release", func(t *testing.T) {
+		bus, _ := absentSeat(t, "ready")
+		bus.run("session", "stop", "--seat", "desk", "--launch", seatBusLaunch, "--epoch", "2", "--json")
+		if _, named := bus.stops[0]["release"]; len(bus.stops) != 1 || named {
+			t.Fatalf("stops %v", bus.stops)
+		}
+	})
 	// This lane's server serves no session state. That is not "not live".
 	t.Run("unknown", func(t *testing.T) {
 		bus, dispatched := absentSeat(t, "ready")
@@ -485,7 +562,7 @@ func TestStartKeepsLiveSessionOnAbsentProbe(t *testing.T) {
 			}
 			started := len(bus.starts)
 			exit, stdout := bus.run("start", "--seat", "desk", "--json")
-			if len(bus.stops) != 1 || bus.stops[0]["process"] != "absent" || len(bus.starts) == started || bus.starts[started]["mode"] != mode {
+			if len(bus.stops) != 1 || bus.stops[0]["process"] != "absent" || bus.stops[0]["release"] != "restart" || len(bus.starts) == started || bus.starts[started]["mode"] != mode {
 				t.Fatalf("exit %d, stops %v, starts %v (were %d), output %s", exit, bus.stops, bus.starts, started, stdout)
 			}
 			if expected, named := bus.stops[0]["bound_session"]; !named || expected != decided {
