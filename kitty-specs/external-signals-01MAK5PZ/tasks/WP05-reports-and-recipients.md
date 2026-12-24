@@ -102,7 +102,7 @@ Mission files are under `kitty-specs/external-signals-01MAK5PZ/`. Read these fir
 - Order: refuse a report over 120 seconds old, over 60 seconds ahead, or older than the newest applied. Ignore a stored time that is later than the server's clock, or a clock set back after a reboot would block a `clear`.
 - The deadline time is the observed time plus the given seconds, so a retry can't move it.
 - An `urgent` with under 600 seconds left is applied and flagged `short_warning`.
-- Answer as the contract says: `ok` when something changed, `unchanged` when not. An unchanged report writes nothing unless the expiry moves by 60 seconds or more.
+- Answer as the contract says: `unchanged` when the signal in the answer is the same as before, else `ok`. Once a type has a record, every accepted report saves its observed time; see "What is saved and answered" in `data-model.md`.
 
 ### T023 - Levels
 

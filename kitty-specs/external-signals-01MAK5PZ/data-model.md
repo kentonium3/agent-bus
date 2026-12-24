@@ -50,8 +50,14 @@ In this order. The first rule that matches decides.
 2. Too old, too far ahead, or older than the newest applied: `state_conflict`, reason `out_of_date`. A stored `observed_at` later than the server's clock is ignored.
 3. `clear` with nothing open: `unchanged`, nothing sent.
 4. **Up** (`urgent` from `notice`, or `notice` or `urgent` from `clear` or `unknown`): cancel settling and send at once.
-5. **Same level:** cancel settling. Move the expiry if it moves by 60 s or more. If the deadline is at least 60 s earlier than `sent_deadline`, send again. Otherwise `unchanged`.
+5. **Same level:** cancel settling, and record the new deadline and expiry. If the deadline is at least 60 s earlier than `sent_deadline`, send again.
 6. **Down** (including `clear` from `unknown`): start settling, due 120 s from now. If already settling, raise `settling.level` to the reported level if that is higher, and keep `due_at`.
+
+**What is saved and answered** (settled 2026-12-24 after the WP01 review):
+
+- Once a type has a record, every accepted report saves its `observed_at`, even when nothing else changes. Otherwise an older report could be accepted later.
+- A `clear` for a type with no record writes nothing.
+- The answer is `unchanged` when the signal in it is the same as before the report, else `ok`. An exact repeat is always `unchanged`.
 
 ## Sending a level
 

@@ -43,7 +43,7 @@ Answer: `ok` when something changed, else `unchanged`, with
 | `unauthenticated` | Unknown, revoked or pre-restore credential | |
 | `busy` | Producer lockout | |
 
-`forbidden` and `not_found` name the fix in words for the admin. They carry no command, because the producer can't run one.
+The reason tells the admin what to fix, and the setup guide explains each one. The next step's text is the catalogue's own, as for every refusal, and carries no command, because the producer can't run one. (Corrected 2026-12-24 after the WP01 review: a refusal can't carry its own wording.)
 
 ## `signal.status`
 
