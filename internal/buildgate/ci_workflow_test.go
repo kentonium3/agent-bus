@@ -490,12 +490,12 @@ func scanJob(file *yamlNode, name, id, family string, runners []string, pins map
 	return sites, errors.Join(errs...)
 }
 
-var conditionTerms = regexp.MustCompile(`^(runner\.os|'\w+'|(failure|always)\(\)|[!=]=|&&|\|\||[!() ])*$`)
+var conditionTerms = regexp.MustCompile(`^(runner\.os|'\w+'|(failure|cancelled|always)\(\)|[!=]=|&&|\|\||[!() ])*$`)
 
-// conditionOS returns the systems on which a step runs when nothing has failed.
+// conditionOS returns the systems on which a step runs when nothing has failed or been cancelled.
 func conditionOS(condition string, runners []string) ([]string, error) {
 	text := strings.TrimSuffix(strings.TrimPrefix(condition, "${{ "), " }}")
-	unsupported := fmt.Errorf("unsupported condition %q; combine only runner.os, failure() and always(), or extend conditionOS", condition)
+	unsupported := fmt.Errorf("unsupported condition %q; combine only runner.os, failure(), cancelled() and always(), or extend conditionOS", condition)
 	if !conditionTerms.MatchString(text) {
 		return nil, unsupported
 	}
@@ -503,7 +503,7 @@ func conditionOS(condition string, runners []string) ([]string, error) {
 	for _, runner := range runners {
 		goos := runnerOS[runner]
 		// With its terms replaced, the condition is a constant Go expression. GitHub ignores case.
-		expression := strings.NewReplacer("runner.os", strconv.Quote(strings.Replace(goos, "darwin", "macos", 1)), "failure()", "false", "always()", "true", "'", `"`).Replace(strings.ToLower(text))
+		expression := strings.NewReplacer("runner.os", strconv.Quote(strings.Replace(goos, "darwin", "macos", 1)), "failure()", "false", "cancelled()", "false", "always()", "true", "'", `"`).Replace(strings.ToLower(text))
 		value, err := types.Eval(token.NewFileSet(), nil, token.NoPos, cmp.Or(expression, "true"))
 		if err != nil || value.Value == nil || value.Value.Kind() != constant.Bool {
 			return nil, unsupported
@@ -1387,6 +1387,20 @@ func checkCIMutants(t *testing.T, tree fs.FS, layout ciLayout) {
 		})
 	}
 
+	// The guard rule forbids these two forms in ci.yml, but the parser must still read them.
+	for condition, want := range map[string][]string{
+		"always() || failure()":                       {"darwin", "linux", "windows"},
+		"${{ always() && runner.os != 'macOS' }}":     {"linux", "windows"},
+		"cancelled() && runner.os != 'macOS'":         nil,
+		"${{ !cancelled() && runner.os == 'macOS' }}": {"darwin"},
+	} {
+		t.Run("parsed "+condition, func(t *testing.T) {
+			got, err := conditionOS(condition, allRunners)
+			if slices.Sort(got); err != nil || !slices.Equal(got, want) {
+				t.Errorf("%v (%v), want %v", got, err, want)
+			}
+		})
+	}
 	for _, condition := range []string{"failure()", "failure() && runner.os == 'Windows'", "always() && runner.os != 'macOS'"} {
 		t.Run("accepted "+condition, func(t *testing.T) {
 			if err := checkCIWorkflow(edited(t, tree, mainWorkflow, "        if: always() && "+workTerm+"\n        shell", "        if: "+condition+" && "+workTerm+"\n        shell"), layout); err != nil {

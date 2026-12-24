@@ -235,16 +235,19 @@ jobs:
         if: always()
         env:
           STEPS: ${{ toJSON(steps) }}
+          # A step that was deleted or never started leaves no result.
+          REQUIRED: guard autocrlf checkout go gofmt build vet unit hosted_catalogue windows_refusals controller_clock windows_fallback size_gate stopped_store validate_slice1 validate_slice5 validate_slice6 validate_slice4 validate_slice4a hygiene
           JOB_STATUS: ${{ job.status }}
         shell: bash
         run: |
           set -euo pipefail
-          jq -er --arg status "$JOB_STATUS" --arg os "$RUNNER_OS" --arg row "$GITHUB_SHA $GITHUB_JOB ($RUNNER_OS)" '
+          jq -er --arg status "$JOB_STATUS" --arg required "$REQUIRED" --arg os "$RUNNER_OS" --arg row "$GITHUB_SHA $GITHUB_JOB ($RUNNER_OS)" '
             # These steps are for one system. Any other step that is skipped fails the row.
             {windows_refusals: "Windows", windows_fallback: "Windows", hygiene: "Linux", linux_service_setup: "Linux", acl_audit: "Windows"} as $only
             | .guard.outputs.work as $work
             | [(if $status != "success" then "the job is \($status)" else empty end),
                (if .guard.outcome != "success" or ($work != "run" and $work != "omit") then "the guard made no decision" else empty end),
+               ((($required | split(" ")) - keys)[] | "step \(.) left no result"),
                (del(.guard) | to_entries[]
                  | (if $work == "omit" or ($only[.key] // $os) != $os then "skipped" else "success" end) as $want
                  | select(.value.outcome != $want) | "step \(.key) is \(.value.outcome), want \($want)")]
@@ -390,18 +393,29 @@ jobs:
         if: always()
         env:
           STEPS: ${{ toJSON(steps) }}
+          # A step that was deleted or never started leaves no result.
+          REQUIRED: guard checkout go reduce
           JOB_STATUS: ${{ job.status }}
         shell: bash
         run: |
           set -euo pipefail
-          jq -er --arg status "$JOB_STATUS" --arg row "$GITHUB_SHA $GITHUB_JOB" '
+          jq -er --arg status "$JOB_STATUS" --arg required "$REQUIRED" --arg row "$GITHUB_SHA $GITHUB_JOB" '
             .guard.outputs.work as $work
             | [(if $status != "success" then "the job is \($status)" else empty end),
                (if .guard.outcome != "success" or ($work != "run" and $work != "omit") then "the guard made no decision" else empty end),
+               ((($required | split(" ")) - keys)[] | "step \(.) left no result"),
                (del(.guard) | to_entries[] | select(.value.outcome != "success") | "step \(.key) is \(.value.outcome), want success")]
             | if . != [] then error("\($row): " + join("; "))
               elif $work == "omit" then "\($row): omitted. The select job gives the reason."
               else "\($row): every shard passed." end' <<<"$STEPS" | tee -a "$GITHUB_STEP_SUMMARY"
+      # always() keeps this job running when the run is cancelled, and an omitted slice 1 has no cancelled shard to notice.
+      - name: Refuse a cancelled run
+        id: cancelled
+        if: cancelled()
+        shell: bash
+        run: |
+          echo 'the run was cancelled' >&2
+          exit 1
 
   s1_ubuntu:
     name: Slice-1 vector gate (ubuntu-latest)
@@ -450,18 +464,29 @@ jobs:
         if: always()
         env:
           STEPS: ${{ toJSON(steps) }}
+          # A step that was deleted or never started leaves no result.
+          REQUIRED: guard checkout go reduce
           JOB_STATUS: ${{ job.status }}
         shell: bash
         run: |
           set -euo pipefail
-          jq -er --arg status "$JOB_STATUS" --arg row "$GITHUB_SHA $GITHUB_JOB" '
+          jq -er --arg status "$JOB_STATUS" --arg required "$REQUIRED" --arg row "$GITHUB_SHA $GITHUB_JOB" '
             .guard.outputs.work as $work
             | [(if $status != "success" then "the job is \($status)" else empty end),
                (if .guard.outcome != "success" or ($work != "run" and $work != "omit") then "the guard made no decision" else empty end),
+               ((($required | split(" ")) - keys)[] | "step \(.) left no result"),
                (del(.guard) | to_entries[] | select(.value.outcome != "success") | "step \(.key) is \(.value.outcome), want success")]
             | if . != [] then error("\($row): " + join("; "))
               elif $work == "omit" then "\($row): omitted. The select job gives the reason."
               else "\($row): every shard passed." end' <<<"$STEPS" | tee -a "$GITHUB_STEP_SUMMARY"
+      # always() keeps this job running when the run is cancelled, and an omitted slice 1 has no cancelled shard to notice.
+      - name: Refuse a cancelled run
+        id: cancelled
+        if: cancelled()
+        shell: bash
+        run: |
+          echo 'the run was cancelled' >&2
+          exit 1
 
   s1_macos:
     name: Slice-1 vector gate (macos-latest)
@@ -510,18 +535,29 @@ jobs:
         if: always()
         env:
           STEPS: ${{ toJSON(steps) }}
+          # A step that was deleted or never started leaves no result.
+          REQUIRED: guard checkout go reduce
           JOB_STATUS: ${{ job.status }}
         shell: bash
         run: |
           set -euo pipefail
-          jq -er --arg status "$JOB_STATUS" --arg row "$GITHUB_SHA $GITHUB_JOB" '
+          jq -er --arg status "$JOB_STATUS" --arg required "$REQUIRED" --arg row "$GITHUB_SHA $GITHUB_JOB" '
             .guard.outputs.work as $work
             | [(if $status != "success" then "the job is \($status)" else empty end),
                (if .guard.outcome != "success" or ($work != "run" and $work != "omit") then "the guard made no decision" else empty end),
+               ((($required | split(" ")) - keys)[] | "step \(.) left no result"),
                (del(.guard) | to_entries[] | select(.value.outcome != "success") | "step \(.key) is \(.value.outcome), want success")]
             | if . != [] then error("\($row): " + join("; "))
               elif $work == "omit" then "\($row): omitted. The select job gives the reason."
               else "\($row): every shard passed." end' <<<"$STEPS" | tee -a "$GITHUB_STEP_SUMMARY"
+      # always() keeps this job running when the run is cancelled, and an omitted slice 1 has no cancelled shard to notice.
+      - name: Refuse a cancelled run
+        id: cancelled
+        if: cancelled()
+        shell: bash
+        run: |
+          echo 'the run was cancelled' >&2
+          exit 1
 
   vectors-slice4a:
     name: Slice-4a vectors (${{ matrix.os }})
@@ -599,16 +635,19 @@ jobs:
         if: always()
         env:
           STEPS: ${{ toJSON(steps) }}
+          # A step that was deleted or never started leaves no result.
+          REQUIRED: guard checkout go format2_source candidate format2 gate summary
           JOB_STATUS: ${{ job.status }}
         shell: bash
         run: |
           set -euo pipefail
-          jq -er --arg status "$JOB_STATUS" --arg os "$RUNNER_OS" --arg row "$GITHUB_SHA $GITHUB_JOB ($RUNNER_OS)" '
+          jq -er --arg status "$JOB_STATUS" --arg required "$REQUIRED" --arg os "$RUNNER_OS" --arg row "$GITHUB_SHA $GITHUB_JOB ($RUNNER_OS)" '
             # These steps are for one system. Any other step that is skipped fails the row.
             {windows_refusals: "Windows", windows_fallback: "Windows", hygiene: "Linux", linux_service_setup: "Linux", acl_audit: "Windows"} as $only
             | .guard.outputs.work as $work
             | [(if $status != "success" then "the job is \($status)" else empty end),
                (if .guard.outcome != "success" or ($work != "run" and $work != "omit") then "the guard made no decision" else empty end),
+               ((($required | split(" ")) - keys)[] | "step \(.) left no result"),
                (del(.guard) | to_entries[]
                  | (if $work == "omit" or ($only[.key] // $os) != $os then "skipped" else "success" end) as $want
                  | select(.value.outcome != $want) | "step \(.key) is \(.value.outcome), want \($want)")]
@@ -783,16 +822,19 @@ jobs:
         if: always()
         env:
           STEPS: ${{ toJSON(steps) }}
+          # A step that was deleted or never started leaves no result.
+          REQUIRED: guard checkout go format2_source format3_source candidate release hosted_offline hosted_tests tagged hosted origin_mismatch format2 format3 moves gate upload
           JOB_STATUS: ${{ job.status }}
         shell: bash
         run: |
           set -euo pipefail
-          jq -er --arg status "$JOB_STATUS" --arg os "$RUNNER_OS" --arg row "$GITHUB_SHA $GITHUB_JOB ($RUNNER_OS)" '
+          jq -er --arg status "$JOB_STATUS" --arg required "$REQUIRED" --arg os "$RUNNER_OS" --arg row "$GITHUB_SHA $GITHUB_JOB ($RUNNER_OS)" '
             # These steps are for one system. Any other step that is skipped fails the row.
             {windows_refusals: "Windows", windows_fallback: "Windows", hygiene: "Linux", linux_service_setup: "Linux", acl_audit: "Windows"} as $only
             | .guard.outputs.work as $work
             | [(if $status != "success" then "the job is \($status)" else empty end),
                (if .guard.outcome != "success" or ($work != "run" and $work != "omit") then "the guard made no decision" else empty end),
+               ((($required | split(" ")) - keys)[] | "step \(.) left no result"),
                (del(.guard) | to_entries[]
                  | (if $work == "omit" or ($only[.key] // $os) != $os then "skipped" else "success" end) as $want
                  | select(.value.outcome != $want) | "step \(.key) is \(.value.outcome), want \($want)")]
@@ -877,16 +919,19 @@ jobs:
         if: always()
         env:
           STEPS: ${{ toJSON(steps) }}
+          # A step that was deleted or never started leaves no result.
+          REQUIRED: guard checkout go tmux smoke upload
           JOB_STATUS: ${{ job.status }}
         shell: bash
         run: |
           set -euo pipefail
-          jq -er --arg status "$JOB_STATUS" --arg os "$RUNNER_OS" --arg row "$GITHUB_SHA $GITHUB_JOB ($RUNNER_OS)" '
+          jq -er --arg status "$JOB_STATUS" --arg required "$REQUIRED" --arg os "$RUNNER_OS" --arg row "$GITHUB_SHA $GITHUB_JOB ($RUNNER_OS)" '
             # These steps are for one system. Any other step that is skipped fails the row.
             {windows_refusals: "Windows", windows_fallback: "Windows", hygiene: "Linux", linux_service_setup: "Linux", acl_audit: "Windows"} as $only
             | .guard.outputs.work as $work
             | [(if $status != "success" then "the job is \($status)" else empty end),
                (if .guard.outcome != "success" or ($work != "run" and $work != "omit") then "the guard made no decision" else empty end),
+               ((($required | split(" ")) - keys)[] | "step \(.) left no result"),
                (del(.guard) | to_entries[]
                  | (if $work == "omit" or ($only[.key] // $os) != $os then "skipped" else "success" end) as $want
                  | select(.value.outcome != $want) | "step \(.key) is \(.value.outcome), want \($want)")]
@@ -986,16 +1031,19 @@ jobs:
         if: always()
         env:
           STEPS: ${{ toJSON(steps) }}
+          # A step that was deleted or never started leaves no result.
+          REQUIRED: guard checkout go format2_source candidate format2 gate rehearsals summary
           JOB_STATUS: ${{ job.status }}
         shell: bash
         run: |
           set -euo pipefail
-          jq -er --arg status "$JOB_STATUS" --arg os "$RUNNER_OS" --arg row "$GITHUB_SHA $GITHUB_JOB ($RUNNER_OS)" '
+          jq -er --arg status "$JOB_STATUS" --arg required "$REQUIRED" --arg os "$RUNNER_OS" --arg row "$GITHUB_SHA $GITHUB_JOB ($RUNNER_OS)" '
             # These steps are for one system. Any other step that is skipped fails the row.
             {windows_refusals: "Windows", windows_fallback: "Windows", hygiene: "Linux", linux_service_setup: "Linux", acl_audit: "Windows"} as $only
             | .guard.outputs.work as $work
             | [(if $status != "success" then "the job is \($status)" else empty end),
                (if .guard.outcome != "success" or ($work != "run" and $work != "omit") then "the guard made no decision" else empty end),
+               ((($required | split(" ")) - keys)[] | "step \(.) left no result"),
                (del(.guard) | to_entries[]
                  | (if $work == "omit" or ($only[.key] // $os) != $os then "skipped" else "success" end) as $want
                  | select(.value.outcome != $want) | "step \(.key) is \(.value.outcome), want \($want)")]
@@ -1187,16 +1235,19 @@ jobs:
         if: always()
         env:
           STEPS: ${{ toJSON(steps) }}
+          # A step that was deleted or never started leaves no result.
+          REQUIRED: guard checkout go format2_source pre6b_source candidate format2 pre6b linux_service_setup gate service acl_audit rehearsals summary
           JOB_STATUS: ${{ job.status }}
         shell: bash
         run: |
           set -euo pipefail
-          jq -er --arg status "$JOB_STATUS" --arg os "$RUNNER_OS" --arg row "$GITHUB_SHA $GITHUB_JOB ($RUNNER_OS)" '
+          jq -er --arg status "$JOB_STATUS" --arg required "$REQUIRED" --arg os "$RUNNER_OS" --arg row "$GITHUB_SHA $GITHUB_JOB ($RUNNER_OS)" '
             # These steps are for one system. Any other step that is skipped fails the row.
             {windows_refusals: "Windows", windows_fallback: "Windows", hygiene: "Linux", linux_service_setup: "Linux", acl_audit: "Windows"} as $only
             | .guard.outputs.work as $work
             | [(if $status != "success" then "the job is \($status)" else empty end),
                (if .guard.outcome != "success" or ($work != "run" and $work != "omit") then "the guard made no decision" else empty end),
+               ((($required | split(" ")) - keys)[] | "step \(.) left no result"),
                (del(.guard) | to_entries[]
                  | (if $work == "omit" or ($only[.key] // $os) != $os then "skipped" else "success" end) as $want
                  | select(.value.outcome != $want) | "step \(.key) is \(.value.outcome), want \($want)")]

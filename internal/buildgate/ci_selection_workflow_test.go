@@ -24,7 +24,8 @@ const (
 	selectorTerm = "steps.preflight.outputs.selector == 'allowed'"
 
 	guardOutline    = "{id: guard, env: {SELECT_RESULT: ${{ needs.select.result }}, DECISION: ${{ needs.select.outputs.%s }}}, shell: bash}"
-	verdictOutline  = "{id: verdict, if: always(), env: {STEPS: ${{ toJSON(steps) }}, JOB_STATUS: ${{ job.status }}}, shell: bash}"
+	verdictOutline  = "{id: verdict, if: always(), env: {STEPS: ${{ toJSON(steps) }}, REQUIRED: %s, JOB_STATUS: ${{ job.status }}}, shell: bash}"
+	cancelledStep   = "{name: Refuse a cancelled run, id: cancelled, if: cancelled(), shell: bash, run: echo 'the run was cancelled' >&2\nexit 1\n}"
 	checkoutOutline = "{id: checkout, uses: actions/checkout@v5}"
 	setupGoOutline  = "{id: go, uses: actions/setup-go@v6, with: {go-version-file: go.mod, cache: false}}"
 	eventHead       = "HEAD: ${{ github.event.pull_request.head.sha }}"
@@ -36,6 +37,22 @@ var selectSteps = []string{
 	"{id: preflight, env: {BASE_REF: ${{ github.event.pull_request.base.ref }}, EVENT_BASE: ${{ github.event.pull_request.base.sha }}, " + eventHead + "}, shell: bash}",
 	strings.Replace(setupGoOutline, "id: go", "id: go, if: "+selectorTerm, 1),
 	"{id: decide, if: " + selectorTerm + ", env: {BASE: ${{ steps.preflight.outputs.base }}, " + eventHead + "}, shell: bash}",
+}
+
+// requiredSteps lists the steps before the verdict of each required job. The verdict has its own
+// copy, so a step cannot leave the workflow without a change here and there.
+var requiredSteps = map[string]string{
+	"test": "guard autocrlf checkout go gofmt build vet unit hosted_catalogue windows_refusals controller_clock windows_fallback size_gate stopped_store " +
+		"validate_slice1 validate_slice5 validate_slice6 validate_slice4 validate_slice4a hygiene",
+	"vectors-slice4a": "guard checkout go format2_source candidate format2 gate summary",
+	"vectors-slice4": "guard checkout go format2_source format3_source candidate release hosted_offline hosted_tests tagged hosted origin_mismatch " +
+		"format2 format3 moves gate upload",
+	"native-tmux-slice4": "guard checkout go tmux smoke upload",
+	"vectors-slice5":     "guard checkout go format2_source candidate format2 gate rehearsals summary",
+	"vectors-slice6":     "guard checkout go format2_source pre6b_source candidate format2 pre6b linux_service_setup gate service acl_audit rehearsals summary",
+	"s1_windows":         "guard checkout go reduce",
+	"s1_ubuntu":          "guard checkout go reduce",
+	"s1_macos":           "guard checkout go reduce",
 }
 
 var selectFamilies = []string{"test", "slice1", "slice4", "slice4a", "tmux", "slice5", "slice6"}
@@ -88,6 +105,11 @@ func checkSelection(main *yamlNode) error {
 
 	row := func(name, family, exception string, verdict *yamlNode) {
 		steps := main.get("jobs", name).steps()
+		if n := len(steps) - 1; family == "slice1" && n > 0 {
+			// always() keeps a reducer running on a cancelled run, so its last step looks again.
+			expect(name+": cancelled step", steps[n].render(), cancelledStep)
+			steps = steps[:n]
+		}
 		if len(steps) < 3 {
 			errs = append(errs, fmt.Errorf("%s job %s has %d steps", mainWorkflow, name, len(steps)))
 			return
@@ -97,7 +119,12 @@ func checkSelection(main *yamlNode) error {
 		expect(name+": guard script", withoutComments(first.get("run").str()), "work=run\n"+
 			`if [[ "$SELECT_RESULT" == success && "$DECISION" == omit:`+family+exception+" ]]; then work=omit; fi\n"+
 			`echo "work=$work" | tee -a "$GITHUB_OUTPUT"`+"\n")
-		expect(name+": last step", outline(last), verdictOutline)
+		var ids []string
+		for _, step := range steps[:len(steps)-1] {
+			ids = append(ids, step.get("id").str())
+		}
+		expect(name+": steps", strings.Join(ids, " "), requiredSteps[name])
+		expect(name+": last step", outline(last), fmt.Sprintf(verdictOutline, requiredSteps[name]))
 		expect(name+": verdict script", last.get("run").str(), verdict.get("run").str())
 	}
 	for _, native := range nativeRows {
@@ -109,11 +136,6 @@ func checkSelection(main *yamlNode) error {
 	}
 	for _, reducer := range reducers {
 		row(reducer.job, "slice1", "", main.get("jobs", reducers[0].job).step("verdict"))
-		var ids []string
-		for _, step := range main.get("jobs", reducer.job).steps() {
-			ids = append(ids, step.get("id").str())
-		}
-		expect(reducer.job+": steps", strings.Join(ids, " "), "guard checkout go reduce verdict")
 		expect(reducer.job+": checkout", outline(main.get("jobs", reducer.job).step("checkout")), checkoutOutline)
 		expect(reducer.job+": go", outline(main.get("jobs", reducer.job).step("go")), setupGoOutline)
 		expect(reducer.job+": reduce", outline(main.get("jobs", reducer.job).step("reduce")),
@@ -160,6 +182,10 @@ var selectionMutants = []mutant{
 	{"verdict only on success", mainWorkflow, "        id: verdict\n        if: always()\n", "        id: verdict\n", "job test: last step"},
 	{"verdict on conclusions", mainWorkflow, ".value.outcome != $want", ".value.conclusion != $want", "job vectors-slice4a: verdict script"},
 	{"verdict without the job status", mainWorkflow, "          JOB_STATUS: ${{ job.status }}\n", "", "job test: last step"},
+	{"deleted step", mainWorkflow, "      - id: gofmt\n        if: " + workTerm + "\n        run: test -z \"$(gofmt -l .)\"\n        shell: bash\n", "", "job test: steps"},
+	{"step missing from the verdict", mainWorkflow, "REQUIRED: guard autocrlf checkout go gofmt build", "REQUIRED: guard autocrlf checkout go build", "job test: last step"},
+	{"verdict that ignores missing steps", mainWorkflow, "($required | split(\" \")) - keys", "[]", "verdict script"},
+	{"reducer without its last check", mainWorkflow, "        if: cancelled()\n", "        if: failure()\n", "job s1_windows: cancelled step"},
 	{"step after the verdict", mainWorkflow, "\n  # Slice 1 runs in nine", "      - id: late\n        if: " + workTerm + "\n        run: echo\n\n  # Slice 1 runs in nine", "job test: last step"},
 	{"skippable reducer setup", mainWorkflow, "      - id: checkout\n        uses: actions/checkout@v5\n      - id: go\n", "      - id: checkout\n        if: " + workTerm + "\n        uses: actions/checkout@v5\n      - id: go\n", "job s1_windows: checkout"},
 	{"call for another family", mainWorkflow, "outputs.slice1 == 'omit:slice1') }}", "outputs.slice4 == 'omit:slice4') }}", "job s1_windows_1: definition"},
@@ -644,7 +670,7 @@ type stepOutcome struct {
 func checkVerdicts(t *testing.T, jobs *yamlNode) {
 	run := func(t *testing.T, job, runner, status, steps string) stepRun {
 		t.Helper()
-		return runStep(t, jobs.get(job).step("verdict"), t.TempDir(), map[string]string{"toJSON(steps)": steps, "job.status": status},
+		return runStep(t, jobs.get(job).step("verdict"), t.TempDir(), map[string]string{"toJSON(steps)": steps, "job.status": status, requiredSteps[job]: requiredSteps[job]},
 			"RUNNER_OS="+runnerNames[runner], "GITHUB_JOB="+job, "GITHUB_SHA=tested")
 	}
 	// outcomes are the preceding steps of a row that did what its conditions say.
@@ -655,7 +681,7 @@ func checkVerdicts(t *testing.T, jobs *yamlNode) {
 			id, condition := step.get("id").str(), step.get("if").str()
 			outcome := stepOutcome{Outcome: "success", Conclusion: "success"}
 			switch {
-			case id == "verdict":
+			case id == "verdict" || id == "cancelled":
 				continue
 			case id == "guard":
 				outcome.Outputs = map[string]string{"work": work}
@@ -707,6 +733,8 @@ func checkVerdicts(t *testing.T, jobs *yamlNode) {
 						other := map[string]string{"success": "skipped", "skipped": "success"}[outcome.Outcome]
 						bad[id] = stepOutcome{Outcome: other, Conclusion: other}
 						refuse(t, run(t, job.name, runner, "success", text(t, bad)), "step "+id+" is "+other)
+						delete(bad, id)
+						refuse(t, run(t, job.name, runner, "success", text(t, bad)), "step "+id+" left no result")
 					}
 				}
 			})
