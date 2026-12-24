@@ -2844,7 +2844,9 @@ the operating system reports), the reported home, and the account's own home
 from the account database, which a redirected `HOME` doesn't change and which
 is left out when that lookup fails. An `F` that names one of these folders
 itself is refused as well. A parent link that is swapped between the check
-before the write and the write itself isn't detected. If the client's or the
+before the write and the write itself isn't detected. When the account's
+home can't be looked up, only the client's and the reported home are
+protected. If the client's or the
 reported home can't be found once the client profile has been located (before
 that, locating it may refuse with `data.role` `config`), the refusal is
 `unsafe_location` with only `data.role` `output_file`. It checks both the path as given
