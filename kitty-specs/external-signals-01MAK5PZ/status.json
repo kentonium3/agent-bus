@@ -1,7 +1,7 @@
 {
-  "event_count": 28,
-  "last_event_id": "01MAKCT425VF8DPZ3AS9QSF5NE",
-  "materialized_at": "2026-12-24T06:46:26.629872+00:00",
+  "event_count": 31,
+  "last_event_id": "01MAKDHB99TWM5ZM8X13ACSM69",
+  "materialized_at": "2026-12-24T06:59:07.604667+00:00",
   "mission_number": "",
   "mission_slug": "external-signals-01MAK5PZ",
   "mission_type": "software-dev",
@@ -13,8 +13,8 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
-    "in_review": 1,
+    "in_progress": 1,
+    "in_review": 0,
     "planned": 6
   },
   "work_packages": {
@@ -58,27 +58,36 @@
     "WP02": {
       "actor": "claude",
       "agent": "claude",
-      "agent_profile": "reviewer-renata",
+      "agent_profile": "implementer-ivan",
       "agent_profile_version": "1.0",
-      "force_count": 0,
+      "force_count": 1,
       "implementer_of_record": "claude",
-      "lane": "in_review",
-      "last_event_id": "01MAKCT425VF8DPZ3AS9QSF5NE",
-      "last_transition_at": "2026-12-24T06:46:26.629872+00:00",
+      "lane": "in_progress",
+      "last_event_id": "01MAKDHB99TWM5ZM8X13ACSM69",
+      "last_transition_at": "2026-12-24T06:59:07.604667+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Implemented by Claude Fable 5.2. go test ./... 40 packages ok; slice-5 vector gate 81 passed"
+        "Implemented by Claude Fable 5.2. go test ./... 40 packages ok; slice-5 vector gate 81 passed",
+        "- 2026-12-24T06:47:07Z – claude – shell_pid=2788748 – Two existing test expectations changed with the lead's approval (bus message m-1rtp34tqeqe00j7sk9ko46u7f6, 2026-12-24). (1) vectors/store-migrate.json, st-migrate-slice1 step 12: the delivery's generation goes from 22 to 23, because each migration step uses one generation and there is one more step. (2) internal/install/restore_test.go, \"older format\" case: the setup keeps the manifest's settings member when the older format is 7, because format 7 requires it; the asserted refusal is unchanged. If the seat adoption mission lands format 8 first and this mission takes 9, the generation number in (1) moves again.",
+        "Changes requested by Claude Opus 5.6"
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "reviewer",
-      "shell_pid": 2788748,
-      "shell_pid_created_at": "1798094778.6",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/external-signals-01MAK5PZ/tasks/WP02-store-format-and-stored-shapes/review-cycle-1.md",
+        "reference": "review-cycle://external-signals-01MAK5PZ/WP02-store-format-and-stored-shapes/review-cycle-1.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "changes_requested"
+      },
+      "role": "implementer",
+      "shell_pid": 3196759,
+      "shell_pid_created_at": "1798095538.93",
       "subtasks": {
-        "T007": "done",
-        "T008": "done",
-        "T009": "done",
-        "T010": "done",
-        "T011": "done"
+        "T007": "planned",
+        "T008": "planned",
+        "T009": "planned",
+        "T010": "planned",
+        "T011": "planned"
       }
     },
     "WP03": {
