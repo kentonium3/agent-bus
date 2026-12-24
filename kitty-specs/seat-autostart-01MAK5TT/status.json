@@ -77,9 +77,9 @@
       "shell_pid": 4004614,
       "shell_pid_created_at": "1798098073.1",
       "subtasks": {
-        "T005": "planned",
-        "T006": "planned",
-        "T007": "planned"
+        "T005": "done",
+        "T006": "done",
+        "T007": "done"
       }
     },
     "WP03": {
