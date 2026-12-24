@@ -116,6 +116,9 @@
       "last_event_id": "01MAM41PHR27SF52R6B6W07BF8",
       "last_transition_at": "2026-12-24T13:32:32.184474+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "dc4e6e34: rules 1-8 tested red then green. OPEN: TestSizeGate is red (storage 4932 of 4882, api 2530 of 2488); raising the budgets needs the lead's ruling, gates_test.go belongs to WP05."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 704092,
