@@ -1,38 +1,49 @@
 {
-  "event_count": 13,
-  "last_event_id": "01MAK6WD9P5FGJJH22RA0N60K6",
-  "materialized_at": "2026-12-24T05:02:50.072832+00:00",
+  "event_count": 18,
+  "last_event_id": "01MAK8N47Z78CJ1Y43FN7W70CM",
+  "materialized_at": "2026-12-24T05:33:48.671631+00:00",
   "mission_number": "",
   "mission_slug": "external-signals-01MAK5PZ",
   "mission_type": "software-dev",
   "schema_version": 2,
   "summary": {
-    "approved": 0,
+    "approved": 1,
     "blocked": 0,
     "canceled": 0,
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 2,
-    "in_review": 0,
+    "in_progress": 0,
+    "in_review": 1,
     "planned": 7
   },
   "work_packages": {
     "WP01": {
       "actor": "claude",
       "agent": "claude",
-      "agent_profile": "implementer-ivan",
+      "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 0,
       "implementer_of_record": "claude",
-      "lane": "in_progress",
-      "last_event_id": "01MAK6W2883809QG7GVJCWTGMT",
-      "last_transition_at": "2026-12-24T05:02:38.747900+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAK8N47Z78CJ1Y43FN7W70CM",
+      "last_transition_at": "2026-12-24T05:33:48.671631+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Implemented by Claude Fable 5.2. Validator clean on 5 slices; 9 Go tests red until WP02 registers manager/signals; 14 new vectors red until WP02 to WP06"
+      ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 192575,
-      "shell_pid_created_at": "1798088531.56"
+      "role": "reviewer",
+      "shell_pid": 1129782,
+      "shell_pid_created_at": "1798090420.7",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done",
+        "T006": "done"
+      }
     },
     "WP02": {
       "actor": "finalize-tasks",
@@ -43,19 +54,36 @@
     },
     "WP03": {
       "actor": "claude",
-      "agent": "claude",
-      "agent_profile": "implementer-ivan",
+      "agent": "claude::reviewer-renata",
+      "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 0,
       "implementer_of_record": "claude",
-      "lane": "in_progress",
-      "last_event_id": "01MAK6WD9P5FGJJH22RA0N60K6",
-      "last_transition_at": "2026-12-24T05:02:50.072832+00:00",
+      "lane": "approved",
+      "last_event_id": "01MAK87NK64M6CK0WPH6Q8NQT4",
+      "last_transition_at": "2026-12-24T05:26:27.686562+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-24T05:14:28Z – claude – shell_pid=192575 – WP03: changed what an existing test asserts, approved by the project lead (bus message m-53qo5982w951lb5aq9r27gnft0, 2026-12-24). internal/adminsettings/settings_test.go, TestTimersAreTheExpiryMembers: the pinned Names() list grows from 17 to 19 by signal_delivery and lead_step_seconds; the existing 17 are unchanged. Reason (NFR-005, T014): no signal setting name may appear in the skill, the MCP tools or default help, and the everyday-surface scan reads Names(). `deliver` is left out on purpose: it is an ordinary word and the scan matches whole words. Edits outside owned_files: internal/core/signal_policy.go (new: core.SignalPolicy and the three deliver values, the type governance hands to manager), internal/install/restore_signal_test.go (new: the group survives snapshot and restore), internal/buildgate/gates_test.go (caps: contract +15, adminsettings +184, governance +12, each measured).",
+        "Implemented by Claude Fable 5.2; go test ./... 40 packages ok; surface scan passes",
+        "Approved, no findings meeting the review bar. Reviewer Claude Opus 5.6; implementer Claude Fable 5.2; 2026-12-24. Carried to WP08: the guide should say what each policy does when a project has no live lead."
+      ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 192575,
-      "shell_pid_created_at": "1798088531.56"
+      "review_result": {
+        "feedback_path": "kitty-specs/external-signals-01MAK5PZ/tasks/WP03-delivery-policy-setting/review-cycle-1.md",
+        "reference": "review-cycle://external-signals-01MAK5PZ/WP03-delivery-policy-setting/review-cycle-1.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 775054,
+      "shell_pid_created_at": "1798089542.6",
+      "subtasks": {
+        "T012": "done",
+        "T013": "done",
+        "T014": "done",
+        "T015": "done"
+      }
     },
     "WP04": {
       "actor": "finalize-tasks",
