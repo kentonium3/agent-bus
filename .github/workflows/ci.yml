@@ -349,7 +349,8 @@ jobs:
   s1_windows:
     name: Slice-1 vector gate (windows-latest)
     needs: [select, s1_windows_1, s1_windows_2, s1_windows_3, s1_windows_4]
-    if: always()
+    # On a full run a cancelled shard makes a reducer red; on a reduced run only GitHub can stop it, so it must be able to cancel it.
+    if: ${{ !cancelled() || needs.select.outputs.slice1 != 'omit:slice1' }}
     runs-on: ubuntu-latest
     steps:
       - name: Decide whether this row runs
@@ -408,19 +409,11 @@ jobs:
             | if . != [] then error("\($row): " + join("; "))
               elif $work == "omit" then "\($row): omitted. The select job gives the reason."
               else "\($row): every shard passed." end' <<<"$STEPS" | tee -a "$GITHUB_STEP_SUMMARY"
-      # always() keeps this job running when the run is cancelled, and an omitted slice 1 has no cancelled shard to notice.
-      - name: Refuse a cancelled run
-        id: cancelled
-        if: cancelled()
-        shell: bash
-        run: |
-          echo 'the run was cancelled' >&2
-          exit 1
 
   s1_ubuntu:
     name: Slice-1 vector gate (ubuntu-latest)
     needs: [select, s1_ubuntu_1, s1_ubuntu_2, s1_ubuntu_3]
-    if: always()
+    if: ${{ !cancelled() || needs.select.outputs.slice1 != 'omit:slice1' }}
     runs-on: ubuntu-latest
     steps:
       - name: Decide whether this row runs
@@ -479,19 +472,11 @@ jobs:
             | if . != [] then error("\($row): " + join("; "))
               elif $work == "omit" then "\($row): omitted. The select job gives the reason."
               else "\($row): every shard passed." end' <<<"$STEPS" | tee -a "$GITHUB_STEP_SUMMARY"
-      # always() keeps this job running when the run is cancelled, and an omitted slice 1 has no cancelled shard to notice.
-      - name: Refuse a cancelled run
-        id: cancelled
-        if: cancelled()
-        shell: bash
-        run: |
-          echo 'the run was cancelled' >&2
-          exit 1
 
   s1_macos:
     name: Slice-1 vector gate (macos-latest)
     needs: [select, s1_macos_1, s1_macos_2]
-    if: always()
+    if: ${{ !cancelled() || needs.select.outputs.slice1 != 'omit:slice1' }}
     runs-on: ubuntu-latest
     steps:
       - name: Decide whether this row runs
@@ -550,14 +535,6 @@ jobs:
             | if . != [] then error("\($row): " + join("; "))
               elif $work == "omit" then "\($row): omitted. The select job gives the reason."
               else "\($row): every shard passed." end' <<<"$STEPS" | tee -a "$GITHUB_STEP_SUMMARY"
-      # always() keeps this job running when the run is cancelled, and an omitted slice 1 has no cancelled shard to notice.
-      - name: Refuse a cancelled run
-        id: cancelled
-        if: cancelled()
-        shell: bash
-        run: |
-          echo 'the run was cancelled' >&2
-          exit 1
 
   vectors-slice4a:
     name: Slice-4a vectors (${{ matrix.os }})

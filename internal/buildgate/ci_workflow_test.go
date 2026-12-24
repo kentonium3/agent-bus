@@ -370,7 +370,7 @@ func checkLayout(main, shard *yamlNode, layout ciLayout) error {
 		}
 		expect(where, "name", job.get("name").str(), "Slice-1 vector gate ("+reducer.runner+")")
 		expect(where, "needs", job.get("needs").render(), "["+strings.Join(needs, ", ")+"]")
-		expect(where, "if", job.get("if").str(), "always()")
+		expect(where, "if", job.get("if").str(), reducerCondition)
 		expect(where, "runs-on", job.get("runs-on").str(), "ubuntu-latest")
 		errs = append(errs, checkStepIDs(where, job))
 		expect(where, "NEEDS", job.step("reduce").get("env", "NEEDS").str(), "${{ toJSON(needs) }}")
@@ -490,12 +490,12 @@ func scanJob(file *yamlNode, name, id, family string, runners []string, pins map
 	return sites, errors.Join(errs...)
 }
 
-var conditionTerms = regexp.MustCompile(`^(runner\.os|'\w+'|(failure|cancelled|always)\(\)|[!=]=|&&|\|\||[!() ])*$`)
+var conditionTerms = regexp.MustCompile(`^(runner\.os|'\w+'|(failure|always)\(\)|[!=]=|&&|\|\||[!() ])*$`)
 
-// conditionOS returns the systems on which a step runs when nothing has failed or been cancelled.
+// conditionOS returns the systems on which a step runs when nothing has failed.
 func conditionOS(condition string, runners []string) ([]string, error) {
 	text := strings.TrimSuffix(strings.TrimPrefix(condition, "${{ "), " }}")
-	unsupported := fmt.Errorf("unsupported condition %q; combine only runner.os, failure(), cancelled() and always(), or extend conditionOS", condition)
+	unsupported := fmt.Errorf("unsupported condition %q; combine only runner.os, failure() and always(), or extend conditionOS", condition)
 	if !conditionTerms.MatchString(text) {
 		return nil, unsupported
 	}
@@ -503,7 +503,7 @@ func conditionOS(condition string, runners []string) ([]string, error) {
 	for _, runner := range runners {
 		goos := runnerOS[runner]
 		// With its terms replaced, the condition is a constant Go expression. GitHub ignores case.
-		expression := strings.NewReplacer("runner.os", strconv.Quote(strings.Replace(goos, "darwin", "macos", 1)), "failure()", "false", "cancelled()", "false", "always()", "true", "'", `"`).Replace(strings.ToLower(text))
+		expression := strings.NewReplacer("runner.os", strconv.Quote(strings.Replace(goos, "darwin", "macos", 1)), "failure()", "false", "always()", "true", "'", `"`).Replace(strings.ToLower(text))
 		value, err := types.Eval(token.NewFileSet(), nil, token.NoPos, cmp.Or(expression, "true"))
 		if err != nil || value.Value == nil || value.Value.Kind() != constant.Bool {
 			return nil, unsupported
@@ -1332,7 +1332,14 @@ func checkCIMutants(t *testing.T, tree fs.FS, layout ciLayout) {
 		{"format-4 pin back in ci.yml", mainWorkflow, "  FORMAT2_PIN:", "  FORMAT4_PIN: 218db5506eb0c79b94e8ec4179a0628713f6fe15\n  FORMAT2_PIN:", "format-4 pin"},
 		{"one call without its status function", mainWorkflow, call, strings.Replace(call, "!cancelled() && ", "", 1), "job s1_macos_2: definition"},
 		{"row without its status function", mainWorkflow, "    needs: select\n    if: ${{ !cancelled() }}\n    strategy:", "    needs: select\n    strategy:", "job test: if is"},
-		{"reducer without always", mainWorkflow, "    if: always()\n    runs-on: ubuntu-latest", "    runs-on: ubuntu-latest", "job s1_windows: if is"},
+		{"reducer that GitHub cannot cancel", mainWorkflow, "    if: " + reducerCondition + "\n", "    if: always()\n", "job s1_windows: if is"},
+		{"reducer that a full run can lose", mainWorkflow, "    if: " + reducerCondition + "\n", "    if: ${{ !cancelled() }}\n", "job s1_windows: if is"},
+		{"reducer on another output", mainWorkflow, "    if: " + reducerCondition + "\n", "    if: ${{ !cancelled() || needs.select.outputs.slice4 != 'omit:slice1' }}\n", "job s1_windows: if is"},
+		{"reducer on another value", mainWorkflow, "    if: " + reducerCondition + "\n", "    if: ${{ !cancelled() || needs.select.outputs.slice1 != 'omit:slice4' }}\n", "job s1_windows: if is"},
+		{"reducer with an inverted condition", mainWorkflow, "    if: " + reducerCondition + "\n", "    if: ${{ !cancelled() || needs.select.outputs.slice1 == 'omit:slice1' }}\n", "job s1_windows: if is"},
+		{"reducer with an inverted status", mainWorkflow, "    if: " + reducerCondition + "\n", "    if: ${{ cancelled() || needs.select.outputs.slice1 != 'omit:slice1' }}\n", "job s1_windows: if is"},
+		{"reducer without a condition", mainWorkflow, "    if: " + reducerCondition + "\n", "", "job s1_windows: if is"},
+		{"reducer condition on a native row", mainWorkflow, "    needs: select\n    if: ${{ !cancelled() }}\n    strategy:", "    needs: select\n    if: " + reducerCondition + "\n    strategy:", "job test: if is"},
 		{"crossed slots", mainWorkflow, "{slot: 1, need: .s1_ubuntu_1}", "{slot: 1, need: .s1_ubuntu_2}", "job s1_ubuntu step reduce"},
 		{"renamed check", mainWorkflow, "name: Slice-4a vectors (", "name: Slice 4a vectors (", "job vectors-slice4a: name is"},
 		{"dropped runner", mainWorkflow, "os: [ubuntu-latest, macos-latest, windows-latest]", "os: [ubuntu-latest, macos-latest]", "job test: strategy is"},
@@ -1389,10 +1396,8 @@ func checkCIMutants(t *testing.T, tree fs.FS, layout ciLayout) {
 
 	// The guard rule forbids these two forms in ci.yml, but the parser must still read them.
 	for condition, want := range map[string][]string{
-		"always() || failure()":                       {"darwin", "linux", "windows"},
-		"${{ always() && runner.os != 'macOS' }}":     {"linux", "windows"},
-		"cancelled() && runner.os != 'macOS'":         nil,
-		"${{ !cancelled() && runner.os == 'macOS' }}": {"darwin"},
+		"always() || failure()":                   {"darwin", "linux", "windows"},
+		"${{ always() && runner.os != 'macOS' }}": {"linux", "windows"},
 	} {
 		t.Run("parsed "+condition, func(t *testing.T) {
 			got, err := conditionOS(condition, allRunners)

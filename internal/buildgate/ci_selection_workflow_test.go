@@ -23,12 +23,13 @@ const (
 	workTerm     = "steps.guard.outputs.work == 'run'"
 	selectorTerm = "steps.preflight.outputs.selector == 'allowed'"
 
-	guardOutline    = "{id: guard, env: {SELECT_RESULT: ${{ needs.select.result }}, DECISION: ${{ needs.select.outputs.%s }}}, shell: bash}"
-	verdictOutline  = "{id: verdict, if: always(), env: {STEPS: ${{ toJSON(steps) }}, REQUIRED: %s, JOB_STATUS: ${{ job.status }}}, shell: bash}"
-	cancelledStep   = "{name: Refuse a cancelled run, id: cancelled, if: cancelled(), shell: bash, run: echo 'the run was cancelled' >&2\nexit 1\n}"
-	checkoutOutline = "{id: checkout, uses: actions/checkout@v5}"
-	setupGoOutline  = "{id: go, uses: actions/setup-go@v6, with: {go-version-file: go.mod, cache: false}}"
-	eventHead       = "HEAD: ${{ github.event.pull_request.head.sha }}"
+	guardOutline   = "{id: guard, env: {SELECT_RESULT: ${{ needs.select.result }}, DECISION: ${{ needs.select.outputs.%s }}}, shell: bash}"
+	verdictOutline = "{id: verdict, if: always(), env: {STEPS: ${{ toJSON(steps) }}, REQUIRED: %s, JOB_STATUS: ${{ job.status }}}, shell: bash}"
+	// The only job condition with an ||. A reducer needs both halves; ci.yml says why.
+	reducerCondition = "${{ !cancelled() || needs.select.outputs.slice1 != 'omit:slice1' }}"
+	checkoutOutline  = "{id: checkout, uses: actions/checkout@v5}"
+	setupGoOutline   = "{id: go, uses: actions/setup-go@v6, with: {go-version-file: go.mod, cache: false}}"
+	eventHead        = "HEAD: ${{ github.event.pull_request.head.sha }}"
 )
 
 // selectSteps are the steps of the select job without their names and scripts.
@@ -105,11 +106,6 @@ func checkSelection(main *yamlNode) error {
 
 	row := func(name, family, exception string, verdict *yamlNode) {
 		steps := main.get("jobs", name).steps()
-		if n := len(steps) - 1; family == "slice1" && n > 0 {
-			// always() keeps a reducer running on a cancelled run, so its last step looks again.
-			expect(name+": cancelled step", steps[n].render(), cancelledStep)
-			steps = steps[:n]
-		}
 		if len(steps) < 3 {
 			errs = append(errs, fmt.Errorf("%s job %s has %d steps", mainWorkflow, name, len(steps)))
 			return
@@ -185,7 +181,6 @@ var selectionMutants = []mutant{
 	{"deleted step", mainWorkflow, "      - id: gofmt\n        if: " + workTerm + "\n        run: test -z \"$(gofmt -l .)\"\n        shell: bash\n", "", "job test: steps"},
 	{"step missing from the verdict", mainWorkflow, "REQUIRED: guard autocrlf checkout go gofmt build", "REQUIRED: guard autocrlf checkout go build", "job test: last step"},
 	{"verdict that ignores missing steps", mainWorkflow, "($required | split(\" \")) - keys", "[]", "verdict script"},
-	{"reducer without its last check", mainWorkflow, "        if: cancelled()\n", "        if: failure()\n", "job s1_windows: cancelled step"},
 	{"step after the verdict", mainWorkflow, "\n  # Slice 1 runs in nine", "      - id: late\n        if: " + workTerm + "\n        run: echo\n\n  # Slice 1 runs in nine", "job test: last step"},
 	{"skippable reducer setup", mainWorkflow, "      - id: checkout\n        uses: actions/checkout@v5\n      - id: go\n", "      - id: checkout\n        if: " + workTerm + "\n        uses: actions/checkout@v5\n      - id: go\n", "job s1_windows: checkout"},
 	{"call for another family", mainWorkflow, "outputs.slice1 == 'omit:slice1') }}", "outputs.slice4 == 'omit:slice4') }}", "job s1_windows_1: definition"},
@@ -681,7 +676,7 @@ func checkVerdicts(t *testing.T, jobs *yamlNode) {
 			id, condition := step.get("id").str(), step.get("if").str()
 			outcome := stepOutcome{Outcome: "success", Conclusion: "success"}
 			switch {
-			case id == "verdict" || id == "cancelled":
+			case id == "verdict":
 				continue
 			case id == "guard":
 				outcome.Outputs = map[string]string{"work": work}
