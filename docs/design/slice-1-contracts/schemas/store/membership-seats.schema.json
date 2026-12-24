@@ -214,6 +214,37 @@
         }
       ],
       "default": null
+    },
+    "pending_adoption": {
+      "description": "D122; the session this seat will take over at its first launch. Not a binding: wake, readiness and seat approval never read it.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "session": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+            },
+            "credential": {
+              "enum": [
+                "source",
+                "seat"
+              ]
+            },
+            "recorded_at": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+            }
+          },
+          "required": [
+            "session",
+            "credential",
+            "recorded_at"
+          ],
+          "additionalProperties": false
+        }
+      ]
     }
   },
   "required": [

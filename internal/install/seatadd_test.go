@@ -41,6 +41,8 @@ type seatBus struct {
 	reads           []string
 	writes          []seatWrite
 	onWrite         func(n int, body map[string]any)
+	adopts          []seatWrite // seat.adopt requests (seatadopt_test.go)
+	adopt           adoptFake
 }
 
 type seatWrite struct {
@@ -216,24 +218,37 @@ func (b *seatBus) serve(w http.ResponseWriter, r *http.Request) {
 			w.Write(contract.RefusalEnvelope("seat.configure", contract.Refuse(contract.CodeStateConflict)))
 			return
 		}
+		if kept, sent := b.seat["conversation_ref"], body["if_conversation"]; sent != nil && kept != nil && kept != sent {
+			// The bus checks if_conversation in the write's own transaction (D122).
+			w.WriteHeader(http.StatusConflict)
+			w.Write(contract.RefusalEnvelope("seat.configure", contract.Refuse(contract.CodeStateConflict).
+				WithData(map[string]string{"reason": "conversation_changed"}).WithCommand("agent-bus seat status --seat desk")))
+			return
+		}
 		for _, member := range []string{"workspace", "conversation_ref", "role_approval", "operator_profile"} {
 			if value, sent := body[member]; sent {
 				b.seat[member] = value
 			}
 		}
 		w.Write(contract.Envelope("seat.configure", contract.Result{Code: contract.CodeOK, Scope: scope, Data: view()}))
+	case "/v1/seat/adopt":
+		b.serveAdopt(w, r)
 	default:
 		w.WriteHeader(http.StatusInternalServerError)
 	}
 }
 
 func seatAddSchema(t *testing.T) *jsonschema.Schema {
+	return seatSchema(t, "cli/seat.add.response.schema.json", "urn:agent-bus:contract:cli.seat.add.response:1")
+}
+
+func seatSchema(t *testing.T, file, id string) *jsonschema.Schema {
 	t.Helper()
 	compiler := jsonschema.NewCompiler()
 	for _, path := range []string{
 		"slice-1-contracts/schemas/common.schema.json",
 		"slice-1-contracts/schemas/envelope.schema.json",
-		"slice-4-contracts/schemas/cli/seat.add.response.schema.json",
+		"slice-4-contracts/schemas/" + file,
 	} {
 		raw, err := os.ReadFile("../../docs/design/" + path)
 		maintenanceOK(t, err)
@@ -241,7 +256,7 @@ func seatAddSchema(t *testing.T) *jsonschema.Schema {
 		maintenanceOK(t, err)
 		maintenanceOK(t, compiler.AddResource(document.(map[string]any)["$id"].(string), document))
 	}
-	schema, err := compiler.Compile("urn:agent-bus:contract:cli.seat.add.response:1")
+	schema, err := compiler.Compile(id)
 	maintenanceOK(t, err)
 	return schema
 }
@@ -253,6 +268,7 @@ func (b *seatBus) add(want contract.Code, args ...string) seatAddReply {
 	exit := cli.MainWithHandlers(append([]string{"seat", "add", "--json"}, args...), nil, &out, &stderr, Handlers())
 	var reply seatAddReply
 	maintenanceOK(b.t, json.Unmarshal(out.Bytes(), &reply))
+	b.requireNoSecret("seat add's output", out.Bytes())
 	// Every answer, refusals included, is the frozen seat.add envelope (agent-bus#225 post-merge F14).
 	envelope, err := jsonschema.UnmarshalJSON(bytes.NewReader(out.Bytes()))
 	maintenanceOK(b.t, err)
@@ -275,6 +291,12 @@ func (b *seatBus) checkpoint(seat string) (seatProvision, []byte) {
 	maintenanceOK(b.t, err)
 	var p seatProvision
 	maintenanceOK(b.t, json.Unmarshal(raw, &p))
+	// Start reads this file by the schema's member names (D122, CD-12).
+	document, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
+	maintenanceOK(b.t, err)
+	if err := seatSchema(b.t, "local/seat-provision.schema.json", "urn:agent-bus:contract:local.seat-provision:1").Validate(document); err != nil {
+		b.t.Errorf("the checkpoint is not a seat-provision document: %v", err)
+	}
 	return p, raw
 }
 
@@ -334,6 +356,7 @@ func TestSeatAddLocalRepoAndRetry(t *testing.T) {
 		t.Fatalf("the requested seat: %+v, want one write of %v before the workspace", bus.writes, requested)
 	}
 	requested["workspace"], requested["role_approval"], requested["conversation_ref"] = final, true, first.Data["conversation"]
+	requested["if_conversation"] = first.Data["conversation"] // The final write never replaces another conversation (D122).
 	requested["operator_profile"] = map[string]any{"config_home": profile.ConfigHome, "state_home": profile.StateHome}
 	if !reflect.DeepEqual(bus.writes[1].body, requested) || bus.writes[0].key == bus.writes[1].key {
 		t.Errorf("the workspace approval: %+v", bus.writes[1])

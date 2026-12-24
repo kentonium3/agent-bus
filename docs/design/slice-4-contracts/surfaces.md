@@ -412,8 +412,10 @@ Only the server writes its author and time. Autostart requires a terminal backen
 conversation starts new. An eligible session resumes. A live provider for this
 launch returns exit 0 with outcome `already_running` and its reach information.
 Explicit `--new` on a joined conversation returns `state_conflict`. Run the
-plain start command. A live adopted session returns `session_live`. Close its
-provider and run the plain command once the session is away.
+plain start command. A live adopted session is recorded and left running
+(D122): its hand-started provider keeps its credential and keeps answering bus
+work. `start --seat S` returns `session_live` until that provider stops. Close
+it, then follow [Adopt a hand-started session](#adopt-a-hand-started-session-d122).
 
 The terminal backend uses the existing detached Child protocol. The attended
 backend uses Foreground with the invoking terminal's stdin, stdout and stderr.
@@ -514,15 +516,21 @@ records that conversation, and with reason `not_fresh_eligible` unless that
 conversation's session is still fresh-eligible. Both carry the command
 `agent-bus start --seat S`. A newer conversation is never overwritten.
 
-Adoption of a hand-joined conversation is not part of D121 (agent-bus#338).
+Adoption of a hand-joined conversation into a terminal seat is D122
+(agent-bus#338): see [Adopt a hand-started session](#adopt-a-hand-started-session-d122).
+For a seat that carries an adoption mark, D122 amends the `not_member` row
+above: a marked session that left answers `fresh`.
 
 ### Provision a seat
 
 `seat add --project P --role R [--seat S] [--repo owner/name | --workspace DIR]
-[--attended] [--no-autostart] [--conversation C]` runs on the seat's machine.
-The default id is project-role-machine. Choose terminal where tmux dispatch is
-supported, otherwise attended. Adoption uses attended and requires the existing
-session credential in the invoking profile.
+[--attended] [--no-autostart] [--conversation C [--provider-exited]]` runs on
+the seat's machine. The default id is project-role-machine. Choose terminal
+where tmux dispatch is supported, otherwise attended. With `--conversation C`
+the command adopts the hand-started session on C into a terminal seat. It then
+requires `--workspace DIR`, refuses `--repo`, and moves the session's
+credential into the seat's launch profile or records the adoption as pending:
+see [Adopt a hand-started session](#adopt-a-hand-started-session-d122).
 
 Resolve the repo choice, directory and launch account before taking an effect.
 Several repos require a numbered choice. No matching repo returns `repo_unknown`.
@@ -549,6 +557,124 @@ A null profile has an empty prefix. On a missing operator credential, identify
 the searched profile. In the seat's launch profile, discover the operator profile
 by reading that seat with its session credential. Return the rendered retry.
 The provisioning checkpoint is unnecessary for this read.
+
+### Adopt a hand-started session (D122)
+
+`agent-bus seat add --project P --role R --conversation C --workspace W
+[--provider-exited]` turns the unseated session on conversation C into a
+terminal seat with the same session id. It runs on the session's machine, from
+the profile that joined C. `agent-bus start --seat S [--provider-exited]`
+finishes an adoption that was left pending. The attended adoption through
+`seat.configure` (agent-bus#330) is unchanged.
+
+**The security property.** After the credential step, only the seat's launch
+profile holds a usable credential for that session, and nothing secret is ever
+returned, journaled, replayed or printed. That covers the session's bearer
+before the step, the replacement, and the bearer after the seat's first
+launch-bound join rotates it again.
+
+**The request.** The CLI sends one operator request, `POST /v1/seat/adopt`
+(`seat.adopt`), and no `seat.configure`.
+
+- `Authorization` carries the operator bearer.
+- `Agent-Bus-Session-Authorization: Bearer <session bearer>` carries the
+  session's current bearer. It is the proof of possession, it is in no body
+  and no journal, and a digest in its place is `unauthenticated`
+  ([contract standard](../contract-standard.md#http)).
+- The body carries `seat`, `conversation_ref`, `session`, `agent`,
+  `provider_exited`, `workspace_ref` and `bearer_sha256`, the digest of a
+  replacement bearer the CLI has already written to the seat's launch profile.
+- The add form also carries the whole seat configuration. The server creates
+  the seat, or validates an existing vacant one with the same configuration,
+  and approves its workspace and role in the same transaction. Every check
+  runs before the first write.
+- The deferred form, sent by `start`, omits the seat configuration. It needs
+  an existing mark with credential `source` for the session, and the server
+  compares `workspace_ref` again in the transaction that moves the credential.
+
+**The pending mark.** The seat view gains `adoption`: null, or the session
+with `credential` `source` or `seat`.
+
+- `source`: the session's usable credential is still the hand profile's. The
+  hand provider's ordinary continuity join keeps working.
+- `seat`: the credential has moved to the seat's launch profile. The mark
+  never goes back to `source`, and the credential moves at most once. A repeat
+  with the same candidate answers `moved` again; another candidate is
+  `state_conflict`.
+- While a mark exists and its session has not left or been removed, the
+  seat's conversation, project and role are pinned: `seat.configure` refuses
+  a change with `state_conflict`, and a competing fresh join on C is refused.
+- Removing the seat while `source` retires it and clears the mark. While
+  `seat` it is refused `state_conflict` with `agent-bus start --seat S`.
+- The seat's first launch-bound join binds the session and clears the mark.
+
+**The exit proof.** The bus cannot see a hand-started provider, so the
+credential moves only on the operator's declaration `--provider-exited`.
+
+| Session | Without `--provider-exited` | With `--provider-exited` |
+|---|---|---|
+| away, gone, or retired by rule and still resumable | `ok`, `adoption.credential` `unchanged`, reason `provider_exit_unconfirmed`. `seat add` reports `pending` and its launch line is `agent-bus start --seat S --provider-exited` | `ok`, `adoption.credential` `moved`. The old bearer is refused from then on |
+| live | `ok`, `adoption.credential` `unchanged`, reason `session_live`. The provider is left running | refused `session_live`. Nothing changes |
+
+The reply is `{seat, adoption: {session, credential, reason, candidate}}`.
+`candidate` is SHA-256 of `agent-bus seat.adopt candidate`, one zero byte and
+the request's `bearer_sha256`; the reply never echoes `bearer_sha256` itself.
+`seat add` reports the same state as `moved` or `pending`, and
+`source_entry` (`deleted` or `kept_changed`) says what happened to the hand
+profile's entry after a move.
+
+**Start.** `seat.start` decides in this order for a seat with a mark:
+
+1. Departure first. A marked session that left, was deliberately removed, or
+   was retired by rule past its resume window is refused `not_member` with
+   `data.disposition` `fresh` and `agent-bus start --seat S`; the fenced fresh
+   `seat.configure` clears the mark. A seat with no mark is unchanged: a
+   session that left still gets D121's plain `not_member` with null data.
+2. A live session is refused `session_live`.
+3. While the mark is `source`, the start, check-only or not, is refused
+   `could_not_check` with `data.reason` `provider_exit_unconfirmed` and
+   `agent-bus start --seat S --provider-exited`. It carries no `disposition`.
+4. While the mark is `seat`, the seat resumes the marked session.
+
+With the flag, the CLI sends a check-only `seat.start`, then the deferred
+`seat.adopt` on the guard's refusal, then the ordinary start. On a seat with no
+mark, or with a launch record, the flag is refused `state_conflict` with the
+plain start command.
+
+**Refusals.** Every code already exists. `workspace_mismatch` gains HTTP 409;
+its code-wide next step is "Rerun with --workspace naming the recorded
+workspace." and the exact command is in `next_step.command`.
+
+| Case | Code | Next step |
+|---|---|---|
+| `--conversation` without `--workspace` | `choice_required` | the exact rerun with `--workspace <path>` |
+| `--conversation` with `--repo` | `usage_invalid` | `agent-bus seat add --help` |
+| W is not an existing directory | `workspace_missing`, `data.path` | rerun with a corrected `--workspace` |
+| W's reference differs from the session's newest joined intent | `workspace_mismatch`, HTTP 409, `data.workspace_ref` | `agent-bus seat add --project P --role R --seat S --conversation C --workspace W2`, where W2 is the session's workspace when the current directory is in it, and otherwise the placeholder `'<workspace>'` |
+| The seat's launch profile has another tuple, an operator, another agent's base, or an entry for C | `state_conflict`, `data.path` | `agent-bus seat status --seat S` |
+| The seat's launch account does not hold the session's agent | `state_conflict`, before anything is staged | `agent-bus seat status --seat S` |
+| Configure changes a marked seat's conversation, project or role | `state_conflict` | `agent-bus seat status --seat S` |
+| Seat removal while the mark is `seat` | `state_conflict` | `agent-bus start --seat S` |
+| No session header, more than one, or a credential in it that is not the session's, including a digest | `unauthenticated` | credential recovery |
+| No entry for C in the invoking profile | `credential_missing` | run from the profile that joined C |
+| C is unknown to the bus | `not_found` | check the conversation with a session read |
+| Another project or role; already seated or marked, including an attended seat | `state_conflict` | `agent-bus seat status --seat <other>` |
+| The agent, machine or provider differs | `state_conflict` | none |
+| The caller is not the operator | `forbidden` | the operator profile |
+| The session left, or cannot resume | `not_member`, reason `session_retired` | `seat add` without `--conversation` |
+| `--provider-exited` with a live session | `session_live` | stop the provider, or wait |
+| `--provider-exited` on a seat with no mark, or with a launch record | `state_conflict` | `agent-bus start --seat S` |
+| `start` while the mark is `source` and the session is not live, without the flag | `could_not_check`, `data.reason` `provider_exit_unconfirmed` | `agent-bus start --seat S --provider-exited` |
+| The hand profile's old bearer after the move | `unauthenticated` | credential recovery |
+
+A hand join that recorded no workspace reference is accepted with the
+`workspace_unverified` warning.
+
+**The resumed add.** Every resumed `seat add` re-reads the seat before its
+final write. A new-seat add's final `seat.configure` carries `if_conversation`:
+the server refuses `state_conflict` with reason `conversation_changed` and
+`agent-bus seat status --seat S` unless the seat's conversation is null or
+equal. It is never sent with `expected_conversation` (`request_invalid`).
 
 ### Read, reach and restart
 
@@ -583,7 +709,8 @@ the plain start command on that machine. Existing hosted reach is preserved.
 There is no `seat restart` command. `agent-bus start --seat S` is the restart:
 see [Restart a stopped seat (D121)](#restart-a-stopped-seat-d121) for the
 procedure, the server's `disposition` and each refusal. Adoption of a
-hand-joined conversation into a seat is deferred (agent-bus#338). Autostart
+hand-joined conversation into a terminal seat is
+[D122](#adopt-a-hand-started-session-d122) (agent-bus#338). Autostart
 leaves a removed or revoked session for the operator.
 
 ### Detached consent

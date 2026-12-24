@@ -123,8 +123,10 @@
             "enum": [
               "registration",
               "base",
-              "session"
-            ]
+              "session",
+              "adoption"
+            ],
+            "description": "adoption (D122): a replacement session credential staged in a seat's launch profile. Its attempt is kept in the default profile, so this profile's sweep and a new-mode start both keep the entry."
           },
           "intent": {
             "oneOf": [

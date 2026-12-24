@@ -97,6 +97,9 @@ func TestMain(m *testing.M) {
 		}
 		args = args[1:]
 	}
+	if len(args) == 2 && args[0] == "launch-child" && args[1] == "--check" {
+		os.Exit(launchChildFixture()) // seat add --conversation asks the launch account's child before it stages.
+	}
 	if len(args) > 0 && args[0] == "install" {
 		runInstallChild = applyFixtureChild
 		os.Exit(cli.MainWithHandlers(args, os.Stdin, os.Stdout, os.Stderr, Handlers()))

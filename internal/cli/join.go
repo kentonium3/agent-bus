@@ -154,11 +154,17 @@ func workspaceReference() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	cwd, err = filepath.EvalSymlinks(cwd)
+	return WorkspaceReference(cwd)
+}
+
+// WorkspaceReference is the reference a join from dir records: a hash of its
+// workspace root. Seat adoption computes it for the workspace it names (D122).
+func WorkspaceReference(dir string) (string, error) {
+	dir, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		return "", err
 	}
-	root, err := findWorkspaceRoot(cwd, os.Stat, os.ReadFile, filepath.EvalSymlinks)
+	root, err := findWorkspaceRoot(dir, os.Stat, os.ReadFile, filepath.EvalSymlinks)
 	if err != nil {
 		return "", err
 	}

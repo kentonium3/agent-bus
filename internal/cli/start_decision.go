@@ -30,6 +30,9 @@ const (
 // absentOption sends start's own absence evidence, so the stop ends nothing.
 const decidedOption, witnessedOption, boundOption, absentOption = "decided", "witnessed", "bound", "absent"
 
+// exitedOption is --provider-exited: the operator's declaration that an adopted session's provider has exited (D122).
+const exitedOption = "provider-exited"
+
 // A startDecision is one row of the AD-6 table. The reason comes from the
 // autostart run result's closed list, so both callers report alike.
 type startDecision struct {
@@ -170,6 +173,10 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 		if w.Options["new"] != "" && view.Session.joined() && !view.hosted() {
 			return nil, Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand(plain)
 		}
+		// The declaration belongs to a pending adoption. It never passes a launch fence.
+		if w.Options[exitedOption] != "" && (view.Adoption == nil || view.Launch != nil) {
+			return nil, Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand(plain)
+		}
 		switch decision.Reason {
 		case "process_alive":
 			if view.State == "vacant" { // Live adoption: close that provider first.
@@ -200,6 +207,14 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 				}
 				return nil, Reply{}, contract.Refuse(contract.CodeCouldNotCheck).WithData(map[string]string{"seat": seat}).
 					WithCommand(fmt.Sprintf("agent-bus session stop --seat %s --launch %s --epoch %d", seat, view.Launch.ID, view.Epoch))
+			}
+		}
+		if view.Adoption != nil {
+			// A live adopted session was refused above. Any other is reconciled and asked about first.
+			if moved, reply, err := c.finishAdoption(ctx, w, status, view); err != nil || reply.Code != "" {
+				return nil, reply, err
+			} else if moved {
+				continue // The credential moved: read the seat again and start it.
 			}
 		}
 		if explicit {

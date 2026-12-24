@@ -293,7 +293,7 @@ func TestMigrationRefusesSettingsChangedBeforeTheCommit(t *testing.T) {
 				refusal(t, err, contract.CodeAdminSettingsInvalid)
 				must(t, os.Rename(path, path+".aside"))
 			}
-			if got := migrateToCurrent(t, root); got.ToVersion != 7 || !bytes.Equal(read(t, path), derived) {
+			if got := migrateToCurrent(t, root); got.ToVersion != storage.CurrentFormat || !bytes.Equal(read(t, path), derived) {
 				t.Errorf("the rerun ends with %+v", got)
 			}
 		})

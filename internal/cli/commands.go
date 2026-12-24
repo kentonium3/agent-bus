@@ -395,6 +395,8 @@ func commandFor(operation string) (command, bool) {
 		return define(operation, post, sessionBearer, 200, false, "", ""), true
 	case "wake.handover_claim", "wake.handover_confirm":
 		return define(operation, post, sessionBearer, 200, true, "", ""), true
+	case adoptOp: // Sent by seat add and start (D122); it has no command of its own.
+		return define(operation, post, operatorBearer, 200, true, "", ""), true
 	case "wake.self": // The status line's private, non-renewing self read.
 		return define(operation, get, sessionBearer, 200, false, "", ""), true
 	default:

@@ -179,7 +179,12 @@ func migrate(ctx context.Context, root string, target int, snapshotDest string, 
 				}
 			}
 		}
-		return store.StrictReopen(target, hooks.beforeReopen)
+		if err := store.StrictReopen(target, hooks.beforeReopen); err != nil || result.AdminSettings != nil || target < SettingsFormat {
+			return err
+		}
+		// A run from SettingsFormat or later publishes nothing: it reports the served file.
+		result.AdminSettings, err = servedSettings(store, root)
+		return err
 	})
 	return result, err
 }

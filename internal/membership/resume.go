@@ -101,6 +101,17 @@ func (s *Service) conversationHeld(tx *storage.Tx, agent, conversation, self str
 	records, err := s.sessions(tx, func(r sessionRecord) bool {
 		return r.Agent == agent && r.ConversationRef == conversation && r.ID != self && !r.departed()
 	})
+	// A session that a seat's adoption mark names holds the conversation in
+	// every scope against a fresh join, even when gone (D122).
+	marked := map[string]bool{}
+	if err == nil && fresh != nil && len(records) != 0 {
+		err = s.scanSeats(tx, func(seat seatRecord) error {
+			if seat.PendingAdoption != nil && seat.State != "retired" {
+				marked[seat.PendingAdoption.Session] = true
+			}
+			return nil
+		})
+	}
 	var held *contract.Refusal
 	for i := range records {
 		r := &records[i]
@@ -110,7 +121,7 @@ func (s *Service) conversationHeld(tx *storage.Tx, agent, conversation, self str
 		switch {
 		case r.live():
 			held = contract.Refuse(contract.CodeStateConflict).WithCommand(core.LeaveCommand(conversation))
-		case held == nil && (r.State == "away" || r.State == "gone" && fresh != nil && r.Project == fresh.Project && r.Role == fresh.Role):
+		case held == nil && (r.State == "away" || r.State == "gone" && fresh != nil && (marked[r.ID] || r.Project == fresh.Project && r.Role == fresh.Role)):
 			held = contract.Refuse(contract.CodeStateConflict)
 		}
 	}

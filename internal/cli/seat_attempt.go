@@ -57,6 +57,12 @@ func (run *writeRun) startChildInput(view seatView, mode string) launcher.ChildI
 // seatWrite runs a start or stop. A resume that the decision chose and that
 // the server refuses is settled in one place (refusedResume).
 func (c *Client) seatWrite(ctx context.Context, w writeCommand) (Reply, error) {
+	if a, err := c.local.readAttempt(w.Options["attempt"]); err == nil && a.Operation == adoptOp && w.Request.Operation == "seat.start" {
+		// seat.adopt has no command of its own: start --attempt replays or discards the seat flow's attempt (D122).
+		cmd, _ := commandFor(adoptOp)
+		reply, err := c.replay(ctx, a.Ref, cmd, w.Options["discard"] != "", w.Stderr, sessionEntry{})
+		return seatReplyFor(reply, w.Request.Operation), err
+	}
 	reply, err := c.seatAttempt(ctx, w)
 	if _, decided := w.Options[decidedOption]; err == nil && decided && w.Options["resume"] != "" && reply.Status == "refused" {
 		return c.refusedResume(ctx, w, reply)

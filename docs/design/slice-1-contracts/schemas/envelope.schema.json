@@ -2458,7 +2458,7 @@
           "next_step": {
             "properties": {
               "text": {
-                "const": "Run from the seat workspace, or drop --workspace."
+                "const": "Rerun with --workspace naming the recorded workspace."
               }
             },
             "type": "object"

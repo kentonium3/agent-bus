@@ -74,7 +74,8 @@ func (l *Local) attemptGone(ref string) bool {
 func (l *Local) sweepPending(st *bearerStore) bool {
 	size := len(st.Pending)
 	st.Pending = slices.DeleteFunc(st.Pending, func(p pendingEntry) bool {
-		return p.Intent == nil && l.attemptGone(p.Attempt)
+		// An adoption candidate's attempt is in the default profile, not here (D122).
+		return p.Intent == nil && p.Kind != "adoption" && l.attemptGone(p.Attempt)
 	})
 	return size != len(st.Pending)
 }
