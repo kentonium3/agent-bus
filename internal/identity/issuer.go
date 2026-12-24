@@ -77,6 +77,8 @@ func (i *Issuer) Lookup(tx *storage.Tx, route op.BearerKind, bearer string) (op.
 		return op.Principal{Kind: op.Operator, CredentialID: entry.ID}, nil
 	case "base":
 		return op.Principal{Kind: op.Base, CredentialID: entry.ID, AgentID: entry.Subject}, nil
+	case "producer":
+		return op.Principal{Kind: op.Producer, CredentialID: entry.ID, SignalTypes: signalTypes(entry)}, nil
 	case "session":
 		agent, session, ok := strings.Cut(entry.Subject, "/")
 		if ok && agent != "" && session != "" && !strings.Contains(session, "/") {
