@@ -11,8 +11,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -144,8 +146,29 @@ func writeAtomic(path string, data []byte) error {
 	return os.Rename(f.Name(), path)
 }
 
+// Windows refuses to replace or open a file that another stub process holds
+// open without delete sharing. The product reads its store with delete sharing
+// and retries a refused replace for 2 s; the stub copies only the retry half,
+// for its store read and its store replace.
+func retryBriefly(op func() error) error {
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		err := op()
+		if err == nil || !heldElsewhere(err) || !time.Now().Before(deadline) {
+			return err
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// ERROR_SHARING_VIOLATION is 32 on Windows; keep this shared file portable.
+func heldElsewhere(err error) bool {
+	return runtime.GOOS == "windows" && (errors.Is(err, os.ErrPermission) || errors.Is(err, syscall.Errno(32)))
+}
+
 // The test-only stub uses a bounded exclusive-create lock among its own
-// processes. The product takes an OS lock on a stable file instead.
+// processes. The product takes an OS lock on a stable file instead. Windows
+// refuses the create while a removed lock file is still open elsewhere.
 func lockFileExclusive(path string) (func(), error) {
 	deadline := time.Now().Add(5 * time.Second)
 	for {
@@ -154,7 +177,7 @@ func lockFileExclusive(path string) (func(), error) {
 			_ = f.Close()
 			return func() { _ = os.Remove(path) }, nil
 		}
-		if !errors.Is(err, os.ErrExist) || !time.Now().Before(deadline) {
+		if !(errors.Is(err, os.ErrExist) || heldElsewhere(err)) || !time.Now().Before(deadline) {
 			return nil, err
 		}
 		time.Sleep(10 * time.Millisecond)
