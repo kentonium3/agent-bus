@@ -421,7 +421,7 @@
           }
         }
       ],
-      "note": "Expected red until WP06. Driver: internal/cli TestSeatAdoptClient. Fixtures name a secret and never print its value."
+      "note": "Driver: internal/cli TestSeatAdoptClient. Fixtures name a secret and never print its value."
     },
     {
       "id": "adopt-recovery-start",
@@ -577,7 +577,7 @@
           }
         }
       ],
-      "note": "Expected red until WP07. Driver: internal/install TestSeatAddAdoption."
+      "note": "Driver: internal/install TestSeatAddAdoption."
     },
     {
       "id": "adopt-secret-scan",

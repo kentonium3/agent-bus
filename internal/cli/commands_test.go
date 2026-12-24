@@ -108,7 +108,7 @@ func TestCommandTable(t *testing.T) {
 		"seat.status seat conversation",
 		"seat.start seat project role new resume launch epoch",
 		"session.stop seat launch epoch",
-		"seat.add project role seat repo workspace",
+		"seat.add project role seat repo workspace conversation provider-exited",
 	}
 	if len(rows) != len(commands) {
 		t.Fatalf("got %d commands, want %d", len(commands), len(rows))
@@ -132,8 +132,8 @@ func TestCommandTable(t *testing.T) {
 			t.Errorf("%s options = %v, want %v", c.operation, names, expect)
 		}
 	}
-	if len(resultShapes) != 64 {
-		t.Errorf("got %d result shape rows, want 64", len(resultShapes))
+	if len(resultShapes) != 65 { // seat.adopt (D122) has a result shape and no command row.
+		t.Errorf("got %d result shape rows, want 65", len(resultShapes))
 	}
 }
 

@@ -20,11 +20,13 @@ func TestSeatAddCommandGrammar(t *testing.T) {
 		return contract.Result{Code: contract.CodeOK, Data: map[string]string{}}, nil
 	}}
 	var out bytes.Buffer
-	args := []string{"seat", "add", "--project", "sample", "--role", "worker", "--seat", "desk", "--repo", "owner/name", "--json"}
+	// The handler, not the grammar, refuses the combinations (--repo with --conversation, D122).
+	args := []string{"seat", "add", "--project", "sample", "--role", "worker", "--seat", "desk", "--repo", "owner/name",
+		"--conversation", "c-1", "--provider-exited", "--json"}
 	if exit := MainWithHandlers(args, nil, &out, io.Discard, handlers); exit != 0 {
 		t.Fatalf("exit %d: %s", exit, &out)
 	}
-	want := map[string]string{"project": "sample", "role": "worker", "seat": "desk", "repo": "owner/name", "json": "true"}
+	want := map[string]string{"project": "sample", "role": "worker", "seat": "desk", "repo": "owner/name", "conversation": "c-1", "provider-exited": "true", "json": "true"}
 	if !maps.Equal(got, want) {
 		t.Errorf("options %v, want %v", got, want)
 	}
@@ -34,8 +36,9 @@ func TestSeatAddCommandGrammar(t *testing.T) {
 		{"seat", "add", "--project", "sample"},                                     // the role is required
 		{"seat", "add", "--project", "sample", "--role", "worker", "--root", "/x"}, // a local command: no endpoint option
 		{"seat", "add", "--project", "sample", "--role", "worker", "--seats-root", "/x"},
-		{"seat", "add", "--project", "sample", "--role", "worker", "--no-autostart"}, // deferred with autostart (slice 1)
-		{"seat", "add", "--project", "sample", "--role", "worker", "--conversation", "c"},
+		{"seat", "add", "--project", "sample", "--role", "worker", "--no-autostart"},        // deferred with autostart (slice 1)
+		{"seat", "add", "--project", "sample", "--role", "worker", "--conversation"},        // the conversation to adopt is named
+		{"seat", "add", "--project", "sample", "--role", "worker", "--provider-exited=yes"}, // a declaration, not a value
 	} {
 		out.Reset()
 		if exit := MainWithHandlers(append(bad, "--json"), nil, &out, io.Discard, handlers); exit != 2 || !strings.Contains(out.String(), `"usage_invalid"`) ||

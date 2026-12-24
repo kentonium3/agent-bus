@@ -17,13 +17,15 @@ func (l *Local) updateBearers(mutate func(*bearerStore) error) error {
 }
 
 func TestBearerStoreShape(t *testing.T) {
-	conversation := "example-conversation"
+	conversation, session := "example-conversation", "s-"+strings.Repeat("0", 26)
 	fixture := bearerStore{
 		SchemaVersion: 1, Origin: "https://bus.example.test", Hat: "example", TrustRootSHA256: strings.Repeat("0", 64),
 		Operator: &operatorEntry{Bearer: "example-operator"},
 		Base:     &baseEntry{ID: "c-" + strings.Repeat("0", 26), Agent: "a-" + strings.Repeat("0", 26), Bearer: "example-base"},
 		Sessions: []sessionEntry{{conversation, "s-" + strings.Repeat("0", 26), "project", "worker", "example-session", ""}},
-		Pending:  []pendingEntry{{Attempt: "example", Kind: "session", ConversationRef: &conversation, Scope: &JoinScope{Project: "project", Role: "worker"}, Bearer: "example-pending"}},
+		Pending: []pendingEntry{{Attempt: "example", Kind: "session", ConversationRef: &conversation, Scope: &JoinScope{Project: "project", Role: "worker"}, Bearer: "example-pending"},
+			// Risk: a staged adoption candidate (D122) is refused by the store's own shape, so it is never durable.
+			{Attempt: "example2", Kind: "adoption", ConversationRef: &conversation, Scope: &JoinScope{Project: "project", Role: "worker"}, Bearer: "example-adoption", ReplacesSession: &session}},
 	}
 	assertLocalShape(t, "bearer-store", bearerStoreShape, fixture, map[string][]any{
 		"trust_root_sha256": {"abc"}, "origin": {"http://bus.example.test"}, "future": {true},

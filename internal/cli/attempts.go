@@ -246,6 +246,11 @@ type writeRun struct {
 	recoveredJoin bool
 	renewalBearer string
 	checkOnly     bool
+	// subject is the session bearer a seat.adopt presents as its subject proof
+	// (D122). It is set from memory for each send and never recorded.
+	subject string
+	// screened holds the bearers of a second profile that a reply must not expose.
+	screened []string
 }
 
 func (c *Client) writeTarget(
@@ -502,11 +507,15 @@ func (run *writeRun) transmit(ctx context.Context, bearer string) (Reply, bool) 
 func (run *writeRun) transmitWithHook(ctx context.Context, bearer string, sent func() error) (Reply, bool) {
 	a := &run.attempt
 	raw := sendWithDial(ctx, run.dst, request{method: a.Intent.Method, path: a.Intent.Path, body: a.Intent.Body,
-		bearer: bearer, retryKey: a.Key, sent: sent, checkOnly: run.checkOnly}, writeDial)
+		bearer: bearer, retryKey: a.Key, sent: sent, checkOnly: run.checkOnly, sessionBearer: run.subject}, writeDial)
 	if raw.outcome == completeReply {
 		if reply, err := acceptReply(run.cmd, raw); err == nil {
-			if a.Operation != "identity.renew" || !run.renewalReplyExposesSecret(reply) {
+			// Every reply to these two is screened before anything reads it.
+			if a.Operation != "identity.renew" && a.Operation != adoptOp || !replyExposesSecret(reply, run.knownSecrets()) {
 				return reply, true
+			}
+			if a.Operation == adoptOp {
+				return localReply(a.Operation, contract.Refuse(contract.CodeResponseInvalid)), true
 			}
 		}
 	}

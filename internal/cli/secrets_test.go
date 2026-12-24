@@ -372,6 +372,29 @@ func TestSweepKeepsEntryWhileAttemptsFolderIsMissing(t *testing.T) {
 	}
 }
 
+// Risk: a seat profile's sweep drops a staged adoption candidate, whose attempt
+// is kept in the default profile, and the session's only usable credential is lost.
+func TestSweepKeepsAdoptionCandidate(t *testing.T) {
+	l := localFixture(t)
+	tuple := ProvisioningTuple{"https://bus.example.test", "example", strings.Repeat("9", 64)}
+	if _, err := l.stateFile("attempts", "candidate", ".json", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.withBearersLocked(func(st *bearerStore) (bool, error) {
+		st.Origin, st.Hat, st.TrustRootSHA256 = tuple.Origin, tuple.Hat, tuple.TrustRootSHA256
+		st.Pending = []pendingEntry{{Attempt: "adoptionref", Kind: "adoption", Bearer: "example-adoption"}, {Attempt: "exampleref", Kind: "base", Bearer: "example-pending"}}
+		return true, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.mutateBearers(func(*bearerStore) (bool, error) { return false, nil }); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := l.loadBearers(); err != nil || st.pending("adoptionref") == nil || st.pending("exampleref") != nil {
+		t.Fatalf("the sweep dropped the adoption candidate or kept an orphaned entry (load error %v)", err)
+	}
+}
+
 func TestRegisterLostReplyValidatesRetainedFile(t *testing.T) {
 	secret := strings.Repeat("R", 43)
 	var requests int
