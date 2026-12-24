@@ -54,7 +54,7 @@ func TestCandidateHeldPollWaitsForRelease(t *testing.T) {
 	defer cancel()
 	request := httptest.NewRequestWithContext(ctx, "GET", "/v1/message/read?wait_seconds=12", nil)
 	request.Header.Set(PollHeader, "poll-1")
-	clock := contractPollClock(wire)(request)
+	clock := contractPollClock(newProcessClock(wire))(request)
 	released := make(chan error, 1)
 	go func() { released <- clock.AfterScan(ctx) }()
 	if at, err := wire.Wait(ctx, "poll-1-held", start); err != nil || !at.Equal(start) {
@@ -96,7 +96,7 @@ func TestCandidateSweepsRequestedTime(t *testing.T) {
 	swept := make(chan time.Time, 2)
 	done := make(chan error, 1)
 	go func() {
-		done <- contractSweeper(wire)(ctx, func(at time.Time) error {
+		done <- contractSweeper(newProcessClock(wire))(ctx, func(at time.Time) error {
 			swept <- at
 			return nil
 		})
