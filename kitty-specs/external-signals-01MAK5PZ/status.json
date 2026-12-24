@@ -310,7 +310,7 @@
     },
     "WP09": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": null,
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 1,
@@ -321,9 +321,11 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-24T12:01:32Z – claude – shell_pid=3350958 – WP09 edits outside owned_files, all named in the 2026-12-24 orchestrator list: docs/design/slice-6-contracts/vectors/install-rollback.json (in-rollback-store-written: generation 7 -> 8 after the format-8 step), internal/adminsettings/validate_test.go (26 signal cases in TestSchemaAndWalkerAgree), docs/operator/external-signals.md (guide corrections), docs/design/slice-5-contracts/surfaces.md (restore discards signal.issue attempts too). Measured wake delay on Linux, 3 projects and 12 attached sessions: report to each lead 64/76/78 ms, end of the lead step to each worker 146/151/157 ms (smallest/middle/largest), limit 5 s.",
-        "Implemented by Claude Fable 5.2; end-to-end tests pass; wake delay at most 157 ms; slice-5 gate 81 passed, slice-6 56 passed with 21 opt-in gaps"
+        "Implemented by Claude Fable 5.2; end-to-end tests pass; wake delay at most 157 ms; slice-5 gate 81 passed, slice-6 56 passed with 21 opt-in gaps",
+        "Two small test changes requested by Claude Opus 5.6; no product defect"
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/external-signals-01MAK5PZ/tasks/WP09-end-to-end-and-closeout/review-cycle-1.md",
         "reference": "review-cycle://external-signals-01MAK5PZ/WP09-end-to-end-and-closeout/review-cycle-1.md",
@@ -331,13 +333,13 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 3993351,
-      "shell_pid_created_at": "1798113745.75",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T040": "done",
-        "T041": "done",
-        "T042": "done",
-        "T043": "done"
+        "T040": "planned",
+        "T041": "planned",
+        "T042": "planned",
+        "T043": "planned"
       }
     }
   }
