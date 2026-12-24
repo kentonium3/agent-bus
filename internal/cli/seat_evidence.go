@@ -97,6 +97,7 @@ var launchJournalShape = versioned(object(
 	optional("hosted_create", object(contract.RequiredMember("command_id", hostedID), contract.RequiredMember("thread_id", hostedID),
 		contract.RequiredMember("environment_id", hostedID), contract.RequiredMember("target_fingerprint", hexDigest), contract.RequiredMember("request_sha256", hexDigest))),
 	optional("hosted_turn", object(contract.RequiredMember("command_id", hostedID), contract.RequiredMember("message_id", hostedID))),
+	optional("consent", &contract.Shape{Kind: contract.String, Enum: []string{string(launcher.ConsentConfirmed), string(launcher.ConsentNotSeen)}}),
 ))
 
 type launchJournal struct {
@@ -112,6 +113,8 @@ type launchJournal struct {
 	PID          int    `json:"pid,omitempty"`
 	ProcessStart string `json:"process_start,omitempty"`
 	BootID       string `json:"boot_id,omitempty"`
+	// The detached prompt's outcome; journals from before it was recorded have none.
+	Consent launcher.Consent `json:"consent,omitempty"`
 }
 
 func readDispatchJournal(path, id string) (launchJournal, error) {
@@ -213,7 +216,8 @@ func (run *writeRun) consentCommand(ctx context.Context, root string, child laun
 		return ""
 	}
 	journal, _ := readDispatchJournal(path, id)
-	if _, process := observeLaunch(ctx, child, "--probe", view, journal, root, run.store.tuple()); process != launcher.Alive || journal.Target.attended() {
+	if _, process := observeLaunch(ctx, child, "--probe", view, journal, root, run.store.tuple()); process != launcher.Alive || journal.Target.attended() ||
+		journal.Consent == launcher.ConsentConfirmed { // The launcher already answered the prompt.
 		return ""
 	}
 	return child.AttachCommand(seat, id, journal.Target.Endpoint)

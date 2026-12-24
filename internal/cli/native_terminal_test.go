@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/contracttest/fakeprovider"
 	"github.com/kentonium3/agent-bus/internal/launcher"
 )
 
@@ -91,6 +92,7 @@ esac
 [ "$HOME" = `+shell(dir)+` ] || exit 11
 [ "$XDG_CONFIG_HOME" = `+shell(profile)+` ] || exit 12
 [ "$XDG_STATE_HOME" = `+shell(profile)+` ] || exit 13
+printf '%s' `+shell(fakeprovider.ConsentScreen)+`; read -r _; printf '\033[2J\033[H'
 printf '%s\n' "$PWD" "$@" > `+shell(output)+`
 exec /bin/sleep 60`)
 	if err := local.WriteConfig(cfg, ca); err != nil {
@@ -128,7 +130,10 @@ exec /bin/sleep 60`)
 	assertProcess("--probe", launcher.Absent)
 	for _, target := range []string{original, neighbor} {
 		input.ID, control.ID = target, target
-		if result := runLaunchChildFixture(t, "--dispatch", input); result.Failure != "" || result.Dispatch != "completed" {
+		// Risk: the production launch child starts the seat but leaves the
+		// provider blocked at its consent prompt (the stub reports only after Enter).
+		if result := runLaunchChildFixture(t, "--dispatch", input); result.Failure != "" || result.Dispatch != "completed" ||
+			result.Consent != launcher.ConsentConfirmed {
 			t.Fatalf("native dispatch = %+v", result)
 		}
 		mcp := filepath.Join(profile, "agent-bus", "launches", target, "mcp.json")
