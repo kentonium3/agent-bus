@@ -4,15 +4,15 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: ci-throughput-01MAJ615
 mission_id: 01MAJ615ZTGMR7WMJKR1SDDDAF
-generated_at: '2026-12-24T01:01:19.426244+00:00'
+generated_at: '2026-12-24T02:05:57.423830+00:00'
 analyzer_agent: unknown
 input_artifacts:
   spec.md:
     path: .worktrees/ci-throughput-01MAJ615-coord/kitty-specs/ci-throughput-01MAJ615/spec.md
-    sha256: b6865ef4e59887541c2d89f787472adfb7e415590e5eea7fa5438b5937ab1c29
+    sha256: 7409f61b2daa458386c242a7a0adef6db8b1118eab2d1c8a3df4da30f167f6be
   plan.md:
     path: .worktrees/ci-throughput-01MAJ615-coord/kitty-specs/ci-throughput-01MAJ615/plan.md
-    sha256: 1dec24c9880aa6a7f8e74b176541b6d9c12dd102678db1fe0905ba867bc8001c
+    sha256: 0e79de587d6a67cbca01c5cfbb9f60000c93ad237cbd2d49f835db03fa6348fd
   tasks.md:
     path: .worktrees/ci-throughput-01MAJ615-coord/kitty-specs/ci-throughput-01MAJ615/tasks.md
     sha256: dd549005a1844c431520f1607d440274e6a340656f92b080d759a24af60e70b1
@@ -21,9 +21,9 @@ input_artifacts:
     sha256: 3a47b6a5c540ca69c8052e6ace7d07666a3f5042e8eeda78794cb91f8ed75e79
 verdict: ready
 issue_counts:
-  low: 2
-  critical: 0
   medium: 0
+  critical: 0
+  low: 2
   high: 0
   info: 0
 findings:
@@ -43,6 +43,8 @@ findings:
 |----|----------|----------|-------------|---------|----------------|
 | F1 | Inconsistency | LOW | plan.md Summary | One sentence still describes the dropped increment as removable. IC-07 carries the ruling, and no package implements it. | Read it with the IC-07 ruling. No change needed before implementation. |
 | F2 | Inconsistency | LOW | plan.md Scale/Scope; WP02 T008 | 414 was the count at the planning base. The mission branch now holds 420. The plan calls it a baseline and WP02 forbids freezing a copy. | Implementers read the count from the tree. |
+
+Rerun on 2026-12-24 after SC-006 was reworded by ruling of the project lead. The spec, plan, design, quickstart, job contract, WP04 and WP06 state the same rule: no required name green or skipped, and a missing name must block the merge.
 
 Checked against main `b086c2c3`: no seed weight names an unknown or parked ID, and the exclusion pin is unchanged. FR-007 permits the dropped increment ("may") and does not require it.
 
@@ -89,4 +91,4 @@ Checked against main `b086c2c3`: no seed weight names an unknown or parked ID, a
 - Duplication Count: 0
 - Critical Issues Count: 0
 
-**Next actions:** proceed to implementation. WP01, WP02 and WP03 can start together. Hosted shard times, skipped-matrix names and cancellation conclusions stay open until WP04's probes.
+**Next actions:** WP01 to WP03 are approved and WP04's probes are recorded in contracts/jobs.md. WP05 can start once WP04 is approved.

@@ -109,7 +109,7 @@ A, B and C can start together. D1 owns both workflow files until handoff. D2 the
 - **Relevant requirements**: FR-001–FR-005, FR-009, NFR-001, NFR-002, C-001, C-002, C-003, SC-001, SC-002, SC-003, SC-006.
 - **Affected surfaces**: `ci.yml`, `slice1-shard.yml`, the vectorgate README pin, `ciroots.json`, `ci_workflow_test.go`.
 - **Sequencing/depends-on**: A and B. First workflow owner. Keep CI full. Probe waiting rows using a held selector on a disposable branch. Record the native job condition and real conclusions in the jobs contract.
-- **Risks**: Waiting rows may be skipped on cancellation. The independent companion has its own conclusion. A missing, successful or skipped CI-owned required check fails the cancellation probe; unresolved evidence blocks D2 activation.
+- **Risks**: Waiting rows may be skipped on cancellation. The independent companion has its own conclusion. A successful or skipped CI-owned required check, or a missing one that does not block the merge, fails the cancellation probe (reworded 2026-12-24); unresolved evidence blocks D2 activation.
 
 ### IC-05 — D2 · Selection, guards and verdicts
 

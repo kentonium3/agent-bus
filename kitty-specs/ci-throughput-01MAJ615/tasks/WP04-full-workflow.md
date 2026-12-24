@@ -118,7 +118,7 @@ Add `17 3 * * *` UTC and `workflow_dispatch` to ci.yml. Keep the existing PR and
 
 **Orchestrator executes and records** all branch pushes, probe PRs, trigger/inspection and cancellation operations. Use separate SHAs for legacy matrix expanded/skipped, and a fresh head run with the 16 rows waiting on a held selector. Cancel that CI run without pushing a replacement. Also run the uncancelled forced-selector-failure control and record every native full row, nine started slots and the three completeness results. The implementer never pushes, opens PRs, cancels or queries hosted runs.
 
-**Receipt returned**: exact probe diffs/SHAs, both workflow run IDs and links, matrix check names, native row/slot states when cancellation was issued, timestamps and final conclusions for all 20 names. Judge cancellation on the 19 CI-owned names. None may be missing, successful or skipped. Record the independent companion's result separately. No branch simulation establishes the pre-shipping main-push gate.
+**Receipt returned**: exact probe diffs/SHAs, both workflow run IDs and links, matrix check names, native row/slot states when cancellation was issued, timestamps and final conclusions for all 20 names. Judge cancellation on the 19 CI-owned names. None may be successful or skipped, and a missing name must block the merge (reworded 2026-12-24). Record the independent companion's result separately. No branch simulation establishes the pre-shipping main-push gate.
 
 ### T023 – Lock the proven status function and hand off
 
