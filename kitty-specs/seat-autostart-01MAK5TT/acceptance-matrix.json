@@ -28,10 +28,10 @@
       "criterion_id": "FR-003",
       "description": "Verify FR-003 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "internal/install TestAutostartWindowsRefusal; internal/service autostart_test.go windows case (#254 on stderr, D125)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-24T07:34:58.565085+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
