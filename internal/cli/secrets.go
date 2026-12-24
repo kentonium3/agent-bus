@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/user"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -121,10 +122,21 @@ func resolveExisting(path string) (string, error) {
 	}
 }
 
+var userHomeDir = os.UserHomeDir // replaced in tests
+
+// accountHomeDir is the account's own home, which HOME doesn't change; replaced in tests.
+var accountHomeDir = func() (string, error) {
+	account, err := user.Current()
+	if err != nil || !filepath.IsAbs(account.HomeDir) {
+		return "", errors.Join(err, os.ErrNotExist)
+	}
+	return account.HomeDir, nil
+}
+
 // checkSecretOutput refuses a --secret-out file inside the client's config or
-// state folder, the default profile's two folders (under the client's home
-// and the reported one) or the invoking account's private terminal folder,
-// which holds its seat profiles (D132), then applies
+// state folder, or the default profile's two folders or the private terminal
+// folder, which holds seat profiles, under the client's home, the reported
+// home or the account's own home (D132), then applies
 // the owner-only check. Not covered: another non-default profile, and a
 // separate launch account's terminal folder. It compares folders by
 // identity, and by path for a part that doesn't exist yet, along two chains
@@ -135,8 +147,6 @@ func resolveExisting(path string) (string, error) {
 // misses an output folder that is a dangling link to it, or that names it in
 // another letter case. The check before the write still refuses, and the
 // client keeps the secret.
-var userHomeDir = os.UserHomeDir // replaced in tests
-
 func (l *Local) checkSecretOutput(path string, recovery bool) error {
 	bad := unsafeLocation("output_file")
 	path, err := filepath.Abs(path)
@@ -146,9 +156,12 @@ func (l *Local) checkSecretOutput(path string, recovery bool) error {
 	if err != nil || resolveErr != nil || homeErr != nil || clientErr != nil {
 		return bad
 	}
-	clients := []string{l.configDir, l.stateDir, launcher.PrivateTerminalDir(home)}
-	for _, h := range []string{clientHome, home} {
-		clients = append(clients, filepath.Join(h, ".config", "agent-bus"), filepath.Join(h, ".local", "state", "agent-bus"))
+	homes, clients := []string{clientHome, home}, []string{l.configDir, l.stateDir}
+	if account, err := accountHomeDir(); err == nil { // No account entry, as in some containers: skipped.
+		homes = append(homes, account)
+	}
+	for _, h := range homes {
+		clients = append(clients, filepath.Join(h, ".config", "agent-bus"), filepath.Join(h, ".local", "state", "agent-bus"), launcher.PrivateTerminalDir(h))
 	}
 	for _, client := range clients {
 		client, err := filepath.Abs(client)
@@ -157,7 +170,7 @@ func (l *Local) checkSecretOutput(path string, recovery bool) error {
 		if err != nil || resolveErr != nil || statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
 			return bad
 		}
-		for _, dir := range []string{filepath.Dir(path), filepath.Dir(resolved)} {
+		for _, dir := range []string{path, resolved} { // The output itself counts: it may name a client folder.
 			for parent := ""; dir != parent; dir, parent = filepath.Dir(dir), dir {
 				info, err := os.Stat(dir)
 				if err != nil && !errors.Is(err, os.ErrNotExist) {

@@ -294,6 +294,22 @@ func TestIssueRefusesClientFolders(t *testing.T) {
 			t.Cleanup(func() { userHomeDir = previous })
 			return wpPlant(t, filepath.Join(wpHome(t), ".config", "agent-bus", "bearers.json"))
 		}},
+		// Risk: HOME is redirected, every home lookup follows it, and the
+		// account's real seat profiles and default profile go unprotected.
+		{name: "seat profile under the account's home, with HOME elsewhere", path: func(t *testing.T, _ *Local, outside string) string {
+			previous := accountHomeDir
+			accountHomeDir = func() (string, error) { return filepath.Join(outside, "account"), nil }
+			t.Cleanup(func() { accountHomeDir = previous })
+			return wpPlant(t, filepath.Join(outside, "account", ".ab-tmux", "agent-x", "agent-bus", "bearers.json"))
+		}},
+		// Risk: the output names a protected folder itself, a file takes the
+		// folder's name and the client can't create the folder later.
+		{name: "terminal folder itself", path: func(t *testing.T, _ *Local, _ string) string {
+			return filepath.Join(wpHome(t), ".ab-tmux")
+		}},
+		{name: "terminal folder itself, with a trailing separator", path: func(t *testing.T, _ *Local, _ string) string {
+			return filepath.Join(wpHome(t), ".ab-tmux") + string(filepath.Separator)
+		}},
 		{name: "new file in the default state folder", path: func(t *testing.T, _ *Local, _ string) string {
 			return filepath.Join(wpHome(t), ".local", "state", "agent-bus", "registration")
 		}},
@@ -330,7 +346,7 @@ func TestIssueRefusesClientFolders(t *testing.T) {
 			if exit != 2 || requests != sent {
 				t.Fatalf("a path in a client folder returned exit %d after %d requests", exit, requests-sent)
 			}
-			wpIssueReply(t, raw, path, "Use a file outside the client's config and state folders and its seat profiles, such as one in your home folder.")
+			wpIssueReply(t, raw, filepath.Clean(path), "Use a file outside the client's config and state folders and its seat profiles, such as one in your home folder.")
 			if !maps.Equal(files, wpClientFiles(t, f.local, outside, home)) {
 				t.Error("the refusal created or changed a file")
 			}
