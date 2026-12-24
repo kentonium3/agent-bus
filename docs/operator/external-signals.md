@@ -99,6 +99,8 @@ that account is `<hook-user>`.
    replaced, and the credential it held stays valid until you revoke it. If
    the answer is `outcome_unknown`, the credential may exist with no file:
    run the `--attempt` command that the answer prints, and it writes the file.
+   If you have issued a new credential to the same file since then, don't run
+   it: it puts the old secret back over the new one, and the new one is lost.
 
 2. Give the secret file to the hook's account. It must be owned by that
    account, with access for the owner only. The command refuses any other
