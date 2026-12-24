@@ -1,7 +1,7 @@
 {
-  "event_count": 4,
-  "last_event_id": "01MAK6MRFK3BJDRZP4W0CBK19Y",
-  "materialized_at": "2026-12-24T04:58:39.475276+00:00",
+  "event_count": 5,
+  "last_event_id": "01MAK6MS8KFTBVVSHA9CYCTR49",
+  "materialized_at": "2026-12-24T04:58:40.275053+00:00",
   "mission_number": "",
   "mission_slug": "seat-autostart-01MAK5TT",
   "mission_type": "software-dev",
@@ -15,7 +15,7 @@
     "for_review": 0,
     "in_progress": 0,
     "in_review": 0,
-    "planned": 4
+    "planned": 5
   },
   "work_packages": {
     "WP01": {
@@ -45,6 +45,13 @@
       "lane": "planned",
       "last_event_id": "01MAK6MRFK3BJDRZP4W0CBK19Y",
       "last_transition_at": "2026-12-24T04:58:39.475276+00:00"
+    },
+    "WP05": {
+      "actor": "finalize-tasks",
+      "force_count": 0,
+      "lane": "planned",
+      "last_event_id": "01MAK6MS8KFTBVVSHA9CYCTR49",
+      "last_transition_at": "2026-12-24T04:58:40.275053+00:00"
     }
   }
 }
