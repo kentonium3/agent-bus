@@ -257,20 +257,8 @@ func setupSignalBus(t *testing.T, bin, moduleRoot string, power map[string]admin
 	key := b.issue(t, sessions)
 	for _, p := range projects {
 		export["project"] = marshal(t, p.name)
-		file := ownerRehearsalFile(t, "policy.json", marshal(t, export))
 		runOK(t, b.operator, "create "+p.name, "project", "configure", "--project", p.name, "--create")
-		var plan struct {
-			Digest   string `json:"project_digest"`
-			Revision int    `json:"expected_revision"`
-			Roles    []struct{ Role, Digest string }
-		}
-		decodeData(t, runOK(t, b.operator, "plan "+p.name, "governance", "plan", "--export-file", file), &plan)
-		runOK(t, b.operator, "publish "+p.name, "governance", "publish", "--export-file", file,
-			"--digest", plan.Digest, "--expected-revision", strconv.Itoa(plan.Revision))
-		digests := map[string]string{}
-		for _, role := range plan.Roles {
-			digests[role.Role] = role.Digest
-		}
+		digests := b.publish(t, ownerRehearsalFile(t, "policy.json", marshal(t, export)))
 		join := func(name, role string) {
 			seat := &signalSeat{name: p.name + "." + name, project: p.name, role: role}
 			seat.rehearsalSession = b.joinProject(t, key, p.name, "example-"+p.name+"-"+name, role, newRef(t), digests[role])
