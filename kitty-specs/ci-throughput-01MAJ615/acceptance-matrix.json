@@ -1,0 +1,123 @@
+{
+  "mission_slug": "ci-throughput-01MAJ615",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Every push to main reaches its own full result, also when pushes overlap.",
+      "proof_type": "hosted_run",
+      "evidence": "kitty-specs/ci-throughput-01MAJ615/acceptance.md, Merge gate: runs 51512157993, 51519032406, 51519043454",
+      "pass_fail": "deferred",
+      "verified_by": "claude",
+      "verified_at": "2026-12-24T09:16:20.296891+00:00",
+      "notes": "Overlap proven with the workflow that was on main before the mission. The workflow test pins that only pull requests to main can reduce.",
+      "deferral_reason": "The control needs a push to main with the delivered workflow, which exists only after landing.",
+      "deferral_follow_up": "https://github.com/kentonium3/agent-bus/issues/409"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "A nightly full run on main and a manual full run for a rollout candidate.",
+      "proof_type": "hosted_run",
+      "evidence": "kitty-specs/ci-throughput-01MAJ615/acceptance.md, After landing",
+      "pass_fail": "deferred",
+      "verified_by": "claude",
+      "verified_at": "2026-12-24T09:16:22.329300+00:00",
+      "notes": "Schedule and dispatch triggers are built and pinned by the workflow test.",
+      "deferral_reason": "GitHub takes schedule and dispatch from the default branch, so real runs exist only after landing.",
+      "deferral_follow_up": "https://github.com/kentonium3/agent-bus/issues/409"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Four Windows, three Ubuntu and two macOS shards with one authoritative result per OS.",
+      "proof_type": "hosted_run",
+      "evidence": "kitty-specs/ci-throughput-01MAJ615/acceptance.md, Shards and retry: runs 51484165860, 51491559979, 51496400383",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-24T09:16:24.436146+00:00",
+      "notes": "Longest Windows shard over eight full runs: 32.5 minutes, limit 40."
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Each OS result rejects missing, duplicate, unexpected or disallowed outcomes and missing workers.",
+      "proof_type": "hosted_run",
+      "evidence": "kitty-specs/ci-throughput-01MAJ615/acceptance.md, Offline checks (civerify red) and retry run 51496367241",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-24T09:16:26.383770+00:00",
+      "notes": "Negative inputs are synthetic copies of captured receipts."
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "A worker runs one shard locally with the CI option and gets the same IDs.",
+      "proof_type": "hosted_run",
+      "evidence": "kitty-specs/ci-throughput-01MAJ615/acceptance.md, Shards and retry: local Linux 1/3",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-24T09:16:28.611005+00:00",
+      "notes": "Reproduced on Linux only; 139 IDs identical to the hosted slot."
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "A prose-only PR runs the whole Ubuntu test job with hygiene, and the pending-index check.",
+      "proof_type": "hosted_run",
+      "evidence": "kitty-specs/ci-throughput-01MAJ615/acceptance.md, Selection: run 51495276365",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-24T09:16:30.940149+00:00",
+      "notes": "Shown on a probe base with a one-line substitution of the permitted base."
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Every Go change runs the whole test family; test-only changes add the families that test or read them.",
+      "proof_type": "hosted_run",
+      "evidence": "kitty-specs/ci-throughput-01MAJ615/acceptance.md, Selection: runs 51491532535, 51496389642",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-24T09:16:33.217597+00:00",
+      "notes": "The optional production increment was dropped by Kent on 2026-12-23."
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Contracts, shared inputs, CI controls, unknown changes and selection failures run everything.",
+      "proof_type": "hosted_run",
+      "evidence": "kitty-specs/ci-throughput-01MAJ615/acceptance.md, Selection: runs 51491559979, 51505090609, 51520176626, 51505093469, 51505097062",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-24T09:16:35.212545+00:00",
+      "notes": "Trigger and broken selector were each added to the same narrow fixture."
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "All 20 required names resolve on reduced and full PRs, and missing selected work blocks.",
+      "proof_type": "hosted_run",
+      "evidence": "kitty-specs/ci-throughput-01MAJ615/acceptance.md, Names, cancellation and failure: 18 finished runs",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-24T09:16:37.217792+00:00",
+      "notes": "Name and waiting-row cancellation probes used an earlier revision, as the record says."
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Tree and commit-range hygiene run on every PR and a finding blocks.",
+      "proof_type": "hosted_run",
+      "evidence": "kitty-specs/ci-throughput-01MAJ615/acceptance.md, Selection: runs 51495276365 (clean), 51496374926 (seeded)",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-24T09:16:39.198360+00:00",
+      "notes": "Same reduced prose PR shape for both."
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Other bases run full; a PR to main uses its actual base, head and tested merge.",
+      "proof_type": "hosted_run",
+      "evidence": "kitty-specs/ci-throughput-01MAJ615/acceptance.md, Selection: runs 51496400383, 51495276365, PR 382 retarget",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-24T09:16:41.210892+00:00",
+      "notes": "Base is the first parent of the tested merge, by ruling of the project lead."
+    }
+  ],
+  "negative_invariants": []
+}
