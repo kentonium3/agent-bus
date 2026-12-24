@@ -231,7 +231,7 @@
     },
     "WP07": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": "claude::reviewer-renata",
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 0,
@@ -242,7 +242,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-24T13:12:44Z – claude – shell_pid=3458749 – Out-of-map edits: internal/install/status_test.go (TestMain answers 'launch-child --check' with a fixture, +3: seat add --conversation re-executes the test binary for the launch-account check, and a package has one TestMain); internal/cli/commands_test.go (the seat.add option row gains conversation and provider-exited, 1 line); docs/design/slice-4-contracts/vectors/seat-adoption.json (the adopt-seat-add note drops 'Expected red until WP07.', as WP06 did for its vector); sanctioned: internal/buildgate/gates_test.go (cli +6, install +192, measured), slice4b-contract-pins.txt (regenerated), contract-tests.md (WP07 marker removed).",
-        "Ready for review"
+        "Ready for review",
+        "Review passed (reviewer-renata, Claude Opus 5.5, 2026-12-24; implementer Fable 5.2). C-003: provision.json carries no bearer/digest/proof (schema + test scan of seat dir and every output); seat.adopt sent only via Client.Adopt (seatadd.go:295,302; no other send path); wake published only after acceptance; initial definite refusal removes checkpoint only when step=resolved and adoption-source.sha256 absent, which Client.Adopt guarantees only after a source-authenticated definite refusal or a pre-proof error, so a rerun never reuses or orphans a credential; inconclusive replies keep everything and rerun reconciles under the same key. FR-009 re-read on resumed adds plus if_conversation on new-seat final configure. Pins/marker re-authored in fd1ae9fe; TestSlice4bContractPins green; launch_account unsupported unchanged; caps cli 11935 / install 10480 equal measured (TestSizeGate -v). Re-ran: gofmt, vet linux+windows, go test install+cli (plain and hostedintegration) all green. All 12 deviations accepted (workspace_missing data.path matches surfaces.md:652). Known limits: workspace_mismatch forwards the '<workspace>' placeholder; schema mode 'new' unused; a second ErrAdoptionRestart in one run surfaces as an error; rerun after the workspace dir is deleted answers workspace_missing; a rerun omitting a --provider-exited the checkpoint holds gets a plain state_conflict with no command; conversationKept treats a non-ok seat.status as no conflict (the write's own check still refuses); crash between finish's outcome save and dropCandidate makes the rerun replay the same key instead of sending nothing (WP06, harmless); install +192 vs ~105 estimate: the cap comment lists what the lines are for, record the overrun at the lean audit."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
