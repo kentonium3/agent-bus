@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -61,7 +62,7 @@ func (s *supervisor) poll(ctx context.Context, session sessionView, timing inter
 	presented := make(map[string]bool)
 	var episode bool
 	for ctx.Err() == nil {
-		candidates, nonempty, warnings, end := s.readInbox(ctx, presented)
+		candidates, last, warnings, end := s.readInbox(ctx, presented)
 		var notified bool
 		if end.code == contract.CodeOK {
 			var ids []string
@@ -114,9 +115,10 @@ func (s *supervisor) poll(ctx context.Context, session sessionView, timing inter
 			s.logTransport(ctx, &episode, end.code)
 		} else {
 			episode = false
-			if notified || !nonempty {
-				continue
+			if !notified && last > 0 {
+				s.awaitNewer(ctx, last, s.currentTimers(timing).heartbeat)
 			}
+			continue
 		}
 		if !wait(ctx, s.currentTimers(timing).heartbeat) {
 			return
@@ -124,7 +126,39 @@ func (s *supervisor) poll(ctx context.Context, session sessionView, timing inter
 	}
 }
 
-func (s *supervisor) readInbox(ctx context.Context, presented map[string]bool) ([]deliveryCandidate, bool, []cli.Warning, terminal) {
+// awaitNewer returns when the inbox has an item after last, or after one
+// heartbeat. The caller then reads the whole inbox again: only that read
+// notifies, and only it sees a lower sequence that has become visible.
+func (s *supervisor) awaitNewer(ctx context.Context, last int64, heartbeat time.Duration) {
+	deadline := time.Now().Add(heartbeat)
+	for left := heartbeat; left > 0 && ctx.Err() == nil; left = time.Until(deadline) {
+		held := min(30*time.Second, (left + time.Second - 1).Truncate(time.Second))
+		// An answer that came early must not turn this into a busy loop.
+		again := time.Now().Add(min(held, left))
+		reply, err := s.client.Call(ctx, cli.Request{Operation: "message.read", Conversation: s.conversation, Query: map[string]string{
+			"after": strconv.FormatInt(last, 10), "limit": "1", "wait_seconds": strconv.Itoa(int(held / time.Second)),
+		}})
+		end := stopped(reply, err)
+		if sessionFailure(end.code) {
+			return // The full read meets the same refusal and reports it.
+		}
+		var page struct {
+			Items []struct{ Message struct{ Sequence int64 } }
+		}
+		if end.code != contract.CodeOK || json.Unmarshal(reply.Data, &page) != nil {
+			again = deadline
+		} else if len(page.Items) > 0 {
+			if page.Items[0].Message.Sequence > last {
+				return
+			}
+			again = deadline
+		}
+		wait(ctx, time.Until(again))
+	}
+}
+
+// readInbox also returns the highest sequence it saw, 0 for an empty inbox.
+func (s *supervisor) readInbox(ctx context.Context, presented map[string]bool) ([]deliveryCandidate, int64, []cli.Warning, terminal) {
 	limit := s.pageLimit
 	if limit == 0 {
 		limit = 50
@@ -132,7 +166,6 @@ func (s *supervisor) readInbox(ctx context.Context, presented map[string]bool) (
 	query := map[string]string{"wait_seconds": "30", "limit": strconv.Itoa(limit)}
 	seen := make(map[string]bool)
 	var candidates []deliveryCandidate
-	var nonempty bool
 	var after int64
 	for {
 		reply, err := s.client.Call(ctx, cli.Request{Operation: "message.read", Conversation: s.conversation, Query: query})
@@ -144,13 +177,12 @@ func (s *supervisor) readInbox(ctx context.Context, presented map[string]bool) (
 				continue
 			}
 			// At limit 1 an oversized delivery logs response_too_large and blocks wakes until read or acknowledged (lead ruling Q2, 2026-12-12).
-			return nil, false, nil, end
+			return nil, 0, nil, end
 		}
 		var page readPage
 		if json.Unmarshal(reply.Data, &page) != nil {
-			return nil, false, nil, terminal{code: contract.CodeResponseInvalid}
+			return nil, 0, nil, terminal{code: contract.CodeResponseInvalid}
 		}
-		nonempty = nonempty || len(page.Items) > 0
 		var last int64
 		for _, item := range page.Items {
 			var message struct {
@@ -160,7 +192,7 @@ func (s *supervisor) readInbox(ctx context.Context, presented map[string]bool) (
 				Sender                 struct{ Session, Role string }
 			}
 			if json.Unmarshal(item.Message, &message) != nil {
-				return nil, false, nil, terminal{code: contract.CodeResponseInvalid}
+				return nil, 0, nil, terminal{code: contract.CodeResponseInvalid}
 			}
 			last = message.Sequence
 			program, isProgram := strings.CutPrefix(message.Conversation, "program:")
@@ -182,10 +214,10 @@ func (s *supervisor) readInbox(ctx context.Context, presented map[string]bool) (
 			}
 		}
 		if !page.More {
-			return candidates, nonempty, reply.Warnings, terminal{code: contract.CodeOK}
+			return candidates, max(after, last), reply.Warnings, terminal{code: contract.CodeOK}
 		}
 		if last <= after {
-			return nil, false, nil, terminal{code: contract.CodeResponseInvalid}
+			return nil, 0, nil, terminal{code: contract.CodeResponseInvalid}
 		}
 		after = last
 		query["after"] = strconv.FormatInt(after, 10)

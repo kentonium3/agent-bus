@@ -227,8 +227,9 @@ those last-known preferences. With no cached read, emit no hints. Log
 once per preference-read failure episode and recover on the next
 successful status read. Successful inbox polls do not reset that episode.
 Mark only the delivery ids actually hinted. When all candidates are
-suppressed, wait a heartbeat before checking again, so pending deliveries
-can be hinted after a preference update.
+suppressed, wait a heartbeat or until a newer delivery arrives before
+checking again, so pending deliveries can be hinted after a preference
+update.
 
 The project hint is `agent-bus: new deliveries are pending; run agent-bus
 message read --conversation <C>`, with the bound conversation reference. Its
