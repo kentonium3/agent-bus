@@ -57,6 +57,14 @@ func SameCommand(exec string, args []string, wantExec, bus string) bool {
 	return exec == wantExec && slices.Equal(args, []string{"controller", "run", "--root", bus})
 }
 
+// sameCommand compares a registered command with the unit's own kind.
+func (u Unit) sameCommand(exec string, args []string) bool {
+	if u.Kind == KindAutostart {
+		return exec == u.Exe && slices.Equal(args, autostartArgs)
+	}
+	return SameCommand(exec, args, u.Exe, u.BusRoot)
+}
+
 func publishUnit(ctx context.Context, file string, content []byte) error {
 	if err := ctx.Err(); err != nil {
 		return err
