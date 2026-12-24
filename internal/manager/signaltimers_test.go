@@ -487,6 +487,17 @@ func TestSignalTimedRulesAreDueOnceAndAlwaysWrite(t *testing.T) {
 			t.Fatalf("the expiry ran again: %v, %d messages", rules, len(f.deps.published))
 		}
 	})
+	t.Run("at one instant the settling level is sent, not unknown", func(t *testing.T) {
+		f, _ := newTimerFixture(t)
+		f.must(f.report(0, core.SignalNotice, 0, 0))
+		f.must(f.report(4*3600-120, core.SignalClear, 4*3600-120, 0)) // due at the instant the notice expires
+		rules := f.sweep(4 * 3600)
+		// The lead hears the clear and is never told the state is unknown.
+		// Neither seat hears anything.
+		if got := f.sentTo(1); !slices.Equal(rules, []string{core.RuleSignalSettled}) || !slices.Equal(got, []string{"clear: [" + sid(10) + "]"}) {
+			t.Fatalf("rules %v, sent %v", rules, got)
+		}
+	})
 	t.Run("settling holds the lead step", func(t *testing.T) {
 		f, _ := newTimerFixture(t)
 		f.must(f.report(0, core.SignalUrgent, 0, 900))
