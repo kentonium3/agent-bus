@@ -159,7 +159,7 @@ var classes = map[string]string{
 	admin: "hosted.pair controller.compact controller.configure controller.migrate controller.restore controller.run controller.settings.check controller.settings.init controller.snapshot controller.start controller.stop " +
 		"install.configure install.plan install.apply install.register install.remove install.repair install.status install.verify install.rollback " +
 		"identity.issue identity.revoke identity.list signal.issue signal.revoke signal.emit signal.status",
-	operator: "controller.status launch.print governance.plan governance.publish governance.convert project.configure program.configure " +
+	operator: "claude controller.status launch.print governance.plan governance.publish governance.convert project.configure program.configure " +
 		"seat.add seat.configure seat.pause seat.report seat.status seat.questions seat.list seat.attach seat.start session.stop commitment.pause commitment.resume",
 	everyday: "attach status.line enroll.advance identity.register identity.renew governance.acknowledge governance.inspect governance.status " +
 		"session.join session.refresh session.leave session.status session.remove session.offer session.cancel " +
@@ -239,6 +239,8 @@ var commands = slices.Concat([]command{
 	define("install.verify", "", noBearer, 0, false, installRootOption, ""),
 	define("install.rollback", "", noBearer, 0, false, installRootOption+installApprovalOptions, ""),
 	define("attach", "", noBearer, 0, false, "conversation:C [channel-nonce:NONCE] [launch-id:L]", ""),
+	// Pre-dispatched: everything after `claude` is the provider's, so no option is declared.
+	define("claude", "", noBearer, 0, false, "", ""),
 	define("launch.print", "", noBearer, 0, false, "wake-config:F [resume] [workspace:P]", ""),
 	define("identity.issue", post, operatorBearer, 201, true, "max-registrations:N expires-in-seconds:S secret-out:F", ""),
 	define(
@@ -364,6 +366,7 @@ var commands = slices.Concat([]command{
 }, append(slice2Commands, seatCommands...))
 
 var commandDescriptions = map[string]string{
+	"claude":           "Start Claude Code with the bus channel. Every other use of `claude` passes through unchanged.",
 	"launch.print":     "Print the attended provider command for a new or resumed conversation.",
 	"enroll.advance":   "Advance one conversation to its next enrollment boundary.",
 	"message.read":     "Read your pending inbox. To page within one sweep, pass --after the last item's sequence while more is true. The top-level cursor is your stored acknowledgement cursor (0 until message ack --cursor raises it), not a paging token for --after. Only program read returns a cursor to save and resume from.",
