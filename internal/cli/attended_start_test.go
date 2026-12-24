@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -34,6 +35,7 @@ type seatBus struct {
 	loseStart              bool   // Reserve, then drop the reply to the first start.
 	dropStart              bool   // Drop the reply to the next start.
 	busyOther              bool   // Answer a start as busy with another starter's reservation.
+	replayStart            bool   // Answer the waiter's poll of a ready launch with its replayed receipt.
 	onAlive                func() // Runs when the bus learns the provider is alive.
 	onStop                 func() // Runs after a stop releases the seat.
 	onStatus               func() // Runs before each status read is answered.
@@ -98,6 +100,12 @@ func (bus *seatBus) serve(req *http.Request) (int, []byte) {
 			refusal := contract.Refuse(contract.CodeBusy).WithData(map[string]any{"seat": "desk", "launch": bus.view["reservation"], "own_reservation": true})
 			refusal.RetryAfter = 1
 			return 409, contract.RefusalEnvelope("seat.start", refusal)
+		}
+		if bus.replayStart && bus.view["state"] == "ready" {
+			receipt := maps.Clone(bus.view)
+			receipt["state"] = "starting"
+			return 200, contract.Envelope("seat.start", contract.Result{Code: contract.CodeOK, Replayed: true,
+				Data: map[string]any{"seat": receipt, "launch": bus.view["reservation"], "current": nil, "disposition": "fresh"}})
 		}
 		if len(bus.starts) > 1 && bus.view["state"] != "vacant" { // The receipt of a launch that has moved on.
 			return 409, wpRefused("seat.start", contract.CodeStateConflict)
