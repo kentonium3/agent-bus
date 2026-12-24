@@ -782,7 +782,7 @@ func TestPauseIsPlainWithoutRecorder(t *testing.T) {
 // chance can decide which one comes first.
 func TestMessagesOfOneCommitAreATie(t *testing.T) {
 	message := func(sequence uint64, id, commitment, body string) familyRecord {
-		raw := fmt.Sprintf(`{"generation":3,"id":"m-%s","about":"cm-%s","sequence":%d,"body":%q}`, id, commitment, sequence, body)
+		raw := fmt.Sprintf(`{"alert":{"commitment":"cm-%s"},"generation":3,"id":"m-%s","sequence":%d,"body":%q}`, commitment, id, sequence, body)
 		return familyRecord{family: "messaging/messages", generation: 3, storedRecord: storedRecord{key: []any{sequence}, raw: []byte(raw)}}
 	}
 	low, high := "0000000000000000000000000a", "zzzzzzzzzzzzzzzzzzzzzzzzzz"
@@ -795,5 +795,61 @@ func TestMessagesOfOneCommitAreATie(t *testing.T) {
 	_, end = recordedStore(t, first, second, message(5, low, high, "quiet"), message(6, high, low, "another text"))
 	if fmt.Sprint(end["ties"]) != "[]" {
 		t.Errorf("ties = %v, want none", end["ties"])
+	}
+}
+
+// The product orders what is due by time first. Only alerts that agree in all
+// but IDs, time included, can change places by chance.
+func TestOnlyAlertsOfTheSameTimeAreATie(t *testing.T) {
+	low, high := "0000000000000000000000000a", "zzzzzzzzzzzzzzzzzzzzzzzzzz"
+	const early, late = "2026-12-24T10:00:00.000Z", "2026-12-24T11:00:00.000Z"
+	message := func(sequence uint64, id, session, alert string) familyRecord {
+		raw := fmt.Sprintf(`{"alert":%s,"generation":3,"id":"m-%s","sequence":%d,"to":["s-%s"]}`, alert, id, sequence, session)
+		return familyRecord{family: "messaging/messages", generation: 3, storedRecord: storedRecord{key: []any{sequence}, raw: []byte(raw)}}
+	}
+	away := func(session, at string) string {
+		return fmt.Sprintf(`{"away_at":%q,"rule":"session_away","session":"s-%s"}`, at, session)
+	}
+	store := func(messages ...familyRecord) ([]any, any) {
+		first, second := storedAs("membership/sessions", "s-"+high, 1, ""), storedAs("membership/sessions", "s-"+low, 2, "")
+		list, end := recordedStore(t, append(messages, first, second)...)
+		return list, end["ties"]
+	}
+
+	reference, ties := store(message(5, low, high, away(high, early)), message(6, high, low, away(low, late)))
+	if fmt.Sprint(ties) != "[]" {
+		t.Errorf("alerts with different times: ties = %v", ties)
+	}
+	reordered, ties := store(message(5, high, low, away(low, late)), message(6, low, high, away(high, early)))
+	if fmt.Sprint(ties) != "[]" || fmt.Sprint(reordered) == fmt.Sprint(reference) {
+		t.Errorf("reordered alerts: ties = %v, records %v", ties, reordered)
+	}
+	if _, ties = store(message(5, low, high, away(high, early)), message(6, high, low, away(low, early))); fmt.Sprint(ties) == "[]" {
+		t.Error("alerts with the same time are not a tie")
+	}
+	if _, ties = store(message(5, low, high, "null"), message(6, high, low, "null")); fmt.Sprint(ties) != "[]" {
+		t.Errorf("ordinary messages: ties = %v", ties)
+	}
+}
+
+// Records that are equal without their times are ordered by time.
+func TestTimeDecidesBeforeATie(t *testing.T) {
+	low, high := "0000000000000000000000000a", "zzzzzzzzzzzzzzzzzzzzzzzzzz"
+	at := func(second int) string {
+		return fmt.Sprintf(`,"at":"%s"`, time.Now().UTC().Add(time.Duration(second)*time.Second).Format("2006-01-02T15:04:05.000Z"))
+	}
+	for _, prefix := range []string{"d-", "zz-"} { // numberStore names the first, storeLines orders the second.
+		for _, ids := range [][2]string{{low, high}, {high, low}} {
+			// Nine seconds come before ten, although "10" sorts before "9".
+			nine, ten := at(9), at(10)
+			list, end := recordedStore(t, storedAs("messaging/deliveries", prefix+ids[0], 3, nine), storedAs("messaging/deliveries", prefix+ids[1], 3, ten))
+			if fmt.Sprint(end["ties"]) != "[]" {
+				t.Errorf("%s: ties = %v", prefix, end["ties"])
+			}
+			first, _ := list[0].(map[string]any)["value"].(map[string]any)["json"].(map[string]any)["at"].(string)
+			if !strings.HasPrefix(first, "<time:9") && !strings.HasPrefix(first, "<time:8") {
+				t.Errorf("%s: first record is at %s", prefix, first)
+			}
+		}
 	}
 }

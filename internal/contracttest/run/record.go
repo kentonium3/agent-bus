@@ -616,7 +616,9 @@ func (n *namer) numberStore(records []familyRecord) {
 			key, value, unnamed := n.peek(record)
 			group[i] = peeked{record, key + value, unnamed}
 		}
-		slices.SortStableFunc(group, func(a, b peeked) int { return strings.Compare(a.known, b.known) })
+		slices.SortStableFunc(group, func(a, b peeked) int {
+			return cmp.Or(strings.Compare(timeless(a.known), timeless(b.known)), strings.Compare(a.known, b.known))
+		})
 		for i, item := range group {
 			records[i] = item.record
 			n.key(item.record)
@@ -644,7 +646,13 @@ func (n *namer) tie(family string, values []string) {
 	}
 }
 
-// peek shows a record without random values and times.
+var peekedTime = regexp.MustCompile(`<at:[^>]*>`)
+
+// timeless hides the times of a peeked text. Small shifts must not order
+// records that something else tells apart.
+func timeless(text string) string { return peekedTime.ReplaceAllString(text, "<at>") }
+
+// peek shows a record without random values. Its times sort as text.
 func (n *namer) peek(record familyRecord) (key, value string, unnamed []string) {
 	n.peeking, n.unnamed = true, nil
 	defer func() { n.peeking, n.unnamed = false, nil }()
@@ -931,8 +939,8 @@ func (s *storeCopy) lines(n *namer, stores map[*storeCopy][]familyRecord) map[st
 	return out
 }
 
-// storeLines orders the records by their names and by the commit order. A
-// random value or a time never decides, except where a tie is reported.
+// storeLines orders the records by their names, by the commit order and last by
+// time. A random value never decides, except where a tie is reported.
 func (n *namer) storeLines(records []familyRecord) []any {
 	type rendered struct {
 		familyRecord
@@ -943,16 +951,9 @@ func (n *namer) storeLines(records []familyRecord) []any {
 		key, value, _ := n.peek(record)
 		ordered[i] = rendered{record, key, value}
 	}
-	deadline := func(r rendered) uint64 {
-		if !strings.HasSuffix(r.family, "/deadlines") || len(r.key) == 0 {
-			return 0
-		}
-		at, _ := r.key[0].(uint64)
-		return at
-	}
 	compare := func(a, b rendered) int {
-		return cmp.Or(strings.Compare(a.family, b.family), strings.Compare(a.peekKey, b.peekKey), cmp.Compare(a.generation, b.generation),
-			strings.Compare(a.peekValue, b.peekValue), cmp.Compare(deadline(a), deadline(b)))
+		return cmp.Or(strings.Compare(a.family, b.family), strings.Compare(timeless(a.peekKey), timeless(b.peekKey)), cmp.Compare(a.generation, b.generation),
+			strings.Compare(timeless(a.peekValue), timeless(b.peekValue)), strings.Compare(a.peekKey, b.peekKey), strings.Compare(a.peekValue, b.peekValue))
 	}
 	slices.SortStableFunc(ordered, compare)
 	n.messageTies(records)
@@ -974,14 +975,17 @@ func (n *namer) storeLines(records []familyRecord) []any {
 
 var sequencePattern = regexp.MustCompile(`"sequence":\d+`)
 
-// messageTies reports messages of one commit that differ only in IDs and in
-// their sequence number. Chance can decide which of them the product numbers
-// first.
+// messageTies reports alerts of one commit that differ only in IDs and in their
+// sequence number. The product orders alerts by time and rule. Chance decides
+// only between alerts that agree in both.
 func (n *namer) messageTies(records []familyRecord) {
 	groups, order := map[string][]string{}, []string{}
 	for _, record := range records {
-		var message struct{ ID string }
-		if record.family != "messaging/messages" || json.Unmarshal(record.raw, &message) != nil {
+		var message struct {
+			ID    string
+			Alert *struct{}
+		}
+		if record.family != "messaging/messages" || json.Unmarshal(record.raw, &message) != nil || message.Alert == nil {
 			continue
 		}
 		_, value, _ := n.peek(record)
@@ -1093,7 +1097,7 @@ type namer struct {
 	ties    []tiedRecords
 }
 
-// tiedRecords are records that only random values or times tell apart. Their
+// tiedRecords are records that only random values tell apart. Their
 // numbers or their places can be exchanged between two runs.
 type tiedRecords struct {
 	Place  string   `json:"place"`
@@ -1301,7 +1305,7 @@ func (n *namer) instant(at time.Time, decimals int, text string) string {
 		return text // A sentinel. A duration cannot hold every distance.
 	}
 	if n.peeking {
-		return "<time>"
+		return fmt.Sprintf("<at:%020d/%d>", int64(since+century), decimals)
 	}
 	value := strconv.FormatInt(since.Milliseconds(), 10)
 	if since%time.Millisecond != 0 {
