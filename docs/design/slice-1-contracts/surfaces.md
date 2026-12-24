@@ -2847,7 +2847,8 @@ is left out when that lookup fails. An `F` that names one of these folders
 itself is refused as well. A parent link that is swapped between the check
 before the write and the write itself isn't detected. When the account's
 home can't be looked up, only the client's and the reported home are
-protected. If the client's home can't be found once the client profile has been located (before
+protected. If the client's home can't be found, or neither the
+reported home nor the account's home can, once the client profile has been located (before
 that, locating it may refuse with `data.role` `config`), the refusal is
 `unsafe_location` with only `data.role` `output_file`. It checks both the path as given
 and the path with links resolved, and it compares folders by identity, so

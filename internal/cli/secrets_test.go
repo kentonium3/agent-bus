@@ -381,19 +381,33 @@ func TestIssueRefusesUnknownHome(t *testing.T) {
 func TestIssueWithoutReportedHome(t *testing.T) {
 	var requests int
 	wpFake(t, func(*http.Request) (int, []byte) { requests++; return 201, wpIssued() })
-	previous := userHomeDir
+	previousHome, previousAccount := userHomeDir, accountHomeDir
+	account := t.TempDir()
 	userHomeDir = func() (string, error) { return "", errors.New("no reported home") }
-	t.Cleanup(func() { userHomeDir = previous })
+	accountHomeDir = func() (string, error) { return account, nil }
+	t.Cleanup(func() { userHomeDir, accountHomeDir = previousHome, previousAccount })
 	path := filepath.Join(t.TempDir(), "registration")
 	exit, raw, _ := wpRun(t, "", append(wpIssueArgs, path)...)
 	if _, err := platform.ReadOwnerFile(path); exit != 0 || requests != 1 || err != nil {
 		t.Fatalf("a missing reported home returned exit %d after %d requests, read error %v", exit, requests, err)
 	}
 	wpIssueReply(t, raw, path)
-	// The client's own folders are still refused.
-	exit, _, _ = wpRun(t, "", append(wpIssueArgs, filepath.Join(os.Getenv("HOME"), ".ab-tmux", "bearers.json"))...)
-	if exit != 2 || requests != 1 {
-		t.Fatalf("the terminal folder returned exit %d after %d requests", exit, requests)
+	// The client's and the account's folders are still refused.
+	for _, home := range []string{os.Getenv("HOME"), account} {
+		exit, _, _ = wpRun(t, "", append(wpIssueArgs, filepath.Join(home, ".ab-tmux", "bearers.json"))...)
+		if exit != 2 || requests != 1 {
+			t.Fatalf("a terminal folder returned exit %d after %d requests", exit, requests)
+		}
+	}
+	// With the account's home unknown too, nothing stands in for the
+	// reported one, so the output is refused before any send.
+	accountHomeDir = func() (string, error) { return "", errors.New("no account entry") }
+	path = filepath.Join(t.TempDir(), "registration")
+	exit, raw, _ = wpRun(t, "", append(wpIssueArgs, path)...)
+	reply := wpIssueReply(t, raw, path)
+	if _, err := os.Lstat(path); exit != 2 || requests != 1 || reply.Code != "unsafe_location" ||
+		reply.Data.Role != "output_file" || !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("no reported or account home returned exit %d after %d requests", exit, requests)
 	}
 }
 
