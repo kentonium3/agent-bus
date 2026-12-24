@@ -14,8 +14,10 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -229,6 +231,14 @@ func TestCatchUpNeedsTheToken(t *testing.T) {
 		{"no token file", func(f *catchFixture, _ *http.Request) {
 			f.clock.Wire = Wire(f.t.TempDir())
 			_ = f.clock.Mark(Time, f.start)
+		}},
+		{"token file that others can read", func(f *catchFixture, _ *http.Request) {
+			if runtime.GOOS == "windows" {
+				f.t.Skip("Windows has no mode bits for others")
+			}
+			if err := os.Chmod(filepath.Join(string(f.wire), CatchUpToken), 0644); err != nil {
+				f.t.Fatal(err)
+			}
 		}},
 		{"short token file", func(f *catchFixture, r *http.Request) {
 			r.Header.Set(CatchUpHeader, "short")

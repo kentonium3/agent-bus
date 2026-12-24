@@ -3,6 +3,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"testing"
 	"time"
@@ -42,7 +43,14 @@ func TestCatchUpWrapsOnlyOnRequest(t *testing.T) {
 	wrapped := http.NewServeMux()
 	cfg.CatchUp = func(next http.Handler, deferSync func(func() error) error) http.Handler {
 		ran := false
-		if err := deferSync(func() error { ran = true; return nil }); err != nil || !ran || next != h {
+		if err := deferSync(func() error {
+			ran = true
+			// Only the store's own delayed flush refuses a second one.
+			if err := store.DeferSync(func() error { return nil }); !errors.Is(err, storage.ErrSyncDeferred) {
+				t.Errorf("a second delayed flush during the wrapper's: %v", err)
+			}
+			return nil
+		}); err != nil || !ran || next != h {
 			t.Errorf("wrapper got handler %T, flush %v, ran %t", next, err, ran)
 		}
 		return wrapped

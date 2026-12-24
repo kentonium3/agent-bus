@@ -10,6 +10,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -155,6 +156,73 @@ func TestSyncHookCallers(t *testing.T) {
 	})
 	if calls != 1 || total != 1 {
 		t.Errorf("internal/api/main_test.go calls the hook %d times, %d of them in TestMain under runtime.GOOS == \"windows\"; want exactly one, guarded", total, calls)
+	}
+}
+
+// TestDeferSyncCallers is a regression check, not a proof: it pins every file
+// in the module that names the delayed flush of the contract harness
+// (agent-bus#320). The product files among them have the contractclock tag,
+// and the only product caller takes the hook once.
+func TestDeferSyncCallers(t *testing.T) {
+	const definer, caller = "internal/storage/defersync_contractclock.go", "internal/api/catchup_contractclock.go"
+	allowed := map[string]bool{
+		definer: true,
+		caller:  true,
+		"internal/storage/defersync_contractclock_test.go": true,
+		"internal/storage/bolt_nosync_test.go":             true,
+		"internal/api/catchup_contractclock_test.go":       true,
+		"internal/buildgate/catchup_isolation_test.go":     true,
+	}
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	mustOK(t, err)
+	seen := map[string]bool{}
+	mustOK(t, filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if name := d.Name(); path != root && (strings.HasPrefix(name, ".") || name == "vendor" || name == "node_modules") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") {
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc([]string{"DeferSync", "ErrSyncDeferred", "syncDeferring"}, func(name string) bool {
+			return bytes.Contains(data, []byte(name))
+		}) {
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		seen[rel] = true
+		if !allowed[rel] {
+			t.Errorf("%s names the test-only delayed flush; only %v may", rel, allowed)
+		}
+		if (rel == definer || rel == caller) && !bytes.HasPrefix(data, []byte("//go:build contractclock\n")) {
+			t.Errorf("%s names the test-only delayed flush and lacks the contractclock tag", rel)
+		}
+		return nil
+	}))
+	if !seen[definer] || !seen[caller] {
+		t.Errorf("%s or %s no longer names the hook; update the allowlist", definer, caller)
+	}
+	var uses []string
+	walkInFuncs(t, filepath.Join("..", "api", "catchup_contractclock.go"), func(fn string, n ast.Node) {
+		if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "DeferSync" {
+			uses = append(uses, fn+": "+types.ExprString(sel))
+		}
+	})
+	if want := []string{"withCatchUp: store.DeferSync"}; !slices.Equal(uses, want) {
+		t.Errorf("%s uses of the hook = %v, want %v", caller, uses, want)
 	}
 }
 
