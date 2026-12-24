@@ -41,6 +41,8 @@ owned_files:
 - docs/design/slice-1-contracts/vectors/cli-local.json
 - internal/contracttest/gates/testdata/freeze-rows.txt
 - internal/contracttest/gates/testdata/frozen-vector-ids.txt
+- docs/design/slice-1-contracts/schemas/cli/enroll.advance.response.schema.json
+- internal/contracttest/gates/testdata/slice4b-contract-pins.txt
 role: implementer
 tags: []
 tracker_refs: []
@@ -81,6 +83,8 @@ Requirements: FR-010, and the contract side of FR-002, FR-004, FR-005, FR-007, F
 - Never push to `main`, never `git stash` (use `git show HEAD:path` or a scratch worktree for baselines).
 - Questions for Kent go to the lead, never to Kent directly.
 
+**Amended 2026-12-24 (orchestrator ruling, 2026-12-24; analysis finding F1).** WP01 now also updates the stale D107 sentences in the description of `schemas/cli/enroll.advance.response.schema.json` and regenerates the slice-4b pins (T004, step 7). The earlier text of this prompt said that file was not edited and told the implementer to report to the lead; that no longer holds. Only the description changes; the response shape does not, and `common.schema.json` stays untouched.
+
 ## Owned files (exact; disjoint from every other WP)
 
 - `docs/design/slice-1-contracts/freeze.md`
@@ -92,8 +96,10 @@ Requirements: FR-010, and the contract side of FR-002, FR-004, FR-005, FR-007, F
 - `docs/design/slice-1-contracts/vectors/cli-local.json` (only `cl-enroll-boundary` step 5)
 - `internal/contracttest/gates/testdata/freeze-rows.txt` (generated; never hand-edited)
 - `internal/contracttest/gates/testdata/frozen-vector-ids.txt`
+- `docs/design/slice-1-contracts/schemas/cli/enroll.advance.response.schema.json` (its `description` text only; added by the orchestrator ruling, 2026-12-24)
+- `internal/contracttest/gates/testdata/slice4b-contract-pins.txt` (generated; never hand-edited; added by the same ruling)
 
-Not yours, and not edited by this mission: `schemas/common.schema.json`, `schemas/cli/enroll.advance.response.schema.json`, `vectors/join.json`, `session-offer.json`, `project.json`, `roster.json`, `identity.json`, `cli-attach.json`, the `cli-join-menu-verbatim` vector, the pre-slice-2 baselines, `internal/wake/tools.go`. They pin the server's menu or the common definitions, which this mission leaves alone.
+Not yours, and not edited by this mission: `schemas/common.schema.json`, `vectors/join.json`, `session-offer.json`, `project.json`, `roster.json`, `identity.json`, `cli-attach.json`, the `cli-join-menu-verbatim` vector, the pre-slice-2 baselines, `internal/wake/tools.go`. They pin the server's menu or the common definitions, which this mission leaves alone.
 
 ## Tests this WP owns (from the plan's test budget)
 
@@ -179,11 +185,13 @@ posture: lean-delivery@1 body:sha256:b80b2dba46e1504ac6ac985259cd10397063614701d
 4. Keep today's required members and the pairing of the two wake members. Without `--agents` a response of today must still validate.
 5. `code` also admits every code `identity.register` can return, when `--registration-secret-file` is used. Read the refusal branch of `identity.register.response.schema.json` for the list.
 6. Do not edit `common.schema.json`. If a definition you need is missing there, define it inside this schema.
+7. **The enrol schema description (orchestrator ruling, 2026-12-24).** In `schemas/cli/enroll.advance.response.schema.json`, rewrite only the `description` sentences that state D107's worker default and fallback, so they match D133: a first call defaults a missing role to worker only while the project's lead is held or not published; while the lead is vacant nothing is defaulted and the result stops at the role choice; once a join has started, a missing role is still never defaulted, except that an attach-opened join that was never scoped gets the `--role worker` command as `data.next_command` when the lead is held and worker is open. Change no other sentence, no property, no `required` list and no shape. Then run `go test ./internal/contracttest/gates/ -run '^TestSlice4bContractPins$' -update-slice4b-pins` and commit the pin with the schema change.
 
 **Validation**:
 - [ ] `go run ./cmd/contract-test validate docs/design/slice-1-contracts` is green.
 - [ ] The existing `cl-install`, `cl-install-conversation` and `cl-install-tuple` vectors still validate against the schema.
-- [ ] `TestSlice4bContractPins` is green with no pin change.
+- [ ] The slice-4b pin diff shows exactly one moved line, the `enroll.advance` line. `TestSlice4bContractPins` is green without the update flag.
+- [ ] `git diff` of the enrol schema shows a change inside `description` only.
 
 ## Subtask T005 - Vectors, the frozen-id list and `contract-tests.md`
 
@@ -195,7 +203,7 @@ posture: lean-delivery@1 body:sha256:b80b2dba46e1504ac6ac985259cd10397063614701d
    - vacant: two open projects, one with a vacant lead. Project boundary: label `P (lead vacant)` for that one. Then `--project P`: role boundary with `Lead P (vacant)` first, the other open roles, the wait choice, and `next_command` null.
    - held: the project choice of a project whose lead is held carries `--role worker` (fresh, unscoped join).
    - The vacant-lead vector owns the role-menu behaviour. Reuse an existing fixture where one fits (`fixtures/project.json` publishes a lead nobody holds). Each step's `note` names the risk it guards.
-3. `vectors/cli-local.json`, `cl-enroll-boundary` step 5: add `--role worker` to the argv and keep its acknowledgement assertion. Change nothing else in the file; the slice-4b pin covers only `cl-launch-seat-workspace` there and must not move.
+3. `vectors/cli-local.json`, `cl-enroll-boundary` step 5: add `--role worker` to the argv and keep its acknowledgement assertion. Change nothing else in the file; the slice-4b pin covers only `cl-launch-seat-workspace` there, and that pin line must not move.
 4. Add the three new ids to `internal/contracttest/gates/testdata/frozen-vector-ids.txt`, in the file's order rule (read `frozen_ids_test.go`).
 5. `contract-tests.md`: add the two new vector files with their rows, and amend the `cl-enroll-boundary` row if its text names the call.
 6. **Fail-first evidence**: build a `contractclock` binary from the WP base and run the slice-1 vectors with the vectorgate command from `.github/workflows/ci.yml` (the slice-1 job). `cl-enroll-boundary` must pass. The three new vectors must fail, and only at the D133 assertions (unknown option `--agents`, missing label, missing `--role worker`). Save the failing step names for the hand-off. A new vector that fails anywhere else has a fixture or harness mistake: fix it now.
@@ -226,8 +234,8 @@ Caps live in `internal/buildgate/gates_test.go`. The gate counts non-test `.go` 
 This WP edits `freeze.md`, so the rule applies here.
 
 - After any `freeze.md` row change, run `go test ./internal/contracttest/gates/ -run TestFreezeRows -update-freeze-rows` and commit the pin (`internal/contracttest/gates/testdata/freeze-rows.txt`) in the same commit. Never hand-edit the pin.
-- If a file pinned by the slice-4b pins changes (`internal/contracttest/gates/testdata/slice4b-contract-pins.txt` lists them), run `go test ./internal/contracttest/gates/ -run '^TestSlice4bContractPins$' -update-slice4b-pins` and commit the pin. `common.schema.json` and `enroll.advance.response.schema.json` are on that list and are not edited by this mission.
-- The pin diff must show only the rows this mission means to change. Any other moved line is a finding: stop and report it.
+- If a file pinned by the slice-4b pins changes (`internal/contracttest/gates/testdata/slice4b-contract-pins.txt` lists them), run `go test ./internal/contracttest/gates/ -run '^TestSlice4bContractPins$' -update-slice4b-pins` and commit the pin. `common.schema.json` is on that list and is not edited by this mission. `enroll.advance.response.schema.json` is on it too: this WP, and only this WP, edits it, and only its description (T004, step 7; orchestrator ruling, 2026-12-24).
+- The pin diff must show only the rows this mission means to change: in the slice-4b pin, exactly one moved line, the `enroll.advance` line. Any other moved line is a finding: stop and report it.
 
 ## Safety rules (every one applies)
 
@@ -263,13 +271,14 @@ Then commit (scoped `git add` of the files you changed; no `git add -A`), `spec-
 - [ ] Row D133 is in `freeze.md`; D107 and D91 say "Amended by D133"; the freeze-row pin is regenerated and committed.
 - [ ] `surfaces.md` carries the amended enrolment text, the `install configure` text, both CLI table rows and the new `claude` section.
 - [ ] The schema validates today's responses and the new members; `common.schema.json` is untouched.
+- [ ] The enrol schema's description matches D133, its shape is unchanged, and the slice-4b pin is regenerated with one moved line.
 - [ ] Three new vectors exist, are in the frozen-id list and in `contract-tests.md`; `cl-enroll-boundary` step 5 names `--role worker`.
 - [ ] Fail-first evidence for the three new vectors is in the hand-off.
 - [ ] All gates above are green; no size cap moved.
 
 ## Risks and reviewer guidance
 
-- **Pinned description.** The description text of `schemas/cli/enroll.advance.response.schema.json` restates D107's default. The plan keeps that file unedited because the slice-4b pin hashes it. If you judge the description false under D133, do not edit it: tell the lead, who decides whether the pin moves.
+- **Pinned description.** The description of `schemas/cli/enroll.advance.response.schema.json` restated D107's default and fallback, which D133 makes false. By the orchestrator ruling, 2026-12-24, this WP rewrites those sentences only and regenerates the slice-4b pins. A change to the schema's shape, or a second moved pin line, is a finding.
 - **Platform-dependent vector output.** Paths and the alias member differ by platform. A vector that passes on Linux only is a defect.
 - **Scope.** Reviewers check that nothing outside S1 and S2 entered the contract (C-007): no `install skill` command, no Codex launcher, no seat counts in labels.
-- Reviewers check the pin diffs line by line: only D133, D107 and D91 in the freeze-row pin; no slice-4b pin change.
+- Reviewers check the pin diffs line by line: only D133, D107 and D91 in the freeze-row pin; the slice-4b pin diff shows exactly one moved line, the `enroll.advance` line.

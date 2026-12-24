@@ -158,7 +158,7 @@ posture: lean-delivery@1 body:sha256:b80b2dba46e1504ac6ac985259cd10397063614701d
 3. With the lead held or not published, a first call defaults to worker exactly as today.
 4. With the lead held, a join that attach opened and that the shortcut covers: send no join; set `next_command` to the `--role worker` command when worker is open.
 5. D107's guard stays: no join is sent by a command that does not name its role. The worker choice is always a command that names `--role worker`.
-6. The response shape does not change (`enroll.advance.response.schema.json` is pinned and not edited): only labels, order, commands and `next_command` values.
+6. The response shape does not change: only labels, order, commands and `next_command` values. `enroll.advance.response.schema.json` is pinned; only WP01 edits it, and only its description, and this WP does not touch it (amended 2026-12-24, orchestrator ruling, 2026-12-24).
 
 ## Subtask T026 - The shortcut guard
 
@@ -203,7 +203,7 @@ Caps live in `internal/buildgate/gates_test.go`. The gate counts non-test `.go` 
 This WP is not expected to edit `freeze.md` or a pinned file. If it must, the rule is:
 
 - After any `freeze.md` row change, run `go test ./internal/contracttest/gates/ -run TestFreezeRows -update-freeze-rows` and commit the pin (`internal/contracttest/gates/testdata/freeze-rows.txt`) in the same commit. Never hand-edit the pin.
-- If a file pinned by the slice-4b pins changes (`internal/contracttest/gates/testdata/slice4b-contract-pins.txt` lists them), run `go test ./internal/contracttest/gates/ -run '^TestSlice4bContractPins$' -update-slice4b-pins` and commit the pin. `common.schema.json` and `enroll.advance.response.schema.json` are on that list and are not edited by this mission.
+- If a file pinned by the slice-4b pins changes (`internal/contracttest/gates/testdata/slice4b-contract-pins.txt` lists them), run `go test ./internal/contracttest/gates/ -run '^TestSlice4bContractPins$' -update-slice4b-pins` and commit the pin. `common.schema.json` is on that list and is not edited by this mission. `enroll.advance.response.schema.json` is on it too: only WP01 edits it, and only its description; the response shape is unchanged. WP01 regenerates the slice-4b pin for it, so that one moved line comes from WP01 and is not a finding here (amended 2026-12-24, orchestrator ruling, 2026-12-24).
 - The pin diff must show only the rows this mission means to change. Any other moved line is a finding: stop and report it.
 
 ## Safety rules (every one applies)

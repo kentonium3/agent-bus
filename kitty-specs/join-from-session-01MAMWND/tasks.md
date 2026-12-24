@@ -20,7 +20,7 @@ Seven work packages, following the plan's decomposition sketch (packages A to G)
 | T001 | Freeze row D133; "Amended by D133" on D107 and D91; freeze-row pin | WP01 |  |
 | T002 | `surfaces.md`: the enrolment sentence, the Fallback paragraph and step 5 | WP01 |  |
 | T003 | `surfaces.md`: `install configure`, the CLI table rows, the new `claude` section | WP01 |  |
-| T004 | `install.configure` response schema delta | WP01 | [P] |
+| T004 | `install.configure` response schema delta; the D107 sentences in the enrol schema description; slice-4b pin | WP01 | [P] |
 | T005 | Vectors `cl-install-agents`, `cl-enroll-lead-vacant`, `cl-enroll-lead-held`; `cl-enroll-boundary` step 5; frozen ids; `contract-tests.md`; fail-first run | WP01 |  |
 | T006 | Gates (WP01) | WP01 |  |
 | T007 | Wording tests for ask-before-lead and the numbered exchange, written first | WP02 | [P] |
@@ -75,11 +75,11 @@ Seven work packages, following the plan's decomposition sketch (packages A to G)
   T001 Freeze row D133; "Amended by D133" on D107 and D91; freeze-row pin (WP01)
   T002 `surfaces.md`: the enrolment sentence, the Fallback paragraph and step 5 (WP01)
   T003 `surfaces.md`: `install configure`, the CLI table rows, the new `claude` section (WP01)
-  T004 `install.configure` response schema delta (WP01)
+  T004 `install.configure` response schema delta; the D107 sentences in the enrol schema description; slice-4b pin (WP01)
   T005 Vectors `cl-install-agents`, `cl-enroll-lead-vacant`, `cl-enroll-lead-held`; `cl-enroll-boundary` step 5; frozen ids; `contract-tests.md`; fail-first run (WP01)
   T006 Gates (WP01) (WP01)
 - **Sketch**: row D133 and the pin -> enrolment text -> installer and launcher text -> schema -> vectors and frozen ids -> fail-first run -> gates.
-- **Risks**: the three new vectors are red until WP05 and WP06 land, by design; vector output differs by platform; the pinned enrol schema description is not edited.
+- **Risks**: the three new vectors are red until WP05 and WP06 land, by design; vector output differs by platform; the pinned enrol schema (`enroll.advance.response.schema.json`) is edited by WP01 only, and only its description (the D107 default and fallback sentences); the shape is unchanged, `common.schema.json` stays untouched, and WP01 regenerates the slice-4b pin (amended 2026-12-24, orchestrator ruling, 2026-12-24).
 
 ### WP02 - Skill sources and renderer
 
