@@ -27,6 +27,9 @@ import (
 
 const defaultVectorTimeout = 6 * time.Minute
 
+// runVectors is the managed runner; tests replace it with an in-memory report.
+var runVectors = run.Run
+
 func main() {
 	// The in-process runner installs this executable as the fake provider.
 	if strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe") == fakeprovider.ProgramName {
@@ -50,6 +53,8 @@ func gate(args []string, stdout, stderr io.Writer) int {
 	trace := flags.Bool("trace-steps", false, "report each attempted vector or fixture step without payloads")
 	requireOptIn := flags.Bool("require-opt-in", false, "fail when service CI opt-in is missing")
 	allowCapability := flags.String("allow-capability", "", "allow service-manager capability absence on macOS without a GUI domain")
+	shard := flags.String("shard", "", "run slot i of N (i/N) of slice-1 all-ci")
+	resultFile := flags.String("result-file", "", "publish a successful shard's outcomes to this new file")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -68,6 +73,36 @@ func gate(args []string, stdout, stderr io.Writer) int {
 	}
 
 	dir := flags.Arg(0)
+	// An empty value is still a request: it must not fall back to the whole gate.
+	given := map[string]bool{}
+	flags.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	var spec shardSpec
+	if given["shard"] {
+		var err error
+		if spec, err = parseShard(*shard); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
+		if *selection != "all-ci" || filepath.Base(dir) != "slice-1-contracts" {
+			fmt.Fprintln(stderr, "--shard requires --select all-ci and the slice-1-contracts package")
+			return 2
+		}
+	}
+	var meta runMetadata
+	if given["result-file"] {
+		if *resultFile == "" || !given["shard"] || !*logical || *secondary == "" || *secondary4 == "" || !*zeroGaps {
+			fmt.Fprintln(stderr, "--result-file requires a path, --shard, --logical-time, --secondary-bin, --secondary-format4-bin and --require-zero-gaps")
+			return 2
+		}
+		var err error
+		if meta, err = runMetadataFromEnv(); err == nil {
+			err = checkDestination(*resultFile)
+		}
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+	}
 	pkg, findings := load.Load(dir)
 	if len(findings) > 0 {
 		for _, f := range findings {
@@ -80,11 +115,27 @@ func gate(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
+	if given["shard"] {
+		weights, err := loadWeights(embeddedWeights)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		if expected, err = assignShard(spec, expected, runtime.GOOS, weights); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
+		// CI scopes this vector's failure diagnostic to the slot that prints this.
+		if _, owns := expected["st-migrate-format-2"]; owns {
+			fmt.Fprintln(stdout, "shard owns st-migrate-format-2")
+		}
+	}
 	ids := selectedIDs(expected, runtime.GOOS)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	var report run.Report
+	// An empty Only selects every vector, so a slot of exclusions runs nothing.
 	if len(ids) > 0 {
 		var mu sync.Mutex
 		opts := run.Options{
@@ -101,7 +152,7 @@ func gate(args []string, stdout, stderr io.Writer) int {
 				fmt.Fprintf(stdout, "step %s %s %s%s\n", id, pointer, outcome, reason)
 			},
 		}
-		report = run.Run(ctx, pkg, opts)
+		report = runVectors(ctx, pkg, opts)
 	}
 	out, err := classify(report, expected, runtime.GOOS, capabilityPolicy{*requireOptIn, *allowCapability == "service-manager"})
 	if err != nil {
@@ -117,7 +168,18 @@ func gate(args []string, stdout, stderr io.Writer) int {
 	if *zeroExclusions && len(out.excluded) > 0 {
 		return 1
 	}
-	return out.exitCode(*zeroGaps)
+	code := out.exitCode(*zeroGaps)
+	if code == 0 && given["result-file"] {
+		result, err := newShardResult(meta, runtime.GOOS, spec, expected, out)
+		if err == nil {
+			err = publishResult(*resultFile, result)
+		}
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+	}
+	return code
 }
 
 func (out classification) exitCode(zeroGaps bool) int {
