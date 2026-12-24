@@ -62,8 +62,6 @@ Use the `/spk-charter-profile-load` skill to load the agent profile named in the
 - **Role**: `implementer`
 - **Agent/tool**: `claude`
 
-**HOLD:** building starts only when the project lead says so.
-
 ## Objective
 
 A report changes the stored level correctly, and the right sessions are told in the same transaction.

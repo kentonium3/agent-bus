@@ -73,8 +73,6 @@ Use the `/spk-charter-profile-load` skill to load the agent profile named in the
 - **Role**: `implementer`
 - **Agent/tool**: `claude`
 
-**HOLD:** building starts only when the project lead says so.
-
 ## Objective
 
 A new kind of caller exists that can do one thing, from one host, and whose failures touch nobody else.

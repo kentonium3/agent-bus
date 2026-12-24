@@ -51,8 +51,6 @@ Use the `/spk-charter-profile-load` skill to load the agent profile named in the
 - **Role**: `implementer`
 - **Agent/tool**: `claude`
 
-**HOLD:** building starts only when the project lead says so.
-
 ## Objective
 
 An agent can tell a power warning from routine mail before reading its inbox, knows what to do, and the admin can set the whole thing up from one page.

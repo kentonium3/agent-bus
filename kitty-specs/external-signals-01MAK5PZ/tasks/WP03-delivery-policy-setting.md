@@ -45,8 +45,6 @@ Use the `/spk-charter-profile-load` skill to load the agent profile named in the
 - **Role**: `implementer`
 - **Agent/tool**: `claude`
 
-**HOLD:** building starts only when the project lead says so.
-
 ## Objective
 
 The admin can turn a signal type on and choose who hears each level, and mistakes are reported like any other settings mistake.
@@ -85,7 +83,7 @@ Mission files are under `kitty-specs/external-signals-01MAK5PZ/`. Read these fir
 ### T013 - Defaults and lookup
 
 - Defaults when a type is on: `notice` is `leads`; `urgent` is `leads_then_seats` with 120 seconds.
-- **Kent may change the `urgent` default.** Keep it in one constant, and have the tests read that constant except for the one test that states the value.
+- Kent chose the `urgent` default on 2026-12-24. Keep it in one constant, and have the tests read that constant except for the one test that states the value.
 - One lookup returns the policy for a type and level, whether the type is on, and where each value came from. A new root's default file doesn't mention signals.
 
 ### T014 - Reach manager through governance

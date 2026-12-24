@@ -9,7 +9,7 @@ A host service reports a power level with `agent-bus signal emit` and its own cr
 
 The logic is one new file in `internal/manager`, driven by the existing sweep. There is no new message kind, refusal code, package or dependency.
 
-**Engineering alignment.** The lead's assignment (m-waesyb487s2y0pljje2swdh7la) says to work straight through, so no separate planning interview was held. The format order was asked and ruled on. Kent's choice of default is open and changes one value.
+**Engineering alignment.** The lead's assignment (m-waesyb487s2y0pljje2swdh7la) says to work straight through, so no separate planning interview was held. The format order was asked and ruled on. Kent chose the default policy on 2026-12-24: leads first with a 2-minute lead step, then seats.
 
 ## Technical Context
 
@@ -122,7 +122,7 @@ No charter violations.
 - **Relevant requirements**: FR-006, FR-007, SC-004, NFR-005
 - **Affected surfaces**: `internal/adminsettings`, `internal/governance`, the settings guide
 - **Sequencing/depends-on**: none
-- **Risks**: Kent's answer changes one default here. Snapshots already carry the file.
+- **Risks**: none beyond keeping the default in one place. Snapshots already carry the file.
 
 ### IC-05 — Signal state and sending
 

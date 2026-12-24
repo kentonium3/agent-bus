@@ -70,8 +70,6 @@ Use the `/spk-charter-profile-load` skill to load the agent profile named in the
 - **Role**: `implementer`
 - **Agent/tool**: `claude`
 
-**HOLD:** building starts only when the project lead says so.
-
 ## Objective
 
 Seats are told when a lead doesn't take charge, lower levels settle, silence expires, and none of it is lost or repeated across a restart.

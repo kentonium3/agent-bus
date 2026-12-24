@@ -13,7 +13,7 @@
 - the producer must give about 10 minutes' warning before shutdown;
 - the bus takes no action of its own on an urgent signal.
 
-**Still open, for Kent:** whether seats hear an urgent signal from the bus directly or from their project's lead. He leans towards the lead. This spec supports both as an admin setting and proposes a default, so his answer changes one default value and no design. See [Decision for Kent](#decision-for-kent).
+**Decided by Kent, 2026-12-24:** an `urgent` signal goes to each project's lead first, with 2 minutes to acknowledge. The bus then tells the seats directly if the lead hasn't acknowledged, and at once if no lead is live. This is the default; the other policies stay available as an admin setting. See [Who tells the seats](#who-tells-the-seats).
 
 - **Primary actors:** the **producer**, a host service such as a UPS monitor; each project's **lead**; the **seats** in each project; and the **admin**, who chooses who hears what and issues and revokes producer credentials.
 - **Trigger:** the producer reports that the power level changed.
@@ -47,7 +47,7 @@ The UPS monitor reports `urgent` with ten minutes left. Each project's lead hear
 **Independent Test**: on a scratch bus with three projects (one lead that acknowledges, one that doesn't, one with no live lead), send `urgent` and record who hears what and when.
 
 **Acceptance Scenarios**:
-1. **Given** the proposed default policy, **When** `urgent` arrives, **Then** every live lead is told at once, with the deadline and the time by which to acknowledge.
+1. **Given** the default policy, **When** `urgent` arrives, **Then** every live lead is told at once, with the deadline and the time by which to acknowledge.
 2. **Given** a lead that acknowledges within the lead step and is still live when it ends, **When** it ends, **Then** the bus doesn't message that project's seats.
 3. **Given** a lead that hasn't acknowledged, or is no longer live, **When** the lead step ends, **Then** every reachable seat in that project is told directly.
 4. **Given** a project with no live lead, **When** `urgent` arrives, **Then** its reachable seats are told at once.
@@ -89,7 +89,7 @@ The admin issues a credential that can only report `power`, and installs it for 
 
 The admin turns the `power` signal on in the settings file, keeps the default policy or picks another for each level, and restarts the controller.
 
-**Why this priority**: Kent hasn't settled the policy, and may change it after the first real outage.
+**Why this priority**: the default is settled, but Kent may want another policy after the first real outage.
 
 **Independent Test**: run User Story 1 once under each policy.
 
@@ -125,17 +125,17 @@ The admin asks for signal status and sees each open signal, what each project's 
 - **The level drops, is sent, and rises again:** the higher level is sent again, because it is a new danger.
 - **A `clear` with nothing open:** accepted, and nobody is messaged.
 
-## Decision for Kent
+## Who tells the seats
 
-Who tells the seats when a signal is `urgent`? All three can be chosen in the settings file. The choice here is the default.
+Kent chose "leads first, then seats" as the default for `urgent` on 2026-12-24. All three policies can be chosen in the settings file.
 
 | Policy | How it works | Good | Cost |
 |---|---|---|---|
-| **Leads first, then seats** (proposed) | The lead has 2 minutes to acknowledge and direct its seats. If it doesn't, or no lead is live, the bus tells the seats. | One coordinated stop per project. A missing lead can't leave seats uninformed. | Seats may hear up to 2 minutes later. A lead that acknowledges and then does nothing isn't caught. |
+| **Leads first, then seats** (default) | The lead has 2 minutes to acknowledge and direct its seats. If it doesn't, or no lead is live, the bus tells the seats. | One coordinated stop per project. A missing lead can't leave seats uninformed. | Seats may hear up to 2 minutes later. A lead that acknowledges and then does nothing isn't caught. |
 | **Everyone at once** | Every session hears immediately. | Fastest and simplest. | Each seat decides for itself, so seats may stop in an order the lead wouldn't choose. |
 | **Leads only** | Only the lead hears. | Fully coordinated. | A project whose lead is missing or stuck never hears. Not recommended for `urgent`. |
 
-With 10 minutes' warning, the proposed default leaves seats about 8 minutes at worst. The lead step is always shortened or skipped if it would leave them less than 5.
+With 10 minutes' warning, the default leaves seats about 8 minutes at worst. The lead step is always shortened or skipped if it would leave them less than 5.
 
 ## Requirements *(mandatory)*
 
@@ -207,10 +207,10 @@ With 10 minutes' warning, the proposed default leaves seats about 8 minutes at w
 
 ### Measurable Outcomes
 
-- **SC-001**: With 10 minutes' warning under the proposed default, every live seat in a project whose lead never responds is told at least 7 minutes 50 seconds before the deadline. — [build] · no-op passable: no
+- **SC-001**: With 10 minutes' warning under the default policy, every live seat in a project whose lead never responds is told at least 7 minutes 50 seconds before the deadline. — [build] · no-op passable: no
 - **SC-002**: With any warning of 5 minutes or more, no seat is told with less than 4 minutes 50 seconds left because of the lead step. — [build] · no-op passable: no
 - **SC-003**: 100% of sessions told about an episode, and not since left or retired, hear how it ended. — [build] · no-op passable: no
-- **SC-004**: Changing from the proposed default to "everyone at once" takes 1 settings edit and 1 restart. — [build] · no-op passable: no
+- **SC-004**: Changing from the default to "everyone at once" takes 1 settings edit and 1 restart. — [build] · no-op passable: no
 - **SC-005**: A producer credential succeeds at exactly 1 of the operations that need a credential. — [build] · no-op passable: no
 
 ## Assumptions

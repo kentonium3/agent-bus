@@ -41,7 +41,7 @@ Read against `main` at d72f2455 on 2026-12-24. Everything here comes from readin
 ## R-07 Acknowledgement means "I'm directing my seats"
 
 - **Decision:** when the lead step ends, the bus reads the lead's delivery once. If it is `acknowledged` and that lead is still live, the seats aren't told. Nothing hooks into `message ack`.
-- **Limit:** a lead that acknowledges by habit and does nothing isn't caught. The message text and the skill both say what acknowledging means. This is the main cost of the policy and is on Kent's card.
+- **Limit:** a lead that acknowledges by habit and does nothing isn't caught. The message text and the skill both say what acknowledging means. This is the main cost of the policy. Kent accepted it on 2026-12-24.
 
 ## R-08 Surfaces
 

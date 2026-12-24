@@ -5,7 +5,7 @@
 **Models**: Claude Fable 5.2 implements. A different Claude model reviews each package. Codex reviews the post-merge diff at high effort, with the producer credential named as the security topic.
 **Tests**: required.
 
-**On hold:** building starts only when the project lead says so. Kent's choice of the default policy changes one constant in WP03 and one line in the guide, so no package waits for it.
+**Cleared to build** by the lead on 2026-12-24, with Kent's choice of default: leads first with a 2-minute lead step, then seats.
 
 ## Order
 
