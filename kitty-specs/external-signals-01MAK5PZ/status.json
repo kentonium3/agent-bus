@@ -31,7 +31,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "Implemented by Claude Fable 5.2. Validator clean on 5 slices; 9 Go tests red until WP02 registers manager/signals; 14 new vectors red until WP02 to WP06",
-        "Changes requested by Claude Opus 5.6"
+        "Changes requested by Claude Opus 5.6",
+        "Round 1 fixes in daec20f8 by Claude Fable 5.2"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
