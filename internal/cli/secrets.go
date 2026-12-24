@@ -13,6 +13,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/launcher"
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
@@ -121,7 +122,10 @@ func resolveExisting(path string) (string, error) {
 }
 
 // checkSecretOutput refuses a --secret-out file inside the client's config or
-// state folder, then applies the owner-only check. It compares folders by
+// state folder, the default profile's two folders or the invoking account's
+// private terminal folder, which holds its seat profiles (D132), then applies
+// the owner-only check. Not covered: another non-default profile, and a
+// separate launch account's terminal folder. It compares folders by
 // identity, and by path for a part that doesn't exist yet, along two chains
 // of parents: the path as given, and the path with links resolved. A folder
 // above the output that can't be inspected causes a refusal. Not detected: a
@@ -134,10 +138,12 @@ func (l *Local) checkSecretOutput(path string, recovery bool) error {
 	bad := unsafeLocation("output_file")
 	path, err := filepath.Abs(path)
 	resolved, resolveErr := resolveExisting(path)
-	if err != nil || resolveErr != nil {
+	home, homeErr := os.UserHomeDir()
+	if err != nil || resolveErr != nil || homeErr != nil {
 		return bad
 	}
-	for _, client := range []string{l.configDir, l.stateDir} {
+	for _, client := range []string{l.configDir, l.stateDir, filepath.Join(home, ".config", "agent-bus"),
+		filepath.Join(home, ".local", "state", "agent-bus"), launcher.PrivateTerminalDir(home)} {
 		client, err := filepath.Abs(client)
 		real, resolveErr := resolveExisting(client)
 		folder, statErr := os.Stat(client)
@@ -160,10 +166,10 @@ func (l *Local) checkSecretOutput(path string, recovery bool) error {
 }
 
 func clientDirectory(path string, recovery bool) *contract.Refusal {
-	labels := []string{"Use a file outside the client's config and state folders, such as one in your home folder."}
+	labels := []string{"Use a file outside the client's config and state folders and its seat profiles, such as one in your home folder."}
 	if recovery {
 		labels = []string{"Repair the folder link, then run this attempt again.",
-			"Discard this attempt, then issue a new secret to a file outside the client's config and state folders."}
+			"Discard this attempt, then issue a new secret to a file outside the client's config and state folders and its seat profiles."}
 	}
 	choices := make([]map[string]any, len(labels))
 	for i, label := range labels {
