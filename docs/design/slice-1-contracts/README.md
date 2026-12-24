@@ -341,3 +341,5 @@ and `RF-16` (design-review dispositions of this package's round-2 review);
 and plain capability names.
 The tags are traceability only; every behaviour a test needs is stated in
 this package.
+
+<!-- CI probe: a frozen contract edit. -->
