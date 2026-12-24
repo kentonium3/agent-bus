@@ -2714,7 +2714,7 @@ confirmation candidate described in the wake channel section, using the
 retained `local.channel_nonce` when present, as on the first successful run. The nonce never goes to stdout or stderr
 (R-10, R-20). An `ok` issuance promotes the pending registration secret to
 `local.secret_out`. An issuance replay first checks that path again. If it
-now resolves into the client's config or state folder, return the
+now resolves into a folder that the `--secret-out` check protects (D132), return the
 `unsafe_location` refusal for the `--secret-out` file (below) with `attempt` and the
 command `agent-bus identity issue --attempt <attempt>`, retain the attempt
 unchanged, and send nothing. The attempt can still be discarded. A
@@ -2841,7 +2841,25 @@ that holds no credential
 ([Requested scope](#requested-scope-d107)).
 
 **The `--secret-out` file.** `identity issue --secret-out F` refuses an `F`
-inside the client's config or state folder. It checks both the path as given
+inside a client folder (D115, amended by D132): this profile's config or
+state folder, the default profile's `$HOME/.config/agent-bus` or
+`$HOME/.local/state/agent-bus`, or the invoking account's private terminal
+folder `$HOME/.ab-tmux`, which holds its seat profiles. Two more limits are
+accepted there: another non-default profile, selected by `XDG_CONFIG_HOME` or
+`XDG_STATE_HOME`, isn't protected, and neither is the `~/.ab-tmux` of a
+separate launch account. Here `$HOME` stands for each of up to three homes:
+the one the client itself uses (the `HOME` variable, or else the home that
+the operating system reports), the reported home, which is left out when the operating system reports
+none (on Windows, no `USERPROFILE`), and the account's own home
+from the account database, which a redirected `HOME` doesn't change and which
+is left out when that lookup fails. An `F` that names one of these folders
+itself is refused as well. A parent link that is swapped between the check
+before the write and the write itself isn't detected. When the account's
+home can't be looked up, only the client's and the reported home are
+protected. If the client's home can't be found, or neither the
+reported home nor the account's home can, once the client profile has been located (before
+that, locating it may refuse with `data.role` `config`), the refusal is
+`unsafe_location` with only `data.role` `output_file`. It checks both the path as given
 and the path with links resolved, and it compares folders by identity, so
 letter case doesn't matter for a client folder that exists. A folder above
 `F` that can't be inspected also causes a refusal. Three limits are accepted.
@@ -2856,10 +2874,10 @@ kept, the client keeps the secret, and no client file is overwritten. The
 refusal is `unsafe_location` (exit 2) with
 `data` `{"role": "output_file", "path": F, "reason": "client_directory",
 "choices": [...]}`. Before the first send, the choice is to use a file outside
-the client's config and state folders. On `--attempt` the choices are to
-repair the folder link and run the attempt again, or to discard the attempt
-and issue a new secret to a file outside the client's config and state
-folders. Each choice has a null command and approver `operator`. `path` is
+the client's config and state folders and its seat profiles. On `--attempt`
+the choices are to repair the folder link and run the attempt again, or to
+discard the attempt and issue a new secret to a file outside the client's
+config and state folders and its seat profiles. Each choice has a null command and approver `operator`. `path` is
 left out when it is longer than 4096 characters.
 
 The check runs before anything is sent. When it refuses then, nothing is

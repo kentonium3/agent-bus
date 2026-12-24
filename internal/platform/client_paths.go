@@ -20,6 +20,14 @@ func ClientStateDir() (string, error) {
 	return clientDir("XDG_STATE_HOME", filepath.Join(".local", "state"))
 }
 
+// ClientHome is the home folder that the client's default folders are under.
+func ClientHome() (string, error) {
+	if home := os.Getenv("HOME"); home != "" {
+		return home, nil
+	}
+	return os.UserHomeDir()
+}
+
 func clientDir(variable, fallback string) (string, error) {
 	if dir, selected := os.LookupEnv(ClientDirVariable); selected {
 		if !filepath.IsAbs(dir) { // Empty or relative: never a fallback to the invoking profile.
@@ -29,13 +37,9 @@ func clientDir(variable, fallback string) (string, error) {
 	}
 	dir := os.Getenv(variable)
 	if dir == "" {
-		home := os.Getenv("HOME")
-		if home == "" {
-			var err error
-			home, err = os.UserHomeDir()
-			if err != nil {
-				return "", err
-			}
+		home, err := ClientHome()
+		if err != nil {
+			return "", err
 		}
 		dir = filepath.Join(home, fallback)
 	}
