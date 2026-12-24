@@ -106,7 +106,7 @@ A work request has two separate states. Keep them apart:
 | **Obligation** | `open`, `completed`, `failed`, `cancelled` | Whether the requested work is still owed, and its outcome. |
 | **Delivery consumption** | `pending`, `leased`, `stalled`, `acknowledged`, `withdrawn` | Where the request's delivery to the assignee stands. The diagram shows pending, leased and stalled; a closed obligation's delivery is acknowledged (finish) or withdrawn (cancel). |
 
-**Assigning.** Only `agent-bus work assign` creates an obligation. Only the project's current lead, holding the `assign` grant, may assign. A lead cannot assign to itself, and the assignee must be eligible (the same view `agent-bus project roster` shows; a stale acknowledgement on either side does not prevent it) (`internal/messaging`, `internal/governance`, `internal/roster`).
+**Assigning.** Only `agent-bus work assign` creates an obligation. Only the project's current lead, holding the `assign` grant, may assign. A lead cannot assign to itself, and the assignee must be eligible (the same view `agent-bus project roster` shows; a stale acknowledgement on either side does not prevent it) (`internal/messaging`, `internal/governance`, `internal/roster`). The assignee must also be wake-ready, unless the lead passes `--allow-not-wake-ready`: the server refuses unknown, stale or not-ready wake readiness. `agent-bus session status` shows readiness only for the caller's own session, so a missing `readiness` for a peer says nothing about it. Use `agent-bus project roster --role R` to see it.
 
 **The commands** (`internal/messaging`):
 

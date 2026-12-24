@@ -93,6 +93,9 @@ func Run(ctx context.Context, cfg Config) (err error) {
 			err = adminsettings.RestorePending(pending.Record, cfg.Root)
 		} else if errors.As(err, &format) {
 			err = formatRefused(format.Version, cfg.Root)
+		} else if errors.Is(err, storage.ErrNotAStore) {
+			// A store cut short. The snapshot to restore is the admin's choice.
+			err = contract.Refuse(contract.CodeRecordCorrupt).WithData(map[string]any{"role": "store"}).WithCommand("agent-bus controller restore --help")
 		}
 		return startRefused(logger, err)
 	}

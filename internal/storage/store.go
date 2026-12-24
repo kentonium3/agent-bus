@@ -35,7 +35,7 @@ func Create(root string, meta Meta, families []Family, first func(*Store, *Tx) e
 	if err := f.Close(); err != nil {
 		return nil, errors.Join(err, os.Remove(path), unlock())
 	}
-	engine, err := openBolt(path, openTimeout, os.OpenFile, false)
+	engine, err := openBoltOnce(path, openTimeout, os.OpenFile, false)
 	if err != nil {
 		return nil, errors.Join(err, os.Remove(path), unlock())
 	}
