@@ -32,7 +32,7 @@ All WPs passed review on the first round. The slice-4 vectorgate on lane-h fails
 4. Pre-merge Codex high **security** review (C-003), then post-merge Codex high.
 5. Integrate after #354 lands:
    - rebase onto #354;
-   - renumber store format 8 to 9 (list in the worker's renumber-8-to-9.md);
+   - renumber store format 8 to 9 (list in `park-renumber-8-to-9.md` beside this note);
    - take #354's migrate.go fix and b02ec0dd;
    - merge main (now e2480f8c: #414, #417, #389);
    - re-measure every size cap.
@@ -51,7 +51,7 @@ All WPs passed review on the first round. The slice-4 vectorgate on lane-h fails
 - **Stale marker:** the "Expected red until WP08" in vectors/seat-entry.json:654 belongs to the earlier seat-entry mission (#334), not this one.
 
 ## How to resume
-1. Read this note, `status.json`, and the worker's notes file `consolidate-notes.md` (on Office4, in ~/agent-bus-work/da71c6be/i338/). The notes file holds every ruling and every known limit per WP, with reviewer and model.
+1. Read this note, `status.json`, and `park-worklog.md` beside it. The worklog holds every ruling and every known limit per WP, with reviewer and model.
 2. Fetch all `kitty/mission-seat-adoption-01MAHM91*` branches. The lane worktrees live under `.worktrees/seat-adoption-01MAHM91-*`.
 3. Continue from step 1 of "What is next".
 
