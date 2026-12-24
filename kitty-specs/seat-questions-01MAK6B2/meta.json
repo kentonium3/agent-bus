@@ -1,0 +1,51 @@
+{
+  "accept_commit": "f8dc323bd17620771015f44db64d522828f57556",
+  "acceptance_history": [
+    {
+      "accept_commit": "f8dc323bd17620771015f44db64d522828f57556",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-24T10:05:19.947052+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "1701d8737328a06363c3f07937846a11028d31fa",
+      "path_conventions_waived": {
+        "reason": "Go repo layout (cmd/, internal/); open-kitty/spec-kitty#2330 registry row"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-24T10:05:19.947052+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "1701d8737328a06363c3f07937846a11028d31fa",
+  "baseline_merge_commit": "b00198d5f50b14806f2c6ff7063eca58ec7a26c7",
+  "create_return_branch": "feat/seat-questions",
+  "created_at": "2026-12-24T04:53:22.451249+00:00",
+  "flattened": true,
+  "friendly_name": "Seat list and seat questions",
+  "merged_at": "2026-12-24T10:05:41.889509+00:00",
+  "merged_commit": "912fca7e37966933991e74adc37b3427e15c517a",
+  "mid8": "01MAK6B2",
+  "mission_base_sha": "b00198d5f50b14806f2c6ff7063eca58ec7a26c7",
+  "mission_branch": "kitty/mission-seat-questions-01MAK6B2",
+  "mission_id": "01MAK6B2VD6JAEJ1RBNEVH0P6A",
+  "mission_number": 32,
+  "mission_slug": "seat-questions-01MAK6B2",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Builds CAP-SEAT-LIST and CAP-SEAT-QUESTIONS from the frozen slice-4 seat-entry contracts (agent-bus#361), the packages cancelled from mission C WP10, for Office4 Linux terminal backend.",
+  "purpose_tldr": "Operator sees every seat's phase, pending questions and reach, and answers questions with runnable commands",
+  "slug": "seat-questions-01MAK6B2",
+  "status_phase": "1",
+  "target_branch": "feat/seat-questions",
+  "topology_decision": {
+    "code_lane_count": 3,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 6
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-24T05:36:15.504870+00:00"
+}

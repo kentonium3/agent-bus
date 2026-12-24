@@ -98,17 +98,29 @@ func (inv invocation) call(ctx context.Context, stdin io.Reader, stderr io.Write
 		for key, values := range inv.values {
 			options[key] = values[0]
 		}
-		w := writeCommand{req, options, stdin, stderr}
+		w := writeCommand{Request: req, Options: options, Stdin: stdin, Stderr: stderr}
 		if inv.operation == "seat.start" || inv.operation == "session.stop" {
-			return client.seatWrite(ctx, w)
+			// Only a seat and --new that were both typed name a seat whose unknown
+			// history the start may replace (S4). A seat the menu picks is never captured.
+			if inv.operation == "seat.start" && options["seat"] != "" && inv.values["new"] != nil {
+				options[explicitNewOption] = options["seat"]
+			}
+			return seatWrite(client, ctx, w)
 		}
 		return client.executeWrite(ctx, w)
 	}
 	if inv.operation == "seat.status" && inv.values["conversation"] == nil {
 		return client.reconcileSeat(ctx, req)
 	}
-	return client.callUnkeyed(ctx, inv.command, req, inv.values["root"] != nil, inv.values["conversation"] != nil)
+	reply, err := client.callUnkeyed(ctx, inv.command, req, inv.values["root"] != nil, inv.values["conversation"] != nil)
+	if inv.operation == "seat.questions" && err == nil && reply.Code == contract.CodeOK {
+		return client.localQuestions(reply)
+	}
+	return reply, err
 }
+
+// The typed start and stop. Tests read the options they are given.
+var seatWrite = (*Client).seatWrite
 
 type interruptibleReader struct {
 	ctx context.Context
@@ -184,6 +196,9 @@ func render(w io.Writer, operation string, reply Reply, err error, asJSON bool) 
 	if operation == "enroll.advance" {
 		return renderEnroll(w, reply, exit)
 	}
+	if operation == "seat.questions" && reply.Code == contract.CodeOK {
+		return writeOutput(w, []byte(questionsText(reply.Raw)), exit)
+	}
 
 	var decoded decodedReply
 	if err := jsonv2.Unmarshal(reply.Raw, &decoded); err != nil {
@@ -243,6 +258,10 @@ func writeOutput(w io.Writer, data []byte, exit int) int {
 	return exit
 }
 
+// seatAttachHandler runs seat attach. Until a file's init sets it, the
+// command has no handler and answers that it is not built.
+var seatAttachHandler Handler
+
 // LocalHandlers adapts the controller runner and defers server family wiring
 // until controller configure has passed grammar validation.
 func LocalHandlers(configure func() Handler, run func(context.Context, string) error, install, migrate, restore, compact Handler, additional ...Handlers) Handlers {
@@ -273,6 +292,10 @@ func LocalHandlers(configure func() Handler, run func(context.Context, string) e
 		"install.configure":  install,
 		"enroll.advance":     enrollAdvance,
 		"status.line":        statusLine,
+		"seat.list":          seatList,
+	}
+	if seatAttachHandler != nil {
+		handlers["seat.attach"] = seatAttachHandler
 	}
 	for _, group := range additional {
 		for operation, handler := range group {

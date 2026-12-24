@@ -32,15 +32,16 @@ type seatBus struct {
 	starts, stops, reports []map[string]any
 	configures             []map[string]any
 	refuseStart            func(body map[string]any) []byte
-	loseStart              bool   // Reserve, then drop the reply to the first start.
-	dropStart              bool   // Drop the reply to the next start.
-	busyOther              bool   // Answer a start as busy with another starter's reservation.
-	replayStart            bool   // Answer the waiter's poll of a ready launch with its replayed receipt.
-	onAlive                func() // Runs when the bus learns the provider is alive.
-	onStop                 func() // Runs after a stop releases the seat.
-	onStatus               func() // Runs before each status read is answered.
-	checks                 int    // Check-only starts that found the seat vacant.
-	exec                   string // The candidate executable run in place of Main, if any.
+	loseStart              bool          // Reserve, then drop the reply to the first start.
+	dropStart              bool          // Drop the reply to the next start.
+	busyOther              bool          // Answer a start as busy with another starter's reservation.
+	replayStart            bool          // Answer the waiter's poll of a ready launch with its replayed receipt.
+	joinWithin             time.Duration // Added to the minute a new launch has to join; negative for one already late.
+	onAlive                func()        // Runs when the bus learns the provider is alive.
+	onStop                 func()        // Runs after a stop releases the seat.
+	onStatus               func()        // Runs before each status read is answered.
+	checks                 int           // Check-only starts that found the seat vacant.
+	exec                   string        // The candidate executable run in place of Main, if any.
 	mu                     sync.Mutex
 	fixture                tlsFixture
 	stderr                 bytes.Buffer
@@ -116,7 +117,7 @@ func (bus *seatBus) serve(req *http.Request) (int, []byte) {
 			return 409, contract.RefusalEnvelope("seat.start", startChoices("desk", choice("Retry the start to check launch prerequisites", "agent-bus start --seat desk --new"), seatChoice{2, "Wait", nil, "agent"}))
 		}
 		launch := map[string]any{"launch_id": seatBusLaunch, "conversation_ref": bus.view["conversation_ref"], "mode": body["mode"],
-			"join_deadline": contract.FormatTime(time.Now().UTC().Add(time.Minute)), "dispatch": "outstanding"}
+			"join_deadline": contract.FormatTime(time.Now().UTC().Add(time.Minute + bus.joinWithin)), "dispatch": "outstanding"}
 		bus.view["state"], bus.view["reservation"] = "starting", launch
 		if bus.loseStart {
 			return 0, nil
@@ -580,7 +581,7 @@ func TestOnlyTerminalRequiredUsesStderr(t *testing.T) {
 	}
 	bus = newSeatBus(t, "attended")
 	attendedProvider(t, bus, "file")
-	if exit, stdout := bus.run("seat", "list"); exit != 2 || !strings.Contains(stdout, "usage_invalid") || bus.stderr.Len() != 0 {
+	if exit, stdout := bus.run("seat", "list", "--seat", "desk"); exit != 2 || !strings.Contains(stdout, "usage_invalid") || bus.stderr.Len() != 0 {
 		t.Fatalf("exit %d, stdout %q, stderr %q", exit, stdout, bus.stderr.String())
 	}
 }

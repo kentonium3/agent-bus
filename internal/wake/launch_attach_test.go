@@ -309,7 +309,7 @@ func TestLaunchResumeRecoveryUsesFreshProof(t *testing.T) {
 			second: time.Second, log: &diagnostic{out: io.Discard}, peer: mcpPeer{out: make(chan outputLine)}}
 		done := make(chan contract.Code, 1)
 		go func() { done <- s.run(ctx).code }()
-		for i := 0; i < 2; i++ {
+		for i := 0; i < 3; i++ { // The first line is the approval menu (D126).
 			select {
 			case code := <-done:
 				t.Fatalf("revived attach exited before confirming its channel: %s", code)

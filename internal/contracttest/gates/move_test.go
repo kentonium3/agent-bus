@@ -70,22 +70,19 @@ var sliceFourVectors = map[string]string{
 }
 
 // D121 turns entry-restart and entry-mode on. Its attended adoption case is
-// parked as entry-adopt-attended until agent-bus#338.
+// parked as entry-adopt-attended until agent-bus#338. D126 turns on
+// entry-questions, entry-list, entry-question-access and entry-question-busy.
 var parkedSliceFourVectors = strings.Fields(`
 	entry-attended
 	entry-pins
 	entry-provision
 	entry-profile
-	entry-questions
 	entry-credential
-	entry-list
 	entry-unready
 	entry-consent
 	entry-live-adoption
 	entry-adopt-attended
 	entry-attended-preflight
-	entry-question-access
-	entry-question-busy
 `)
 
 type vectorLocation struct {

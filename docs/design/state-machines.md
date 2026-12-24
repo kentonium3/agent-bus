@@ -258,9 +258,12 @@ epoch are the pinned ones; otherwise `state_conflict`, next step `agent-bus
 seat status`. An unwitnessed stop also names the session it was decided on, and
 the server refuses it if the binding has changed.
 
-Deferred, not built: autostart, the seat alert, seat questions and the seat
-list, `seat restart`, adoption of an existing conversation, and the provider
-channel boundary.
+Seat questions (`seat questions --seat S`), the seat list (`seat list
+[--all]`) and `seat attach --seat S` are built (D126). Questions are derived
+on each read and are never stored.
+
+Deferred, not built: autostart, the seat alert, adoption of an existing
+conversation, and the provider channel boundary.
 
 ```mermaid
 stateDiagram-v2

@@ -110,6 +110,15 @@ func (c *Client) replayThen(
 		}}), nil
 	}
 
+	// A saved replacement of unknown history is never sent from its record:
+	// only the operator's typed start may replace that conversation (D126, S4).
+	// A body this cannot read is one the server's request shape refuses.
+	var saved map[string]any
+	if a.Operation == "seat.configure" && json.Unmarshal(a.Intent.Body, &saved) == nil && saved["replace_unknown_history"] == true {
+		seat, _ := saved["seat"].(string)
+		return Reply{}, contract.Refuse(contract.CodeUsageInvalid).WithCommand("agent-bus start --seat " + seat + " --new")
+	}
+
 	// A hosted seat replay uses the same receipt and launch fences as start.
 	var start startIntent
 	if a.Operation == "seat.start" && json.Unmarshal(a.Intent.Body, &start) == nil && start.Digest == hostedStartDigest {

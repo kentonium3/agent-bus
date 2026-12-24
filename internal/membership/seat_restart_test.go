@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
+	"maps"
 	"reflect"
 	"slices"
 	"testing"
@@ -283,5 +284,132 @@ func TestSeatRestartUsesMissionB(t *testing.T) {
 		if session, _ := plain.read(); session.State != "gone" || !plain.stalled() {
 			t.Fatalf("stop without release: session %+v, effects %q; want gone", session, plain.rec.calls)
 		}
+	})
+
+	// Risk guarded (S4, D126; review F2, F3, F4): the operator's explicit
+	// replacement of an unknown-history conversation replaces one that could
+	// still resume or is held live elsewhere, overrides D121's decision for
+	// a revoked identity, runs on a held seat, or is open to a session.
+	entryCase(t, "unknown-history-fence", func(t *testing.T) {
+		at := retired.Add(8 * 24 * time.Hour)
+		replace := func(with map[string]any) map[string]any {
+			body := seatBody(restartSeatID, map[string]any{"role": "worker", "conversation_ref": restartFreshConversation,
+				"expected_conversation": exampleConversation, "replace_unknown_history": true})
+			maps.Copy(body, with)
+			return body
+		}
+		unknown := func(t *testing.T) *seatStartFixture {
+			f := restartSeat(t, "retired", "", retired)
+			f.forgetRetirement()
+			return f
+		}
+		refused := func(t *testing.T, f *seatStartFixture, body map[string]any, reason, command string) {
+			t.Helper()
+			_, err := callMembership(t, f.store, seatOperator, at, f.s.configureSeat, body)
+			r := requireRefusal(t, err, contract.CodeStateConflict, false)
+			if want := map[string]any{"reason": reason}; !reflect.DeepEqual(r.Data, want) || r.Command != command {
+				t.Fatalf("refusal data = %#v, command = %q; want %v and %q", r.Data, r.Command, want, command)
+			}
+			f.requireVacant() // the recorded conversation is intact
+		}
+		t.Run("accepted for the operator", func(t *testing.T) {
+			f := unknown(t)
+			var before sessionRecord
+			mustView(t, f.store, func(tx *storage.Tx) error { before = readSession(t, f.s, tx, f.session); return nil })
+			if _, err := callMembership(t, f.store, seatOperator, at, f.s.configureSeat, replace(nil)); err != nil {
+				t.Fatalf("replace unknown history: %v", err)
+			}
+			started, err := f.start("new", at)
+			if err != nil || started.Launch == nil || started.Launch.Mode != "new" || started.Launch.Conversation != restartFreshConversation {
+				t.Fatalf("new start after the replacement = %+v, %v; want a new launch on %s", started, err, restartFreshConversation)
+			}
+			mustView(t, f.store, func(tx *storage.Tx) error {
+				// The old session stays retired with its records and is never bound.
+				if old, seat := readSession(t, f.s, tx, f.session), f.seat(); !reflect.DeepEqual(old, before) || seat.BoundSession != nil {
+					t.Fatalf("the replacement changed or bound the old identity: %+v (was %+v), seat %+v", old, before, seat)
+				}
+				return nil
+			})
+		})
+		t.Run("refused without the member", func(t *testing.T) {
+			refused(t, unknown(t), replace(map[string]any{"replace_unknown_history": false}), "not_fresh_eligible", restartStartCommand)
+			body := replace(nil)
+			delete(body, "replace_unknown_history")
+			refused(t, unknown(t), body, "not_fresh_eligible", restartStartCommand)
+		})
+		t.Run("request_invalid without expected_conversation", func(t *testing.T) {
+			f := unknown(t)
+			body := replace(nil)
+			delete(body, "expected_conversation")
+			refusal := seatShapeRefusal(t, f.s, "seat.configure", body)
+			if refusal == nil {
+				t.Fatal("the member without expected_conversation is accepted")
+			}
+			if data, _ := refusal.Data.(map[string]string); refusal.Code != contract.CodeRequestInvalid || data["pointer"] != "/replace_unknown_history" || data["reason"] != "not_allowed" {
+				t.Fatalf("the member without expected_conversation = %+v", refusal)
+			}
+			if refusal := seatShapeRefusal(t, f.s, "seat.configure", replace(nil)); refusal != nil {
+				t.Fatalf("the member with expected_conversation is refused: %+v", refusal)
+			}
+		})
+		// The branch is exclusive: a recorded cause is D121's to decide, even
+		// one that is fresh-eligible there.
+		for _, cause := range []string{"rule", "deliberate"} {
+			t.Run("refused for a recorded cause, "+cause, func(t *testing.T) {
+				refused(t, restartSeat(t, "retired", cause, retired), replace(nil), "not_fresh_eligible", restartStartCommand)
+			})
+		}
+		t.Run("refused for a revoked base", func(t *testing.T) {
+			f := unknown(t)
+			f.revoke(f.base.AgentID)
+			f.register(2, "example", "claude_code") // D121 would say fresh, with this replacement
+			refused(t, f, replace(nil), "not_fresh_eligible", restartStartCommand)
+		})
+		for name, seat := range map[string]*string{"hand-joined": nil, "on another seat": new("other")} {
+			t.Run("refused with a live holder "+name, func(t *testing.T) {
+				f := unknown(t)
+				holder := seedResumeSession(t, f.s, f.store, 2, exampleID('a', 77), "reviewer", exampleConversation, "idle", "", at.Add(time.Hour))
+				mustUpdate(t, f.store, exampleTime, func(tx *storage.Tx) error {
+					r := readSession(t, f.s, tx, holder)
+					r.Seat = seat
+					return f.s.saveSession(tx, &r)
+				})
+				refused(t, f, replace(nil), "not_fresh_eligible", restartStartCommand)
+			})
+		}
+		t.Run("refused for a seat that is not vacant", func(t *testing.T) {
+			f := unknown(t)
+			f.edit(func(r *seatRecord) { r.State, r.Reservation = "uncertain", questionLaunch(3, at) })
+			_, err := callMembership(t, f.store, seatOperator, at, f.s.configureSeat, replace(nil))
+			r := requireRefusal(t, err, contract.CodeStateConflict, false)
+			if want := map[string]any{"reason": "not_fresh_eligible"}; !reflect.DeepEqual(r.Data, want) || r.Command != restartStartCommand || *f.seat().ConversationRef != exampleConversation {
+				t.Fatalf("refusal data = %#v, command = %q; want %v, the start command and the conversation intact", r.Data, r.Command, want)
+			}
+		})
+		t.Run("conversation_changed for a stale expected conversation", func(t *testing.T) {
+			f := unknown(t)
+			const newer = "example-newer-conversation"
+			f.edit(func(r *seatRecord) { r.ConversationRef = new(newer) })
+			_, err := callMembership(t, f.store, seatOperator, at, f.s.configureSeat, replace(nil))
+			r := requireRefusal(t, err, contract.CodeStateConflict, false)
+			if want := map[string]any{"reason": "conversation_changed"}; !reflect.DeepEqual(r.Data, want) || r.Command != restartStartCommand || *f.seat().ConversationRef != newer {
+				t.Fatalf("refusal data = %#v, command = %q, seat records %q; want %v and the seat on %s", r.Data, r.Command, *f.seat().ConversationRef, want, newer)
+			}
+		})
+		// Known limit: the contract has no operator_stopped reason for
+		// configure, so a hold is state_conflict with the release command.
+		t.Run("not_fresh_eligible when held", func(t *testing.T) {
+			f := unknown(t)
+			f.edit(func(r *seatRecord) { r.Hold, r.HoldEpoch = true, 1 })
+			refused(t, f, replace(nil), "not_fresh_eligible", "agent-bus seat pause --seat desk --release")
+		})
+		t.Run("refused for a session principal", func(t *testing.T) {
+			f := unknown(t)
+			_, err := callMembership(t, f.store, continuityPrincipal(f.base, f.session), at, f.s.configureSeat, replace(nil))
+			if r := requireRefusal(t, err, contract.CodeForbidden, false); !reflect.DeepEqual(r.Data, map[string]string{"capability": "operator"}) {
+				t.Fatalf("a session's refusal data = %#v; want capability operator", r.Data)
+			}
+			f.requireVacant()
+		})
 	})
 }

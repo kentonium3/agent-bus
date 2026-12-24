@@ -654,7 +654,14 @@
                       "operator_profile": null,
                       "phase": "enrolled",
                       "conversation_ref": "00000000-0000-4000-8000-000000000033",
-                      "session_state": "idle"
+                      "session_state": "idle",
+                      "questions": 0,
+                      "reach": {
+                        "runs_on": "example-machine-worker2",
+                        "shell": "posix",
+                        "profile_prefix": "",
+                        "command": "agent-bus seat attach --seat example-seat"
+                      }
                     }
                   },
                   {
@@ -678,7 +685,14 @@
                       "operator_profile": null,
                       "phase": "requested",
                       "conversation_ref": null,
-                      "session_state": null
+                      "session_state": null,
+                      "questions": 0,
+                      "reach": {
+                        "runs_on": "example-machine-worker2",
+                        "shell": "posix",
+                        "profile_prefix": "",
+                        "command": "agent-bus start --seat example-seat-b"
+                      }
                     }
                   }
                 ]
@@ -834,7 +848,14 @@
                       "operator_profile": null,
                       "phase": "enrolled",
                       "conversation_ref": "00000000-0000-4000-8000-000000000033",
-                      "session_state": "idle"
+                      "session_state": "idle",
+                      "questions": 0,
+                      "reach": {
+                        "runs_on": "example-machine-worker2",
+                        "shell": "posix",
+                        "profile_prefix": "",
+                        "command": "agent-bus seat attach --seat example-seat"
+                      }
                     }
                   },
                   {
@@ -858,7 +879,14 @@
                       "operator_profile": null,
                       "phase": "requested",
                       "conversation_ref": null,
-                      "session_state": null
+                      "session_state": null,
+                      "questions": 0,
+                      "reach": {
+                        "runs_on": "example-machine-worker2",
+                        "shell": "posix",
+                        "profile_prefix": "",
+                        "command": "agent-bus start --seat example-seat-b"
+                      }
                     }
                   }
                 ]
@@ -945,7 +973,14 @@
                       "operator_profile": null,
                       "phase": "enrolled",
                       "conversation_ref": "00000000-0000-4000-8000-000000000033",
-                      "session_state": "idle"
+                      "session_state": "idle",
+                      "questions": 0,
+                      "reach": {
+                        "runs_on": "example-machine-worker2",
+                        "shell": "posix",
+                        "profile_prefix": "",
+                        "command": "agent-bus seat attach --seat example-seat"
+                      }
                     }
                   },
                   {
@@ -969,7 +1004,14 @@
                       "operator_profile": null,
                       "phase": "requested",
                       "conversation_ref": null,
-                      "session_state": null
+                      "session_state": null,
+                      "questions": 0,
+                      "reach": {
+                        "runs_on": "example-machine-worker2",
+                        "shell": "posix",
+                        "profile_prefix": "",
+                        "command": "agent-bus start --seat example-seat-b"
+                      }
                     }
                   }
                 ]
@@ -2021,7 +2063,14 @@
                   "operator_profile": null,
                   "phase": "enrolled",
                   "conversation_ref": "00000000-0000-4000-8000-000000000033",
-                  "session_state": "idle"
+                  "session_state": "idle",
+                  "questions": 0,
+                  "reach": {
+                    "runs_on": "example-machine-worker2",
+                    "shell": "posix",
+                    "profile_prefix": "",
+                    "command": "agent-bus seat attach --seat example-seat"
+                  }
                 }
               },
               "next_step": null,
@@ -2968,7 +3017,14 @@
                   "operator_profile": null,
                   "phase": "enrolled",
                   "conversation_ref": "00000000-0000-4000-8000-000000000033",
-                  "session_state": "idle"
+                  "session_state": "idle",
+                  "questions": 0,
+                  "reach": {
+                    "runs_on": "example-machine-worker2",
+                    "shell": "posix",
+                    "profile_prefix": "",
+                    "command": "agent-bus seat attach --seat example-seat"
+                  }
                 }
               },
               "next_step": null,
@@ -3584,7 +3640,14 @@
                   "operator_profile": null,
                   "phase": "uncertain",
                   "conversation_ref": null,
-                  "session_state": null
+                  "session_state": null,
+                  "questions": 1,
+                  "reach": {
+                    "runs_on": "example-machine-worker3",
+                    "shell": "posix",
+                    "profile_prefix": "",
+                    "command": "agent-bus seat attach --seat example-seat-c"
+                  }
                 }
               },
               "next_step": null,
@@ -3995,7 +4058,14 @@
                   "operator_profile": null,
                   "phase": "launched",
                   "conversation_ref": null,
-                  "session_state": null
+                  "session_state": null,
+                  "questions": 0,
+                  "reach": {
+                    "runs_on": "example-machine-worker3",
+                    "shell": "posix",
+                    "profile_prefix": "",
+                    "command": "agent-bus seat attach --seat example-seat-c"
+                  }
                 }
               },
               "next_step": null,
@@ -4483,7 +4553,14 @@
                   "operator_profile": null,
                   "phase": "enrolled",
                   "conversation_ref": "00000000-0000-4000-8000-000000000033",
-                  "session_state": "idle"
+                  "session_state": "idle",
+                  "questions": 0,
+                  "reach": {
+                    "runs_on": "example-machine-worker3",
+                    "shell": "posix",
+                    "profile_prefix": "",
+                    "command": "agent-bus seat attach --seat example-seat-c"
+                  }
                 }
               },
               "next_step": null,
@@ -5117,7 +5194,14 @@
                   "operator_profile": null,
                   "phase": "launched",
                   "conversation_ref": null,
-                  "session_state": null
+                  "session_state": null,
+                  "questions": 0,
+                  "reach": {
+                    "runs_on": "example-machine-worker3",
+                    "shell": "posix",
+                    "profile_prefix": "",
+                    "command": "agent-bus seat attach --seat example-seat-c"
+                  }
                 }
               },
               "next_step": null,
@@ -5668,7 +5752,14 @@
                   "operator_profile": null,
                   "phase": "enrolled",
                   "conversation_ref": "00000000-0000-4000-8000-000000000033",
-                  "session_state": "idle"
+                  "session_state": "idle",
+                  "questions": 0,
+                  "reach": {
+                    "runs_on": "example-machine-worker3",
+                    "shell": "posix",
+                    "profile_prefix": "",
+                    "command": "agent-bus seat attach --seat example-seat-c"
+                  }
                 }
               },
               "next_step": null,
@@ -6912,7 +7003,14 @@
                   "operator_profile": null,
                   "phase": "launched",
                   "conversation_ref": "00000000-0000-4000-8000-000000000033",
-                  "session_state": "idle"
+                  "session_state": "idle",
+                  "questions": 0,
+                  "reach": {
+                    "runs_on": "example-machine-worker2",
+                    "shell": "posix",
+                    "profile_prefix": "",
+                    "command": "agent-bus seat attach --seat example-seat"
+                  }
                 }
               },
               "next_step": null,

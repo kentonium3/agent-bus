@@ -37,9 +37,10 @@
       "title": "Relay decisions without an agent answer path",
       "cites": [
         "D110",
+        "D126",
         "C-11"
       ],
-      "ci": false,
+      "ci": true,
       "setup": "",
       "steps": [
         {
@@ -48,7 +49,7 @@
             "args": {
               "cases": {
                 "before": {
-                  "given": "Pending join returned choice_required",
+                  "given": "A pending join or a continuity resume waiting for approval returned choice_required",
                   "when": "Read the notification stream before enrolment",
                   "expect": "Same numbered choices and rendered commands. Operator choices say the operator runs this with !."
                 },
@@ -62,7 +63,7 @@
           }
         }
       ],
-      "note": "Run each named case through the public surface in an isolated fixture. WP10 owns the candidate check. Expected red until WP10."
+      "note": "Run each named case through the public surface in an isolated fixture. D126."
     },
     {
       "id": "entry-channel-boundary",
