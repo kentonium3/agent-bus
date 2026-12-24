@@ -166,20 +166,8 @@ func bearerCommand(op string, join bool) commandFunc {
 				}
 			}()
 		}
-		// TEMPORARY (#151): force the Windows replace refusal. B holds the store
-		// open, as its unlocked read does, until A has reached its persist.
-		var held *os.File
-		if armed && join && conversation == bearerConversationB {
-			held, _ = os.Open(filepath.Join(configDir(), "bearers.json"))
-		}
 		if armed && join && processlog.Barrier(dir, conversation) != nil {
 			return failure()
-		}
-		if held != nil {
-			// A timed-out wait is not a failure; the hold just ends, like Barrier.
-			bearerWaitFor(processlog.Marker(dir, "replacement", bearerConversationA))
-			time.Sleep(500 * time.Millisecond)
-			_ = held.Close()
 		}
 		if !join && modeIs("pending-promote") && promotePendingBearer(conversation) != nil {
 			return failure()
