@@ -446,6 +446,8 @@ func joinRefusals(t *testing.T) (retired, left func(map[string]any) []byte) {
 // Risk guarded (quickstart 5): the detached path must still dispatch the
 // seat's recorded conversation through the Child protocol, and its journal
 // must carry the boot so a reboot proves the provider gone without tmux.
+// The boot is compared as the product compares it: a wall-clock id (Windows)
+// drifts by a second between reads, so only an exact id must match (#403).
 func TestTerminalRecordedConversation(t *testing.T) {
 	bus := newSeatBus(t, "terminal")
 	dispatched := detachedChild(t)
@@ -454,7 +456,7 @@ func TestTerminalRecordedConversation(t *testing.T) {
 	path := filepath.Join(bus.fixture.local.stateDir, "launches", seatBusLaunch+".journal")
 	journal, err := readDispatchJournal(path, seatBusLaunch)
 	if err != nil || len(*dispatched) != 1 || (*dispatched)[0].Conversation != "recorded-conversation" ||
-		journal.End == nil || journal.BootID == "" || journal.BootID != launcher.BootID() || journal.PID != 0 {
+		journal.End == nil || journal.BootID == "" || launcher.Rebooted(journal.BootID) || journal.PID != 0 {
 		t.Fatalf("dispatched = %+v, journal = %+v, %v", *dispatched, journal, err)
 	}
 	view := seatView{ID: "desk", Backend: "terminal", State: "ready", Launch: &seatLaunch{ID: seatBusLaunch}}
