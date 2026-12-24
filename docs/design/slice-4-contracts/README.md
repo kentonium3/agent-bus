@@ -12,7 +12,7 @@ go run ./cmd/contract-test validate docs/design/slice-4-contracts
 ```
 
 [Surface contracts](surfaces.md) define the wire and lifecycle behavior.
-The [test index](contract-tests.md) identifies 98 active cases (D121 turned on `entry-restart` and `entry-mode`). The pin generator
+The [test index](contract-tests.md) identifies 99 active cases (D121 turned on `entry-restart` and `entry-mode`; D112 added `entry-admission`). The pin generator
 covers the D74 journal, suite-local pairing schema, managed action and hosted
 create vectors, together with the seven D75 handover cases.
 

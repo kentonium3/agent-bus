@@ -265,7 +265,10 @@
       "then": {
         "properties": {
           "data": {
-            "type": "object",
+            "type": [
+              "object",
+              "null"
+            ],
             "required": [
               "reason"
             ],
@@ -280,7 +283,7 @@
           }
         }
       },
-      "description": "The resume of a rule-retired session whose released slot has been taken keeps the seat lifecycle mission's refusal: reason session_retired, with fresh_conversation when the old conversation is held, and no limit comparison."
+      "description": "The resume of a rule-retired session whose released slot has been taken keeps the seat lifecycle mission's refusal: reason session_retired, with fresh_conversation when the old conversation is held, and no limit comparison. A session that left is refused not_member with null data (D121): only the object form needs the reason."
     },
     {
       "description": "fresh_conversation appears only on not_member with reason session_retired, as the seat lifecycle mission's envelope rule states.",

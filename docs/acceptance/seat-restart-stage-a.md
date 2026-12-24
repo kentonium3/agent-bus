@@ -163,8 +163,10 @@ Reasons for the overruns:
   refusals each state their data and next step.
 - `internal/cli`: the new code replaced mission C's client-side resume window.
   75 lines were added and 61 removed, so the package grew by 14.
-- `internal/contracttest/run`: 5 lines for the `entry-restart` driver mapping.
-  The plan gave it no estimate, and it has no cap.
+- `internal/contracttest/run`: 5 lines that map the two attach vectors
+  (`attach-resume-launch-first`, `attach-reconnect-current-binding`) to
+  `TestAttachLaunchFirst`. The `entry-restart` mapping was already there. The
+  plan gave the package no estimate, and it has no cap.
 
 Size caps (`internal/buildgate`) are set to measured counts. At `d770006b`:
 membership 6691 (base cap 6497, base measured 6492), cli 10996 (base 10982),
@@ -199,8 +201,10 @@ place of this mission's `slotFree`.
   (WP03).
 - After a manual `seat configure` of a new conversation, the next start says
   fresh (WP03).
-- A retired session's resume can lose its role slot to another join between
-  the start and the join, until the room check at the join (WP03).
+- A retired session's resume reserves its role slot at the start, and the
+  reservation holds the slot until its launch deadline. Only a join that
+  comes after that deadline can lose the slot to another, and the room check
+  at the join then refuses it (WP03, agent-bus#252).
 - The client's reconnect hint predicate is broader than the server's (WP04).
 - A replay with `--attempt` does not restore an implicit resume (WP05).
 - A session that ended with no recorded reason is not restarted. The command
@@ -208,6 +212,24 @@ place of this mission's `slotFree`.
 - While a seat holds a leased delivery, its wake poller reads once per
   heartbeat, so a new request is hinted up to one heartbeat late
   (agent-bus#363). A restarted seat that kept its claims is in that state.
+- The shared refusal schema accepts `disposition` on other operations than
+  `seat.start`. Nothing emits it there (post-merge review).
+- The stale-pin case is tested twice, in WP02's and WP06's membership tests,
+  and `releaseLaunch` now has only test callers (post-merge review).
+- Rare: after a kill between the server's commit and the local credential
+  promotion, wake recovery can take an earlier launch's completed rotation
+  for the current join, skip the new reservation and refresh the session
+  unbound (`internal/cli/recovery.go`, post-merge review).
+- Rare: a pinned fresh restart drops its hold epoch on the final start, so a
+  pause and release in between can let it reserve against a newer epoch
+  (`internal/cli/start_decision.go`, post-merge review).
+- A seat whose role was removed from the policy answers `not_found` before
+  the resume decision can answer `session_retired` with the enrol command.
+  Both refuse; only the guidance differs (security review).
+- The owner-only attempt journal keeps the retry key and the launch proof,
+  as main's retry contract requires (slice-4 `surfaces.md`: the local
+  attempt stores the original method, path, body and key). This branch adds
+  only a digest (security review, P4).
 
 ## Residual
 

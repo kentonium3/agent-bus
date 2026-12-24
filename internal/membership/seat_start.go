@@ -122,8 +122,8 @@ func (s *Service) startSeatWithAdmission(c *op.Call, admitted bool) (contract.Re
 		command := fmt.Sprintf("agent-bus session join --conversation %s --project %s --role %s", contract.NewConversationRef(), r.Project, r.Role)
 		return contract.Result{}, seatChoice(r.ID, wait, &command, "Join interactively; this role needs operator approval per conversation", "agent")
 	}
-	// A resume brings back a session that already holds its slot. A new
-	// conversation adds a holder and is compared.
+	// A resume was admitted by resumeDecision, which compares a rule-retired
+	// session's room there. Only a new conversation is compared here.
 	if resume.ID == "" {
 		room, err := s.roleOccupancy(c.Tx, core.IntentScope{Project: r.Project, Role: r.Role}, r.ID, c.Now)
 		if err != nil {

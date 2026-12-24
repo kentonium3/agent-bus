@@ -218,7 +218,11 @@ func TestAdminSettingsResultSchemas(t *testing.T) {
 			instanceCase{"rule-retired resume, slot taken", seat("seat.start", "not_member", `{"reason":"session_retired"}`), true},
 			instanceCase{"rule-retired resume, conversation held", seat("seat.start", "not_member", `{"reason":"session_retired","fresh_conversation":true}`), true},
 			instanceCase{"rule-retired resume with a comparison", seat("seat.start", "not_member", `{"reason":"session_retired"`+triplet+`}`), false},
-			instanceCase{"not a member for another reason", seat("seat.start", "not_member", `null`), false})
+			// D121: the session left (session.leave). The resume decision's
+			// plain not_member, with null data, passes through unchanged.
+			instanceCase{"left", seat("seat.start", "not_member", `null`), true},
+			instanceCase{"not a member with empty data", seat("seat.start", "not_member", `{}`), false},
+			instanceCase{"not a member for another reason", seat("seat.start", "not_member", `{"reason":"conversation_changed"}`), false})
 	}
 	for _, schema := range []string{"op.session.offer.response:1", "cli.session.offer.response:1"} {
 		check(schema,

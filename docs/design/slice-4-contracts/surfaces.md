@@ -565,18 +565,11 @@ The wrapper uses the existing attach target. Live attended reach names the
 machine and its terminal, with a null command. Otherwise attended reach is
 the plain start command on that machine. Existing hosted reach is preserved.
 
-`seat restart --seat S [--launch L --epoch E]` consumes the same eligibility
-decision as `start --resume`. The conversation need not have a prior seated
-join. Mission B owns `agent-bus session join --conversation C`. Away, gone
-and rule-retired sessions within the seven-day window resume the same id.
-The seat still rechecks launch evidence. B refuses an ineligible retirement
-with `not_member`, `data.reason = "session_retired"` and the exact enrol
-command. Credential recovery still applies to revocation of the base or a
-stale epoch. Past the window, start, restart and autostart record a fresh
-conversation on the same seat and start new. Report that the old identity
-could not resume. No question or work handover occurs. Restart after deliberate
-removal also enrols fresh. Autostart leaves a removed or revoked session for
-the operator.
+There is no `seat restart` command. `agent-bus start --seat S` is the restart:
+see [Restart a stopped seat (D121)](#restart-a-stopped-seat-d121) for the
+procedure, the server's `disposition` and each refusal. Adoption of a
+hand-joined conversation into a seat is deferred (agent-bus#338). Autostart
+leaves a removed or revoked session for the operator.
 
 ### Detached consent
 
