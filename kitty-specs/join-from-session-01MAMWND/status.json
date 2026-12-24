@@ -61,6 +61,9 @@
       "last_event_id": "01MAN0GCBJCJGF268TN0W99V02",
       "last_transition_at": "2026-12-24T21:49:53.394400+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Commit 1243c8c3. Gates, pinned go1.27.4 toolchain: gofmt -l . empty (exit 0); go vet ./internal/launcher/ ./internal/buildgate/ exit 0; GOOS=windows and GOOS=darwin go vet ./internal/launcher/ exit 0; go test -p 16 -count=1 ./internal/launcher/ exit 0; go test -run 'TestSizeGate|TestLinkedModules|TestImportGraph' ./internal/buildgate exit 0 (launcher 1543 of 1543, exact); untagged go test -p 16 ./... exit 0 (41 packages ok, no failure). Red-first evidence in agent-notes/join12-wp03/: red-1-TestPlainArgs-no-planner.txt (test before the planner, build fails) and red-2-TestPlainArgs-stub-planner.txt (API stub, all 99 rows fail). Out-of-map edit: the launcher row of internal/buildgate/gates_test.go, measured +213 (1330 -> 1543); the plan estimated about +180. safe-commit printed ACTIVE_WP_SCOPE_VIOLATION as a warning for that file; it is the sanctioned cap-row edit. Hand-off for WP04: call launcher.PlanPlain(args, terminal), plan.Argv(args, ref, mcpFile), launcher.PlainEnv(base, plan.Mode, ref), print launcher.UnattachedNotice for Unattached, then launcher.StartPlain(program, argv, env). StartPlain does the one path lookup (exec.LookPath), so WP04 must not repeat it; an error return means the start failed. Process replace and spawn-and-wait have no test here: the owning test is WP04's TestClaudeStart. No caller exists yet outside the test; WP04 adds it."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 1925831,
