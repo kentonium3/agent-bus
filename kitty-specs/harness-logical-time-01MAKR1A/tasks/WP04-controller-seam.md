@@ -20,7 +20,6 @@ subtasks:
 - T024
 - T025
 phase: Phase 2 - Batch
-agent: claude
 history:
 - at: '2026-12-24T12:00:00Z'
   actor: claude
@@ -36,6 +35,7 @@ create_intent:
 - internal/contracttest/clockwire/catchup.go
 - internal/contracttest/clockwire/catchup_test.go
 execution_mode: code_change
+agent: claude
 model: opus
 owned_files:
 - internal/contracttest/clockwire/**

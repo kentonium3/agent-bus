@@ -17,7 +17,6 @@ subtasks:
 - T030
 - T031
 phase: Phase 2 - Batch
-agent: claude
 history:
 - at: '2026-12-24T12:00:00Z'
   actor: claude
@@ -27,6 +26,7 @@ authoritative_surface: internal/buildgate/
 create_intent:
 - internal/buildgate/catchup_isolation_test.go
 execution_mode: code_change
+agent: claude
 model: sonnet
 owned_files:
 - internal/buildgate/catchup_isolation_test.go

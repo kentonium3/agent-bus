@@ -17,7 +17,6 @@ subtasks:
 - T005
 - T006
 phase: Phase 1 - Proof before change
-agent: claude
 history:
 - at: '2026-12-24T12:00:00Z'
   actor: claude
@@ -29,6 +28,7 @@ create_intent:
 - internal/contracttest/run/record_test.go
 - internal/buildgate/vectorgate/record_test.go
 execution_mode: code_change
+agent: claude
 model: opus
 owned_files:
 - internal/contracttest/run/record.go

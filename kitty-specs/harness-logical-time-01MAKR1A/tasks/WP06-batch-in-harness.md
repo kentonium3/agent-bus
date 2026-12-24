@@ -26,7 +26,6 @@ subtasks:
 - T037
 - T038
 phase: Phase 2 - Batch
-agent: claude
 history:
 - at: '2026-12-24T12:00:00Z'
   actor: claude
@@ -39,6 +38,7 @@ create_intent:
 - internal/contracttest/run/catchup_diff_test.go
 - internal/contracttest/run/testdata/catchuppkg/package.json
 execution_mode: code_change
+agent: claude
 model: opus
 owned_files:
 - internal/contracttest/run/catchup.go
@@ -66,7 +66,7 @@ Use the controller's batch for jumps of 1,000 beats or more, and today's replay 
 
 ## Context
 
-Contract: [catch-up](../contracts/catch-up.md), sections When it is used and Harness side. Verdict and vector list of WP03: `evidence/reference.md` and `evidence/expect-batch.json`. A vector that WP03 names keeps the replay.
+Contract: [catch-up](../contracts/catch-up.md), sections When it is used and Harness side. Verdict and vector list of WP03: `reference.md` and `expect-batch.json` in `internal/buildgate/harnessdiff/reference/`. A vector that WP03 names keeps the replay.
 
 ## Rules for every package
 

@@ -59,8 +59,7 @@ kitty-specs/harness-logical-time-01MAKR1A/
 ├── spec.md, plan.md, research.md, data-model.md, quickstart.md
 ├── checklists/requirements.md
 ├── contracts/   catch-up.md, isolation.md, comparison.md (waits.md: draft, not part of this mission)
-├── evidence/    receipt
-└── research/    both studies with result tables; draft of the second delivery
+└── research/    both studies with result tables; draft of the second delivery; receipt.md
 ```
 
 ### Source Code (repository root)

@@ -25,19 +25,19 @@ subtasks:
 - T049
 - T050
 phase: Phase 3 - Switch over
-agent: claude
 history:
 - at: '2026-12-24T12:00:00Z'
   actor: claude
   action: Wrote the prompt
 agent_profile: scribe-sally
-authoritative_surface: kitty-specs/harness-logical-time-01MAKR1A/evidence-final/
+authoritative_surface: kitty-specs/harness-logical-time-01MAKR1A/research/receipt.md
 create_intent:
-- kitty-specs/harness-logical-time-01MAKR1A/evidence-final/receipt.md
+- kitty-specs/harness-logical-time-01MAKR1A/research/receipt.md
 execution_mode: planning_artifact
+agent: claude
 model: sonnet
 owned_files:
-- kitty-specs/harness-logical-time-01MAKR1A/evidence-final/**
+- kitty-specs/harness-logical-time-01MAKR1A/research/receipt.md
 role: implementer
 tags: []
 task_type: implement
@@ -51,13 +51,13 @@ Load the profile `scribe-sally` with the `/spk-charter-profile-load` skill, role
 
 ## Objective
 
-File the proof: what was compared, on which commits and systems, what was found, and what was not shown. The orchestrator starts the hosted runs and supplies their links and data; you check and write.
+File the proof in `research/receipt.md`: what was compared, on which commits and systems, what was found, and what was not shown. The orchestrator starts the hosted runs and supplies their links and data; you check and write.
 
 **Models:** built by Sonnet, reviewed by Opus.
 
 ## Context
 
-Contract: [comparison](../contracts/comparison.md), sections The reference and Runs. Gate result of WP03 in `evidence/reference.md`.
+Contract: [comparison](../contracts/comparison.md), sections The reference and Runs. Gate result of WP03 in `internal/buildgate/harnessdiff/reference/reference.md`.
 
 ## Rules for every package
 

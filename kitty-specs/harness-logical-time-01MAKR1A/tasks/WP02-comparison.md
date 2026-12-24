@@ -18,7 +18,6 @@ subtasks:
 - T011
 - T012
 phase: Phase 1 - Proof before change
-agent: claude
 history:
 - at: '2026-12-24T12:00:00Z'
   actor: claude
@@ -29,12 +28,15 @@ create_intent:
 - internal/buildgate/harnessdiff/main.go
 - internal/buildgate/harnessdiff/compare.go
 - internal/buildgate/harnessdiff/compare_test.go
-- internal/buildgate/harnessdiff/noise.json
 - internal/buildgate/harnessdiff/README.md
 execution_mode: code_change
+agent: claude
 model: opus
 owned_files:
-- internal/buildgate/harnessdiff/**
+- internal/buildgate/harnessdiff/main.go
+- internal/buildgate/harnessdiff/compare.go
+- internal/buildgate/harnessdiff/compare_test.go
+- internal/buildgate/harnessdiff/README.md
 role: implementer
 tags: []
 task_type: implement
@@ -82,7 +84,7 @@ Before any value is compared: same vectors, same steps with pointers, same contr
 
 ### T009 – Noise per observation
 
-A difference between the two references makes **that observation** noisy, never the vector. It needs a rule in `noise.json` with field, reason and the vector that shows it; without a rule the result is `undecidable`. A rule that never matches fails the run. A rule that would only explain a difference between candidate and references fails. In a vector that batches, no difference in deletions, counters, log lines or status answers is excused.
+A difference between the two references makes **that observation** noisy, never the vector. It needs a rule in the file given by `--noise` (WP03 creates it as `reference/noise.json`; tests use their own) with field, reason and the vector that shows it; without a rule the result is `undecidable`. A rule that never matches fails the run. A rule that would only explain a difference between candidate and references fails. In a vector that batches, no difference in deletions, counters, log lines or status answers is excused.
 
 ### T010 – Order
 

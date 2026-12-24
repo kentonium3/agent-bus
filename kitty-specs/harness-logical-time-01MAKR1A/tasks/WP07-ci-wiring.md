@@ -19,7 +19,6 @@ subtasks:
 - T043
 - T044
 phase: Phase 3 - Switch over
-agent: claude
 history:
 - at: '2026-12-24T12:00:00Z'
   actor: claude
@@ -29,6 +28,7 @@ authoritative_surface: internal/buildgate/
 create_intent:
 - .github/workflows/equivalence.yml
 execution_mode: code_change
+agent: claude
 model: opus
 owned_files:
 - .github/workflows/ci.yml
@@ -102,7 +102,7 @@ Extend the step `controller_clock` in `ci.yml` by `./internal/storage`, and the 
 
 ### T044 – README
 
-Describe `--batch-jumps`, `--record`, `--only`, the version 2 result and two review rules: rerun the full comparison when planner, batch, admission or comparison changes; whoever adds a vector with a jump of 1,000 beats runs `evidence/faults.py` against it first.
+Describe `--batch-jumps`, `--record`, `--only`, the version 2 result and two review rules: rerun the full comparison when planner, batch, admission or comparison changes; whoever adds a vector with a jump of 1,000 beats runs `internal/buildgate/harnessdiff/reference/faults.py` against it first.
 
 ## Definition of done
 

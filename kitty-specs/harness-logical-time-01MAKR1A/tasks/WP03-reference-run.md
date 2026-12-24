@@ -20,21 +20,22 @@ subtasks:
 - T017
 - T018
 phase: Phase 1 - Proof before change
-agent: claude
 history:
 - at: '2026-12-24T12:00:00Z'
   actor: claude
   action: Wrote the prompt
 agent_profile: debugger-debbie
-authoritative_surface: kitty-specs/harness-logical-time-01MAKR1A/evidence/
+authoritative_surface: internal/buildgate/harnessdiff/reference/
 create_intent:
-- kitty-specs/harness-logical-time-01MAKR1A/evidence/reference.md
-- kitty-specs/harness-logical-time-01MAKR1A/evidence/faults.py
-- kitty-specs/harness-logical-time-01MAKR1A/evidence/expect-batch.json
-execution_mode: planning_artifact
+- internal/buildgate/harnessdiff/reference/reference.md
+- internal/buildgate/harnessdiff/reference/faults.py
+- internal/buildgate/harnessdiff/reference/expect-batch.json
+- internal/buildgate/harnessdiff/reference/noise.json
+execution_mode: code_change
+agent: claude
 model: opus
 owned_files:
-- kitty-specs/harness-logical-time-01MAKR1A/evidence/**
+- internal/buildgate/harnessdiff/reference/**
 role: implementer
 tags: []
 task_type: implement
@@ -82,11 +83,11 @@ Write `expect-batch.json`: the vectors that must batch and all active slice-1 ve
 
 ### T015 – Two reference runs
 
-Record all of slice 1 twice on R, 8 processes, and compare the two. Fill `noise.json` only with rules that these runs prove (it belongs to WP02; hand the rules over as a noted out-of-map edit). Report undecidable observations: in the 20 vectors each one is a stop. In others, list them.
+Record all of slice 1 twice on R, 8 processes, and compare the two. Fill `noise.json` only with rules that these runs prove (yours, in `internal/buildgate/harnessdiff/reference/`, like all files of this package). Report undecidable observations: in the 20 vectors each one is a stop. In others, list them.
 
 ### T016 – Fault script
 
-Copy the script into `evidence/faults.py` and keep only what is needed: `retain-live`, `retain-all`, `idle-count` and a new one, `beat-fails`: the existing 30-second beat reports a failure. It patches a scratch clone, never the checkout it is called from; make it refuse a path inside this repository. No fault may ever be committed as product code.
+Copy the script to `reference/faults.py` and keep only what is needed: `retain-live`, `retain-all`, `idle-count` and a new one, `beat-fails`: the existing 30-second beat reports a failure. It patches a scratch clone, never the checkout it is called from; make it refuse a path inside this repository. No fault may ever be committed as product code.
 
 ### T017 – Run the faults
 
