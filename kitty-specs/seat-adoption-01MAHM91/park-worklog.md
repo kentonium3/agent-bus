@@ -1,0 +1,31 @@
+- 2026-12-24 lead m-jf2ehvzy7jvifnh1hsg0n6h0k8: parallel lanes raising exact size budgets in gates_test.go make consolidate refuse a lane as stale (open-kitty/spec-kitty#8480). Route: the printed reopen-and-incorporate, re-review of the merge only — pre-approved by the lead for that case. Lanes are already finalized, so the route is used instead of re-planning dependencies.
+- 2026-12-24 lead m-g77jueonch7xo622zm7b62ckgc: cherry-pick format-8 install fix b02ec0dd (external-signals lane-b) into the format WP; expect a conflict on the install row in gates_test.go; re-measure.
+- 2026-12-24 lead m-014pq0qctizjop9onj67gl8r4c: if spec-kitty asks for a hand merge BEFORE a WP claim, content no WP authored makes consolidate fail reconciliation (open-kitty/spec-kitty#8511; registry row in kg-automation). Do any budget-line resolution as a WP commit AFTER the claim.
+- 2026-12-24 lead m-vk5z9lf54g6d074pstspafnyfv (RULING): #354 takes store format 8; #338 takes 9 and integrates AFTER #354 (revisit only if #354 stalls). WP03 plan (a)-(c) approved: widen to frozen-vector literals now at 8, renumber to 9 at integration on top of #354. migrate.go admin_settings: #354 bdf8e617 already has it -> take theirs at integration (confirmed, told lead).
+- 2026-12-24 WP06 approved (Opus 5.5 r1). Constraints for WP07/WP08: go ONLY through Client.Adopt for seat.adopt (a generic Call/ReplayAttempt of seat.adopt sends without the session header -> lockout count); WP08 must reconcile retry_keys[0] before sending [1].
+- 2026-12-24 #8511 recurrence on WP04 claim (lane-d): lane-b+lane-c conflicted on slice-4 contract-tests.md (adjacent marker removals) and slice4b-contract-pins.txt. Plain dependency merges 3fbe9632 (lane-b), efd8a016 (lane-c, text-conflict resolution only; pins took lane-c side). WP04 regenerates pins + edits contract-tests.md in its own commit so final blobs are WP04-authored. Lead m-jk961g3otsv1zsph11bh04gulf: right handling; no upstream comment (two recurrences already); record in the mission record. If consolidate still refuses: registry variant (comment-only edit in owning WP, narrow re-review).
+- 2026-12-24 lead m-jx55b918jhetz12crshrbw59s7: main moved to a4edd514 (#414 security/bug fixes; cap rows + freeze rows changed). Merge at integration and re-measure caps.
+- 2026-12-24 WP04 decision (mine): unmarked seat OMITS adoption (omitempty), not null; schema allows absence; null would break frozen seated/sr-claim-paused/sr-release-uncertain vectors. WP09 to add a one-line note in surfaces.md: absent = unmarked.
+- 2026-12-24 #8511 recurrence #2 on WP07 claim (lane-g): lane-d+lane-f conflicted on slice4b-contract-pins.txt only. Plain merges 69deb96a (lane-d), d2017357 (lane-f; pins took lane-f side). WP07 regenerates pins in its own commit.
+  ANOMALY: my first lane-f merge was left uncommitted (my shell && chain stopped before commit); re-running `implement WP07` then printed "Error self-healing workspace for WP07: cannot auto-merge dependency lane 'lane-f'..." and the in-progress merge (MERGE_HEAD + staged resolution) was gone afterwards — implement's self-heal aborted/reset an in-progress manual merge in the lane worktree without saying so. No data lost (only my 1-file resolution). Evidence: ~/agent-bus-work/da71c6be/i338/WP07-claim2.txt.
+
+- 2026-12-24 12:57Z: main moved to e2480f8c (#417: seat list and questions, D126, cap rows, schema changes). Merge at integration with a4edd514; re-measure caps.
+
+## WP05 approved 2026-12-24 (reviewer-renata, Claude Opus claude-opus-5-5; implementer Fable 5.2), commit 9334f682
+Known limits:
+- rule-retired adopted session inside resume window, role at limit: seat.start reserves but launch-bound join refused not_member/session_retired (resumeDecision excludes seat reservation only via session.Seat). Rare, no loss.
+- adopted resume under approval-requiring role tested only with approval lifted; grant path owned by TestSeatRoleApprovalGrant.
+- no test pins the launch-id waiver to the marked session alone (code restricts it).
+- source-guard refusal is non-committing; due session transitions not saved on that call.
+- gate: slice-1 gov-publish-unknown flaked once ("server exited before readiness"); rerun green.
+
+## WP07 approved 2026-12-24 (reviewer-renata, Claude Opus 5.5; implementer Fable 5.2), commit fd1ae9fe
+Lean-audit overrun: install +192 vs ~105 est. Reason (implementer): estimate omitted argument refusals with exact reruns, reply/launch-line builder, re-read helper, restart under new keys, refused-attempt checkpoint release. cli +6 (exported WorkspaceReference).
+Known limits: workspace_mismatch forwards '<workspace>' placeholder; schema allows mode "new" unused; second ErrAdoptionRestart in one run surfaces as error; rerun after workspace dir deleted answers workspace_missing; rerun omitting a checkpointed --provider-exited gets plain state_conflict with no command; conversationKept treats non-ok seat.status as no conflict (final write txn still refuses); WP06 finish crash between save-outcome and drop-candidate replays seat.adopt under same key (harmless).
+
+- #8511 recurrence 3 (WP08 claim, lane-h): plain merges lane-e (0087c4a0, clean) and lane-g (bbc2e553: contract-tests.md kept both marker removals; pins took lane-g side). Re-claim OK. WP08 must regenerate pins in its own commit.
+
+## WP08 approved 2026-12-24 (reviewer-renata, Claude Opus 5.5; implementer Fable 5.2), commit b619c7ce
+Recovery surface: `start --attempt A [--discard]` (reviewer: faithful mapping of surfaces.md:288, no ruling needed; flagged to lead, silence = go).
+Overrun: cli +238 vs ~165 est (≈50 comment lines on credential/order rules + start --attempt route).
+Known limits: no reply names a seat.adopt attempt ref; definite-refusal reconcile stops that start (rerun continues); retry_keys[1] reused after ErrAdoptionRestart (retry_key_reused -> rerun seat add); discard refused while seat status unreadable; one re-read in start loop (move + launch release in one run -> could_not_check, rerun starts); provision.json keys rewritten alphabetically; two no-op reconcile calls per marked-seat start leave lock files; start from a profile without the checkpoint gets the guard or a local state_conflict instead of the local hint; stale "Expected red until WP08" in seat-entry.json:654 belongs to the seat-entry mission (#334) — for lead.
