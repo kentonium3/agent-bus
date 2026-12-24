@@ -1,13 +1,22 @@
+// TestCIWorkflowContract compares the CI workflows with internal/buildgate/ciroots.json
+// and pins the parts that decide a required check. It reads text and does not prove that:
+//   - a named command runs its tests: go test -run '^$' names the package and tests nothing;
+//   - a removal is right: a command deleted together with its table entry passes, so a
+//     person must review every removal from the table.
+
 package buildgate
 
 import (
+	"cmp"
 	"encoding/json"
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"go/ast"
+	"go/constant"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"io/fs"
 	"maps"
 	"path"
@@ -26,7 +35,6 @@ const (
 	rootsTable    = "internal/buildgate/ciroots.json"
 	gateReadme    = "internal/buildgate/vectorgate/README.md"
 	gateSource    = "internal/buildgate/vectorgate/main.go"
-	seatSource    = "internal/contracttest/run/seat_entry.go"
 )
 
 // ciLayout is the wiring that TestCIWorkflowContract expects.
@@ -41,62 +49,87 @@ type nativeRow struct {
 }
 
 var (
-	allRunners  = []string{"macos-latest", "ubuntu-latest", "windows-latest"}
+	allRunners  = []string{"ubuntu-latest", "macos-latest", "windows-latest"} // in matrix order
 	unixRunners = allRunners[:2]
 	runnerOS    = map[string]string{"macos-latest": "darwin", "ubuntu-latest": "linux", "windows-latest": "windows"}
-	conditionOS = map[string]string{"runner.os == 'Linux'": "linux", "runner.os == 'Windows'": "windows"}
 
+	// These jobs and the reducers own the 19 protected check names of ci.yml. The companion workflow owns all-pending.
 	nativeRows = []nativeRow{
-		{"test", "test", "test", allRunners},
-		{"vectors-slice4a", "Slice-4a vectors", "slice4a", allRunners},
-		{"vectors-slice4", "Slice-4 vectors", "slice4", unixRunners},
-		{"native-tmux-slice4", "Slice-4 native tmux", "tmux", unixRunners},
-		{"vectors-slice5", "Slice-5 vectors and rehearsals", "slice5", allRunners},
-		{"vectors-slice6", "Slice-6 vectors and rehearsals", "slice6", allRunners},
+		{"test", "", "test", allRunners}, // GitHub names its rows "test (ubuntu-latest)" and so on
+		{"vectors-slice4a", "Slice-4a vectors (${{ matrix.os }})", "slice4a", allRunners},
+		{"vectors-slice4", "Slice-4 vectors (${{ matrix.os }})", "slice4", unixRunners},
+		{"native-tmux-slice4", "Slice-4 native tmux (${{ matrix.os }})", "tmux", unixRunners},
+		{"vectors-slice5", "Slice-5 vectors and rehearsals (${{ matrix.os }})", "slice5", allRunners},
+		{"vectors-slice6", "Slice-6 vectors and rehearsals (${{ matrix.os }})", "slice6", allRunners},
 	}
 	// Each reducer owns the required slice-1 name of its runner.
 	reducers = []struct {
 		job, runner string
 		count       int
 	}{{"s1_windows", "windows-latest", 4}, {"s1_ubuntu", "ubuntu-latest", 3}, {"s1_macos", "macos-latest", 2}}
-
-	// requiredChecks are the protected names that ci.yml owns. The companion workflow owns all-pending.
-	requiredChecks = []string{
-		"Slice-1 vector gate (macos-latest)", "Slice-1 vector gate (ubuntu-latest)", "Slice-1 vector gate (windows-latest)",
-		"Slice-4 native tmux (macos-latest)", "Slice-4 native tmux (ubuntu-latest)",
-		"Slice-4 vectors (macos-latest)", "Slice-4 vectors (ubuntu-latest)",
-		"Slice-4a vectors (macos-latest)", "Slice-4a vectors (ubuntu-latest)", "Slice-4a vectors (windows-latest)",
-		"Slice-5 vectors and rehearsals (macos-latest)", "Slice-5 vectors and rehearsals (ubuntu-latest)", "Slice-5 vectors and rehearsals (windows-latest)",
-		"Slice-6 vectors and rehearsals (macos-latest)", "Slice-6 vectors and rehearsals (ubuntu-latest)", "Slice-6 vectors and rehearsals (windows-latest)",
-		"test (macos-latest)", "test (ubuntu-latest)", "test (windows-latest)",
-	}
 )
 
 const (
-	shardGate = `go run ./internal/buildgate/vectorgate --shard $SHARD --logical-time --bin $RUNNER_TEMP/agent-bus$EXE ` +
-		`--secondary-bin $RUNNER_TEMP/agent-bus-format2$EXE --secondary-format4-bin $RUNNER_TEMP/agent-bus-format4$EXE ` +
-		`--select all-ci --require-zero-gaps --vector-timeout 15m --result-file $RUNNER_TEMP/shard-result.json docs/design/slice-1-contracts`
-	shardVerify = `go run ./internal/buildgate/civerify shards --contracts docs/design/slice-1-contracts --goos %s --count %d ` +
-		`--sha $GITHUB_SHA --run-id $GITHUB_RUN_ID --attempt $GITHUB_RUN_ATTEMPT --workers $RUNNER_TEMP/workers.json`
 	traceCondition  = "failure() && steps.gate.outputs.owner == 'true' && steps.gate.outputs.probe == 'failed'"
 	migrationOwner  = "shard owns st-migrate-format-2"
 	vectorgateRoot  = "internal/buildgate/vectorgate"
 	releaseFixtures = "internal/contracttest/releasefixture/"
 )
 
-// contractRuns lists the contract package of every gate and validation in a family.
-var contractRuns = map[string][]string{
-	"test": {
-		"contract-test validate docs/design/slice-1-contracts", "contract-test validate docs/design/slice-4-contracts",
-		"contract-test validate docs/design/slice-4a-contracts", "contract-test validate docs/design/slice-5-contracts",
-		"contract-test validate docs/design/slice-6-contracts",
-	},
-	"slice1":  {"contract-test run docs/design/slice-1-contracts", "vectorgate docs/design/slice-1-contracts"},
-	"slice4":  {"vectorgate docs/design/slice-4-contracts", "vectorgate format3-source/docs/design/slice-4-contracts"},
-	"slice4a": {"vectorgate docs/design/slice-4a-contracts"},
-	"slice5":  {"vectorgate docs/design/slice-5-contracts"},
-	"slice6":  {"vectorgate docs/design/slice-6-contracts"},
+// contractRuns lists every direct contract-test run. pinnedRuns holds the gates.
+var contractRuns = []string{
+	"slice1 run docs/design/slice-1-contracts", "test validate docs/design/slice-1-contracts", "test validate docs/design/slice-4-contracts",
+	"test validate docs/design/slice-4a-contracts", "test validate docs/design/slice-5-contracts", "test validate docs/design/slice-6-contracts",
 }
+
+// pinnedRuns are scripts whose status decides a required check. Each must start with
+// one text and end with the other; the lines between them are not compared.
+var pinnedRuns = []struct{ file, job, step, start, end string }{
+	{shardWorkflow, "gate", "sources", "set -euo pipefail\n", `
+verify . "$GITHUB_SHA"
+verify format2-source "$FORMAT2_PIN"
+verify format4-source "$FORMAT4_PIN"
+`},
+	{shardWorkflow, "gate", "gate", `set -o pipefail
+log="$RUNNER_TEMP/vectorgate.txt"
+SECONDS=0
+trap 'printf "seconds=%s\n" "$SECONDS" >> "$GITHUB_OUTPUT"' EXIT
+gate_status=0
+go run ./internal/buildgate/vectorgate --shard "$SHARD" --logical-time --bin "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" --secondary-format4-bin "$RUNNER_TEMP/agent-bus-format4$EXE" --select all-ci --require-zero-gaps --vector-timeout 15m --result-file "$RUNNER_TEMP/shard-result.json" docs/design/slice-1-contracts 2>&1 | tee "$log" || gate_status=$?
+`, "\nexit \"$gate_status\"\n"},
+	{mainWorkflow, "vectors-slice4a", "gate", `set -o pipefail
+go run ./internal/buildgate/vectorgate --logical-time --bin "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" --select all-ci --require-zero-gaps docs/design/slice-4a-contracts | tee "$RUNNER_TEMP/vectorgate-slice4a.txt"
+`, ""},
+	{mainWorkflow, "vectors-slice4", "gate", `set -euo pipefail
+export AGENT_BUS_4C_BASE_BIN="$RUNNER_TEMP/agent-bus-format3"
+go run ./internal/buildgate/vectorgate --legacy-channel-meta --bin "$AGENT_BUS_4C_BASE_BIN" --secondary-bin "$RUNNER_TEMP/agent-bus-format2" --select all-ci --require-zero-gaps --require-zero-exclusions --trace-steps format3-source/docs/design/slice-4-contracts 2>&1 | tee "$RUNNER_TEMP/vectorgate-slice4-base.txt"
+grep -Fx 'passed (60)' "$RUNNER_TEMP/vectorgate-slice4-base.txt"
+export AGENT_BUS_4D_PRODUCT_BIN="$RUNNER_TEMP/agent-bus-release"
+export AGENT_BUS_4D_TEST_BIN="$RUNNER_TEMP/hosted-integration.test"
+export AGENT_BUS_4E2A_TAGGED_CANDIDATE_BIN="$RUNNER_TEMP/agent-bus-tagged"
+go run -mod=readonly ./internal/buildgate/vectorgate --logical-time --bin "$RUNNER_TEMP/agent-bus" --secondary-bin "$RUNNER_TEMP/agent-bus-format2" --select all-ci --require-zero-gaps --require-zero-exclusions --trace-steps docs/design/slice-4-contracts 2>&1 | tee "$RUNNER_TEMP/vectorgate-slice4.txt"
+`, ""},
+	{mainWorkflow, "vectors-slice5", "gate", `set -o pipefail
+go run ./internal/buildgate/vectorgate --logical-time --bin "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" --select all-ci --require-zero-gaps --vector-timeout 15m docs/design/slice-5-contracts | tee "$RUNNER_TEMP/vectorgate-slice5.txt"
+`, ""},
+	{mainWorkflow, "vectors-slice6", "gate", `set -o pipefail
+extra=()
+if [[ "$RUNNER_OS" == macOS ]]; then extra+=(--allow-capability=service-manager); fi
+log="$RUNNER_TEMP/vectorgate-slice6.txt"
+go run ./internal/buildgate/vectorgate --bin "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" \
+  --select all-ci --require-zero-gaps --require-opt-in "${extra[@]}" docs/design/slice-6-contracts | tee "$log"
+`, ""},
+}
+
+// reducerRun is the whole script of a reducer: its slots, GOOS and slot count vary.
+const reducerRun = `set -euo pipefail
+if [[ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]]; then echo 'the checkout is not the tested commit' >&2; exit 1; fi
+if ! jq -e 'all(.[]; .result != "cancelled")' <<<"$NEEDS"; then echo 'the run was cancelled' >&2; exit 1; fi
+jq -c '[%s]
+  | map({slot, result: .need.result, manifest: (.need.outputs.manifest // "")})' <<<"$NEEDS" > "$RUNNER_TEMP/workers.json"
+go run ./internal/buildgate/civerify shards --contracts docs/design/slice-1-contracts --goos %s --count %d \
+  --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --workers "$RUNNER_TEMP/workers.json"
+`
 
 // ciRoot is one entry of the roots table. The table has one entry per command
 // site, so a second use of a package cannot hide a deleted one.
@@ -139,7 +172,7 @@ type subprocess struct {
 }
 
 // indirectRoots are the table entries that no workflow step names. Seat-entry
-// drivers are absent: activeSeats and ciselect derive them from the tree.
+// drivers are absent: ciselect derives them from the tree.
 var indirectRoots = []struct {
 	root  ciRoot
 	sites []subprocess
@@ -203,16 +236,9 @@ func checkCIWorkflow(tree fs.FS, layout ciLayout) error {
 	for _, reducer := range reducers {
 		found, err := scanJob(main, mainWorkflow, reducer.job, "slice1", []string{"ubuntu-latest"}, pins)
 		sites, errs = append(sites, found...), append(errs, err)
-		want := fmt.Sprintf(shardVerify, runnerOS[reducer.runner], reducer.count)
-		if len(found) != 1 || strings.Join(found[0].words, " ") != want {
-			errs = append(errs, fmt.Errorf("%s job %s: the reducer must run exactly %q", mainWorkflow, reducer.job, want))
-		}
 	}
 	found, err := scanJob(shard, shardWorkflow, "gate", "slice1", allRunners, pins)
 	sites, errs = append(sites, found...), append(errs, err)
-	if !slices.ContainsFunc(found, func(site ciSite) bool { return strings.Join(site.words, " ") == shardGate }) {
-		errs = append(errs, fmt.Errorf("%s: no step runs exactly %q", shardWorkflow, shardGate))
-	}
 	found, err = scanJob(main, mainWorkflow, "select", "select", []string{"ubuntu-latest"}, pins)
 	errs = append(errs, err)
 	var programs []string
@@ -269,36 +295,37 @@ func checkLayout(main, shard *yamlNode, layout ciLayout) error {
 		`outputs: {manifest: {value: ${{ jobs.gate.outputs.manifest }}}}}}`)
 	for name, file := range map[string]*yamlNode{mainWorkflow: main, shardWorkflow: shard} {
 		expect(name, "permissions", file.get("permissions").render(), "{contents: read}")
+		expect(name, "defaults", file.get("defaults").render(), "absent") // they would move every command
 		for _, id := range file.get("jobs").names() {
-			if file.get("jobs", id, "permissions") != nil {
-				fail(name+" job "+id, "has its own permissions")
+			for _, key := range []string{"permissions", "defaults"} {
+				if file.get("jobs", id, key) != nil {
+					fail(name+" job "+id, "sets %s", key)
+				}
 			}
 		}
 	}
 
-	jobs := main.get("jobs")
-	wantJobs, checks := []string{"select"}, []string{}
-	addCheck := func(id, runner string) {
-		name := jobs.get(id, "name").str()
-		if name == "" {
-			name = id + " (${{ matrix.os }})" // what GitHub shows for an unnamed matrix row
+	pin := func(where string, job *yamlNode, id, start, end string) {
+		step := job.step(id)
+		if run := step.get("run").str(); step.get("if") != nil || !strings.HasPrefix(run, start) || !strings.HasSuffix(run, end) {
+			fail(where+" step "+id, "must run unconditionally, start with %q and end with %q", start, end)
 		}
-		checks = append(checks, strings.ReplaceAll(name, "${{ matrix.os }}", runner))
 	}
+	for _, item := range pinnedRuns {
+		file := map[string]*yamlNode{mainWorkflow: main, shardWorkflow: shard}[item.file]
+		pin(item.file+" job "+item.job, file.get("jobs", item.job), item.step, item.start, item.end)
+	}
+
+	jobs := main.get("jobs")
+	wantJobs := []string{"select"}
 	for _, row := range nativeRows {
 		where, job := mainWorkflow+" job "+row.job, jobs.get(row.job)
 		wantJobs = append(wantJobs, row.job)
+		expect(where, "name", job.get("name").str(), row.name)
 		expect(where, "needs", job.get("needs").render(), "select")
 		expect(where, "if", job.get("if").str(), layout.condition)
 		expect(where, "runs-on", job.get("runs-on").str(), "${{ matrix.os }}")
-		expect(where, "fail-fast", job.get("strategy", "fail-fast").str(), "false")
-		oses := job.get("strategy", "matrix", "os").texts()
-		if slices.Sort(oses); !slices.Equal(oses, row.runners) || len(job.get("strategy", "matrix").names()) != 1 {
-			fail(where, "matrix is %s, want exactly os %v", job.get("strategy", "matrix").render(), row.runners)
-		}
-		for _, runner := range oses {
-			addCheck(row.job, runner)
-		}
+		expect(where, "strategy", job.get("strategy").render(), "{fail-fast: false, matrix: {os: ["+strings.Join(row.runners, ", ")+"]}}")
 		errs = append(errs, checkStepIDs(where, job))
 	}
 	for _, reducer := range reducers {
@@ -313,23 +340,18 @@ func checkLayout(main, shard *yamlNode, layout ciLayout) error {
 			expect(at, "definition", call.render(), fmt.Sprintf(`{name: Slice-1 shard (%[1]s %[2]d/%[3]d), needs: select, if: %[4]s, `+
 				`uses: ./%[5]s, with: {os: %[1]s, slot: %[2]d, count: %[3]d}}`, reducer.runner, slot, reducer.count, layout.condition, shardWorkflow))
 		}
+		expect(where, "name", job.get("name").str(), "Slice-1 vector gate ("+reducer.runner+")")
 		expect(where, "needs", job.get("needs").render(), "["+strings.Join(needs, ", ")+"]")
 		expect(where, "if", job.get("if").str(), "always()")
 		expect(where, "runs-on", job.get("runs-on").str(), "ubuntu-latest")
-		addCheck(reducer.job, "")
 		errs = append(errs, checkStepIDs(where, job))
-		// Each slot's data must come from its own call.
-		if verify := job.step("reduce"); verify.get("env", "NEEDS").str() != "${{ toJSON(needs) }}" ||
-			!strings.Contains(verify.get("run").str(), "jq -c '["+strings.Join(slots, ", ")+"]") {
-			fail(where, "step reduce must read slots %v from the needs context", slots)
-		}
+		expect(where, "NEEDS", job.step("reduce").get("env", "NEEDS").str(), "${{ toJSON(needs) }}")
+		run := fmt.Sprintf(reducerRun, strings.Join(slots, ", "), runnerOS[reducer.runner], reducer.count)
+		pin(where, job, "reduce", run, run)
 	}
 	slices.Sort(wantJobs)
 	if got := slices.Sorted(slices.Values(jobs.names())); !slices.Equal(got, wantJobs) {
-		fail(mainWorkflow, "jobs are %v, want %v", got, wantJobs)
-	}
-	if slices.Sort(checks); !slices.Equal(checks, requiredChecks) {
-		fail(mainWorkflow, "required check names are %q, want %q", checks, requiredChecks)
+		fail(mainWorkflow, "jobs are %v, want %v; add a new job to nativeRows or reducers", got, wantJobs)
 	}
 	if len(layout.selector) == 0 && jobs.get("select", "outputs") != nil {
 		fail(mainWorkflow+" job select", "publishes outputs, but every run is full")
@@ -381,19 +403,20 @@ func scanJob(file *yamlNode, name, id, family string, runners []string, pins map
 		where := fmt.Sprintf("%s:%d job %s step %s", name, step.line, id, label)
 		fail := func(err error) { errs = append(errs, fmt.Errorf("%s: %w", where, err)) }
 
-		var oses []string
 		condition := step.get("if").str()
-		if only, ok := conditionOS[condition]; ok {
-			oses = []string{only}
-		} else if condition != "" && condition != "always()" && (label != "probe_trace" || condition != traceCondition) {
-			fail(fmt.Errorf("unsupported condition %q", condition))
-			continue
-		} else {
-			for _, runner := range runners {
-				oses = append(oses, runnerOS[runner])
-			}
+		if label == "probe_trace" && condition == traceCondition {
+			condition = "" // the table lists the diagnostic as if it always ran
 		}
-		if strings.HasPrefix(step.get("uses").str(), "actions/checkout@") {
+		oses, err := conditionOS(condition, runners)
+		if err != nil {
+			fail(err)
+			continue
+		}
+		uses := step.get("uses").str()
+		if strings.HasPrefix(uses, ".") || strings.HasPrefix(uses, "docker://") {
+			fail(fmt.Errorf("%s can hide Go commands", uses))
+		}
+		if strings.HasPrefix(uses, "actions/checkout@") {
 			if err := addCheckout(file, step, pins, checkouts); err != nil {
 				fail(err)
 			}
@@ -413,6 +436,9 @@ func scanJob(file *yamlNode, name, id, family string, runners []string, pins map
 			fail(err)
 			continue
 		}
+		if len(oses) == 0 && len(commands) != 0 {
+			fail(errors.New("runs Go only after a failure"))
+		}
 		for _, command := range commands {
 			if command.verb == "vet" || slices.Contains(command.packages, "./...") {
 				if family != "test" || source != "current" {
@@ -429,6 +455,31 @@ func scanJob(file *yamlNode, name, id, family string, runners []string, pins map
 		}
 	}
 	return sites, errors.Join(errs...)
+}
+
+var conditionTerms = regexp.MustCompile(`^(runner\.os|'\w+'|(failure|always)\(\)|[!=]=|&&|\|\||[!() ])*$`)
+
+// conditionOS returns the systems on which a step runs when nothing has failed.
+func conditionOS(condition string, runners []string) ([]string, error) {
+	text := strings.TrimSuffix(strings.TrimPrefix(condition, "${{ "), " }}")
+	unsupported := fmt.Errorf("unsupported condition %q; combine only runner.os, failure() and always(), or extend conditionOS", condition)
+	if !conditionTerms.MatchString(text) {
+		return nil, unsupported
+	}
+	var out []string
+	for _, runner := range runners {
+		goos := runnerOS[runner]
+		// With its terms replaced, the condition is a constant Go expression. GitHub ignores case.
+		expression := strings.NewReplacer("runner.os", strconv.Quote(strings.Replace(goos, "darwin", "macos", 1)), "failure()", "false", "always()", "true", "'", `"`).Replace(strings.ToLower(text))
+		value, err := types.Eval(token.NewFileSet(), nil, token.NoPos, cmp.Or(expression, "true"))
+		if err != nil || value.Value == nil || value.Value.Kind() != constant.Bool {
+			return nil, unsupported
+		}
+		if constant.BoolVal(value.Value) {
+			out = append(out, goos)
+		}
+	}
+	return out, nil
 }
 
 // addCheckout records which tree a checkout puts in which directory.
@@ -451,26 +502,18 @@ func addCheckout(file, step *yamlNode, pins, checkouts map[string]string) error 
 	return nil
 }
 
-// checkContracts compares the contract package that each gate and validation reads.
+// checkContracts compares the direct contract-test runs with the contracts that they must read.
 func checkContracts(sites []ciSite) error {
-	got := map[string][]string{}
+	var got []string
 	for _, site := range sites {
-		program := path.Base(site.root.Path)
-		if site.words[1] != "run" || program != "vectorgate" && program != "contract-test" {
-			continue
-		}
-		if program == "contract-test" {
-			program += " " + site.words[3]
-		}
-		got[site.root.Family] = append(got[site.root.Family], program+" "+site.words[len(site.words)-1])
-	}
-	var errs []error
-	for _, family := range slices.Sorted(maps.Keys(contractRuns)) {
-		if slices.Sort(got[family]); !slices.Equal(got[family], contractRuns[family]) {
-			errs = append(errs, fmt.Errorf("family %s runs contracts %q, want %q", family, got[family], contractRuns[family]))
+		if site.words[1] == "run" && site.root.Path == "cmd/contract-test" {
+			got = append(got, site.root.Family+" "+site.words[3]+" "+site.words[len(site.words)-1])
 		}
 	}
-	return errors.Join(errs...)
+	if slices.Sort(got); !slices.Equal(got, contractRuns) {
+		return fmt.Errorf("contract-test runs are %q, want %q", got, contractRuns)
+	}
+	return nil
 }
 
 // checkRoots matches the table with the direct and indirect command sites in both directions.
@@ -543,8 +586,7 @@ func checkRoots(tree fs.FS, sites []ciSite) error {
 	if fmt.Sprint(table.Readers) != fmt.Sprint(readers) {
 		errs = append(errs, fmt.Errorf("%s: readers are %v, want %v", rootsTable, table.Readers, readers))
 	}
-	_, err = activeSeats(tree, active)
-	return errors.Join(append(errs, err)...)
+	return errors.Join(errs...)
 }
 
 // familyJobs names the jobs that hold the commands of a root's family.
@@ -558,7 +600,7 @@ func familyJobs(root string) string {
 	return shardWorkflow + " job gate or " + mainWorkflow + " job s1_*"
 }
 
-func checkSubprocess(tree fs.FS, root ciRoot, sub subprocess, sites []ciSite, active map[string][]string) error {
+func checkSubprocess(tree fs.FS, root ciRoot, sub subprocess, sites []ciSite, active []string) error {
 	if !slices.ContainsFunc(sites, func(site ciSite) bool {
 		return site.root.Family == root.Family && site.root.Path == sub.via && site.root.Tree == "current" &&
 			!slices.ContainsFunc(root.OS, func(goos string) bool { return !slices.Contains(site.root.OS, goos) })
@@ -570,7 +612,7 @@ func checkSubprocess(tree fs.FS, root ciRoot, sub subprocess, sites []ciSite, ac
 		if err != nil || !strings.Contains(string(gate), strconv.Quote(module+path.Dir(sub.source))) {
 			return fmt.Errorf("the gate no longer imports it (%v)", err)
 		}
-		if !slices.ContainsFunc(slices.Concat(slices.Collect(maps.Values(active))...), func(step string) bool { return strings.Contains(step, sub.vector) }) {
+		if !slices.ContainsFunc(active, func(step string) bool { return strings.Contains(step, sub.vector) }) {
 			return fmt.Errorf("no active vector asks for %s", sub.vector)
 		}
 	}
@@ -626,94 +668,35 @@ func calls(call *ast.CallExpr, sub subprocess) bool {
 	return name == sub.call && slices.Contains(arguments, sub.target) && slices.Contains(arguments, mode) && !slices.Contains(arguments, "-tags")
 }
 
-// activeSteps returns the harness steps of every active vector, by family and vector ID.
-func activeSteps(tree fs.FS) (map[string]map[string][]string, error) {
-	out := map[string]map[string][]string{}
-	packages, err := fs.Glob(tree, "docs/design/slice-*-contracts/vectors")
+// activeSteps returns the harness steps of every active vector, by family.
+func activeSteps(tree fs.FS) (map[string][]string, error) {
+	out := map[string][]string{}
+	names, err := fs.Glob(tree, "docs/design/slice-*-contracts/vectors/*.json")
 	if err != nil {
 		return nil, err
 	}
-	for _, dir := range packages {
-		family := strings.Replace(strings.TrimSuffix(strings.Split(dir, "/")[2], "-contracts"), "slice-", "slice", 1)
-		out[family] = map[string][]string{}
-		err := fs.WalkDir(tree, dir, func(name string, entry fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if entry.IsDir() && name == dir+"/fixtures" {
-				return fs.SkipDir
-			}
-			if entry.IsDir() || path.Ext(name) != ".json" {
-				return nil
-			}
-			data, err := fs.ReadFile(tree, name)
-			if err != nil {
-				return err
-			}
-			var suite struct {
-				Vectors []struct {
-					ID    string
-					CI    *bool
-					Steps []struct{ Harness json.RawMessage }
-				}
-			}
-			if err := json.Unmarshal(data, &suite); err != nil || len(suite.Vectors) == 0 {
-				return fmt.Errorf("%s: no readable vectors (%v)", name, err)
-			}
-			for _, vector := range suite.Vectors {
-				if vector.CI != nil && !*vector.CI {
-					continue
-				}
-				for _, step := range vector.Steps {
-					out[family][vector.ID] = append(out[family][vector.ID], string(step.Harness))
-				}
-			}
-			return nil
-		})
+	for _, name := range names {
+		data, err := fs.ReadFile(tree, name)
 		if err != nil {
 			return nil, err
 		}
-	}
-	return out, nil
-}
-
-// activeSeats joins the active seat vectors with the driver table. It returns the packages of each family.
-func activeSeats(tree fs.FS, active map[string]map[string][]string) (map[string][]string, error) {
-	source, err := fs.ReadFile(tree, seatSource)
-	if err != nil {
-		return nil, err
-	}
-	type driver struct{ pkg, test string }
-	drivers := map[string]driver{}
-	_, declaration, ok := strings.Cut(string(source), "var seatEntryDrivers = map[string]struct{ pkg, test string }{\n")
-	declaration, _, closed := strings.Cut(declaration, "\n}\n")
-	for _, line := range strings.Split(declaration, "\n") {
-		match := regexp.MustCompile(`^\t"([a-z0-9-]+)": +\{"([a-z0-9/-]+)", "(Test\w+)"\},$`).FindStringSubmatch(line)
-		if match == nil || !ok || !closed {
-			return nil, fmt.Errorf("%s: unsupported seatEntryDrivers line %q", seatSource, line)
+		var suite struct {
+			Vectors []struct {
+				CI    *bool
+				Steps []struct{ Harness json.RawMessage }
+			}
 		}
-		drivers[match[1]] = driver{match[2], match[3]}
-	}
-	out := map[string][]string{}
-	for _, family := range slices.Sorted(maps.Keys(active)) {
-		for _, id := range slices.Sorted(maps.Keys(active[family])) {
-			if !slices.ContainsFunc(active[family][id], func(step string) bool { return strings.Contains(step, `"seat_entry_check"`) }) {
-				continue
-			}
-			names, err := fs.Glob(tree, drivers[id].pkg+"/*_test.go")
-			if err != nil {
-				return nil, err
-			}
-			if !slices.ContainsFunc(names, func(name string) bool {
-				test, err := fs.ReadFile(tree, name)
-				return err == nil && strings.Contains(string(test), "\nfunc "+drivers[id].test+"(t *testing.T)")
-			}) {
-				return nil, fmt.Errorf("%s: active vector %s has no driver test (%v)", seatSource, id, drivers[id])
-			}
-			out[family] = append(out[family], drivers[id].pkg)
+		if err := json.Unmarshal(data, &suite); err != nil || len(suite.Vectors) == 0 {
+			return nil, fmt.Errorf("%s: no readable vectors (%v)", name, err)
 		}
-		slices.Sort(out[family])
-		out[family] = slices.Compact(out[family])
+		family := strings.Replace(strings.TrimSuffix(strings.Split(name, "/")[2], "-contracts"), "slice-", "slice", 1)
+		for _, vector := range suite.Vectors {
+			if vector.CI == nil || *vector.CI {
+				for _, step := range vector.Steps {
+					out[family] = append(out[family], string(step.Harness))
+				}
+			}
+		}
 	}
 	return out, nil
 }
@@ -765,7 +748,7 @@ func goCommands(script string) ([]goCommand, error) {
 		if slices.Contains(hidingWords, words[0]) || strings.HasPrefix(words[0], "./") || strings.HasPrefix(program, "go") && program != "gofmt" ||
 			slices.Contains(words, "go") || slices.ContainsFunc(words, goText.MatchString) ||
 			strings.HasPrefix(words[0], "$") && len(words) > 1 && slices.Contains(goVerbs, words[1]) {
-			return nil, fmt.Errorf("%q could run an unseen Go command", strings.Join(words, " "))
+			return nil, fmt.Errorf("%q could run an unseen Go command; call go directly from the root of the checkout, or extend goCommands", strings.Join(words, " "))
 		}
 	}
 	return out, nil
@@ -905,7 +888,7 @@ func (s *shellScript) parse(nested bool) error {
 				return err
 			}
 		case c == ')' || c == '`':
-			return fmt.Errorf("unsupported shell syntax %q", string(c))
+			return fmt.Errorf("unsupported shell syntax %q; rewrite the step, or extend shellScript", string(c))
 		case c == '#' && !inWord:
 			line, _, _ := strings.Cut(rest, "\n")
 			s.pos += len(line)
@@ -1045,16 +1028,6 @@ func (n *yamlNode) names() []string {
 		return nil
 	}
 	return n.keys
-}
-
-func (n *yamlNode) texts() []string {
-	var out []string
-	if n != nil {
-		for _, item := range n.items {
-			out = append(out, item.text)
-		}
-	}
-	return out
 }
 
 func (n *yamlNode) steps() []*yamlNode {
@@ -1268,8 +1241,30 @@ func checkCIMutants(t *testing.T, tree fs.FS, layout ciLayout) {
 		format2     = "FORMAT2_PIN: 7e40c52ca0e811e298ecc13864478b6ed42851e0"
 		drifted     = "FORMAT2_PIN: 8e40c52ca0e811e298ecc13864478b6ed42851e0"
 		seatVectors = "docs/design/slice-4a-contracts/vectors/seat-entry.json"
+
+		checkoutGuard = `          if [[ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]]; then echo 'the checkout is not the tested commit' >&2; exit 1; fi` + "\n"
+		cancelGuard   = `          if ! jq -e 'all(.[]; .result != "cancelled")' <<<"$NEEDS"; then echo 'the run was cancelled' >&2; exit 1; fi` + "\n"
 	)
-	for _, tc := range []struct{ name, file, from, to, want string }{
+	type mutant struct{ name, file, from, to, want string }
+	mutants := []mutant{
+		{"workflow defaults", mainWorkflow, "\nenv:\n", "\ndefaults:\n  run:\n    working-directory: docs\nenv:\n", "ci.yml: defaults is"},
+		{"worker defaults", shardWorkflow, "\nenv:\n", "\ndefaults:\n  run:\n    working-directory: docs\nenv:\n", "slice1-shard.yml: defaults is"},
+		{"job defaults", mainWorkflow, "  native-tmux-slice4:\n", "  native-tmux-slice4:\n    defaults:\n      run:\n        working-directory: docs\n", "job native-tmux-slice4: sets defaults"},
+		{"masked reducer", mainWorkflow, `--workers "$RUNNER_TEMP/workers.json"`, `--workers "$RUNNER_TEMP/workers.json" || true`, "job s1_windows step reduce"},
+		{"reducer without its checkout guard", mainWorkflow, checkoutGuard, "", "job s1_windows step reduce"},
+		{"reducer without its cancellation guard", mainWorkflow, cancelGuard, "", "job s1_windows step reduce"},
+		{"reducer without pipefail", mainWorkflow, "          set -euo pipefail\n" + checkoutGuard, checkoutGuard, "job s1_windows step reduce"},
+		{"reducer of another output", mainWorkflow, ".need.outputs.manifest", ".need.outputs.other", "job s1_windows step reduce"},
+		{"overwritten shard results", mainWorkflow, "go run ./internal/buildgate/civerify", "cp old.json \"$RUNNER_TEMP/workers.json\"\n          go run ./internal/buildgate/civerify", "job s1_windows step reduce"},
+		{"skipped reducer", mainWorkflow, "        id: reduce\n", "        id: reduce\n        if: failure()\n", "job s1_windows step reduce"},
+		{"local action", mainWorkflow, "      - id: vet\n", "      - id: local\n        uses: ./.github/actions/test\n      - id: vet\n", "job test step local"},
+		{"container action", shardWorkflow, "      - id: go\n", "      - id: container\n        uses: docker://golang:1.27\n      - id: go\n", "job gate step container"},
+		{"unverified candidate", shardWorkflow, "          verify . \"$GITHUB_SHA\"\n", "", "job gate step sources"},
+		{"unverified format 2", shardWorkflow, "          verify format2-source \"$FORMAT2_PIN\"\n", "", "job gate step sources"},
+		{"unverified format 4", shardWorkflow, "          verify format4-source \"$FORMAT4_PIN\"\n", "", "job gate step sources"},
+		{"lost gate status", shardWorkflow, "          exit \"$gate_status\"\n", "", "job gate step gate"},
+		{"Go only after a failure", mainWorkflow, "        id: stopped_store\n", "        id: stopped_store\n        if: failure()\n", "job test step stopped_store: runs Go only after a failure"},
+		{"Go on fewer systems", mainWorkflow, "        id: stopped_store\n", "        id: stopped_store\n        if: ${{ runner.os != 'macOS' }}\n", "has no entry left for test test internal/storage/stoppedstore tags= os=linux,windows"},
 		{"deleted test", mainWorkflow, clockTests, "true", "entries without a command: test test internal/contracttest/clockwire tags=contractclock"},
 		{"deleted whole-tree test", mainWorkflow, "run: go test ./...", "run: true", "entries without a command: test test ./..."},
 		{"deleted vet", mainWorkflow, "run: go vet ./...", "run: true", "0 whole-tree vet commands"},
@@ -1279,13 +1274,13 @@ func checkCIMutants(t *testing.T, tree fs.FS, layout ciLayout) {
 			"1 entries without a command: slice4 test cmd/agent-bus tags=hostedintegration"},
 		{"deleted trace build", shardWorkflow, `go build -o "$RUNNER_TEMP/trace-format2$EXE" "$RUNNER_TEMP/trace-format2.go"`, `go build -o "$RUNNER_TEMP/trace-format2$EXE" ./cmd/agent-bus`,
 			"step probe_trace: internal/buildgate/ciroots.json has no entry left for slice1 program cmd/agent-bus"},
-		{"deleted validation", mainWorkflow, "go run ./cmd/contract-test validate docs/design/slice-1-contracts", "go run ./cmd/contract-test validate docs/design/slice-5-contracts", "family test runs contracts"},
-		{"deleted reducer command", mainWorkflow, "go run ./internal/buildgate/civerify shards --contracts docs/design/slice-1-contracts --goos windows", "true --goos windows", "job s1_windows: the reducer must run exactly"},
+		{"deleted validation", mainWorkflow, "go run ./cmd/contract-test validate docs/design/slice-1-contracts", "go run ./cmd/contract-test validate docs/design/slice-5-contracts", "contract-test runs are"},
+		{"deleted reducer command", mainWorkflow, "go run ./internal/buildgate/civerify shards --contracts docs/design/slice-1-contracts --goos windows", "true --goos windows", "job s1_windows step reduce"},
 		{"orphan root", rootsTable, `"path": "internal/hostedtransport/..."`, `"path": "internal/roster"`, "entries without a command: slice4 test internal/roster"},
 		{"unlisted tag", mainWorkflow, clockTests, clockTests + "\n      - id: extra\n        run: go test -tags hostedintegration ./internal/api", "step extra: internal/buildgate/ciroots.json has no entry left for test test internal/api tags=hostedintegration"},
 		{"changed operating system", mainWorkflow, "if: runner.os == 'Windows'", "if: always()", "has no entry left for test test internal/cli tags= os=darwin,linux,windows"},
 		{"pinned build in the current tree", mainWorkflow, "        working-directory: format3-source\n", "", "has no entry left for slice4 program cmd/agent-bus tags= os=darwin,linux tree=current"},
-		{"pinned contracts replaced", mainWorkflow, "--trace-steps format3-source/docs", "--trace-steps docs", "family slice4 runs contracts"},
+		{"pinned contracts replaced", mainWorkflow, "--trace-steps format3-source/docs", "--trace-steps docs", "job vectors-slice4 step gate"},
 		{"swapped checkout", mainWorkflow, "ref: ${{ env.PRE6B_PIN }}", "ref: ${{ env.FORMAT2_PIN }}", "which is not the pre6b pin"},
 		{"moving checkout", mainWorkflow, "ref: ${{ env.PRE6B_PIN }}", "ref: main", `checkout of "main" in "pre6b-source" is not a pinned tree`},
 		{"missing step id", mainWorkflow, "        id: hygiene\n", "", "job test line"},
@@ -1297,16 +1292,16 @@ func checkCIMutants(t *testing.T, tree fs.FS, layout ciLayout) {
 		{"one call without its status function", mainWorkflow, call, strings.Replace(call, "    if: ${{ !cancelled() }}\n", "", 1), "job s1_macos_2: definition"},
 		{"row without its status function", mainWorkflow, "    needs: select\n    if: ${{ !cancelled() }}\n    strategy:", "    needs: select\n    strategy:", "job test: if is"},
 		{"reducer without always", mainWorkflow, "    if: always()\n    runs-on: ubuntu-latest", "    runs-on: ubuntu-latest", "job s1_windows: if is"},
-		{"crossed slots", mainWorkflow, "{slot: 1, need: .s1_ubuntu_1}", "{slot: 1, need: .s1_ubuntu_2}", "job s1_ubuntu: step reduce"},
-		{"renamed check", mainWorkflow, "name: Slice-4a vectors (", "name: Slice 4a vectors (", "required check names are"},
-		{"dropped runner", mainWorkflow, "os: [ubuntu-latest, macos-latest, windows-latest]", "os: [ubuntu-latest, macos-latest]", "job test: matrix is"},
+		{"crossed slots", mainWorkflow, "{slot: 1, need: .s1_ubuntu_1}", "{slot: 1, need: .s1_ubuntu_2}", "job s1_ubuntu step reduce"},
+		{"renamed check", mainWorkflow, "name: Slice-4a vectors (", "name: Slice 4a vectors (", "job vectors-slice4a: name is"},
+		{"dropped runner", mainWorkflow, "os: [ubuntu-latest, macos-latest, windows-latest]", "os: [ubuntu-latest, macos-latest]", "job test: strategy is"},
 		{"second job", mainWorkflow, "\njobs:\n", "\njobs:\n  extra:\n    runs-on: ubuntu-latest\n    steps:\n      - run: go test ./internal/api\n", "jobs are"},
 		{"shared main group", mainWorkflow, "|| github.run_id }}", "|| github.ref }}", "concurrency is"},
 		{"path filter", mainWorkflow, "    branches: [main]\n", "    branches: [main]\n    paths: [internal]\n", "triggers is"},
 		{"masked failure", mainWorkflow, "      - id: vet\n", "      - id: vet\n        continue-on-error: true\n", "unsupported setting continue-on-error"},
 		{"job omission", mainWorkflow, "        id: hosted\n", "        id: hosted\n        if: needs.select.outputs.slice4 != 'omit:slice4'\n", "step hosted: unsupported condition"},
 		{"early selection", mainWorkflow, "        id: full\n        run: ", "        id: full\n        run: go run ./internal/buildgate/ciselect --base a #", "job select: runs Go programs"},
-		{"legacy gate flag", shardWorkflow, "--shard \"$SHARD\" --logical-time", "--shard \"$SHARD\" --logical-time --legacy-channel-meta", "no step runs exactly"},
+		{"legacy gate flag", shardWorkflow, "--shard \"$SHARD\" --logical-time", "--shard \"$SHARD\" --logical-time --legacy-channel-meta", "job gate step gate"},
 		{"gate only after a failure", shardWorkflow, "        id: gate\n", "        id: gate\n        if: " + traceCondition + "\n", "step gate: unsupported condition"},
 		{"unbound trace", shardWorkflow, "steps.gate.outputs.owner == 'true' && ", "", "step probe_trace"},
 		{"renamed owner line", shardWorkflow, migrationOwner, "shard runs st-migrate-format-2", "does not read the line"},
@@ -1320,10 +1315,23 @@ func checkCIMutants(t *testing.T, tree fs.FS, layout ciLayout) {
 		{"lost gate import", gateSource, `"` + module + `internal/contracttest/run"`, `"` + module + `internal/contracttest/other"`, "the gate no longer imports it"},
 		{"undeclared indirect root", rootsTable, releaseFixtures + "stall", releaseFixtures + "other", "has no entry left for slice6 program " + releaseFixtures + "stall"},
 		{"removed reader", rootsTable, `"exceptSuffix": "_test.go"`, `"exceptSuffix": ""`, "readers are"},
-		{"unknown seat driver", seatSource, `"entry-attach-pointers": `, `"entry-attach-others": `, "active vector entry-attach-pointers has no driver test"},
-		{"computed seat driver", seatSource, `{"internal/wake", "TestAttachRepoPointers"}`, `{wakePackage, "TestAttachRepoPointers"}`, "unsupported seatEntryDrivers line"},
 		{"unreadable vectors", seatVectors, `"vectors"`, `"others"`, "no readable vectors"},
+	}
+	for _, gate := range []struct{ file, step, command string }{
+		{shardWorkflow, "job gate step gate", `--require-zero-gaps --vector-timeout 15m --result-file "$RUNNER_TEMP/shard-result.json" docs/design/slice-1-contracts 2>&1 | tee "$log"`},
+		{mainWorkflow, "job vectors-slice4a step gate", `--require-zero-gaps docs/design/slice-4a-contracts | tee "$RUNNER_TEMP/vectorgate-slice4a.txt"`},
+		{mainWorkflow, "job vectors-slice4 step gate", `--require-zero-gaps --require-zero-exclusions --trace-steps format3-source/docs/design/slice-4-contracts 2>&1 | tee "$RUNNER_TEMP/vectorgate-slice4-base.txt"`},
+		{mainWorkflow, "job vectors-slice4 step gate", `--require-zero-gaps --require-zero-exclusions --trace-steps docs/design/slice-4-contracts 2>&1 | tee "$RUNNER_TEMP/vectorgate-slice4.txt"`},
+		{mainWorkflow, "job vectors-slice5 step gate", `--require-zero-gaps --vector-timeout 15m docs/design/slice-5-contracts | tee "$RUNNER_TEMP/vectorgate-slice5.txt"`},
+		{mainWorkflow, "job vectors-slice6 step gate", `--require-zero-gaps --require-opt-in "${extra[@]}" docs/design/slice-6-contracts | tee "$log"`},
 	} {
+		_, contract, _ := strings.Cut(gate.command, "docs/design/")
+		contract = strings.Fields(contract)[0]
+		mutants = append(mutants,
+			mutant{"gaps allowed in " + contract, gate.file, gate.command, strings.TrimPrefix(gate.command, "--require-zero-gaps "), gate.step},
+			mutant{"masked " + contract, gate.file, gate.command, gate.command + " || true", gate.step})
+	}
+	for _, tc := range mutants {
 		t.Run(tc.name, func(t *testing.T) {
 			err := checkCIWorkflow(edited(t, tree, tc.file, tc.from, tc.to), layout)
 			if err == nil {
@@ -1338,21 +1346,13 @@ func checkCIMutants(t *testing.T, tree fs.FS, layout ciLayout) {
 		})
 	}
 
-	t.Run("seat drivers follow the source", func(t *testing.T) {
-		moved := edited(t, tree, seatSource, `{"internal/wake", "TestAttachRepoPointers"}`, `{"internal/membership", "TestSeatEntryAdmission"}`)
-		for _, item := range []struct {
-			tree fs.FS
-			want string
-		}{{tree, "internal/wake"}, {moved, "internal/membership"}} {
-			active, err := activeSteps(item.tree)
-			if err != nil {
-				t.Fatal(err)
+	for _, condition := range []string{"failure()", "failure() && runner.os == 'Windows'", "${{ always() && runner.os != 'macOS' }}", "always() || failure()"} {
+		t.Run("accepted "+condition, func(t *testing.T) {
+			if err := checkCIWorkflow(edited(t, tree, mainWorkflow, "        if: always()\n        shell", "        if: "+condition+"\n        shell"), layout); err != nil {
+				t.Error(err)
 			}
-			if got, err := activeSeats(item.tree, active); err != nil || !slices.Equal(got["slice4a"], []string{item.want}) {
-				t.Errorf("slice-4a drivers = %v (%v), want %s", got["slice4a"], err, item.want)
-			}
-		}
-	})
+		})
+	}
 }
 
 // checkGoCommands covers the shell forms that the workflows use, and forms that could hide a command.
