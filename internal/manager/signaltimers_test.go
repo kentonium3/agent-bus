@@ -397,6 +397,19 @@ func (f *timerFixture) sentTo(mark int) (sent []string) {
 	return sent
 }
 
+// arrive records a lead's arrival in alpha through the hook, in a transaction
+// of its own at a second.
+func (f *timerFixture) arrive(second int, session string) {
+	f.t.Helper()
+	if err := f.store.Update(func(tx *storage.Tx) error {
+		tx.SetNow(testTime.Add(time.Duration(second) * time.Second))
+		tx.Change(storage.Change{By: "command", Name: "governance.acknowledge"})
+		return f.service.LeadArrived(tx, "alpha", session, tx.Now())
+	}); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
 // Risk (NFR-001, review guidance 2): a timed rule is due and its apply writes
 // nothing, so the sweep applies it again at once and never returns; or a rule
 // is applied before its time, or with the wrong name on the record.
@@ -549,16 +562,7 @@ func TestSignalLeadStepReadsTheWorldAtItsOwnTime(t *testing.T) {
 // record when it told nobody.
 func TestSignalLeadArrivalThroughTheHook(t *testing.T) {
 	f, deps := newTimerFixture(t)
-	arrive := func(second int, session string) {
-		t.Helper()
-		if err := f.store.Update(func(tx *storage.Tx) error {
-			tx.SetNow(testTime.Add(time.Duration(second) * time.Second))
-			tx.Change(storage.Change{By: "command", Name: "governance.acknowledge"})
-			return f.service.LeadArrived(tx, "alpha", session, tx.Now())
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
+	arrive := f.arrive
 	arrive(0, sid(10))
 	if _, found := f.record(); found || len(f.deps.published) != 0 {
 		t.Fatal("an arrival with no signal wrote a record or sent a message")
@@ -617,9 +621,10 @@ func TestSignalDirectionEndsWithTheLeadThatGaveIt(t *testing.T) {
 		if g.report(core.SignalUrgent, 300) != 2 || g.project("example").Stage != stageSeatsTold {
 			t.Fatalf("the earlier deadline: %+v", g.r.Projects)
 		}
-		// Both seats hear the earlier deadline at once, and lead 29 hears it
-		// with nothing to acknowledge. Lead 20 has left and hears nothing more.
-		g.heardBy(map[string]string{sid(20): "urgent+ack", sid(29): "urgent urgent", sid(23): "urgent", sid(26): "urgent"})
+		// Lead 29 was given until 320 s on arrival. Both seats hear the earlier
+		// deadline at once, and lead 29 hears it with nothing to acknowledge.
+		// Lead 20 has left and hears nothing more.
+		g.heardBy(map[string]string{sid(20): "urgent+ack", sid(29): "urgent+ack urgent", sid(23): "urgent", sid(26): "urgent"})
 	})
 	t.Run("more left: the new lead gets a lead step, and its silence tells the seats", func(t *testing.T) {
 		g := directed(t)
@@ -627,18 +632,19 @@ func TestSignalDirectionEndsWithTheLeadThatGaveIt(t *testing.T) {
 		g.arrive(sid(29))
 		g.wait(100)
 		if p := g.project("example"); g.report(core.SignalUrgent, 1000) != 1 || g.project("example").Stage != stageLeadTold ||
-			orNull(g.project("example").LeadStepEnds) != at(420) || p.Lead.Session != sid(29) {
+			orNull(g.project("example").LeadStepEnds) != at(320) || p.Lead.Session != sid(29) {
 			t.Fatalf("the earlier deadline: %+v", g.r.Projects)
 		}
-		// Lead 29 alone hears it, with a time to acknowledge by. Neither seat hears yet.
-		g.heardBy(map[string]string{sid(20): "urgent+ack", sid(29): "urgent urgent+ack", sid(23): "", sid(26): ""})
+		// Lead 29 alone hears it, with the time it was given on arrival, which
+		// a repeat never moves later. Neither seat hears yet.
+		g.heardBy(map[string]string{sid(20): "urgent+ack", sid(29): "urgent+ack urgent+ack", sid(23): "", sid(26): ""})
 		g.world.projects[0].acked = false
-		g.wait(120)
-		if g.rule(core.RuleSignalLeadStep, 420) != 1 || g.project("example").Stage != stageSeatsTold {
+		g.wait(20)
+		if g.rule(core.RuleSignalLeadStep, 320) != 1 || g.project("example").Stage != stageSeatsTold {
 			t.Fatalf("the end of lead 29's step: %+v", g.r.Projects)
 		}
 		// Lead 29 stayed silent: both seats hear. Lead 29 is not sent it again.
-		g.heardBy(map[string]string{sid(20): "urgent+ack", sid(29): "urgent urgent+ack", sid(23): "urgent", sid(26): "urgent"})
+		g.heardBy(map[string]string{sid(20): "urgent+ack", sid(29): "urgent+ack urgent+ack", sid(23): "urgent", sid(26): "urgent"})
 	})
 	t.Run("the directing lead itself comes back: it keeps directing", func(t *testing.T) {
 		g := directed(t)
@@ -666,4 +672,253 @@ func TestSignalDirectionEndsWithTheLeadThatGaveIt(t *testing.T) {
 		}
 		g.heardBy(map[string]string{sid(20): "urgent+ack", sid(29): "urgent+ack", sid(23): "", sid(26): ""})
 	})
+}
+
+// Risk (FR-009, FR-016, final review): lead 20 acknowledged, directed and
+// left. Lead 29 takes over and is told with no time to acknowledge by, so no
+// step ever ends: if lead 29 stays silent the seats never hear from the bus.
+func TestSignalLeadWhoTakesOverGetsATimeLimit(t *testing.T) {
+	// Lead 20 was told an urgent with its deadline at 2000 s, acknowledged it
+	// and was directing from 120 s. It has left, lead 29 is the live lead, and
+	// the time is the given second.
+	takenOver := func(t *testing.T, second int) *signalRig {
+		g := newSignalRig(t, oneProject())
+		g.report(core.SignalUrgent, 2000)
+		g.world.projects[0].acked = true
+		g.wait(120)
+		if g.rule(core.RuleSignalLeadStep, 120); g.project("example").Stage != stageLeadDirecting {
+			t.Fatalf("lead 20 is not directing: %+v", g.r.Projects)
+		}
+		g.world.projects[0] = signalMembers{project: "example", lead: sid(29), sessions: []string{sid(23), sid(26), sid(29)}}
+		g.wait(second - 120)
+		return g
+	}
+	// stepped is lead 29 told at 200 s with a step of its own, ending at 320 s.
+	stepped := func(t *testing.T) *signalRig {
+		g := takenOver(t, 200)
+		if p := g.project("example"); g.arrive(sid(29)) != 1 || g.project("example").Stage != stageLeadTold ||
+			orNull(g.project("example").LeadStepEnds) != at(320) || p.Lead.Session != sid(20) || g.project("example").Lead.Session != sid(29) {
+			t.Fatalf("after lead 29 arrived: %+v", g.r.Projects)
+		}
+		// Lead 29 alone hears, with a time to acknowledge by. Neither seat
+		// hears yet, and lead 20, who left, hears nothing more.
+		g.heardBy(map[string]string{sid(20): "urgent+ack", sid(29): "urgent+ack", sid(23): "", sid(26): ""})
+		return g
+	}
+	t.Run("the new lead stays silent: the seats are told when its step ends", func(t *testing.T) {
+		g := stepped(t)
+		g.world.projects[0].acked = false
+		g.wait(120)
+		if g.rule(core.RuleSignalLeadStep, 320) != 1 || g.project("example").Stage != stageSeatsTold {
+			t.Fatalf("the end of lead 29's step: %+v", g.r.Projects)
+		}
+		// Both seats hear. Lead 29 is not sent it again, and lead 20 hears nothing.
+		g.heardBy(map[string]string{sid(20): "urgent+ack", sid(29): "urgent+ack", sid(23): "urgent", sid(26): "urgent"})
+	})
+	t.Run("the new lead acknowledges: it directs, and the seats are not told", func(t *testing.T) {
+		g := stepped(t)
+		g.world.projects[0].acked = true
+		g.wait(120)
+		if g.rule(core.RuleSignalLeadStep, 320) != 0 || g.project("example").Stage != stageLeadDirecting {
+			t.Fatalf("the end of lead 29's step: %+v", g.r.Projects)
+		}
+		// Neither seat hears: lead 29 directs them. Nobody is sent anything more.
+		g.heardBy(map[string]string{sid(20): "urgent+ack", sid(29): "urgent+ack", sid(23): "", sid(26): ""})
+	})
+	t.Run("the arrival is recorded twice: one message and one step", func(t *testing.T) {
+		g := stepped(t)
+		g.wait(60)
+		before := g.r
+		if g.arrive(sid(29)) != 0 || !reflect.DeepEqual(g.r, before) {
+			t.Fatalf("the second arrival changed the record: %+v", g.r.Projects)
+		}
+		// Lead 29 is not told twice and its step keeps its end. Neither seat hears.
+		g.heardBy(map[string]string{sid(20): "urgent+ack", sid(29): "urgent+ack", sid(23): "", sid(26): ""})
+	})
+	for _, second := range []int{1700, 1999} {
+		t.Run(fmt.Sprintf("at %d s, 300 s or less before the deadline: the seats are told on arrival", second), func(t *testing.T) {
+			g := takenOver(t, second)
+			if p := g.project("example"); g.arrive(sid(29)) != 2 || g.project("example").Stage != stageSeatsTold || g.project("example").LeadStepEnds != nil || p.Stage != stageLeadDirecting {
+				t.Fatalf("after lead 29 arrived: %+v", g.r.Projects)
+			}
+			// Lead 29 hears with nothing to acknowledge by, and both seats hear
+			// at once. Lead 20, who left, hears nothing more.
+			g.heardBy(map[string]string{sid(20): "urgent+ack", sid(29): "urgent", sid(23): "urgent", sid(26): "urgent"})
+			if g.arrive(sid(29)) != 0 {
+				t.Fatal("a second arrival sent a message")
+			}
+		})
+	}
+	for _, second := range []int{2000, 2100} {
+		t.Run(fmt.Sprintf("at %d s, the deadline has passed: the new lead alone is told, with no step", second), func(t *testing.T) {
+			g := takenOver(t, second)
+			if p := g.project("example"); g.arrive(sid(29)) != 1 || g.project("example").Stage != stageLeadTold || g.project("example").LeadStepEnds != nil || p.Stage != stageLeadDirecting {
+				t.Fatalf("after lead 29 arrived: %+v", g.r.Projects)
+			}
+			// Lead 29 is sent the urgent with nothing to acknowledge by.
+			// Neither seat is newly told of a deadline that has passed, and
+			// lead 20 hears nothing more.
+			g.heardBy(map[string]string{sid(20): "urgent+ack", sid(29): "urgent", sid(23): "", sid(26): ""})
+		})
+	}
+	t.Run("a drop is settling: the new step is held, and ends when the drop is sent", func(t *testing.T) {
+		g := takenOver(t, 190)
+		g.report(core.SignalNotice, 0)
+		g.wait(10)
+		if g.arrive(sid(29)) != 1 || orNull(g.project("example").LeadStepEnds) != at(320) || g.r.Settling == nil {
+			t.Fatalf("after lead 29 arrived: %+v", g.r)
+		}
+		if g.settle() != 1 || g.project("example").LeadStepEnds != nil || g.project("example").Stage != stageLeadTold {
+			t.Fatalf("after the drop was sent: %+v", g.r)
+		}
+		// Lead 29 hears the urgent and the drop. Neither seat was told, and
+		// neither is now. Lead 20, who left, hears nothing more.
+		g.heardBy(map[string]string{sid(20): "urgent+ack", sid(29): "urgent+ack notice", sid(23): "", sid(26): ""})
+	})
+	t.Run("a drop is settling and the level comes back: the new step resumes with its end", func(t *testing.T) {
+		g := takenOver(t, 190)
+		g.report(core.SignalNotice, 0)
+		g.wait(10)
+		g.arrive(sid(29))
+		g.wait(50)
+		if g.report(core.SignalUrgent, 1750) != 0 || g.r.Settling != nil || orNull(g.project("example").LeadStepEnds) != at(320) {
+			t.Fatalf("after urgent came back: %+v", g.r)
+		}
+		g.world.projects[0].acked = false
+		g.wait(70)
+		if g.rule(core.RuleSignalLeadStep, 320) != 1 || g.project("example").Stage != stageSeatsTold {
+			t.Fatalf("the resumed step: %+v", g.r.Projects)
+		}
+		// Lead 29 stayed silent: both seats hear. Lead 29 is not sent it again.
+		g.heardBy(map[string]string{sid(20): "urgent+ack", sid(29): "urgent+ack", sid(23): "urgent", sid(26): "urgent"})
+	})
+	t.Run("the project is first recorded by the arrival", func(t *testing.T) {
+		g := newSignalRig(t)
+		if g.report(core.SignalUrgent, 900) != 0 || len(g.r.Projects) != 0 {
+			t.Fatalf("with no project: %+v", g.r)
+		}
+		g.world.projects = []signalMembers{oneProject()}
+		g.wait(30)
+		if g.arrive(sid(20)) != 1 || g.project("example").Stage != stageLeadTold || orNull(g.project("example").LeadStepEnds) != at(150) {
+			t.Fatalf("the new project's lead: %+v", g.r.Projects)
+		}
+		// The lead alone hears, with a time to acknowledge by. Neither seat hears yet.
+		g.heardBy(map[string]string{sid(20): "urgent+ack", sid(23): "", sid(26): ""})
+		g.wait(120)
+		if g.rule(core.RuleSignalLeadStep, 150) != 1 || g.project("example").Stage != stageSeatsTold {
+			t.Fatalf("the end of the step: %+v", g.r.Projects)
+		}
+		// The lead stayed silent: both seats hear, and the lead is not sent it again.
+		g.heardBy(map[string]string{sid(20): "urgent+ack", sid(23): "urgent", sid(26): "urgent"})
+	})
+	t.Run("the policy is read from the current settings", func(t *testing.T) {
+		// The urgent was sent under leads, which gives no step. The setting is
+		// leads_then_seats when lead 29 arrives, so lead 29 has one.
+		g := newSignalRig(t, oneProject())
+		g.world.urgent = core.SignalPolicy{Deliver: core.DeliverLeads}
+		g.report(core.SignalUrgent, 2000)
+		if p := g.project("example"); p.Stage != stageLeadTold || p.LeadStepEnds != nil {
+			t.Fatalf("under leads: %+v", p)
+		}
+		g.world.urgent = core.SignalPolicy{Deliver: core.DeliverLeadsThenSeats, LeadStepSeconds: 60}
+		g.world.projects[0] = signalMembers{project: "example", lead: sid(29), sessions: []string{sid(23), sid(26), sid(29)}}
+		g.wait(200)
+		if g.arrive(sid(29)) != 1 || orNull(g.project("example").LeadStepEnds) != at(260) {
+			t.Fatalf("after lead 29 arrived: %+v", g.r.Projects)
+		}
+		// Lead 20 was told under leads, with nothing to acknowledge by. Lead 29
+		// has a time. Neither seat hears yet.
+		g.heardBy(map[string]string{sid(20): "urgent", sid(29): "urgent+ack", sid(23): "", sid(26): ""})
+	})
+	// What the rule leaves alone: no step starts, and nobody but the new lead hears.
+	for _, tc := range []struct {
+		name   string
+		policy core.SignalPolicy // the urgent policy in force at the arrival
+		open   func(g *signalRig)
+		stage  string
+		heard  map[string]string
+	}{
+		{"the policy is leads now", core.SignalPolicy{Deliver: core.DeliverLeads}, nil, stageLeadTold,
+			map[string]string{sid(20): "urgent+ack", sid(29): "urgent", sid(23): "", sid(26): ""}},
+		{"the policy is all now", core.SignalPolicy{Deliver: core.DeliverAll}, nil, stageLeadTold,
+			map[string]string{sid(20): "urgent+ack", sid(29): "urgent", sid(23): "", sid(26): ""}},
+		{"the level has settled to notice", core.SignalPolicy{Deliver: core.DeliverLeadsThenSeats, LeadStepSeconds: 120},
+			func(g *signalRig) { // the drop is sent while the project has no live lead
+				g.world.projects[0].lead = ""
+				g.report(core.SignalNotice, 0)
+				g.settle()
+				g.world.projects[0].lead = sid(29)
+			}, stageLeadTold,
+			map[string]string{sid(20): "urgent+ack", sid(29): "notice", sid(23): "", sid(26): ""}},
+		{"the level is unknown", core.SignalPolicy{Deliver: core.DeliverLeadsThenSeats, LeadStepSeconds: 120},
+			func(g *signalRig) { g.wait(2700); g.rule(core.RuleSignalExpired, 2900) }, stageLeadTold,
+			map[string]string{sid(20): "urgent+ack", sid(29): "unknown+pass", sid(23): "", sid(26): ""}},
+	} {
+		t.Run(tc.name+": as before", func(t *testing.T) {
+			g := takenOver(t, 200)
+			if g.world.urgent = tc.policy; tc.open != nil {
+				tc.open(g)
+			}
+			if g.arrive(sid(29)) != 1 || g.project("example").Stage != tc.stage || g.project("example").LeadStepEnds != nil {
+				t.Fatalf("after lead 29 arrived: %+v", g.r.Projects)
+			}
+			g.heardBy(tc.heard)
+		})
+	}
+	t.Run("the seats were told already: as before", func(t *testing.T) {
+		g := newSignalRig(t, oneProject())
+		g.report(core.SignalUrgent, 2000)
+		g.wait(120)
+		g.rule(core.RuleSignalLeadStep, 120)
+		g.world.projects[0] = signalMembers{project: "example", lead: sid(29), sessions: []string{sid(23), sid(26), sid(29)}}
+		g.wait(80)
+		if g.arrive(sid(29)) != 1 || g.project("example").Stage != stageSeatsTold || g.project("example").LeadStepEnds != nil {
+			t.Fatalf("after lead 29 arrived: %+v", g.r.Projects)
+		}
+		// Lead 29 hears once, with nothing to acknowledge by. The seats, told
+		// when lead 20's step ended, are not sent it a second time.
+		g.heardBy(map[string]string{sid(20): "urgent+ack", sid(29): "urgent", sid(23): "urgent", sid(26): "urgent"})
+	})
+}
+
+// Risk (FR-009, FR-016, invariant 3): the takeover step exists in the
+// decision and is lost on the way to the store, the message or the sweep: the
+// new lead's message carries no time, the held step comes due while a drop
+// settles, or its end tells nobody.
+func TestSignalTakeoverStepThroughTheHook(t *testing.T) {
+	f, deps := newTimerFixture(t)
+	f.must(f.report(0, core.SignalUrgent, 0, 560))
+	r, _ := f.record()
+	f.acked[r.Projects[0].Lead.Delivery] = true
+	if f.sweep(120); func() string { r, _ := f.record(); return r.Projects[0].Stage }() != stageLeadDirecting {
+		t.Fatal("lead 10 is not directing")
+	}
+	// Lead 10 leaves and lead 13 takes over while a drop is settling.
+	deps.leads["alpha"], deps.present[0] = sid(13), core.SessionView{ID: sid(13), Project: "alpha", Role: "lead", State: "idle"}
+	f.must(f.report(150, core.SignalNotice, 150, 0))
+	f.arrive(160, sid(13))
+	r, _ = f.record()
+	// Lead 13 alone is sent the urgent, with the earlier of 160 + 120 s and
+	// 560 - 300 s to acknowledge by. Neither seat is sent anything.
+	told := core.AlertSignal{Type: signalPower, Level: "urgent", RaisedAt: at(0), Deadline: at(560), ExpiresAt: at(1460), AcknowledgeBy: at(260)}
+	if got := f.sentTo(1); !slices.Equal(got, []string{"urgent: [" + sid(13) + "]"}) || f.deps.published[1].signal != told ||
+		r.Projects[0].Stage != stageLeadTold || orNull(r.Projects[0].LeadStepEnds) != at(260) || r.Projects[0].Lead.Session != sid(13) {
+		t.Fatalf("sent %v %+v, record %+v", got, f.deps.published[1].signal, r.Projects)
+	}
+	// The step's time passes while the drop settles: it is held.
+	if due := f.due(265); len(due) != 0 {
+		t.Fatalf("due while settling: %+v", due)
+	}
+	// The level comes back with the same deadline. Nothing is sent again, and
+	// the held step ends at once: lead 13 stayed silent, so both seats hear.
+	// Lead 13 is not sent it again, and lead 10, who left, hears nothing.
+	if answer := f.must(f.report(265, core.SignalUrgent, 265, 295)); answer.Effect != "none" {
+		t.Fatalf("urgent came back: %+v", answer)
+	}
+	rules := f.sweep(266)
+	r, _ = f.record()
+	if got := f.sentTo(2); !slices.Equal(rules, []string{core.RuleSignalLeadStep}) || !slices.Equal(got, []string{fmt.Sprintf("urgent: [%s %s]", sid(11), sid(12))}) ||
+		r.Projects[0].Stage != stageSeatsTold || !slices.Equal(deps.asked[len(deps.asked)-1:], []string{r.Projects[0].Lead.Delivery}) {
+		t.Fatalf("rules %v, sent %v, record %+v", rules, got, r.Projects)
+	}
 }

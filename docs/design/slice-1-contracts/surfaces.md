@@ -2622,8 +2622,18 @@ in this episode, the same transaction sends it the current level and adds
 it to the told sessions. `waiting_lead` or `lead_directing` becomes
 `lead_told`: a new lead has acknowledged nothing, so it does not inherit the
 old lead's direction. This also holds between an `urgent`'s deadline and its
-expiry: the new lead is sent the `urgent`. A running lead step keeps its end
-time and then reads the new lead's delivery.
+expiry: the new lead is sent the `urgent`, with no lead step, and nobody
+else is newly told. A running lead step keeps its end time and then reads
+the new lead's delivery. With no lead step running, a new lead told an
+`urgent` before its deadline, in a project not yet at `seats_told`, is
+placed by the current `urgent` policy as in any send: under
+`leads_then_seats` a lead step starts, ending at the earlier of now +
+`lead_step_seconds` and deadline − 300 s, and the lead's message carries
+`acknowledge_by`; if that time isn't after now, the live and away sessions
+not yet told are told in the same transaction and the stage is
+`seats_told`. A lead step that starts while a drop is settling is held like
+any other. `notice`, `unknown` and the policies `leads` and `all` start no
+lead step on arrival.
 
 **Lockout.** `signal.emit` is the only route of the `producer` class, so
 failed producer logins never lock out agents or the operator, and theirs

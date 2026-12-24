@@ -91,7 +91,7 @@ func reconcileSignal(r signalRecord, now time.Time, event signalEvent, world sig
 	case event.rule == core.RuleSignalLeadStep:
 		return r, r.endLeadSteps(now, event.at, world)
 	case event.rule == signalArrived:
-		return r, r.leadArrived(event)
+		return r, r.leadArrived(now, event, world)
 	case event.rule != "":
 		return r, nil
 	default:

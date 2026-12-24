@@ -20,6 +20,15 @@ func (p signalProject) told(session string) bool {
 	return slices.ContainsFunc(p.Told, func(told signalTold) bool { return told.Session == session })
 }
 
+// members is the project as the decision sees it: nobody, when every session
+// of the project has left.
+func (w signalWorld) members(project string) signalMembers {
+	if i := slices.IndexFunc(w.projects, func(m signalMembers) bool { return m.project == project }); i >= 0 {
+		return w.projects[i]
+	}
+	return signalMembers{}
+}
+
 // endLeadSteps ends each lead step due by at. A lead whose delivery is
 // acknowledged and who was live then is directing its seats. Otherwise the
 // project's live and away sessions that were not told are told now, unless
@@ -32,10 +41,7 @@ func (r *signalRecord) endLeadSteps(now, at time.Time, world signalWorld) []sign
 			continue
 		}
 		p.LeadStepEnds = nil
-		var m signalMembers // nobody, when every session of the project has left
-		if j := slices.IndexFunc(world.projects, func(m signalMembers) bool { return m.project == p.Project }); j >= 0 {
-			m = world.projects[j]
-		}
+		m := world.members(p.Project)
 		switch {
 		case p.Lead != nil && m.acked && m.lead == p.Lead.Session:
 			p.Stage = stageLeadDirecting
@@ -53,8 +59,12 @@ func (r *signalRecord) endLeadSteps(now, at time.Time, world signalWorld) []sign
 // once: it joins those told, so it hears the end as they do. waiting_lead
 // and lead_directing become lead_told: a new lead has acknowledged nothing,
 // so it does not inherit the old lead's direction. A running lead step keeps
-// its end time and from now on reads this lead's delivery.
-func (r *signalRecord) leadArrived(event signalEvent) []signalSend {
+// its end time and from now on reads this lead's delivery. With none running,
+// an urgent whose deadline is ahead is placed by the current policy as any send
+// is: under leads_then_seats the lead gets a step of its own, or with no time
+// to spare the sessions not yet told are told with it. A step that starts
+// while a drop is settling is held as any other.
+func (r *signalRecord) leadArrived(now time.Time, event signalEvent, world signalWorld) []signalSend {
 	i, found := r.project(event.project)
 	if r.Level == core.SignalClear || found && r.Projects[i].told(event.session) {
 		return nil
@@ -63,8 +73,14 @@ func (r *signalRecord) leadArrived(event signalEvent) []signalSend {
 		r.Projects = slices.Insert(r.Projects, i, signalProject{Project: event.project, Stage: stageWaitingLead, Told: []signalTold{}})
 	}
 	p, out := &r.Projects[i], signalSend{project: event.project, lead: event.session}
-	if p.Stage != stageSeatsTold {
+	stepped := r.Level == core.SignalUrgent && r.Deadline != nil && world.urgent.Deliver == core.DeliverLeadsThenSeats && p.LeadStepEnds == nil
+	switch {
+	case p.Stage == stageSeatsTold:
+	case !stepped || !signalTime(*r.Deadline).After(now):
 		p.Stage = stageLeadTold
+	case p.place(world.urgent, event.session, now, new(signalTime(*r.Deadline)), false):
+		told := func(session string) bool { return session == event.session || p.told(session) }
+		out.seats = slices.DeleteFunc(slices.Clone(world.members(p.Project).sessions), told)
 	}
 	if out.passOn = r.Level == core.SignalUnknown && p.Stage != stageSeatsTold; p.LeadStepEnds != nil {
 		out.ackBy = *p.LeadStepEnds
