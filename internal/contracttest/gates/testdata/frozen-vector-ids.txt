@@ -781,3 +781,7 @@ sig-revoked
 sig-settle
 sig-short-warning
 sig-type-refusals
+# D133 join from a session
+cl-enroll-lead-held
+cl-enroll-lead-vacant
+cl-install-agents

@@ -1,0 +1,738 @@
+{
+  "schema_version": 1,
+  "suite": "enroll-lead",
+  "title": "Enrolment menu with a vacant or a held lead (D133)",
+  "surface": "cli",
+  "setup": "team_cli",
+  "vectors": [
+    {
+      "id": "cl-enroll-lead-vacant",
+      "title": "A project whose lead is vacant is labelled so, and its role choice offers lead first and defaults to no role",
+      "cites": [
+        "SM-join",
+        "join-from-session-01MAMWND FR-007",
+        "join-from-session-01MAMWND FR-008",
+        "join-from-session-01MAMWND FR-010"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/project/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-enroll-lead-01",
+            "body": {
+              "schema_version": 1,
+              "action": "create",
+              "project": "example-other"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.configure.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.project.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": {
+                  "id": "example-other",
+                  "enabled": true
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/plan",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 3,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-rev-1"
+                },
+                "project": "example-other",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "needs_approval": false,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.plan.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-other",
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "000000000000000000000000000000000000000000000000000000000000000e"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "000000000000000000000000000000000000000000000000000000000000000f"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000010"
+                  }
+                ],
+                "expected_revision": 0
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/project_digest": "other.project_digest",
+              "/data/roles/0/digest": "other.lead.digest",
+              "/data/roles/1/digest": "other.reviewer.digest",
+              "/data/roles/2/digest": "other.worker.digest"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/publish",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-enroll-lead-02",
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 3,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-rev-1"
+                },
+                "project": "example-other",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "needs_approval": false,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ]
+              },
+              "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+              "expected_revision": 0
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.publish.request:1",
+          "subst": {
+            "/http/body/approved_digest": "other.project_digest"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.publish.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.publish",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-other",
+                "revision": 1,
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "000000000000000000000000000000000000000000000000000000000000000e"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "000000000000000000000000000000000000000000000000000000000000000f"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000010"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/project_digest": "other.project_digest",
+              "/data/roles/0/digest": "other.lead.digest",
+              "/data/roles/1/digest": "other.reviewer.digest",
+              "/data/roles/2/digest": "other.worker.digest"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg.bearer"
+            },
+            "idempotency_key": "example-enroll-lead-03",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000043",
+                  "machine": "example-machine-worker3",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {
+                  "id": "c-example0000000000000000044",
+                  "audience": {
+                    "origin": "https://bus.example.test:8443",
+                    "hat": "example-hat"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/agent/registered_at"
+            ],
+            "bind": {
+              "/data/agent/id": "worker3.agent",
+              "/data/base/id": "worker3.base"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "worker3",
+              "conversation": null,
+              "include": [
+                "base"
+              ]
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "enroll",
+              "advance",
+              "--conversation",
+              "example-conv-enroll-vacant",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.enroll.advance.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "enroll.advance",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "conversation_ref": "example-conv-enroll-vacant",
+                "boundary": "project",
+                "actor": "agent",
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "available",
+                  "scope": null
+                },
+                "session": null,
+                "choices": [
+                  {
+                    "label": "example-other (lead vacant)",
+                    "command": "agent-bus enroll advance --conversation example-conv-enroll-vacant --project example-other",
+                    "approver": "agent"
+                  },
+                  {
+                    "label": "example-project",
+                    "command": "agent-bus enroll advance --conversation example-conv-enroll-vacant --project example-project --role worker",
+                    "approver": "agent"
+                  },
+                  {
+                    "label": "Wait to be assigned",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "full_roles": [
+                  {
+                    "project": "example-project",
+                    "role": "lead",
+                    "limit": 1,
+                    "holders": 1,
+                    "message": "All slots for lead in example-project are held (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
+                  },
+                  {
+                    "project": "example-project",
+                    "role": "reviewer",
+                    "limit": 1,
+                    "holders": 1,
+                    "message": "All slots for reviewer in example-project are held (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
+                  }
+                ],
+                "waited_seconds": 0,
+                "next_command": "agent-bus enroll advance --conversation example-conv-enroll-vacant"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/intent/id": "vacant.intent"
+            }
+          },
+          "note": "Risk: an operator cannot see which project still needs a lead (D133). example-other publishes a lead that nobody holds, so its label says so and its command names no role. example-project's lead is held and worker is open, so on this fresh join its command names --role worker."
+        },
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "enroll",
+              "advance",
+              "--conversation",
+              "example-conv-enroll-vacant",
+              "--project",
+              "example-other",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.enroll.advance.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "enroll.advance",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "conversation_ref": "example-conv-enroll-vacant",
+                "boundary": "role",
+                "actor": "agent",
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "available",
+                  "scope": null
+                },
+                "session": null,
+                "choices": [
+                  {
+                    "label": "Lead example-other (vacant)",
+                    "command": "agent-bus enroll advance --conversation example-conv-enroll-vacant --project example-other --role lead",
+                    "approver": "agent"
+                  },
+                  {
+                    "label": "Join example-other as reviewer",
+                    "command": "agent-bus enroll advance --conversation example-conv-enroll-vacant --project example-other --role reviewer",
+                    "approver": "agent"
+                  },
+                  {
+                    "label": "Join example-other as worker",
+                    "command": "agent-bus enroll advance --conversation example-conv-enroll-vacant --project example-other --role worker",
+                    "approver": "agent"
+                  },
+                  {
+                    "label": "Wait to be assigned",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "full_roles": [],
+                "waited_seconds": 0,
+                "next_command": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/intent/id": "vacant.intent"
+            }
+          },
+          "note": "Risk: the role choice hides a vacant lead or reorders the roles (D133). Lead is first with its own label, the other open roles keep the server's order and labels, the waiting choice is last, and next_command is null."
+        },
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "enroll",
+              "advance",
+              "--conversation",
+              "example-conv-enroll-vacant-first",
+              "--project",
+              "example-other",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.enroll.advance.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "enroll.advance",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "conversation_ref": "example-conv-enroll-vacant-first",
+                "boundary": "role",
+                "actor": "agent",
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "available",
+                  "scope": null
+                },
+                "session": null,
+                "choices": [
+                  {
+                    "label": "Lead example-other (vacant)",
+                    "command": "agent-bus enroll advance --conversation example-conv-enroll-vacant-first --project example-other --role lead",
+                    "approver": "agent"
+                  },
+                  {
+                    "label": "Join example-other as reviewer",
+                    "command": "agent-bus enroll advance --conversation example-conv-enroll-vacant-first --project example-other --role reviewer",
+                    "approver": "agent"
+                  },
+                  {
+                    "label": "Join example-other as worker",
+                    "command": "agent-bus enroll advance --conversation example-conv-enroll-vacant-first --project example-other --role worker",
+                    "approver": "agent"
+                  },
+                  {
+                    "label": "Wait to be assigned",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "full_roles": [],
+                "waited_seconds": 0,
+                "next_command": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/intent/id": "first.intent"
+            }
+          },
+          "note": "Risk: a first call silently joins as worker while the lead is vacant (D133 amends D107's default). A new conversation that names only the project stops at the same role choice; no join is sent."
+        }
+      ]
+    },
+    {
+      "id": "cl-enroll-lead-held",
+      "title": "With every lead held, each project choice of a fresh join names the worker role",
+      "setup": "program_team",
+      "cites": [
+        "SM-join",
+        "join-from-session-01MAMWND FR-007",
+        "join-from-session-01MAMWND FR-010"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg.bearer"
+            },
+            "idempotency_key": "example-enroll-lead-04",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000043",
+                  "machine": "example-machine-worker3",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {
+                  "id": "c-example0000000000000000044",
+                  "audience": {
+                    "origin": "https://bus.example.test:8443",
+                    "hat": "example-hat"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/agent/registered_at"
+            ],
+            "bind": {
+              "/data/agent/id": "worker3.agent",
+              "/data/base/id": "worker3.base"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "worker3",
+              "conversation": null,
+              "include": [
+                "base"
+              ]
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "enroll",
+              "advance",
+              "--conversation",
+              "example-conv-enroll-held",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.enroll.advance.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "enroll.advance",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "conversation_ref": "example-conv-enroll-held",
+                "boundary": "project",
+                "actor": "agent",
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "available",
+                  "scope": null
+                },
+                "session": null,
+                "choices": [
+                  {
+                    "label": "example-other",
+                    "command": "agent-bus enroll advance --conversation example-conv-enroll-held --project example-other --role worker",
+                    "approver": "agent"
+                  },
+                  {
+                    "label": "example-project",
+                    "command": "agent-bus enroll advance --conversation example-conv-enroll-held --project example-project --role worker",
+                    "approver": "agent"
+                  },
+                  {
+                    "label": "example-third",
+                    "command": "agent-bus enroll advance --conversation example-conv-enroll-held --project example-third --role worker",
+                    "approver": "agent"
+                  },
+                  {
+                    "label": "Wait to be assigned",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "full_roles": [
+                  {
+                    "project": "example-other",
+                    "role": "lead",
+                    "limit": 1,
+                    "holders": 1,
+                    "message": "All slots for lead in example-other are held (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-other",
+                    "approver": "operator"
+                  },
+                  {
+                    "project": "example-project",
+                    "role": "lead",
+                    "limit": 1,
+                    "holders": 1,
+                    "message": "All slots for lead in example-project are held (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
+                  },
+                  {
+                    "project": "example-project",
+                    "role": "reviewer",
+                    "limit": 1,
+                    "holders": 1,
+                    "message": "All slots for reviewer in example-project are held (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
+                  },
+                  {
+                    "project": "example-third",
+                    "role": "lead",
+                    "limit": 1,
+                    "holders": 1,
+                    "message": "All slots for lead in example-third are held (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-third",
+                    "approver": "operator"
+                  }
+                ],
+                "waited_seconds": 0,
+                "next_command": "agent-bus enroll advance --conversation example-conv-enroll-held"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/intent/id": "held.intent"
+            }
+          },
+          "note": "Risk: a second session is asked for a role it has no reason to pick, or is handed a command that joins without naming its role (D133). No lead is vacant, so no label is marked, and each project with an open worker role hands back the command that names --role worker."
+        }
+      ]
+    }
+  ]
+}
