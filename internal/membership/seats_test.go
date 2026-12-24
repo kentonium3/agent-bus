@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -368,5 +369,78 @@ func TestHostedCleanupStopNamesNoBinding(t *testing.T) {
 	}
 	if stored := storedSeat(t, s, store, seat.ID); stored["state"] != "vacant" || stored["reservation"] != nil {
 		t.Fatalf("the cleanup stop left the reservation: %v", stored)
+	}
+}
+
+// Risk guarded (AD-7 clause (b), D121; entry-restart fresh-no-overwrite): the
+// configure that replaces a conversation for a fresh start overwrites a newer
+// conversation recorded since the decision, or replaces the conversation of a
+// session that can still resume, and that identity's work is lost. Both are
+// checked in the transaction that writes.
+func TestSeatConfigureExpectedConversation(t *testing.T) {
+	retired := exampleTime.Add(time.Hour)
+	past, inside := 8*24*time.Hour, 6*24*time.Hour
+	for _, c := range []struct {
+		name, state, cause string
+		at                 time.Duration
+		setup              func(f *seatStartFixture)
+		reason             string // empty: the configure is ok
+	}{
+		{name: "past the window", state: "retired", cause: "rule", at: past},
+		{name: "removed", state: "retired", cause: "deliberate", at: time.Hour},
+		{name: "revoked, registered again", state: "gone", at: time.Hour,
+			setup: func(f *seatStartFixture) { f.register(2, "example", "claude_code"); f.revoke(f.base.AgentID) }},
+		{name: "fresh-no-overwrite", state: "retired", cause: "rule", at: past, reason: "conversation_changed",
+			setup: func(f *seatStartFixture) {
+				mustUpdate(f.t, f.store, exampleTime, func(tx *storage.Tx) error {
+					r, err := f.s.seat(tx, restartSeatID)
+					r.ConversationRef = new("example-newer-conversation")
+					return cmp.Or(err, f.s.saveSeat(tx, r))
+				})
+			}},
+		{name: "inside the window", state: "retired", cause: "rule", at: inside, reason: "not_fresh_eligible"},
+		{name: "unknown history", state: "retired", at: past, reason: "not_fresh_eligible", setup: (*seatStartFixture).forgetRetirement},
+		{name: "gone", state: "gone", at: time.Hour, reason: "not_fresh_eligible"},
+		{name: "live", state: "idle", at: -time.Minute, reason: "not_fresh_eligible"},
+		{name: "revoked, nothing replaces it", state: "retired", cause: "rule", at: past, reason: "not_fresh_eligible",
+			setup: func(f *seatStartFixture) { f.revoke(f.base.AgentID) }},
+		{name: "no session of this seat", state: "retired", cause: "rule", at: past, reason: "not_fresh_eligible",
+			setup: func(f *seatStartFixture) {
+				mustUpdate(f.t, f.store, exampleTime, func(tx *storage.Tx) error {
+					r := readSession(f.t, f.s, tx, f.session)
+					r.Seat = nil
+					return f.s.saveSession(tx, &r)
+				})
+			}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := restartSeat(t, c.state, c.cause, retired)
+			if c.setup != nil {
+				c.setup(f)
+			}
+			before := *f.seat().ConversationRef
+			body := seatBody(restartSeatID, map[string]any{"role": "worker", "conversation_ref": "example-fresh-conversation", "expected_conversation": exampleConversation})
+			if refusal := seatShapeRefusal(t, f.s, "seat.configure", body); refusal != nil {
+				t.Fatalf("the request shape refuses expected_conversation: %#v", refusal)
+			}
+			_, err := callMembership(t, f.store, seatOperator, retired.Add(c.at), f.s.configureSeat, body)
+			after := *f.seat().ConversationRef
+			if c.reason == "" {
+				if err != nil || after != "example-fresh-conversation" {
+					t.Fatalf("fenced configure = %v, seat records %q", err, after)
+				}
+				return
+			}
+			r := requireRefusal(t, err, contract.CodeStateConflict, false)
+			if want := map[string]any{"reason": c.reason}; !reflect.DeepEqual(r.Data, want) || r.Command != restartStartCommand || after != before {
+				t.Fatalf("refusal data = %#v, command = %q, seat records %q; want %v and the seat unchanged", r.Data, r.Command, after, want)
+			}
+		})
+	}
+	s, _, _ := joinStore(t)
+	for _, bad := range []any{nil, "", 7} {
+		if seatShapeRefusal(t, s, "seat.configure", seatBody("desk", map[string]any{"expected_conversation": bad})) == nil {
+			t.Errorf("the request shape accepts expected_conversation %v", bad)
+		}
 	}
 }

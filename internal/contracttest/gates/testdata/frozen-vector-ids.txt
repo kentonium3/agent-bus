@@ -762,3 +762,7 @@ settings-check-invalid
 svc-start-migration-required
 svc-start-settings-invalid
 svc-start-settings-missing
+# D121 seat restart
+attach-reconnect-current-binding
+attach-resume-launch-first
+entry-adopt-attended
