@@ -281,7 +281,7 @@
     },
     "WP08": {
       "actor": "claude",
-      "agent": "claude::reviewer-renata:reviewer",
+      "agent": "claude::reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 2,
@@ -296,7 +296,8 @@
         "One change requested by Claude Opus 5.6",
         "Round 1 fix in 0b3a3dfd by Claude Fable 5.2",
         "Approved in round 2. Reviewer Claude Opus 5.6; implementer Claude Fable 5.2; 2026-12-24. WP09 follows the guide against the real commands.",
-        "Lane d incorporated; only the size rows resolved."
+        "Lane d incorporated; only the size rows resolved.",
+        "Reviewer Claude Fable 5.2, implementer of the merge Claude Opus 5.6, 2026-12-24. Scope: the incorporation merge only. Approved: the code at bfdee3bd is identical outside kitty-specs to the merge result the reviewer checked (every size row, no other file changed, gofmt, build, vet, buildgate tests)."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
