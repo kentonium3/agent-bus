@@ -57,7 +57,7 @@ kitty-specs/ci-throughput-01MAJ615/
   ci.yml                  event policy, selection, named jobs and reducers
   slice1-shard.yml        one native worker, invoked once per literal slot
 internal/buildgate/
-  ciselect/               conservative PR selector and import assertion; F isolated
+  ciselect/               conservative PR selector and import assertion
   ciroots.json            reviewed family roots and tags, shared as data
   ci_workflow_test.go     two-workflow scan used by TestCIWorkflowContract in gates_test.go
   ci_selection_workflow_test.go     D2 guard/verdict assertions and mutation fixtures
@@ -73,11 +73,11 @@ cmd/hygiene/, internal/hygiene/     existing scanner in the Ubuntu test job
 
 ## Complexity Tracking
 
-No charter exception. Direct filesystem reads and subprocess tests require a small roots table. C uses it without a dependency graph. F alone adds native OS/tag closure queries. A fixed-step checklist would miss newly gated work, so each required CI row inspects all prior step outcomes.
+No charter exception. Direct filesystem reads and subprocess tests require a small roots table. C uses it without a dependency graph. A fixed-step checklist would miss newly gated work, so each required CI row inspects all prior step outcomes.
 
 ## Implementation Concern Map
 
-A, B and C can start together. D1 owns both workflow files until handoff. D2 then has sole ownership of `ci.yml` for selection wiring. E uses probe branches and documentation. F is the final removable increment and uses the existing decision interface. Nothing depends on F. Freeze the agreed delivery candidate before E takes the one-line probe evidence, whether F ships or is omitted.
+A, B and C can start together. D1 owns both workflow files until handoff. D2 then has sole ownership of `ci.yml` for selection wiring. E uses probe branches and documentation. Kent dropped F on 2026-12-23 (relayed by the project lead). Freeze the agreed delivery candidate before E takes the one-line probe evidence.
 
 ### IC-01 — A · Native shard execution
 
@@ -127,7 +127,9 @@ A, B and C can start together. D1 owns both workflow files until handoff. D2 the
 - **Sequencing/depends-on**: D2; reuse D1's probe evidence. Collect external main-push receipts independently. Verify the exact final revision meets the Windows target.
 - **Risks**: Queue delay included in execution, probe changes leaking into delivery, or treating default-branch receipts as pre-merge evidence.
 
-### IC-07 — F · Removable production dependency closure
+### IC-07 — F · Removable production dependency closure (dropped)
+
+**Ruling, 2026-12-23.** Kent dropped F on 2026-12-23 (relayed by the project lead). No work package implements this concern. The description below is kept as the record of what was declined.
 
 - **Purpose**: If retained by the owner, limit additional families for ordinary production Go changes outside the shipped closure using `go list -deps` and tested-root `-deps -test` in each native OS/tag context. Protect shipped/shared production inputs and direct source readers.
 - **Relevant requirements**: FR-007, FR-008, SC-005. Base acceptance already exercises both requirements.
