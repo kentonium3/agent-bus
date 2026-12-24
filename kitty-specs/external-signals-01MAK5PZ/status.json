@@ -67,7 +67,8 @@
       "last_transition_at": "2026-12-24T06:46:26.629872+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Implemented by Claude Fable 5.2. go test ./... 40 packages ok; slice-5 vector gate 81 passed"
+        "Implemented by Claude Fable 5.2. go test ./... 40 packages ok; slice-5 vector gate 81 passed",
+        "- 2026-12-24T06:47:07Z – claude – shell_pid=2788748 – Two existing test expectations changed with the lead's approval (bus message m-1rtp34tqeqe00j7sk9ko46u7f6, 2026-12-24). (1) vectors/store-migrate.json, st-migrate-slice1 step 12: the delivery's generation goes from 22 to 23, because each migration step uses one generation and there is one more step. (2) internal/install/restore_test.go, \"older format\" case: the setup keeps the manifest's settings member when the older format is 7, because format 7 requires it; the asserted refusal is unchanged. If the seat adoption mission lands format 8 first and this mission takes 9, the generation number in (1) moves again."
       ],
       "provider": "__resolved_provider_absent__",
       "role": "reviewer",
