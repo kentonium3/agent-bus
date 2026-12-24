@@ -6,6 +6,17 @@ The change is in `enroll advance` only. The server's join menu (`session.join`),
 
 **Lead vacant in project P** means: the server's menu for this join holds a join choice for P's `lead` role. That is the existing occupancy rule: the role is published and its holders are below its limit.
 
+### When the worker shortcut applies
+
+The bus picks worker for the caller only for a **fresh or demonstrably unscoped join**. All of these must hold:
+
+- the run has no `--digest`;
+- no remembered-request file and no cancel marker exists for the conversation;
+- no project or role was ever named for it (`named_project` and `named_role` are empty), apart from a project named on this run;
+- a known intent, if there is one, is the unscoped menu that attach's first join opened.
+
+In every other case (a recovery, a digest retry, a remembered or conflicting scope) nothing is picked: the choices carry no added role and `next_command` is null, as D107's fallback says today.
+
 ### Project boundary
 
 One choice per open project, in the server's order, then the server's `Wait to be assigned`.
@@ -13,10 +24,10 @@ One choice per open project, in the server's order, then the server's `Wait to b
 | P's lead | Label | Command |
 |---|---|---|
 | vacant | `P (lead vacant)` | `agent-bus enroll advance --conversation C --project P` |
-| held or not published, and P's `worker` is open | `P` | `agent-bus enroll advance --conversation C --project P --role worker` |
-| held or not published, and `worker` is not open | `P` | `agent-bus enroll advance --conversation C --project P` |
+| held or not published, `worker` open, and the shortcut applies | `P` | `agent-bus enroll advance --conversation C --project P --role worker` |
+| anything else | `P` | `agent-bus enroll advance --conversation C --project P` |
 
-A role the caller named is kept on every command, as today, and then no `--role worker` is added.
+A role the caller named is kept on every command, as today.
 
 ### Role boundary, no role named
 
@@ -24,7 +35,8 @@ A role the caller named is kept on every command, as today, and then no `--role 
 |---|---|---|
 | vacant | 1. `Lead P (vacant)`, command `… --project P --role lead`. Then every other open role of P in the server's order, with the server's label. Then `Wait to be assigned`. | None, also on a first call. `next_command` is null. |
 | held or not published, first call | As today | Worker, named as `--role worker` (D107, unchanged) |
-| held or not published, join already started (for example by attach) | As today | No join is sent. `next_command` is the `--role worker` command when `worker` is open. |
+| held or not published, join opened by attach, and the shortcut applies | As today | No join is sent. `next_command` is the `--role worker` command when `worker` is open. |
+| held or not published, any other started join | As today | None. `next_command` is null (D107's fallback, unchanged). |
 
 Unchanged: a call that names a role; a project that publishes no lead; `full_roles`; every other boundary.
 
@@ -44,12 +56,28 @@ Choosing 2 joins `agent-bus` as worker with no further question. Choosing 1 show
 3. Wait to be assigned
 ```
 
-## Skill text (shared.md)
+## Skill text
+
+**shared.md, the numbered exchange (D3).** The skill owns how the menu is shown; the CLI output and the wake menu are its data.
+
+- Run `enroll advance` and use its result. Do not present the wake channel's flat menu in its place.
+- First say that this session is connected to the origin named in the skill header, as a bare agent on no project.
+- Show `data.choices` as a numbered list, in the order given, each with its label. Add nothing and leave nothing out.
+- Wait for the operator to pick a number. Never pick for them, except to run a `next_command` the bus returned.
+- Run the command of the picked choice exactly. A choice whose command is null means wait: say so and do nothing.
+- Repeat at the next boundary.
+
+**shared.md, lead (D1).**
 
 - Replaces "If you were told to join as lead, name the role on the first call. A first call without `--role` defaults to worker": the first call defaults to worker only while the lead is held; while it is vacant the bus asks.
-- New: take lead only when the operator tells you to. When lead is offered, ask the operator first. Never choose it alone (D1).
-- `claude.md`: the conversation reference is the shell variable `AGENT_BUS_CONVERSATION`; if it is empty, use `CLAUDE_CODE_SESSION_ID` and expect no wakes.
-- `codex.md`: the conversation reference is the shell variable `CODEX_THREAD_ID`; if it is empty, ask the operator for one.
+- Take lead only when the operator tells you to. When lead is offered, ask the operator first. Never choose it alone.
+
+**Where the conversation reference comes from.**
+
+- `claude.md`: use the shell variable `AGENT_BUS_CONVERSATION` when it is set. Otherwise use the reference the launch command or the attach channel gave, as today. Only if there is neither, use `CLAUDE_CODE_SESSION_ID`. Whether wakes arrive is read from the channel (`wake status`), never from these variables.
+- `codex.md`: use the shell variable `CODEX_THREAD_ID`; if it is empty, ask the operator for a reference.
+
+The origin in the header comes from the installer's `--origin` input. The text names no installer command and no admin setting.
 
 ## Freeze row D133 (draft)
 
@@ -57,7 +85,7 @@ In the "Phase-5 contract changes (slice-2)" table of `docs/design/slice-1-contra
 
 | Item | Change | Location | Reason |
 |---|---|---|---|
-| D133 | 2026-12-24, join-from-session (S1 and S2 of the join design; decisions D1 to D3 of the mission). Amends D107 and D91. **Enrol menu.** At the project boundary a project whose lead is vacant is labelled `P (lead vacant)`; a project whose lead is not vacant hands back a command that names `--role worker` when worker is open. At the role boundary with a vacant lead the choices are `Lead P (vacant)`, then the other open roles, then the wait choice, and no call defaults to worker. With the lead held, D107's first-call default stands, and a started join without a role gets the worker command as `next_command`. The slice-1 sentence "Lead appears only as an explicit `--role lead` command" becomes "Lead appears as a choice only while it is vacant, or as an explicit `--role lead` command". **Installer.** `install configure` gains `--agents` and `--alias` and the data members `executable`, `claude_config_dir`, `skills` and `alias`; `unsafe_location` gains the roles `skill` and `rc_file`. It takes over writing the provider skill; D91's `install skill` stays deferred and will share the renderer. **Launcher.** New operator command `agent-bus claude [args...]`: pre-dispatched, pass-through by rule, no `--strict-mcp-config`. | `surfaces.md`: Enrollment, the `install configure` section, the CLI table, new section "Plain session launch (`agent-bus claude`)". `schemas/cli/install.configure.response.schema.json`; `schemas/common.schema.json` (`role`). Installed skill sources. | New vectors `cl-install-agents`, `cl-enroll-lead-vacant`, `cl-enroll-lead-held`. Changed outcomes: listed here once measured (see below). D107 and D91 gain "Amended by D133". |
+| D133 | 2026-12-24, join-from-session (S1 and S2 of the join design; decisions D1 to D3 of the mission). Amends D107 and D91. **Enrol menu.** At the project boundary a project whose lead is vacant is labelled `P (lead vacant)`; a project whose lead is not vacant hands back a command that names `--role worker` when worker is open. At the role boundary with a vacant lead the choices are `Lead P (vacant)`, then the other open roles, then the wait choice, and no call defaults to worker. With the lead held, D107's first-call default stands. A join that attach opened and that was never scoped gets the worker command as `next_command`; every other started join keeps D107's fallback (no default, `next_command` null). The Fallback paragraph and step 5 of the algorithm ("Menu (`available`)") in the Enrollment section are amended to say so. The slice-1 sentence "Lead appears only as an explicit `--role lead` command" becomes "Lead appears as a choice only while it is vacant, or as an explicit `--role lead` command". **Installer.** `install configure` gains `--agents`, `--alias`, `--registration-secret-file` and `--model`, and the data members `executable`, `registration`, `registration_command`, `claude_config_dir`, `skills` and `alias`; its own refusal branch gains the roles `skill`, `skill_backup` and `rc_file`. It hands the registration secret to the existing `identity.register` operation. It takes over writing the provider skill, whose header also names the origin; D91's `install skill` stays deferred and will share the renderer. **Launcher.** New operator command `agent-bus claude [args...]`: pre-dispatched, pass-through by rule, no `--strict-mcp-config`. | `surfaces.md`: Enrollment, the `install configure` section, the CLI table, new section "Plain session launch (`agent-bus claude`)". `schemas/cli/install.configure.response.schema.json` only. Installed skill sources. | New vectors `cl-install-agents`, `cl-enroll-lead-vacant`, `cl-enroll-lead-held`. Changed vector: `cl-enroll-boundary` step 5 names `--role worker` and keeps its outcome. D107 and D91 gain "Amended by D133". |
 
 ## Pins and vectors that change
 
@@ -65,12 +93,12 @@ In the "Phase-5 contract changes (slice-2)" table of `docs/design/slice-1-contra
 |---|---|---|
 | `freeze.md` rows D107, D91 | Gain "**Amended by D133**" | `TestFreezeRows`: run with `-update-freeze-rows`, commit `testdata/freeze-rows.txt` |
 | `surfaces.md` | The enrolment sentence; the `install configure` section and the CLI table row (which lags the code today and is brought level); the new `claude` row and section | Any pin over `surfaces.md` anchors is re-run |
-| `install.configure.response.schema.json`, `common.schema.json` | The fields and roles above | Schema bundle pins, and the MCP schema mirror in `internal/wake/tools.go` only if it embeds the `role` list; checked first, and if it does, the refusals use the existing role `config` instead so `wake` does not grow |
+| `install.configure.response.schema.json` | The fields above, and the three roles in its own refusal branch | `common.schema.json` is not edited, so the slice-4b pin (`slice4b_pins_test.go`) and the wake tool definitions (`internal/wake/tools.go`, which load the common definitions) do not move |
 | `TestCommandTable`, surface class and help tests | The `claude` row (operator) and the two options | Updated in the commit that adds them |
-| New vectors | `cl-install-agents`: `--agents claude,codex` in the harness's scratch home gives the fields; a repeat gives `unchanged`. `cl-enroll-lead-vacant`: project label and role order. `cl-enroll-lead-held`: the project choice carries `--role worker`. | Added to `frozen-vector-ids.txt` |
-| `cl-enroll-boundary` step 5 | The only existing vector step that runs `enroll advance` without a role and expects a join. It changes only if its fixture publishes a vacant lead. If it does, the step names `--role worker` and keeps its outcome. | The vector postdates the pre-slice-2 baseline, so no exception hook is expected. If `TestFrozenFields` reports it, add an `applyFrozen…` hook in `frozen_fields_test.go` on the pattern of `applyFrozenFullRoles`, which rewrites the baseline copy for the named step before the comparison. |
+| New vectors | `cl-install-agents`: `--agents claude,codex` in the harness's scratch home gives the fields; a repeat gives `unchanged`. `cl-enroll-lead-vacant`: project label and role order. `cl-enroll-lead-held`: the project choice carries `--role worker`. The vacant-lead vector owns the role-menu behaviour. | Added to `frozen-vector-ids.txt` |
+| `cl-enroll-boundary` step 5 | Its fixture (`fixtures/project.json`) publishes a lead that nobody holds, and the step runs `enroll advance` with no role and expects the worker acknowledgement. Under D133 that call would stop at the role step. The step gains `--role worker` and keeps its acknowledgement assertion. | Edit in `vectors/cli-local.json`. The vector is not in the pre-slice-2 baseline, so no exception hook is needed. |
 | Not changed | `join.json`, `session-offer.json`, `project.json`, `roster.json`, `identity.json`, `cli-attach.json`, `cli-join-menu-verbatim`, the pre-slice-2 baselines, `choices_test.go`, the wake supervisor tests | They pin the server's menu, which this mission leaves alone |
 
-Evidence for the last two rows: every vector step whose argv runs `enroll advance` was listed at 340b8e50. Eight steps exist in five vectors; all but `cl-enroll-boundary` step 5 either name a role or expect a refusal.
+Evidence for the last two rows: every vector step whose argv runs `enroll advance` was listed at 340b8e50. Eight steps exist in four vectors; all but `cl-enroll-boundary` step 5 either name a role or expect a refusal.
 
-Go tests that pin `enroll advance` output for a fixture with a vacant lead (`enroll_advance_acceptance_test.go` and the enrol tests in `internal/cli`) are updated by the enrol-menu package, each to name its role or to expect the new menu.
+Go tests that pin `enroll advance` output for a fixture with a vacant lead (`enroll_advance_acceptance_test.go` and the enrol tests in `internal/cli`) are updated by the enrol-menu package, each to name its role or to expect the new menu. The existing menu test gains one recovery row: a cancel marker that keeps `named_role` `lead`, lead held, worker open, expects no `--role worker` anywhere and a null `next_command`.
