@@ -392,6 +392,7 @@ func newEnrollIsolationFixture(t *testing.T) *attachAcceptance {
 }
 
 func TestEnrollIsolationUsesDefaultResponseTimeout(t *testing.T) {
+	t.Fatal("CI probe: a deliberate failure")
 	f := newEnrollIsolationFixture(t)
 	raw, err := os.ReadFile(f.local.ConfigFile())
 	attachMust(t, err)
