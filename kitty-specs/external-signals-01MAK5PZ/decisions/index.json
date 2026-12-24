@@ -1,0 +1,55 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-24T04:43:45.467318Z",
+      "decision_id": "01MAK5SFDV9W81ECPZQRZ29NNZ",
+      "final_answer": "confirmed by the lead's assignment (m-waesyb487s2y0pljje2swdh7la, 2026-12-24): first slice from the design note, with Kent's direction recorded on issue 354. No separate interview was held: the assignment says to work straight through to the post-plan stop",
+      "input_key": "intent_confirmation",
+      "mission_id": "01MAK5PZERC7BMSBCDZGE6KQ0Q",
+      "mission_slug": "external-signals-01MAK5PZ",
+      "opened_by": "cli",
+      "options": [
+        "confirmed",
+        "corrections",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Is the intent the design note for #354 with Kent's direction of 2026-12-23 applied, limited to the first slice?",
+      "rationale": null,
+      "resolved_at": "2026-12-24T04:43:46.943970Z",
+      "resolved_by": null,
+      "slot_key": "specify.intent.confirmation",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-24T04:43:48.267459Z",
+      "decision_id": "01MAK5SJ5BQK8P0P89012Y6404",
+      "final_answer": "leads first, then seats is the PROPOSED default; the admin can choose any of the three, so the design doesn't depend on the answer. Kent has not chosen yet: he leans lead-coordinated (issue 354, 2026-12-23) and decides the default from the post-plan card (lead, m-waesyb487s2y0pljje2swdh7la)",
+      "input_key": "delivery_policy",
+      "mission_id": "01MAK5PZERC7BMSBCDZGE6KQ0Q",
+      "mission_slug": "external-signals-01MAK5PZ",
+      "opened_by": "cli",
+      "options": [
+        "all at once",
+        "leads only",
+        "leads first, then seats",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Do seats hear an urgent signal from the bus directly, or from their project lead?",
+      "rationale": null,
+      "resolved_at": "2026-12-24T04:43:49.521646Z",
+      "resolved_by": null,
+      "slot_key": "specify.delivery.policy",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MAK5PZERC7BMSBCDZGE6KQ0Q",
+  "version": 1
+}
