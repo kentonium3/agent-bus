@@ -2,6 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agent-bus:contract:local.seat-provision:1",
   "title": "Seat provisioning checkpoint",
+  "description": "The checkpoint of one seat add (D122, CD-12). A checkpoint without mode is a new-seat recipe. mode adopt is seat add --conversation: conversation is the adopted conversation, adopt_session its session, provider_exited the operator's declaration, and outcome the bearer-free result of seat.adopt, saved before any clean-up. retry_keys[0] is seat add's seat.adopt and retry_keys[1] the deferred move's at start. The file never holds a bearer, a bearer's digest or the source proof.",
   "type": "object",
   "properties": {
     "bus_origin": {
@@ -58,11 +59,59 @@
       "maxItems": 2,
       "uniqueItems": true
     },
+    "mode": {
+      "enum": [
+        "new",
+        "adopt"
+      ]
+    },
+    "adopt_session": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+    },
+    "provider_exited": {
+      "type": "boolean"
+    },
+    "outcome": {
+      "type": "object",
+      "properties": {
+        "credential": {
+          "enum": [
+            "moved",
+            "pending"
+          ]
+        },
+        "reason": {
+          "enum": [
+            "",
+            "session_live",
+            "provider_exit_unconfirmed"
+          ]
+        },
+        "source_entry": {
+          "enum": [
+            "",
+            "deleted",
+            "kept_changed"
+          ]
+        }
+      },
+      "required": [
+        "credential",
+        "reason",
+        "source_entry"
+      ],
+      "additionalProperties": false
+    },
+    "seat_profile_created": {
+      "type": "boolean"
+    },
     "step": {
       "enum": [
         "resolved",
         "requested",
         "workspace_ready",
+        "adopted",
+        "promoted",
         "approved"
       ]
     }
@@ -109,6 +158,54 @@
         "properties": {
           "backend": {
             "const": "terminal"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "mode": {
+            "const": "adopt"
+          }
+        },
+        "required": [
+          "mode"
+        ]
+      },
+      "then": {
+        "required": [
+          "workspace",
+          "adopt_session",
+          "conversation"
+        ],
+        "properties": {
+          "backend": {
+            "const": "terminal"
+          },
+          "step": {
+            "enum": [
+              "resolved",
+              "adopted",
+              "promoted",
+              "approved"
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "adopt_session": false,
+          "provider_exited": false,
+          "outcome": false,
+          "seat_profile_created": false,
+          "step": {
+            "enum": [
+              "resolved",
+              "requested",
+              "workspace_ready",
+              "approved"
+            ]
           }
         }
       }
