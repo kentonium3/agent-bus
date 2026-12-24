@@ -1,0 +1,21 @@
+{
+  "create_return_branch": "feat/join-from-session",
+  "created_at": "2026-12-24T20:42:44.167662+00:00",
+  "flattened": false,
+  "friendly_name": "Join from a session: installer, launcher and project-then-role menu",
+  "mid8": "01MAMWND",
+  "mission_base_sha": "340b8e506dd6903646d590790619c38a74be727f",
+  "mission_branch": "kitty/mission-join-from-session-01MAMWND",
+  "mission_id": "01MAMWNDH0VDN2ADAECYXN1SCZ",
+  "mission_number": null,
+  "mission_slug": "join-from-session-01MAMWND",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Slices S1 and S2 of the join design (agent-bus Promised Outcomes 2,4,5,6,10). Kent approved 2026-12-24. S1: embedded skills, install configure --agents, agent-bus claude launcher, offered alias. S2: join menu asks project then role; lead offered only while vacant, else worker; D107 freeze amendment.",
+  "purpose_tldr": "One install command sets up Claude and Codex for the bus, and /agent-bus joins a project through a project-then-role menu.",
+  "slug": "join-from-session-01MAMWND",
+  "target_branch": "feat/join-from-session",
+  "topology": "single_branch",
+  "topology_settled": false,
+  "topology_source": "default"
+}
