@@ -9,7 +9,7 @@ requirement_refs:
 - C-003
 planning_base_branch: feat/join-from-session
 merge_target_branch: feat/join-from-session
-branch_strategy: Planning artifacts for this mission were generated on feat/join-from-session. Completed changes must merge back into feat/join-from-session.
+branch_strategy: Planning artifacts for this mission were generated on feat/join-from-session. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/join-from-session unless the human explicitly redirects the landing branch.
 subtasks:
 - T007
 - T008
@@ -17,9 +17,6 @@ subtasks:
 - T010
 - T011
 phase: Phase 1 - Contracts and foundations
-assignee: ''
-agent: ''
-shell_pid: ''
 history:
 - at: '2026-12-24T21:21:51Z'
   actor: system
@@ -39,6 +36,8 @@ owned_files:
 - internal/install/skills/agent-bus/codex.md
 - internal/cli/agent_instructions_test.go
 role: implementer
+tags: []
+tracker_refs: []
 ---
 # Work Package Prompt: WP02 - Skill sources and renderer
 

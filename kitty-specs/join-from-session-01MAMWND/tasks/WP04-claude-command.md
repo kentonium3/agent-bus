@@ -10,7 +10,7 @@ requirement_refs:
 - NFR-001
 planning_base_branch: feat/join-from-session
 merge_target_branch: feat/join-from-session
-branch_strategy: Planning artifacts for this mission were generated on feat/join-from-session. Completed changes must merge back into feat/join-from-session.
+branch_strategy: Planning artifacts for this mission were generated on feat/join-from-session. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/join-from-session unless the human explicitly redirects the landing branch.
 subtasks:
 - T017
 - T018
@@ -19,9 +19,6 @@ subtasks:
 - T021
 - T022
 phase: Phase 2 - Launcher and menu
-assignee: ''
-agent: ''
-shell_pid: ''
 history:
 - at: '2026-12-24T21:21:51Z'
   actor: system
@@ -43,6 +40,8 @@ owned_files:
 - cmd/agent-bus/main.go
 - cmd/agent-bus/main_test.go
 role: implementer
+tags: []
+tracker_refs: []
 ---
 # Work Package Prompt: WP04 - The agent-bus claude command
 
