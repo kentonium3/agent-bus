@@ -8,6 +8,9 @@ requirement_refs:
 planning_base_branch: feat/seat-autostart
 merge_target_branch: feat/seat-autostart
 branch_strategy: Planning artifacts for this mission were generated on feat/seat-autostart. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/seat-autostart unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-seat-autostart-01MAK5TT
+base_commit: 707339efc224060d37a01c10f157fbd323b5e012
+created_at: '2026-12-24T05:00:05.672305+00:00'
 subtasks:
 - T013
 - T014
