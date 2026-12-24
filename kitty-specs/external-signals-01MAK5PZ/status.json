@@ -213,7 +213,8 @@
       "notes": [
         "- 2026-12-24T09:26:55Z – claude – shell_pid=1141942 – Edits outside owned_files (WP06 implementer): internal/manager/signals.go (the lead step, expiry and lead-arrival cases inside reconcileSignal, the rule's own time and the lead's acknowledgement read in applySignal, two event fields, signal.status added to signalOps); internal/manager/api.go (Deps.Producers, one field); internal/api/wire.go (identity's Producers wired into the manager, one line); internal/api/routes_test.go (route count 68 to 69 and the signal.status row); internal/buildgate/gates_test.go (manager 3510 to 3765, api 2536 to 2538, measured).",
         "Implemented by Claude Fable 5.2; whole slice-1 gate 436 passed, 0 failures; all 14 signal vectors pass; 15 mutations caught",
-        "One change requested by Claude Opus 5.6"
+        "One change requested by Claude Opus 5.6",
+        "- 2026-12-24T10:22:27Z – claude – shell_pid=2315450 – Review round 1 fix 98f83f0a, edits outside owned_files: internal/manager/signals.go (place keeps lead_directing on a re-sent urgent only while the lead on record is the live lead), docs/design/slice-1-contracts/surfaces.md (A lead arrives, as corrected in data-model.md), internal/buildgate/gates_test.go (manager 3765 to 3764, measured)."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
@@ -227,12 +228,12 @@
       "shell_pid": 2315450,
       "shell_pid_created_at": "1798107392.25",
       "subtasks": {
-        "T026": "planned",
-        "T027": "planned",
-        "T028": "planned",
-        "T029": "planned",
-        "T030": "planned",
-        "T031": "planned"
+        "T026": "done",
+        "T027": "done",
+        "T028": "done",
+        "T029": "done",
+        "T030": "done",
+        "T031": "done"
       }
     },
     "WP07": {
