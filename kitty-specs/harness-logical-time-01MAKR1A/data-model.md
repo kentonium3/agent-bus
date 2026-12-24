@@ -13,25 +13,6 @@ All of this exists only while tests run. Nothing here reaches a product record o
 | `beats[].refresh`, `read` | Which requests the beat makes, renewal first | At least one |
 | `bearers[]` | Credentials of the fixture's sessions | Never recorded or logged |
 
-## Live actors (harness, second delivery)
-
-One entry for everything the harness started that is not finished.
-
-| Kind | Effect on a wait |
-|---|---|
-| provider process, background group (named or not), active relay delay, nested or library-started server | Sleep as today, and no batch |
-| held read, any reader of the clock file | Sleep as today, and no batch |
-| relay or proxy that only listens | None |
-| controller | See the clean-up rule |
-| foreground command | Cannot be alive at a wait. If it is, sleep as today |
-| anything else | Sleep as today |
-
-**Controller uptime** starts at zero with each start. It is the real time since the process started plus the part of each sleep that was skipped since then. How a batch counts is decided in the second delivery.
-
-## Wait record (second delivery)
-
-`vector`, `step`, `asked`, `live` (kinds and names), `uptime`, `pass` (`done`, `not due`, `waited`; also recorded when a step or stop had to wait for it), `slept`, `skipped`, `rule` (`attach`, `no-cache`, `live`, `clean-up`, `none`, `wall time`).
-
 ## Recording of one vector
 
 | Part | Content |
@@ -42,7 +23,7 @@ One entry for everything the harness started that is not finished.
 | Store | Every record of every family, and the counter file `counters.carry.json`, at each controller stop and at the end |
 | Matcher inputs | Elapsed time, killed process, closed output: whatever an assertion used |
 | Clean-up and beats | Only what today's product shows: `retention_run` and error lines in the log, counters, store, status answers. **An empty pass is not recorded anywhere, and the recording says so.** Seeded faults cover that gap |
-| Jumps, waits | For each jump: beats, path taken, reason for a fallback. For each wait: asked and slept time. Second delivery: wait records |
+| Jumps, waits | For each jump: beats, path taken, reason for a fallback. For each wait: asked and slept time. |
 
 Before anything is written, each credential gets its own typed name, bound to the fixture's session (`bearer:lead`, `bearer:worker-1`). Two different values never share a name. Relationships, such as a receipt key derived from scope and retry key, are checked first. Hashes that do not depend on random input stay.
 

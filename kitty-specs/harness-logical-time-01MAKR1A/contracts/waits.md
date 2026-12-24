@@ -1,5 +1,7 @@
 # Contract: how long a wait sleeps
 
+**Not part of this mission.** Draft for a later one, see [second delivery](../research/second-delivery.md). Nothing here may be built now.
+
 **Second delivery only. This is a draft:** it is revised and reviewed after the results of the first delivery, before anything is built. The first delivery changes no wait.
 
 **Known problems that the revision must solve** (last Codex round, 2026-12-24):

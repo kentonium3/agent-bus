@@ -1,6 +1,6 @@
 # Mission Specification: Cheap logical time in the contract harness
 
-**Mission Branch**: `kitty/mission-harness-logical-time-01MAKR1A`, lands on `feat/harness-logical-time`, then two PRs into `main`, one per delivery
+**Mission Branch**: `kitty/mission-harness-logical-time-01MAKR1A`, lands on `feat/harness-logical-time`, then one PR into `main`
 **Created**: 2026-12-24
 **Status**: Draft
 **Input**: Order of the project lead, `m-168r00vnexfp121ectmx6ygv29`, on Kent's approval; rulings on five design choices, `m-7gevili567fkrq5pkezpsg10xx`; GitHub issue #320.
@@ -8,11 +8,13 @@
 ## Intent Summary *(confirmed through the order and rulings above)*
 
 - **Who and what:** everybody who waits for CI. The contract harness runs vectors on a simulated clock, but still spends real time on it: it sleeps after the clock has already moved, and it replays every heartbeat across long jumps one at a time.
-- **Outcome:** both costs go, on all three operating systems, for every run.
+- **Outcome of this mission:** the cost of long jumps goes, on all three operating systems, for every slice-1 run. **The sleeps stay exactly as they are.** They are a second mission with its own go ([requirements and draft](research/second-delivery.md)).
 - **Rule that always holds:** no vector may check less than before. This must be **proven**. "All vectors still pass" is not a proof.
 - **Not decided here:** nothing is open. Windows and macOS figures are estimates until a hosted run measures them.
 
 ## Why the simple change is unsafe
+
+*(This is why the sleeps are not part of this mission, and why a proof is.)*
 
 This finding shapes every requirement below. Deleting the sleep leaves almost every vector green and **silently switches off checks**:
 
@@ -56,25 +58,7 @@ As someone waiting for CI, I want a 72-hour simulated jump to cost seconds, so t
 
 ---
 
-### User Story 3 - Waiting only where something real is running (Priority: P1)
-
-As someone waiting for CI, I want a simulated wait to take real time only while something runs on real time, so that no run sleeps for nothing.
-
-**Why this priority**: About 1,117 of 1,339 slept seconds in slice 1, per operating system.
-
-**Independent Test**: Run the seeded faults with the old and the new waits. The same vectors must catch each fault at the same step.
-
-**Acceptance Scenarios**:
-
-1. **Given** a live provider process or unfinished background work, **When** a wait ends, **Then** the harness sleeps as long as today.
-2. **Given** a controller that has not finished its first clean-up pass, and an old wait that would have reached it, **When** a wait ends, **Then** the harness waits until the controller reports the pass as finished.
-3. **Given** a controller that never reports it, **When** the limit is reached, **Then** the vector fails and says why.
-4. **Given** a process that the harness cannot classify, **When** a wait ends, **Then** the harness sleeps as long as today.
-5. **Given** only a controller that has finished its pass, or nothing at all, **When** a wait ends, **Then** the harness does not sleep.
-
----
-
-### User Story 4 - The product stays clean (Priority: P1)
+### User Story 3 - The product stays clean (Priority: P1)
 
 As an operator, I want the released program to contain none of this, so that no test route exists on a real installation.
 
@@ -89,27 +73,25 @@ As an operator, I want the released program to contain none of this, so that no 
 
 ---
 
-### User Story 5 - It stays safe later (Priority: P2)
+### User Story 4 - It stays safe later (Priority: P2)
 
 As a maintainer, I want the protection to survive changes by people who never read this spec.
 
-**Why this priority**: A new timer or a new kind of child process would reopen the gap without anyone noticing.
+**Why this priority**: A silent return to slow replay, or a batch that sends less, would otherwise go unnoticed.
 
-**Independent Test**: Add a timer to the controller, or a new way to start a process, in a scratch copy. A test must fail in each case.
+**Independent Test**: Run a gate whose jumps all fall back, and a changed batch against the small synthetic case. Both must fail.
 
 **Acceptance Scenarios**:
 
-1. **Given** a new real timer in the controller, **When** the ordinary tests run, **Then** one fails until the timer is classified with a reason.
-2. **Given** a slice-1 gate in which no jump used the fast path, **When** it finishes, **Then** the gate fails.
-3. **Given** a night, **When** the scheduled run comes, **Then** slice 1 also runs once on Linux with the old sleeps.
+1. **Given** a slice-1 gate in which no jump used the fast path, **When** it finishes, **Then** the gate fails.
+2. **Given** a PR that changes how a jump sends its heartbeats, **When** the ordinary tests run, **Then** the small comparison catches a missing, late or exchanged one.
 
 ### Edge Cases
 
 - **A pinned old program** is the server or the client: it does not know the fast path and must keep working unchanged.
 - **The vector's time limit** ends a jump halfway: the vector fails, and no later step runs.
 - **Two sessions beat at the same simulated moment:** the order stays as today, by actor name.
-- **Several short waits add up** to the controller's 5 seconds, and a restart starts the count again.
-- **Faster replay makes the remaining sleeps longer**, because replay time counts towards a wait today. Measure both halves together.
+- **A faster jump can make a later part of the same wait longer**, because replay time counts towards a wait today. The wait's total stays the same.
 - **Two alerts at the same moment** get their numbers in random order, today as well. The comparison ignores the order only for alerts that tie in class, rule and time.
 
 ## Requirements *(mandatory)*
@@ -121,45 +103,22 @@ As a maintainer, I want the protection to survive changes by people who never re
 | FR-001 | Deep comparison | As the project lead, I want two runs of a vector compared on outcome and reason, every step with its full answer, every server log line, and every stored record, so that a silent difference shows. Simulated times are compared exactly. The counters the controller saves at shutdown belong to it. | High | Open | [build] | no |
 | FR-002 | Honest noise | As the project lead, I want a field ignored only if two runs of the unchanged harness differ in it, with a written reason. An unused rule fails the tool. Noise excuses only the one observation in which two reference runs differ, never the whole vector. Missing evidence fails. | High | Open | [build] | no |
 | FR-003 | The comparison can fail | As the project lead, I want every seeded fault caught by a named part of the comparison on a named vector. One that survives fails the proof. Faults for heartbeats: one missing, one too few, one too many, all late, two swapped, clean-up of deadlines skipped, alerts in another order, credentials of two sessions exchanged, a slow or oversized or cancelled answer. A skipped final write cannot show in a comparison; it has its own test on the real route. Each fault needs a passing control run and evidence that it fired. | High | Open | [build] | no |
-| FR-004 | Same checks for the waits | As the project lead, I want each of the nine seeded product faults of the research (`ready-late`, `leave-late`, `ack-late`, `mute-late`, `hold-late`, `busy-late`, `retain-live`, `retain-all`, `idle-count`) caught by the same vectors at the same step with old and new waits. | High | Open | [build] | no |
 | FR-005 | Heartbeats in one go | As someone waiting for CI, I want a jump of 1,000 or more heartbeats done with one request, in which the controller handles each heartbeat with its ordinary code at that heartbeat's simulated time, in today's order. | High | Open | [build] | no |
 | FR-006 | Same effects | As the project lead, I want the same records, revisions, receipts, counters, log lines, deadlines and alerts as a replay. No deadline is processed inside a jump. The sweep stays with the caller that does it today; a jump inside an inline schedule has none. | High | Open | [ratchet] | yes — paired with the seeded faults of FR-003 on the same vectors |
 | FR-007 | Safe fallback | As a maintainer, I want today's replay, with its code unchanged, used whenever a condition for the fast path is missing, and the gate's report to say how often and why. | High | Open | [build] | no |
 | FR-008 | On disk before the next step | As the project lead, I want everything from a jump written to disk before the harness goes on. A failed write or an internal error fails the vector. | High | Open | [build] | no |
-| FR-009 | Sleep by what is running | As someone waiting for CI, I want the length of a wait decided by which processes and work are alive, never by a list of vector names. Anything unknown keeps today's sleep. | High | Open | [build] | no |
-| FR-010 | Wait for the clean-up pass | As the project lead, I want the harness to wait for the controller's own report that the first clean-up pass has finished, before the next step or stop, whenever today's harness would have reached it by then: through sleeps, ordinary work or a replay. A fixed margin is not allowed. A missing report fails the vector. | High | Open | [build] | no |
-| FR-011 | Evidence per wait | As the project lead, I want a log for every wait: what was alive, how long the controller had run, how long the harness slept, and why. | High | Open | [build] | no |
-| FR-012 | Nothing in the release program | As an operator, I want the release program to contain neither the route nor the two test hooks (delayed write to disk; first clean-up pass finished). The check must find all of them in the test build and nothing in the release build. | High | Open | [build] | yes — the same check must find each item in the test build |
+| FR-012 | Nothing in the release program | As an operator, I want the release program to contain neither the route nor the test hook (delayed write to disk). The check must find all of them in the test build and nothing in the release build. | High | Open | [build] | yes — the same check must find each item in the test build |
 | FR-013 | Guarded route | As an operator, I want the route in the test build to work only with the test clock switched on and a token from the owner-only clock directory. It refuses times that go backwards and lists that are too long. | High | Open | [build] | no |
-| FR-014 | New timers are noticed | As a maintainer, I want an ordinary test to fail when a controller package gains an unclassified real timer, or the harness starts a process or background work outside the one counted place. | High | Open | [build] | no |
 | FR-015 | The fast path stays in use | As a maintainer, I want the slice-1 gate to fail if none of its jumps used the fast path, on each operating system. | Medium | Open | [build] | no |
-| FR-016 | Old sleeps every night | As the project lead, I want slice 1 to run every night on Linux with the old sleeps, so that a kind of fault nobody thought of can still be caught by accident. | Medium | Open | [build] | no |
-| FR-017 | Time limit back to normal | As a maintainer, I want the limit per vector in the slice-1 and slice-5 gates back at the runner's default of 6 minutes instead of 15. | Medium | Open | [build] | no |
 | FR-018 | Permanent small comparison | As a maintainer, I want every PR to compare both ways on a small synthetic case with two beating sessions, one that lapses and two alerts with a required order, including the seeded faults. | High | Open | [build] | no |
 | FR-019 | Shards stay balanced | As someone waiting for CI, I want the slice-1 shards divided by the new durations. | Medium | Open | [build] | no |
-
-### Which delivery accepts what
-
-Each delivery has its own PR and its own receipt.
-
-| | First: long jumps, slice 1 only | Second: shorter waits |
-|---|---|---|
-| Functional | FR-001, FR-002, FR-003, FR-005, FR-006, FR-007, FR-008, FR-013, FR-015, FR-018 | FR-004, FR-009, FR-010, FR-011, FR-014, FR-016, FR-017 |
-| Both, each for its own part | FR-012 (first: delayed write; second: clean-up pass), FR-019 | FR-012, FR-019 |
-| Non-functional | NFR-001; NFR-005 and NFR-006 for its own part | NFR-002, NFR-003, NFR-004; NFR-005 and NFR-006 for its own part |
-| Success | SC-001 and SC-002 for the vectors that batch, with evidence that all others replay; SC-005, SC-006 | SC-001 and SC-002 in full; SC-003, SC-004, SC-005, SC-006 |
-
-The first delivery has no target for the hosted Windows time. It is measured and reported.
 
 ### Non-Functional Requirements
 
 | ID | Title | Requirement | Category | Priority | Status |
 |----|-------|-------------|----------|----------|--------|
 | NFR-001 | Heartbeat time | All catch-up in slice 1 takes at most 100 s of vector time on Linux with 8 processes (measured: 511 s today, 67 s in the prototype). A small cost per heartbeat is accepted. | Performance | High | Open |
-| NFR-002 | Sleep time | Slice 1 sleeps at most 300 s in total on Linux (1,339 s today, about 222 s in the prototype). | Performance | High | Open |
-| NFR-003 | Hosted Windows time | No slice-1 Windows shard takes longer than 15 minutes in three hosted runs, setup included, with today's four shards (32.5 minutes was the longest of eight runs on 2026-12-24). This is an estimate; the first hosted measurement may show it to be wrong, and the project lead then decides. | Performance | High | Open |
-| NFR-004 | Headroom under the limit | On every operating system the slowest vector takes at most half of the 6-minute limit in three hosted runs. | Reliability | High | Open |
-| NFR-005 | Cost of the permanent checks | The added checks take at most 2 minutes per operating system on each PR, and the nightly run with old sleeps at most 60 runner minutes. | Performance | Medium | Open |
+| NFR-005 | Cost of the permanent checks | The added checks take at most 2 minutes per operating system on each PR. | Performance | Medium | Open |
 | NFR-006 | Stable results | Three full runs in a row on each operating system without a failure that needs a rerun because of this mission. | Reliability | High | Open |
 
 ### Constraints
@@ -169,12 +128,12 @@ The first delivery has no target for the hosted Windows time. It is measured and
 | C-001 | Frozen contracts | No vector, fixture, schema or other frozen contract file changes. If one proves unavoidable, stop and ask the project lead; its freeze row would be D127. | Technical | High | Open |
 | C-002 | No change of meaning | The controller's own maintenance stays on real time. Heartbeats are not merged or skipped. | Technical | High | Open |
 | C-003 | Proof before change | The comparison exists and is stable on today's harness before the harness changes. | Technical | High | Open |
-| C-004 | Two deliveries | Long jumps land first, with their own proof and PR. The waits follow as a second delivery, and only after the project lead has seen the result of the first. | Technical | High | Open |
-| C-005 | Scope | Slices 1, 4, 4a and 5, on the systems where their gates run today. Slice 6 does not use the simulated clock. The attach and relay waits stay as they are. | Technical | High | Open |
+| C-004 | Waits stay | No wait, sleep or sweep changes. Slice 5 does not use the fast path. | Technical | High | Open |
+| C-005 | Scope | The fast path is used in slice 1 only. Slices 4, 4a and 5 share the harness and must behave as before. | Technical | High | Open |
 | C-006 | Seeded faults stay out | Faults seeded into product code are never committed to the product. Only the harness's own test cases stay. | Technical | High | Open |
 | C-007 | Runner queue | The throwaway PR that measures Windows and macOS runs only while the runner queue is quiet. | Operational | Medium | Open |
-| C-008 | Start of the build | Building starts when the project lead says so, after the CI throughput mission has landed. | Operational | High | Open |
-| C-009 | Named hooks | The brief for the review after the merge names both test hooks. | Process | High | Open |
+| C-008 | Start of the build | The project lead gave the go for this delivery on 2026-12-24 (`m-stsuxade439hn417o2kfp0ao05`), before the CI throughput mission has landed. | Operational | High | Open |
+| C-009 | Named in the last review | The brief for the review after the merge names the test hook and the plan changes that no reviewer has seen (`2cb838f0` and later). | Process | High | Open |
 
 ### Key Entities
 
@@ -187,10 +146,9 @@ The first delivery has no target for the hosted Windows time. It is measured and
 
 ### Measurable Outcomes
 
-- **SC-001**: For every vector and operating system that the gates of slices 1, 4, 4a and 5 support, the comparison shows no difference beyond listed noise, and no observation is undecidable in a vector that uses a new path. Exclusions are listed and not counted as equal — [build] · no-op passable: no (the receipt must list the vectors that used a new path)
-- **SC-002**: Every seeded fault is caught at least where today's harness catches it: 100% of the pairs of vector and step — [build] · no-op passable: no
-- **SC-003**: The longest Windows slice-1 job takes at most 15 minutes instead of about 30 — [build] · no-op passable: no
-- **SC-004**: Slice 1 needs at least 1,300 seconds less vector time per operating system — [build] · no-op passable: no
+- **SC-001**: For the 20 vectors with a long jump, on every system where they run, the comparison shows no difference beyond listed noise and no undecidable observation. For every other vector the run shows that it replayed as today — [build] · no-op passable: no (the receipt must list the vectors that batched)
+- **SC-002**: Every seeded fault that today's harness catches in one of these vectors is caught by the new one at the same step — [build] · no-op passable: no
+- **SC-003**: Heartbeat catch-up in slice 1 takes at least 80% less time on Linux. Windows and macOS are measured and reported without a target — [build] · no-op passable: no
 - **SC-005**: The number of vectors run in each slice is the same as before — [ratchet] · no-op passable: yes (paired with SC-001 on the same runs)
 - **SC-006**: The released program contains nothing from this mission — [ratchet] · no-op passable: yes (the same check finds everything in the test build)
 
@@ -198,7 +156,6 @@ The first delivery has no target for the hosted Windows time. It is measured and
 
 - The sharding on `main` stays. The mission does not depend on whether CI also learns to skip jobs.
 - Measurements so far come from one Linux machine. The Windows gain is an estimate.
-- A fault class that remains weaker: a future controller timer that misfires. FR-014 and FR-016 cover it. No such timer exists today.
 - Two alerts at the same moment being numbered at random is existing behaviour and not part of this mission.
 
 ## Evidence

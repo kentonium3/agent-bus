@@ -5,15 +5,12 @@
 
 ## Summary
 
-Two changes to the contract harness and one proof.
+One change to the contract harness and one proof.
 
 1. **Long jumps:** the harness sends all heartbeats of a jump in one request. The test build of the controller replays each through its ordinary code ([contract](contracts/catch-up.md)).
-2. **Waits:** the harness sleeps only while something real is running, and waits for the controller's first clean-up pass when the old sleep would have reached it ([contract](contracts/waits.md)).
-3. **Proof, built first:** a comparison of answers, logs, stored records and waits, tested with seeded faults ([contract](contracts/comparison.md)).
+2. **Proof, built first:** a comparison of answers, logs, stored records and waits, tested with seeded faults ([contract](contracts/comparison.md)).
 
-**The trap this plan is built around:** without the sleeps, at least 14 vectors stay green and silently stop checking something. See the spec and [research.md](research.md).
-
-**First delivery:**
+**The trap this plan is built around:** a harness that does less can leave every vector green while some of them silently stop checking something. Without the sleeps this would happen to at least 14 vectors, so the sleeps are not touched here. See the spec and [research.md](research.md).
 
 ```mermaid
 flowchart LR
@@ -25,8 +22,6 @@ flowchart LR
   C --> S[Waits and sweeps exactly as today]
 ```
 
-The second delivery changes the waits. Its contract is a draft until the first has shown its results.
-
 ## Technical Context
 
 **Language/Version**: Go 1.27.4
@@ -35,7 +30,7 @@ The second delivery changes the waits. Its contract is a draft until the first h
 **Testing**: `go test ./...`, tests with the tag `contractclock`, the vector gates of slices 1, 4, 4a and 5, and the new comparison
 **Target Platform**: Linux, macOS and Windows runners
 **Project Type**: single
-**Performance Goals**: at most 100 s of catch-up and 300 s of sleep in slice 1 on Linux; longest Windows slice-1 shard at most 15 minutes
+**Performance Goals**: at most 100 s of catch-up in slice 1 on Linux (511 s today); Windows and macOS are measured
 **Constraints**: no frozen contract file changes; nothing in the release program; no check lost
 **Scale/Scope**: about 640 active vectors in four slices, fewer on some systems; about 111,000 beats
 
@@ -63,51 +58,50 @@ After the design: no violation.
 kitty-specs/harness-logical-time-01MAKR1A/
 ├── spec.md, plan.md, research.md, data-model.md, quickstart.md
 ├── checklists/requirements.md
-├── contracts/   catch-up.md, waits.md, isolation.md, comparison.md
-└── research/    heartbeats.md, sleeps.md and their result tables
+├── contracts/   catch-up.md, isolation.md, comparison.md (waits.md: draft, not part of this mission)
+├── evidence/    receipt
+└── research/    both studies with result tables; draft of the second delivery
 ```
 
 ### Source Code (repository root)
 
 ```
-internal/contracttest/run/          timing.go, heartbeat.go, server.go, provider.go, cli.go; new: catch-up with its planner, recorder; second delivery: live actors, wait rule
+internal/contracttest/run/          timing.go, heartbeat.go, server.go, provider.go, cli.go; new: catch-up with its planner, recorder
 internal/contracttest/clockwire/    candidate.go (tagged), clock.go (marker names)
 internal/api/                       new pair of files: wrapper with and without the tag; run.go calls it
-internal/status/                    second delivery: pair of files for the first clean-up pass; maintain.go calls it
 internal/storage/                   new tagged file: delayed flush
-internal/buildgate/harnessdiff/     new: comparison and noise rules
+internal/buildgate/harnessdiff/     new: comparison; reference/ holds noise rules, reference runs and the fault script
 internal/buildgate/vectorgate/      flags, report, weights.json, README
-internal/buildgate/                 isolation, process-start and timer checks; workflow test
-.github/workflows/                  slice1-shard.yml, ci.yml (limits, nightly job); new equivalence.yml
+internal/buildgate/                 isolation check; workflow test
+.github/workflows/                  slice1-shard.yml, ci.yml (tagged storage tests); new equivalence.yml
 ```
 
 **Structure Decision**: The harness stays where it is. Only the comparison gets its own package, because the gate must not depend on it.
 
-## Two deliveries
+## Scope of this mission
 
-| | First: long jumps | Second: waits |
-|---|---|---|
-| Changes | The 20 vectors of slice 1 with a jump of 1,000 beats | Every vector with a wait and nothing real running |
-| Everything else | Today's replay loop and today's waits | – |
-| Gain | Most of the Windows time | About 18 minutes per system before sharding, the larger gain on Linux and macOS |
-| Proof | Those 20 in depth, plus evidence that no other vector took a new path | All four slices |
-| Risk | Small | Larger: this is where checks can be lost silently |
+| | |
+|---|---|
+| Changes | The 20 vectors of slice 1 with a jump of 1,000 beats |
+| Everything else | Today's replay loop and today's waits |
+| Gain | Most of the Windows time spent on heartbeats |
+| Proof | Those 20 in depth, plus evidence that no other vector took a new path |
+| Not here | The waits: [second delivery](research/second-delivery.md), decided after the results of this one |
 
-**First delivery**
-1. Recorder and comparison. Two runs of today's harness, and the clean-up and beat faults against the 20 vectors. **Gate:** undecidable observations in one of them, or a fault that only the replay can catch, are reported before anything else is built. Result: reference commit R.
+## Order and gates
+
+1. Recorder and comparison. Two runs of today's harness, and the clean-up and beat faults against the 20 vectors. **Gate:** undecidable observations in one of them, or a fault that only the replay can catch, are reported before the batch is built. Result: reference commit R.
 2. Controller side with the isolation check.
-3. Batch in the harness, still off. Measurement on Windows and macOS in the throwaway PR, while the runner queue is quiet.
-4. Proof, weights, PR. Then the project lead decides about the second delivery.
+3. Batch in the harness, still off in CI. Measurement on Windows and macOS in the throwaway PR, while the runner queue is quiet.
+4. CI wiring, weights, proof, PR.
 
-**Second delivery:** revise and review the waits contract first. Then live actors and clean-up marker, wait rule, comparison over all four slices, fault matrix, nightly run and final weights. The 6-minute limit follows after three hosted runs that keep NFR-004.
-
-Building starts when the project lead says so.
+The project lead gave the go for building on 2026-12-24.
 
 ## Risks
 
 | Risk | Handling |
 |---|---|
-| A check is lost and nobody notices | Comparison, nine product faults, wait log, nightly run with today's behaviour |
+| A check is lost and nobody notices | Comparison, seeded faults, unchanged waits, slice 5 stays on replay |
 | The comparison is too noisy to decide anything | First gate, before the harness changes |
 | Windows gains less than estimated | Measured before the batch is switched on; the lead then decides |
 | The controller's clock goes back after a batch | Rule 5 of the catch-up contract, own test |
@@ -125,7 +119,7 @@ Building starts when the project lead says so.
 - **Relevant requirements**: FR-001, FR-002, FR-003
 - **Affected surfaces**: `internal/contracttest/run/` (recorder), `internal/buildgate/harnessdiff/`, `internal/buildgate/vectorgate/`
 - **Sequencing/depends-on**: none
-- **Risks**: Noise in slices 4 and 4a with live processes. Those vectors keep today's sleeps, so being undecidable there is acceptable only without a batch.
+- **Risks**: Noise in slices 4 and 4a with live processes. Those vectors never batch.
 
 ### IC-02 — Controller side and isolation
 
@@ -150,27 +144,3 @@ Building starts when the project lead says so.
 - **Affected surfaces**: `.github/workflows/`, `internal/buildgate/civerify/` (manifest), `internal/buildgate/vectorgate/`, `internal/buildgate/ci_workflow_test.go`
 - **Sequencing/depends-on**: IC-03
 - **Risks**: One shard may have no long jump. Every shard must report a whole number, zero or more, of finished batches in a new manifest version; the check per operating system wants a sum above zero. Cases: one shard at zero, all at zero, missing, rerun.
-
-### IC-05 — What is running *(second delivery)*
-
-- **Purpose**: Know every live process and piece of work, the controller's uptime and its first clean-up pass.
-- **Relevant requirements**: FR-010, FR-011, FR-012, FR-014
-- **Affected surfaces**: `internal/contracttest/run/`, `internal/contracttest/fakeprovider/`, `internal/status/`, `internal/api/`, `clockwire/`, `internal/buildgate/`
-- **Sequencing/depends-on**: IC-04 and the project lead's go
-- **Risks**: The open problems listed in the waits contract.
-
-### IC-06 — Wait rule *(second delivery)*
-
-- **Purpose**: Stop sleeping for nothing.
-- **Relevant requirements**: FR-004, FR-009, FR-010, FR-011
-- **Affected surfaces**: `internal/contracttest/run/timing.go`, `internal/buildgate/vectorgate/` (flags)
-- **Sequencing/depends-on**: IC-05
-- **Risks**: The trap above. Every test in the contract is shown red against simply removing the sleep.
-
-### IC-07 — Second proof and switch-over *(second delivery)*
-
-- **Purpose**: Prove all four slices, then lower the limits.
-- **Relevant requirements**: FR-001, FR-002, FR-004, FR-016, FR-017, FR-019
-- **Affected surfaces**: `.github/workflows/` (nightly run with its own checked mode and complete inventory), `weights.json`, `internal/buildgate/ci_workflow_test.go`, mission record
-- **Sequencing/depends-on**: IC-06
-- **Risks**: Runner time. The two savings overlap, because replay time already counts towards a wait; measure them together.

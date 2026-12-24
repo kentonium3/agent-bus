@@ -30,7 +30,7 @@ These are not in the two studies.
 1. **The controller's clock would jump backwards after a batch.** The prototype drops its own time at the end of the batch, while the clock file still holds the time before the jump. Until the harness writes the target, a timer in the controller would see a time up to 72 hours too early. The clock must never go back: it is the later of the file and the last beat.
 2. **The harness's HTTP client gives up after 90 seconds** for a whole request, so also for a whole batch. The batch needs its own client limit. *(Corrected: the first version of this file blamed the server's 30-second `ReadTimeout`. That was wrong. Go lifts it as soon as the body has been read to its end.)*
 3. **An empty clean-up pass writes nothing to the store, but it is visible:** it sets `LastRun` for every rule and updates the maintenance beat, and controller status shows both. *(Corrected: the first version said it leaves no trace.)*
-4. **Slice 5 also has the 15-minute limit,** because of `ret-protected` (6,482 beats). FR-017 covers it.
+4. **Slice 5 also has the 15-minute limit,** because of `ret-protected` (6,482 beats). It stays, because slice 5 keeps its replay.
 5. **The marker of an earlier start stays in the directory.** The harness must remove it before each start of the controller, as it already does with `controller`.
 
 ## Still unknown
@@ -46,7 +46,7 @@ These are not in the two studies.
 
 | Finding | Answer |
 |---|---|
-| B1 A clean-up pass can be missed between waits | First delivery: waits unchanged and no batch in slice 5. Second delivery: see [waits](contracts/waits.md) |
+| B1 A clean-up pass can be missed between waits | First delivery: waits unchanged and no batch in slice 5. Second delivery: see [draft](contracts/waits.md) |
 | B2 The class "clean-up timing" can excuse a real difference | Class removed. Clean-up and beat differences need evidence, or they fail |
 | B3 A status alone checks less than a real request | Each inner request keeps today's limits: 30 s, 16 MiB, complete answer, stop at the first failure |
 | B4 Planner and sweep differ from today after downtime and in inline schedules | Loop untouched (R8); the planner must match its beats **and** the schedule it leaves behind |
@@ -69,3 +69,5 @@ These are not in the two studies.
 | Order of overdue beats, sweep in the diagram, two alerts, acceptance per delivery, shard counts, timing without recording | Corrected |
 
 This second revision has not been reviewed again; the limit of two rounds is reached.
+
+Later the same day the second delivery was taken out of this mission: [requirements and draft](research/second-delivery.md).
