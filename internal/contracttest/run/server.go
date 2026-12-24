@@ -23,6 +23,7 @@ type serverProcess struct {
 	stopErr        error
 	stdout, stderr lockedBuffer
 	logAssertions  []serverLogAssertion
+	record         *controllerRecord
 }
 
 type lockedBuffer struct {
@@ -110,6 +111,7 @@ func (x *executor) startServerBinaryLocked(ctx context.Context, binary string) e
 		return err
 	}
 	x.server = server
+	x.record.controllerStarted(ctx, x, server, binary == x.cli)
 	if err := x.waitReady(ctx, server.done); err != nil {
 		return err
 	}
@@ -147,8 +149,10 @@ func (x *executor) stopServerLocked() error {
 		return nil
 	}
 	if !server.stopped {
+		itself := processEnded(server)
 		server.stopErr = fixture.StopServer(server.child, server.done)
 		server.stopped = true
+		x.record.controllerStopped(x, server, itself)
 	}
 	if server.stopErr != nil {
 		return server.stopErr
