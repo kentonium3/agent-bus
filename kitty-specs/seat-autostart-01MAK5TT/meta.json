@@ -32,6 +32,7 @@
   "purpose_context": "Today a host Python autostart script, its user unit and a keystroke helper bring seats back after a reboot, and the operator has to keep them alive by hand. This mission adds a one-shot autostart run and native user units on Linux and macOS, built on the shared start decision, so those host pieces can be retired. Windows stays a separate issue.",
   "purpose_tldr": "After a reboot or login, the product itself starts or resumes each marked seat once, so no host script is needed.",
   "slug": "seat-autostart-01MAK5TT",
+  "status_phase": "1",
   "target_branch": "feat/seat-autostart",
   "topology": "lanes_with_coord",
   "topology_decision": {
