@@ -93,6 +93,12 @@ func MissingProgram(name, minimum string) *contract.Refusal {
 	return contract.Refuse(contract.CodePrerequisiteMissing).WithData(data)
 }
 
+// SkippedProgramRefusal refuses a program that was found at path but not
+// trusted. A command, when there is one, configures that path.
+func SkippedProgramRefusal(name, path, command string) *contract.Refusal {
+	return contract.Refuse(contract.CodePrerequisiteMissing).WithData(map[string]any{"program": name, "minimum": nil, "path": path}).WithCommand(command)
+}
+
 func (t Terminal) Start(ctx context.Context, launch Launch) (Process, error) {
 	if err := t.checkEndpoint(); err != nil {
 		return Process{}, err

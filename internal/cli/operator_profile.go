@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"unicode/utf8"
 
 	"github.com/kentonium3/agent-bus/internal/core"
 )
@@ -18,6 +19,22 @@ func OperatorCommand(profile *OperatorProfile, command string) string {
 
 // OperatorWord renders one argument of an operator command for this machine's shell.
 func OperatorWord(value string) string { return core.ShellWord(runtime.GOOS == "windows", value) }
+
+// ConfigureTerminalCommand is the command that names path as the profile's
+// terminal program and keeps the rest of its configuration. Configure clears
+// an omitted --connect and keeps the other options it is not given. The result
+// is empty when the command would pass the 300 characters a next step allows.
+func ConfigureTerminalCommand(profile *OperatorProfile, cfg Config, path string) string {
+	command := "agent-bus install configure --origin " + OperatorWord(cfg.Origin) + " --hat " + OperatorWord(cfg.Hat) + " --machine " + OperatorWord(cfg.Machine)
+	if cfg.Connect != nil {
+		command += " --connect " + OperatorWord(*cfg.Connect)
+	}
+	command = OperatorCommand(profile, command+" --trust-root-file "+OperatorWord(cfg.TrustRootFile)+" --terminal-program "+OperatorWord(path))
+	if utf8.RuneCountInString(command) > 300 {
+		return ""
+	}
+	return command
+}
 
 // OperatorProfile names this client profile for rendering operator commands.
 // The default profile is nil, so its commands carry no prefix.
