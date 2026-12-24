@@ -637,6 +637,23 @@ func TestSignalRestoreAndPolicy(t *testing.T) {
 	}
 	lead := &signalSeat{rehearsalSession: b.lead, name: "lead", wake: attachWake(t, b.lead)}
 	worker := &signalSeat{rehearsalSession: b.worker, name: "worker", wake: attachWake(t, b.worker)}
+	// A signal is data (FR-023): begun work, a declared wait and a commitment
+	// must read the same before the urgent, once delivered and once acknowledged.
+	work := b.assign(t)
+	runOK(t, b.worker.actor, "begin work", "work", "begin", "--conversation", b.worker.ref, "--delivery", work.Delivery.ID)
+	runOK(t, b.worker.actor, "declare a wait", "wait", "declare", "--conversation", b.worker.ref, "--request", work.Message.ID, "--on", "external",
+		"--ref", "example-ref", "--reason", "Example reason.", "--deadline", "+1h")
+	runOK(t, b.lead.actor, "create a commitment", "commitment", "create", "--conversation", b.lead.ref, "--owner-role", "worker", "--statement", "Example statement.")
+	records := func() (out string) {
+		t.Helper()
+		for _, read := range [][]string{{"work", "read", "--view", "requested"}, {"work", "read", "--view", "assigned"}, {"wait", "list"}, {"commitment", "read"}} {
+			for _, s := range []rehearsalSession{b.lead, b.worker} {
+				out += string(runOK(t, s.actor, "read records", append(read, "--conversation", s.ref)...).Data) + "\n"
+			}
+		}
+		return out
+	}
+	untouched := records()
 	raised, _ := b.emit(t, reissued, contract.CodeOK, "urgent", "--deadline-seconds", "600")
 	if raised.Effect != "sent" {
 		t.Fatalf("the urgent must be sent, got %+v", raised)
@@ -653,6 +670,15 @@ func TestSignalRestoreAndPolicy(t *testing.T) {
 			t.Fatalf("%s: with urgent set to all, every session gets the wording for seats and no time to acknowledge by", seat.name)
 		}
 	}
+	for _, when := range []string{"delivered", "acknowledged"} {
+		if got := records(); got != untouched {
+			t.Fatalf("a signal changed work, a wait or a commitment once %s:\nbefore %s\nafter  %s", when, untouched, got)
+		}
+		if when == "delivered" {
+			lead.acknowledge(t)
+			worker.acknowledge(t)
+		}
+	}
 	stopRehearsal(t, b.server)
 }
 
@@ -667,6 +693,7 @@ func TestSignalRestoreAndPolicy(t *testing.T) {
 // Who hears: the 3 leads at the report, the 9 workers at the end of the lead
 // step. Who doesn't: no worker is woken before the lead step ends.
 func TestSignalWakeDelay(t *testing.T) {
+	t.Parallel()
 	bin, moduleRoot := buildBinarySuffixed(t)
 	b := setupSignalBus(t, bin, moduleRoot, map[string]adminsettings.SignalLevel{"urgent": {Deliver: "leads_then_seats", LeadStepSeconds: 30}},
 		[]signalProject{{"example-a", true, 3}, {"example-b", true, 3}, {"example-c", true, 3}})
