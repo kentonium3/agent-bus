@@ -1,15 +1,15 @@
 {
   "rows": {
     "#320": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "First delivery (long clock jumps in slice 1) is built in this mission; the shorter waits stay open, see research/second-delivery.md",
       "fr": null,
       "nfr": null,
       "repo": null,
       "sc": null,
       "scope": null,
       "source_file": "spec.md",
-      "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "title": "Contract runner: logical-time heartbeat catch-up makes 72 h jumps cost ~100 min of Windows CI",
+      "verdict": "in-mission",
       "wp": null
     }
   },
