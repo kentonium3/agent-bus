@@ -1,7 +1,7 @@
 {
-  "event_count": 8,
-  "last_event_id": "01MAK7H84RFXX1V44QA5PGH4VN",
-  "materialized_at": "2026-12-24T05:14:13.016311+00:00",
+  "event_count": 9,
+  "last_event_id": "01MAK7HA0GBC07YR43FPNM2YSP",
+  "materialized_at": "2026-12-24T05:14:14.928762+00:00",
   "mission_number": "",
   "mission_slug": "seat-adoption-01MAHM91",
   "mission_type": "software-dev",
@@ -15,7 +15,7 @@
     "for_review": 0,
     "in_progress": 0,
     "in_review": 0,
-    "planned": 8
+    "planned": 9
   },
   "work_packages": {
     "WP01": {
@@ -73,6 +73,13 @@
       "lane": "planned",
       "last_event_id": "01MAK7H84RFXX1V44QA5PGH4VN",
       "last_transition_at": "2026-12-24T05:14:13.016311+00:00"
+    },
+    "WP09": {
+      "actor": "finalize-tasks",
+      "force_count": 0,
+      "lane": "planned",
+      "last_event_id": "01MAK7HA0GBC07YR43FPNM2YSP",
+      "last_transition_at": "2026-12-24T05:14:14.928762+00:00"
     }
   }
 }
