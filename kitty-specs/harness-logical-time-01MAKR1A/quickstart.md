@@ -7,7 +7,7 @@ Build the binaries as in `internal/buildgate/vectorgate/README.md`. Run locally 
 | New harness, slice 1 | `go run ./internal/buildgate/vectorgate --logical-time --batch-jumps …` |
 | Today's behaviour | the same without `--batch-jumps`. |
 | Record a run | the same with `--record DIR` |
-| Compare | `go run ./internal/buildgate/harnessdiff --reference A1 --reference A2 --candidate B` |
+| Compare | `go run ./internal/buildgate/harnessdiff --reference A1 --reference A2 --candidate B --expect … --noise …` |
 
 **Check that the proof can fail:** apply one seed with the fault script to a scratch copy, record a run with it, and compare. The tool must name the vector and the step.
 

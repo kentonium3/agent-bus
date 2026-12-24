@@ -91,7 +91,7 @@ Copy the script to `reference/faults.py` and keep only what is needed: `retain-l
 
 ### T017 – Run the faults
 
-For each fault: a clean control run, then the run with the fault over the 20 vectors, on R. Show that the fault really fired (a log line or marker written by the seed). `retain-live` must be caught in slice 5 by `ret-protected`, `ret-away-kept` and `ret-live-replay`: this is the positive control. Table: fault, vector, caught or not, step, reason.
+For each fault: a clean control run, then the run with the fault over the 20 vectors, on R. Show that the fault really fired (a log line or marker written by the seed). `retain-live` must be caught in slice 5 by `ret-protected`, `ret-away-kept` and `ret-live-replay`: this is the positive control. Run the control **with and without recording**: the same faults must be caught. Table: fault, vector, caught or not, step, reason.
 
 ### T018 – Verdict
 
