@@ -338,3 +338,38 @@ func TestRestartAppliesNewSettingsAndKeepsDigests(t *testing.T) {
 		return nil
 	})
 }
+
+// Risk: manager cannot learn the admin's delivery policy without importing
+// the settings package, or it gets a policy for a type nobody turned on, a
+// lead step beside a policy that has none, or a default that differs from the
+// settings package's.
+func TestSignalPolicyServesTheAdminsChoice(t *testing.T) {
+	policy := func(file adminsettings.File, level string) (core.SignalPolicy, bool) {
+		return (&Service{deps: Deps{Settings: settingstest.Of(t, file)}}).SignalPolicy("power", level)
+	}
+	on := func(levels map[string]adminsettings.SignalLevel) adminsettings.File {
+		return adminsettings.File{SignalDelivery: map[string]map[string]adminsettings.SignalLevel{"power": levels}}
+	}
+	for _, tc := range []struct {
+		name   string
+		file   adminsettings.File
+		level  string
+		want   core.SignalPolicy
+		wantOn bool
+	}{
+		{"off", adminsettings.File{}, "urgent", core.SignalPolicy{}, false},
+		{"default notice", on(nil), "notice", core.SignalPolicy{Deliver: core.DeliverLeads}, true},
+		{"default urgent", on(nil), "urgent", core.SignalPolicy{Deliver: adminsettings.DefaultUrgentDeliver, LeadStepSeconds: adminsettings.DefaultUrgentLeadStepSeconds}, true},
+		{"everyone at once", on(map[string]adminsettings.SignalLevel{"urgent": {Deliver: core.DeliverAll}}), "urgent", core.SignalPolicy{Deliver: core.DeliverAll}, true},
+		{"a set lead step", on(map[string]adminsettings.SignalLevel{"urgent": {Deliver: core.DeliverLeadsThenSeats, LeadStepSeconds: 45}}), "urgent",
+			core.SignalPolicy{Deliver: core.DeliverLeadsThenSeats, LeadStepSeconds: 45}, true},
+		{"clear has no policy", on(nil), "clear", core.SignalPolicy{}, true},
+	} {
+		if got, isOn := policy(tc.file, tc.level); got != tc.want || isOn != tc.wantOn {
+			t.Errorf("%s: %+v, on %t", tc.name, got, isOn)
+		}
+	}
+	if got, isOn := (&Service{}).SignalPolicy("power", "urgent"); isOn || got != (core.SignalPolicy{}) {
+		t.Errorf("no settings: %+v, on %t", got, isOn)
+	}
+}
