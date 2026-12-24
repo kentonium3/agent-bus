@@ -1635,6 +1635,33 @@
             }
           ]
         },
+        "adoption": {
+          "description": "The seat's pending adoption (D122). Null when the seat has none. credential source: the session's usable credential is still the hand profile's, and a seat start refuses to resume. credential seat: it has moved to the seat's launch profile, and the seat's first launch-bound join clears the mark. Absent from a reply written before D122.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "session": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+                },
+                "credential": {
+                  "enum": [
+                    "source",
+                    "seat"
+                  ]
+                }
+              },
+              "required": [
+                "session",
+                "credential"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
         "questions": {
           "type": "integer",
           "minimum": 0
@@ -2064,7 +2091,8 @@
                 "unfinished_join",
                 "terminal_required",
                 "conversation_changed",
-                "not_fresh_eligible"
+                "not_fresh_eligible",
+                "provider_exit_unconfirmed"
               ]
             },
             "disposition": {
@@ -2273,6 +2301,10 @@
             },
             "seat_workspace": {
               "$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"
+            },
+            "workspace_ref": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/workspace_reference",
+              "description": "Only with workspace_mismatch (D122): the workspace reference the session's newest joined intent recorded. No other code carries it."
             },
             "limit": {
               "type": "integer",

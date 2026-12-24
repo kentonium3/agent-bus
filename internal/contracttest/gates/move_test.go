@@ -62,6 +62,10 @@ var sliceFourVectors = map[string]string{
 		seat-http-retry-key-conflict seat-status-not-member seat-status-session-expired seat-cli-probe-unknown`,
 	"seat-ready.json": `
 		sr-unchanged sr-negative-wake sr-stale-wake sr-hold-epoch sr-case-g sr-release-uncertain roster-away-seated sr-launch-taken sr-remove-busy-seat sr-claim-paused`,
+	// D122: one fixed test per adoption vector. adopt-wire-codes is parked.
+	"seat-adoption.json": `
+		adopt-session-credential adopt-format adopt-server adopt-restart adopt-client adopt-recovery-start adopt-seat-add
+		adopt-secret-scan adopt-wire-codes`,
 	"seat.json": `
 		seat-configure seat-decisions seat-workspace-approval seat-overlap seat-late-dispatch seat-report-guards seat-stale-launch-ack`,
 	"store-seat.json": "st-h",
@@ -86,6 +90,7 @@ var parkedSliceFourVectors = strings.Fields(`
 	entry-attended-preflight
 	entry-question-access
 	entry-question-busy
+	adopt-wire-codes
 `)
 
 type vectorLocation struct {
