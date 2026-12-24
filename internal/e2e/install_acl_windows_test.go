@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -306,14 +308,46 @@ func requireACLAbsent(t *testing.T, root string, names ...string) {
 	}
 }
 
+// auditWindowsStop checks the owner-only DACL of a published controller.stop.
+// The controller claims the request by renaming it within one 500 ms poll, so
+// the published name can live for less than a millisecond. Not seeing it is
+// not a DACL result: the controller is started again and the stop repeated.
+// A check that ran and failed is never retried.
 func auditWindowsStop(t *testing.T, a *smokeAllocation) {
+	t.Helper()
+	for attempt := 1; attempt <= 3; attempt++ {
+		if attempt > 1 {
+			a.control(t, "start", contract.CodeOK)
+			a.requireReady(t)
+		}
+		err := sampleWindowsStop(t, a, attempt == 1) // TEMP #189 forced miss on attempt 1 only
+		if err == nil {
+			t.Log("ACL graceful stop: bus/controller.stop")
+			return
+		}
+		if !os.IsNotExist(err) {
+			t.Fatalf("graceful stop: the published controller.stop failed the owner-only check (%s)",
+				windowsStopFailure(err))
+		}
+		t.Logf("graceful stop: controller.stop was claimed before it was sampled (attempt %d)", attempt)
+	}
+	t.Fatal("graceful stop: could not observe the published controller.stop")
+}
+
+// sampleWindowsStop runs one graceful stop and checks controller.stop while
+// it is published. It returns a not-exist error when the file was never seen.
+// The check opens the file for READ_CONTROL and FILE_READ_ATTRIBUTES only.
+// Windows leaves those rights out of its sharing checks, so the sampler can
+// neither block the publishing rename or the controller's claim nor be
+// refused because of them. That makes it safe to sample with no pause.
+func sampleWindowsStop(t *testing.T, a *smokeAllocation, forceMiss bool) error {
 	t.Helper()
 	stop := filepath.Join(a.root, "controller.stop")
 	done, checked := make(chan struct{}), make(chan error, 1)
 	go func() {
-		<-done // TEMP #189 forced miss: look only after the stop has finished
-		tick := time.NewTicker(5 * time.Millisecond)
-		defer tick.Stop()
+		if forceMiss { // TEMP #189 forced miss: look only after the stop has finished
+			<-done
+		}
 		for {
 			err := platform.CheckOwnerOnly(stop)
 			if !os.IsNotExist(err) {
@@ -324,19 +358,33 @@ func auditWindowsStop(t *testing.T, a *smokeAllocation) {
 			case <-done:
 				checked <- os.ErrNotExist
 				return
-			case <-tick.C:
+			default:
 			}
 		}
 	}()
-	defer func() {
-		close(done)
-		if err := <-checked; err != nil {
-			t.Error("graceful stop: could not verify the published controller.stop DACL")
-		} else {
-			t.Log("ACL graceful stop: bus/controller.stop")
-		}
+	func() {
+		defer close(done)
+		a.stop(t)
 	}()
-	a.stop(t)
+	return <-checked
+}
+
+// windowsStopFailure names the failed step and the error class, never the
+// path. The step is "open" when the file could not be opened and "check
+// owner-only access" when it was opened and its owner, type or DACL is wrong.
+func windowsStopFailure(err error) string {
+	op, class := "unknown step", "other error"
+	var failed *os.PathError
+	if errors.As(err, &failed) {
+		op = failed.Op
+	}
+	var errno syscall.Errno
+	if errors.As(err, &errno) {
+		class = fmt.Sprintf("errno %d", uintptr(errno))
+	} else if errors.Is(err, fs.ErrPermission) {
+		class = "permission"
+	}
+	return op + ": " + class
 }
 
 func approvedACLApply(t *testing.T, a *smokeAllocation, root string, release rehearsalRelease) []string {
