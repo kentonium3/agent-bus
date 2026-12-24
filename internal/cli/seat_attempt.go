@@ -512,7 +512,7 @@ func (run *writeRun) dispatchSeat(ctx context.Context, root string, child launch
 	}
 	journal.End = &dispatchEnd{dispatch, contract.FormatTime(c.clock.Now())}
 	if dispatch == "completed" {
-		journal.BootID = boot
+		journal.BootID, journal.Consent = boot, result.Consent
 	}
 	if err := platform.WriteAtomic(path, jsonValue(journal), 0600); err != nil {
 		return Reply{}, err
