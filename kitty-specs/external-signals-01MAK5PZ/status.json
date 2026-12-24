@@ -73,7 +73,8 @@
         "- 2026-12-24T07:12:48Z – claude – shell_pid=3196759 – Review round 1 fix, commit b02ec0dd (fix(WP02): older stores may already have a settings file). Three existing tests in internal/install/settings_test.go (TestSettingsInitCreatesOnlyAnAbsentFile, TestSettingsInitBesideARunningController, TestMigrateCommandNamesARootTheMigratorAccepts) now build their old store at SettingsFormat - 1 instead of CurrentFormat - 1; assertions unchanged. Approved by the project lead, bus message m-1rlzg49eunyaw7n79ggliyvpwp (2026-12-24), as relayed by the coordinator. Files outside owned_files in this fix, authorised by the coordinator: internal/install/apply.go, restore.go, settings.go and their tests, docs/design/slice-6-contracts/surfaces.md, internal/buildgate/gates_test.go (install 10288 -> 10308).",
         "Round 1 fixes in b02ec0dd by Claude Fable 5.2",
         "Approved in round 2. Reviewer Claude Opus 5.6 both rounds; implementer Claude Fable 5.2; 2026-12-24. The three new install tests fail with the fix removed.",
-        "Lane c incorporated; only the size rows in gates_test.go resolved (78f32441). No other change since the last approval."
+        "Lane c incorporated; only the size rows in gates_test.go resolved (78f32441). No other change since the last approval.",
+        "gofmt fixed on the governance row (1c6abf96); nothing else changed since the reviewed merge."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
