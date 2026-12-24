@@ -44,6 +44,14 @@ func TestTaskSchedulerStates(t *testing.T) {
 	}
 }
 
+// mockedCmdletLimit replaces the 60 s product limit in the test below, which
+// checks how exit codes are translated and claims nothing about how long
+// PowerShell takes. Each call starts a new powershell.exe, and one is suspected
+// of passing 60 s on a loaded runner (#383). Three minutes still ends a hung
+// call as a failure of this test, inside go test's package limit. The product's
+// 60 s cap is checked by schedulerCall.
+const mockedCmdletLimit = 3 * time.Minute
+
 // TEMPORARY (#383 red-first): holds the first PowerShell call past the 60 s
 // product limit. Removed in the last commit of this change.
 var forcedDelay383 = "[System.Threading.Thread]::Sleep(65000); "
@@ -87,6 +95,11 @@ function Unregister-ScheduledTask { exit 99 }
 				return runTaskPowerShell(ctx, program, append(args[:3:3], delay+mock+args[3]),
 					append(env, "AGENT_BUS_TEST_LOOKUP_ERROR="+tc.id))
 			})
+			scheduler, ok := m.(*taskScheduler)
+			if !ok {
+				t.Fatal("windows manager is not the task scheduler")
+			}
+			scheduler.timeout = mockedCmdletLimit
 			ctx := context.Background()
 			u := managerUnit(t)
 			file := taskXMLPath(u)
