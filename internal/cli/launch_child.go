@@ -121,10 +121,20 @@ func (a *launchAccount) attendedLaunch(input launcher.ChildInput) (launcher.Laun
 	inherited := slices.DeleteFunc(os.Environ(), func(entry string) bool { // Windows names ignore case.
 		name, value, _ := strings.Cut(entry, "=")
 		return name == client || runtime.GOOS == "windows" && strings.EqualFold(name, client) ||
-			strings.Contains(value, a.local.bearerFile()) || store.Operator != nil && strings.Contains(value, store.Operator.Bearer)
+			namesPath(value, filepath.Clean(a.local.bearerFile()), runtime.GOOS == "windows") || store.Operator != nil && strings.Contains(value, store.Operator.Bearer)
 	})
 	spec.Environment = append(inherited, client+"="+profile.configDir)
 	return spec, err
+}
+
+// namesPath reports whether value names path, as a whole or inside it. On
+// Windows either separator and any letter case spell the same path.
+func namesPath(value, path string, windows bool) bool {
+	if windows {
+		spell := func(s string) string { return strings.ToLower(strings.ReplaceAll(s, `\`, "/")) }
+		value, path = spell(value), spell(path)
+	}
+	return strings.Contains(value, path)
 }
 
 func launchMaterial(local *Local, id string) string {

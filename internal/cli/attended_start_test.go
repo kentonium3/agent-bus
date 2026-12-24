@@ -1300,3 +1300,23 @@ func TestAttendedProfileIsAbsolute(t *testing.T) {
 		t.Fatalf("AGENT_BUS_CLIENT_DIR = %q, args = %q", got, args)
 	}
 }
+
+// Risk guarded (#328 review): a variable that names the operator's bearer
+// store in another spelling must still be kept from the attended provider.
+func TestNamesPathSpellings(t *testing.T) {
+	for _, tc := range []struct {
+		name, value, path string
+		windows, want     bool
+	}{
+		{"whole", "/srv/x/profile/store.json", "/srv/x/profile/store.json", false, true},
+		{"inside", "file:/srv/x/profile/store.json;ro", "/srv/x/profile/store.json", false, true},
+		{"unix case differs", "/srv/x/profile/STORE.json", "/srv/x/profile/store.json", false, false},
+		{"forward slashes", "C:/Users/x/profile/store.json", `C:\Users\x\profile\store.json`, true, true},
+		{"letter case", `--store=c:\users\X\Profile\Store.JSON`, `C:\Users\x\profile\store.json`, true, true},
+		{"another file", `C:\Users\x\profile\client.json`, `C:\Users\x\profile\store.json`, true, false},
+	} {
+		if got := namesPath(tc.value, tc.path, tc.windows); got != tc.want {
+			t.Errorf("%s: namesPath(%q, %q) = %v, want %v", tc.name, tc.value, tc.path, got, tc.want)
+		}
+	}
+}
