@@ -107,7 +107,7 @@
     },
     "WP04": {
       "actor": "claude",
-      "agent": "claude:claude-fable-5-2:reviewer-renata:reviewer",
+      "agent": "claude:claude-fable-5-2:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
@@ -117,7 +117,8 @@
       "last_transition_at": "2026-12-24T13:44:55.567268+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "dc4e6e34: rules 1-8 tested red then green. OPEN: TestSizeGate is red (storage 4932 of 4882, api 2530 of 2488); raising the budgets needs the lead's ruling, gates_test.go belongs to WP05."
+        "dc4e6e34: rules 1-8 tested red then green. OPEN: TestSizeGate is red (storage 4932 of 4882, api 2530 of 2488); raising the budgets needs the lead's ruling, gates_test.go belongs to WP05.",
+        "Review passed. Extra test file catchup_run_contractclock_test.go accepted. Line caps raised in WP05 by ruling of the project lead (m-ry9u2i9l58xgquonvofigzt16h)."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
