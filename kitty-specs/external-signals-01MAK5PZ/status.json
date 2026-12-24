@@ -1,7 +1,7 @@
 {
-  "event_count": 92,
-  "last_event_id": "01MAM178JC90KS1PMF87R6KDK4",
-  "materialized_at": "2026-12-24T12:43:08.657526+00:00",
+  "event_count": 94,
+  "last_event_id": "01MAM196SZAJA981J0DKKMWPMK",
+  "materialized_at": "2026-12-24T12:44:12.479845+00:00",
   "mission_number": "",
   "mission_slug": "external-signals-01MAK5PZ",
   "mission_type": "software-dev",
@@ -13,8 +13,8 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 1,
-    "in_review": 0,
+    "in_progress": 0,
+    "in_review": 1,
     "planned": 0
   },
   "work_packages": {
@@ -57,14 +57,14 @@
     },
     "WP02": {
       "actor": "claude",
-      "agent": "claude:claude-opus-5-6:implementer-ivan:implementer",
+      "agent": "claude::reviewer-renata:reviewer",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 3,
       "implementer_of_record": "claude:claude-opus-5-6:implementer-ivan:implementer",
-      "lane": "in_progress",
-      "last_event_id": "01MAM178JC90KS1PMF87R6KDK4",
-      "last_transition_at": "2026-12-24T12:43:08.657526+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAM196SZAJA981J0DKKMWPMK",
+      "last_transition_at": "2026-12-24T12:44:12.479845+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Implemented by Claude Fable 5.2. go test ./... 40 packages ok; slice-5 vector gate 81 passed",
@@ -73,7 +73,8 @@
         "- 2026-12-24T07:12:48Z – claude – shell_pid=3196759 – Review round 1 fix, commit b02ec0dd (fix(WP02): older stores may already have a settings file). Three existing tests in internal/install/settings_test.go (TestSettingsInitCreatesOnlyAnAbsentFile, TestSettingsInitBesideARunningController, TestMigrateCommandNamesARootTheMigratorAccepts) now build their old store at SettingsFormat - 1 instead of CurrentFormat - 1; assertions unchanged. Approved by the project lead, bus message m-1rlzg49eunyaw7n79ggliyvpwp (2026-12-24), as relayed by the coordinator. Files outside owned_files in this fix, authorised by the coordinator: internal/install/apply.go, restore.go, settings.go and their tests, docs/design/slice-6-contracts/surfaces.md, internal/buildgate/gates_test.go (install 10288 -> 10308).",
         "Round 1 fixes in b02ec0dd by Claude Fable 5.2",
         "Approved in round 2. Reviewer Claude Opus 5.6 both rounds; implementer Claude Fable 5.2; 2026-12-24. The three new install tests fail with the fix removed.",
-        "Lane c incorporated; only the size rows in gates_test.go resolved (78f32441). No other change since the last approval."
+        "Lane c incorporated; only the size rows in gates_test.go resolved (78f32441). No other change since the last approval.",
+        "gofmt fixed on the governance row (1c6abf96); nothing else changed since the reviewed merge."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
@@ -83,15 +84,15 @@
         "reviewer": "claude::reviewer-renata",
         "verdict": "changes_requested"
       },
-      "role": "implementer",
-      "shell_pid": 301778,
-      "shell_pid_created_at": "1798116173.55",
+      "role": "reviewer",
+      "shell_pid": 325297,
+      "shell_pid_created_at": "1798116250.24",
       "subtasks": {
-        "T007": "planned",
-        "T008": "planned",
-        "T009": "planned",
-        "T010": "planned",
-        "T011": "planned"
+        "T007": "done",
+        "T008": "done",
+        "T009": "done",
+        "T010": "done",
+        "T011": "done"
       }
     },
     "WP03": {
