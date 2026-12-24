@@ -24,7 +24,7 @@ func noSync(t *testing.T, s *Store) bool {
 }
 
 // TestDisableSyncForTestsAffectsLaterOpens covers agent-bus#245: the hook
-// turns on bbolt NoSync for stores opened after it, through the openBolt seam
+// turns on bbolt NoSync for stores opened after it, through the openBoltOnce seam
 // that Create, Open, OpenPinned, migration and evidence reads all share.
 func TestDisableSyncForTestsAffectsLaterOpens(t *testing.T) {
 	t.Cleanup(func() { syncDisabled.Store(false) })
@@ -130,9 +130,9 @@ func TestSyncHookCallers(t *testing.T) {
 			}
 		}
 	})
-	want := map[string]int{"DisableSyncForTests: Store": 1, "openBolt: Load": 1, "ident": 3}
+	want := map[string]int{"DisableSyncForTests: Store": 1, "openBoltOnce: Load": 1, "ident": 3}
 	if !maps.Equal(flagUses, want) {
-		t.Errorf("bolt.go uses of syncDisabled = %v, want %v (declaration, the hook's Store, openBolt's Load)", flagUses, want)
+		t.Errorf("bolt.go uses of syncDisabled = %v, want %v (declaration, the hook's Store, openBoltOnce's Load)", flagUses, want)
 	}
 	calls := 0
 	walkInFuncs(t, filepath.Join("..", "api", "main_test.go"), func(fn string, n ast.Node) {

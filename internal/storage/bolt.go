@@ -47,7 +47,27 @@ func openLockedBolt(path string, timeout time.Duration, openFile databaseOpener,
 
 type databaseOpener = func(string, int, os.FileMode) (*os.File, error)
 
-func openBolt(path string, timeout time.Duration, openFile func(string, int, os.FileMode) (*os.File, error), readOnly bool) (*Bolt, error) {
+// openBolt opens an existing store. The engine's writable open reads pages
+// the metadata names, and lays out an empty file, before the size check in
+// openBoltOnce can run: on a file cut short that kills the process. So a
+// writable open first opens read-only, which only checks, and writes nothing
+// to a file that fails (agent-bus#322). Callers hold the root lock across both.
+func openBolt(path string, timeout time.Duration, openFile databaseOpener, readOnly bool) (*Bolt, error) {
+	if !readOnly {
+		probe, err := openBoltOnce(path, timeout, openFile, true)
+		if err != nil {
+			return nil, err
+		}
+		if err := probe.Close(); err != nil {
+			return nil, err
+		}
+	}
+	return openBoltOnce(path, timeout, openFile, readOnly)
+}
+
+// openBoltOnce is one open by the engine. Only Create calls it for writing
+// without openBolt's check: it starts from an empty file.
+func openBoltOnce(path string, timeout time.Duration, openFile databaseOpener, readOnly bool) (*Bolt, error) {
 	// The file as it was opened, and its size then: path may be a name that
 	// only openFile knows.
 	var opened *os.File
