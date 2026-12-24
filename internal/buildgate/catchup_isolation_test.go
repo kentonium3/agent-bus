@@ -73,6 +73,16 @@ var catchUpName = regexp.MustCompile(`(?i)catch_?up|defer_?sync|sync_?defer|proc
 func TestCatchUpIsolation(t *testing.T) {
 	root := moduleRoot(t)
 	dir := t.TempDir()
+	// The compiler differs per target: what is a text on amd64 can become number
+	// comparisons on arm64. So the files and the program are also checked for
+	// the other targets of CI, by cross-build. Only the host's program is run.
+	host := runtime.GOOS + "/" + runtime.GOARCH
+	targets := []string{host}
+	for _, target := range []string{"darwin/arm64", "windows/amd64"} {
+		if target != host {
+			targets = append(targets, target)
+		}
+	}
 	for _, build := range []struct {
 		name, tag string
 		tagged    bool
@@ -82,14 +92,40 @@ func TestCatchUpIsolation(t *testing.T) {
 		{"contractclock", "contractclock", true},
 	} {
 		t.Run(build.name, func(t *testing.T) {
-			t.Run("files", func(t *testing.T) { checkCatchUpFiles(t, root, build.tag, build.tagged) })
-			bin := filepath.Join(dir, "agent-bus-"+build.name)
-			if runtime.GOOS == "windows" {
-				bin += ".exe"
+			for _, target := range targets {
+				goos, goarch, _ := strings.Cut(target, "/")
+				bin := filepath.Join(dir, strings.Join([]string{"agent-bus", build.name, goos, goarch}, "-"))
+				if goos == "windows" {
+					bin += ".exe"
+				}
+				// Only the listing and the build get the target; go tool nm runs
+				// as a program of the host.
+				var env []string
+				if target != host {
+					env = []string{"GOOS=" + goos, "GOARCH=" + goarch, "CGO_ENABLED=0"}
+				}
+				checks := func(t *testing.T) {
+					t.Run("files", func(t *testing.T) {
+						for _, v := range env {
+							name, value, _ := strings.Cut(v, "=")
+							t.Setenv(name, value)
+						}
+						checkCatchUpFiles(t, root, build.tag, build.tagged)
+					})
+					cmd := exec.Command("go", "build", "-mod=readonly", "-tags="+build.tag, "-o", bin, "./cmd/agent-bus")
+					cmd.Dir, cmd.Env = root, append(os.Environ(), env...)
+					if out, err := cmd.CombinedOutput(); err != nil {
+						t.Fatalf("build for %s: %v\n%s", target, err, out)
+					}
+					t.Run("program", func(t *testing.T) { checkCatchUpProgram(t, root, bin, build.tagged) })
+				}
+				if target != host {
+					t.Run(goos+"_"+goarch, checks)
+					continue
+				}
+				checks(t)
+				t.Run("behaviour", func(t *testing.T) { checkCatchUpBehaviour(t, bin, build.tagged) })
 			}
-			runGo(t, root, "build", "-mod=readonly", "-tags="+build.tag, "-o", bin, "./cmd/agent-bus")
-			t.Run("program", func(t *testing.T) { checkCatchUpProgram(t, root, bin, build.tagged) })
-			t.Run("behaviour", func(t *testing.T) { checkCatchUpBehaviour(t, bin, build.tagged) })
 		})
 	}
 }

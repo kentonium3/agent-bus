@@ -95,8 +95,12 @@ func newCatchUpRoute(clock *processClock, next http.Handler, deferSync func(func
 	return &catchUpRoute{clock: clock, next: next, deferSync: deferSync, limit: innerLimit}
 }
 
+// catchUpPath keeps the route's text in the program: for a comparison with the
+// constant, arm64 has only numbers, and the isolation check searches the text.
+var catchUpPath = CatchUpRoute
+
 func (c *catchUpRoute) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != CatchUpRoute || r.Method != http.MethodPost || !c.tokenMatches(r.Header.Values(CatchUpHeader)) {
+	if r.URL.Path != catchUpPath || r.Method != http.MethodPost || !c.tokenMatches(r.Header.Values(CatchUpHeader)) {
 		c.next.ServeHTTP(w, r)
 		return
 	}

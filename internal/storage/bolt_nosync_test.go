@@ -161,8 +161,9 @@ func TestSyncHookCallers(t *testing.T) {
 
 // TestDeferSyncCallers is a regression check, not a proof: it pins every file
 // in the module that names the delayed flush of the contract harness
-// (agent-bus#320). The product files among them have the contractclock tag,
-// and the only product caller takes the hook once.
+// (agent-bus#320), or that uses bbolt's NoSync switch itself. The product
+// files among them have the contractclock tag, and the only product caller
+// takes the hook once.
 func TestDeferSyncCallers(t *testing.T) {
 	const definer, caller = "internal/storage/defersync_contractclock.go", "internal/api/catchup_contractclock.go"
 	allowed := map[string]bool{
@@ -193,7 +194,7 @@ func TestDeferSyncCallers(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if !slices.ContainsFunc([]string{"DeferSync", "ErrSyncDeferred", "syncDeferring"}, func(name string) bool {
+		if !slices.ContainsFunc([]string{"DeferSync", "ErrSyncDeferred", "syncDeferring", ".NoSync"}, func(name string) bool {
 			return bytes.Contains(data, []byte(name))
 		}) {
 			return nil
@@ -205,7 +206,7 @@ func TestDeferSyncCallers(t *testing.T) {
 		rel = filepath.ToSlash(rel)
 		seen[rel] = true
 		if !allowed[rel] {
-			t.Errorf("%s names the test-only delayed flush; only %v may", rel, allowed)
+			t.Errorf("%s names the test-only delayed flush or NoSync; only %v may", rel, allowed)
 		}
 		if (rel == definer || rel == caller) && !bytes.HasPrefix(data, []byte("//go:build contractclock\n")) {
 			t.Errorf("%s names the test-only delayed flush and lacks the contractclock tag", rel)
