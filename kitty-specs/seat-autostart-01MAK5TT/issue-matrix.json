@@ -1,7 +1,7 @@
 {
   "rows": {
     "#225": {
-      "evidence_ref": "This mission delivers #225's cancelled autostart package (CAP-SEAT-AUTOSTART, mission C WP08)",
+      "evidence_ref": "CAP-SEAT-AUTOSTART delivered: WP01-WP05 approved; freeze row D125; vectors entry-autostart-unit/-run/-refusals and entry-consent ci:true",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -9,7 +9,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "in-mission",
+      "verdict": "fixed",
       "wp": "WP05"
     },
     "#237": {
