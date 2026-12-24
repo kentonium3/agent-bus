@@ -342,7 +342,12 @@ and read back the result.
   probes the same launch. Submit the result using the original key on retry.
   Confirmed dispatch end and subsequent absence allow the keyed write to end
   the lease and clear the binding while retaining hold, epoch and saved
-  conversation. Incomplete evidence keeps the reservation uncertain. A stale
+  conversation. Incomplete evidence keeps the reservation uncertain. When
+  the write applies and a terminal or attended seat still reserves the
+  pinned launch, the CLI answers `could_not_check` (exit 3) with `data.seat`
+  and the command `agent-bus seat status --seat <seat>` instead of `ok`,
+  because the provider may still be running (D129). That attempt is settled
+  and `--attempt` repeats its answer, so the operator runs a new stop. A stale
   fresh stop refuses `state_conflict` before changing a replacement. A retry
   after a lost stop reply checks the original receipt before checking launch
   equality and returns the historical result and the current seat view.

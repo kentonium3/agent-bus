@@ -34,7 +34,8 @@
             "bus_unreachable",
             "response_invalid",
             "redirect_refused",
-            "response_too_large"
+            "response_too_large",
+            "could_not_check"
           ]
         }
       }
