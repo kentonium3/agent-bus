@@ -13,7 +13,7 @@ The merge gate and every probe control are now proven. The scheduled and manual 
 
 The delivered code is `f9d9cb0789d0a3c39ddced8ada5b4705cc4ac50e`. Its merge base with main is `b086c2c3`. The sharding alone has since landed on main (PR 389, merge `ee6fb7bc`, 2026-12-24 05:42:49Z), without selection. The final candidate must include that main, so it will differ from every tested revision below.
 
-**Candidate, 2026-12-24:** the mission was consolidated as `4b4caeec` with code identical to `f9d9cb07`. `5045d2a9` merges main `c7bd0e6f`; `daf91a9a` adds test cases only. The merge keeps the selection and takes the review fixes of PR 389 (`303b8edc..e46ff8d3`): `bash` required for pinned scripts, the size and one-line checks of the publisher, the stricter weight list, and the format-2 evidence after an early failure. Active slice-1 vectors are now 422.
+**Candidate, 2026-12-24:** the mission was consolidated as `4b4caeec` with code identical to `f9d9cb07`. `5045d2a9` merges main `c7bd0e6f`; `daf91a9a` adds test cases only. After the final Codex review ("do not ship", two ways around the selection), `b02dc4dc`, `86685b30`, `8b38d0d3` and `b975d077` tighten the selector, the verdicts and the reducers. They only add full runs and refusals, so the reduced runs above stay valid for inputs that still reduce. The merge keeps the selection and takes the review fixes of PR 389 (`303b8edc..e46ff8d3`): `bash` required for pinned scripts, the size and one-line checks of the publisher, the stricter weight list, and the format-2 evidence after an early failure. Active slice-1 vectors are now 422.
 
 A "proven" row below is proven for the revision and fixture it names. It does not stand in for the final PR run.
 
@@ -76,6 +76,8 @@ PR 389 (landing) is the sharding only. It has no selection (`select` only announ
 | Cancel while rows run | b1second | No CI-owned name green or skipped | All 19 CI names present: 16 cancelled, 3 failed | cancelled | proven (R1) |
 | Missing names block | A1 | Merge blocked | 16 names absent, PR 366 reported `BLOCKED` | success | proven |
 | Failed select | C4, c | All rows and nine slots run; reducers verify | 28 other jobs succeeded on stand-in work; 415+5, 419+1, 420+0. c also published seven omissions before failing, and no row omitted | failure (`select`) | proven |
+| Cancel a reduced run while the reducers work, first fix | [51557286043](https://github.com/kentonium3/agent-bus/actions/runs/51557286043) (PR 410) | No reducer green | All three green: GitHub skipped the `cancelled()` step | cancelled | failed, fix replaced |
+| Same, delivered condition | [51558754939](https://github.com/kentonium3/agent-bus/actions/runs/51558754939) (PR 411), `b975d077` plus the probe base and sleeps | No reducer green | All three cancelled within 16 s; `test (ubuntu-latest)` cancelled | cancelled | proven |
 | Suppressed step on a selected row | d | Only that row fails, naming the step | Only Slice-5 macOS failed, at its verdict step | failure | proven |
 | 20 names, reduced and full PRs | 18 finished runs: C4, F0, b1, b2, b3, c, d, b1r-moved, retry, redhyg, reddoc, redapi, plain, narrowplus, moved, docdel, broken, landing | Each exactly once | 19 CI check runs once per run, plus one `all-pending` on the head; the set equals the 20 in the main ruleset | n/a | proven |
 

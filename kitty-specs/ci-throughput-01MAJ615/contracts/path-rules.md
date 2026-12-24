@@ -26,6 +26,12 @@ Preflight and selector use the same derived B. Each of the four fallbacks has it
 
 A new OS/tag-specific or vector-only reader must make its affected prose a full trigger. A file in a fixture or embed set stays a data input even if it ends in .md or _test.go. Do not infer imports from test names.
 
+**Tightened 2026-12-24** after the final Codex review (ruling of the project lead, `m-9l0lfatdeb286k88d1iwphczx0`: fix, red first). An omitted family does more than run tests: it checks out the tree and builds with tags that no test row uses. So these also run full:
+
+- **A name that not every system can store.** It applies to every added, renamed or copied path. Allowed are ASCII letters, digits, `.`, `_` and `-` in each part, no trailing dot, no Windows device name, at most 200 characters, and no other file or directory whose name differs only in case. Example: `docs/how-to?.md`.
+- **A test file that not every build treats alike.** On either side of the change: a build constraint, a system or architecture in the file name, a file that does not parse, or a package name that differs from the rest of its directory. Example: a test file with `//go:build install_acl_rehearsal`, which only the Windows installer build compiles.
+- **Any copy,** also of an unchanged file (`--find-copies-harder`).
+
 **Production edits.** They run full. Kent dropped F on 2026-12-23 (relayed by the project lead), so no selection by dependency closure exists.
 
 **Publication.** On an eligible PR, the inline Ubuntu Bash step captures the selector's exit status and stdout. On exit 0 it uses the existing runner program `jq -e` with `GITHUB_SHA` supplied via `--arg` to check SHA equality and all seven string values against their own exact pairs. Only after all checks pass does Bash append the seven outputs to `GITHUB_OUTPUT` together. Otherwise run full. A job may omit work only on successful eligible selection and an exact `omit:<its family>`. A crossed, missing or malformed value grants no omission. Every native job resolves its own guard once; Ubuntu's test workload always runs. A full record has seven `run:<family>` values. The prose record has seven `omit:<family>` values. See [job guards and verdicts](jobs.md).

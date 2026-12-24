@@ -86,3 +86,20 @@ Only the owner of `st-migrate-format-2` emits its targeted trace and its “evid
 ## Early landing of the sharding, 2026-12-24
 
 By priority change of the project lead (`m-ctn3wux4opplox2t84v1ycd2hb`, from Kent), the sharding goes to main ahead of the rest: PR 389, branch `land/ci-sharding`, cut from main `d72f2455`. It holds the content of WP01, WP02 and WP04 at `6ed1171f`, without `ciselect` and without any job selection. No lane or mission branch was moved. When the mission merges main at its end, the mission's version of the files that WP05 changed further is the right one.
+
+## Changes after the final Codex review, 2026-12-24
+
+Lead ruling `m-9l0lfatdeb286k88d1iwphczx0`. These replace what the sections above say about the same points.
+
+**The reducers no longer use a plain `always()`.** Their condition is `!cancelled() || needs.select.result != 'success' || needs.select.outputs.slice1 != 'omit:slice1'`. With `always()`, a reduced run cancelled while a reducer worked left that reducer green, because no shard was there to be cancelled.
+
+| Receipt | What was tried | Result |
+|---|---|---|
+| PR 410, run 51557286043, cancelled 09:39:02Z | `always()` plus a last step `if: cancelled()` | GitHub skipped that step; all three reducers ended green |
+| PR 411, run 51558754939, cancelled 09:47:58Z | the condition above | all three ended cancelled within 16 seconds |
+
+- On a full run the reducer still runs after a cancel, and the cancelled shards make it red. The same holds if `select` failed after it published an omission.
+- A job that finished before the cancel keeps its result.
+- Remaining window: about a second between the end of `select` and the start of a reducer on a reduced run, in which a cancelled reducer could end as skipped. The Ubuntu `test` row has only just started then, so the merge stays blocked. Not observed, derived from GitHub's rules.
+
+**The verdicts name their required steps.** Each verdict fails if a listed step ID is missing from `toJSON(steps)`. The workflow test holds its own copy of each list, so deleting a step fails the test as well.
