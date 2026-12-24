@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -284,7 +285,13 @@ func TestSeatQuestionsKindsAndAuthority(t *testing.T) {
 		// A journal on another machine says nothing about this launch.
 		state, err := platform.ClientStateDir()
 		attachMust(t, err)
-		attachMust(t, os.MkdirAll(filepath.Join(state, "launches"), 0700))
+		// The client only reads a journal from owner-only directories, which
+		// os.MkdirAll does not make on Windows: create them as the CLI does.
+		for _, dir := range []string{filepath.Dir(state), state, filepath.Join(state, "launches")} {
+			if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
+				attachMust(t, platform.CreateOwnerOnlyDir(dir))
+			}
+		}
 		attachMust(t, platform.WriteAtomic(filepath.Join(state, "launches", started.Launch.ID+".journal"), mustJSON(t, map[string]any{
 			"schema_version": 1, "launch_id": started.Launch.ID, "attempt": "exampleattempt", "hold_epoch": 0,
 			"dispatch_end": map[string]string{"outcome": "completed", "observed_at": contract.FormatTime(time.Now().UTC())},
