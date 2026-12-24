@@ -52,10 +52,6 @@ func TestTaskSchedulerStates(t *testing.T) {
 // 60 s cap is checked by schedulerCall.
 const mockedCmdletLimit = 3 * time.Minute
 
-// TEMPORARY (#383 red-first): holds the first PowerShell call past the 60 s
-// product limit. Removed in the last commit of this change.
-var forcedDelay383 = "[System.Threading.Thread]::Sleep(65000); "
-
 func TestTaskSchedulerLookupTranslatesMockedCmdletErrors(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("requires Windows PowerShell to execute the mocked cmdlets")
@@ -90,9 +86,7 @@ function Unregister-ScheduledTask { exit 99 }
 					args[2] != "-Command" || (args[3] != taskActive && args[3] != taskRemove && args[3] != taskProbe) {
 					t.Fatal("unexpected PowerShell invocation")
 				}
-				delay := forcedDelay383
-				forcedDelay383 = ""
-				return runTaskPowerShell(ctx, program, append(args[:3:3], delay+mock+args[3]),
+				return runTaskPowerShell(ctx, program, append(args[:3:3], mock+args[3]),
 					append(env, "AGENT_BUS_TEST_LOOKUP_ERROR="+tc.id))
 			})
 			scheduler, ok := m.(*taskScheduler)
@@ -106,7 +100,6 @@ function Unregister-ScheduledTask { exit 99 }
 			if err := os.Mkdir(filepath.Dir(file), 0700); err != nil || os.WriteFile(file, []byte("fixture"), 0600) != nil {
 				t.Fatal("could not write XML copy fixture")
 			}
-			forced383 := forcedDelay383 != ""
 			start := time.Now()
 			status, activeErr := m.Active(ctx, u.Name)
 			activeTook := time.Since(start)
@@ -127,9 +120,6 @@ function Unregister-ScheduledTask { exit 99 }
 					removeErr.Error() != "powershell.exe exit 1 (access_denied)") {
 				t.Fatal("lookup failure did not expose the redacted access-denied diagnostic")
 			}
-			if forced383 && activeTook < 65*time.Second {
-				t.Fatalf("forced #383 delay was not applied: active took %s", activeTook)
-			}
 			if tc.id == "HRESULT 0x80070005" {
 				var refusal *contract.Refusal
 				if !errors.As(m.Available(ctx), &refusal) || refusal.Code != contract.CodeServiceUnavailable {
@@ -142,9 +132,6 @@ function Unregister-ScheduledTask { exit 99 }
 				}
 			}
 		})
-	}
-	if forcedDelay383 != "" {
-		t.Fatal("forced #383 delay was never used")
 	}
 }
 
