@@ -52,7 +52,6 @@ WantedBy=default.target
 	<key>RunAtLoad</key><true/>
 	<key>AbandonProcessGroup</key><true/>
 	<key>Umask</key><integer>63</integer>
-	<key>ProcessType</key><string>Background</string>
 	<key>StandardOutPath</key><string>/example/install root/logs/agent-bus-autostart-2106b3b9b5c9.log</string>
 	<key>StandardErrorPath</key><string>/example/install root/logs/agent-bus-autostart-2106b3b9b5c9.log</string>
 </dict>

@@ -53,7 +53,6 @@ const launchdAutostart = `<?xml version="1.0" encoding="UTF-8"?>
 	<key>RunAtLoad</key><true/>
 	<key>AbandonProcessGroup</key><true/>
 	<key>Umask</key><integer>63</integer>
-	<key>ProcessType</key><string>Background</string>
 	<key>StandardOutPath</key><string>%[5]s</string>
 	<key>StandardErrorPath</key><string>%[5]s</string>
 </dict>
