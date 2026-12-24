@@ -8,10 +8,10 @@
       "criterion_id": "FR-001",
       "description": "Verify FR-001 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "internal/install TestAutostartEnableDisable, TestAutostartEnableRefusals; internal/service TestAutostartUnitRendering; vector entry-autostart-unit (ci:true, D125); WP01/WP02 Opus reviews",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-24T07:34:54.119673+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
