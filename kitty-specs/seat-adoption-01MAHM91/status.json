@@ -20,7 +20,7 @@
   "work_packages": {
     "WP01": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": "claude::reviewer-renata",
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 0,
@@ -31,7 +31,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-24T06:39:57Z – claude – shell_pid=911661 – Vectorgate counts: slice-1 passed 422, gaps 0, failures 0; slice-4 passed 97, gaps 0, failures 10 (8 expected-red adopt-* drivers; hc-seat-configure-reopen and hc-status-reopen need AGENT_BUS_4C_BASE_BIN, unset by the WP's command); slice-4a 39/0/0; slice-5 81/0/0. Deviations: seat view adoption added in common.schema.json seat_view (the four response files reference it); parked ninth vector adopt-wire-codes added for validator check 7 code coverage; workspace_missing uses data.path (refusal_data has no flag member).",
-        "Ready for review: adoption contracts, 8 driver vectors (red until owners), D122 with the D121 amendment; pins regenerated"
+        "Ready for review: adoption contracts, 8 driver vectors (red until owners), D122 with the D121 amendment; pins regenerated",
+        "Review passed (Opus 5.5, 2026-12-24; relayed by orchestrator after issue-matrix rows #338 in-mission, #252 not-applicable): seat.adopt schemas, seat view adoption, if_conversation, workspace_mismatch 409, 8 driver vectors + parked wire-codes, D122 with D121 amendment; gates green. Known limits: (1) WP09 attempt-record scan checks bearers only; replacement bearer_sha256 is allowed there by design (plan.md:161). (2) provider_exit_unconfirmed per-operation restriction is prose in D122, not schema-enforced."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
