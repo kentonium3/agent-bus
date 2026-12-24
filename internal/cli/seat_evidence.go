@@ -282,7 +282,7 @@ func (run *writeRun) sendStop(ctx context.Context, root string, child launcher.C
 	if reply.Code == contract.CodeOK && json.Unmarshal(reply.Data, &data) == nil && !data.Seat.hosted() &&
 		data.Seat.Launch != nil && data.Seat.Launch.ID == pin.ID {
 		if run.stderr != nil {
-			fmt.Fprintf(run.stderr, "agent-bus: the provider of seat %s may still be running. Run the stop again on the seat's machine, as the same user and with the HOME that start used.\n", pin.Seat)
+			fmt.Fprintf(run.stderr, "agent-bus: the provider of seat %s may still be running. Run the stop again on the seat's machine, as the same user and with the HOME that start used. On macOS, first close the terminal of an attended provider.\n", pin.Seat)
 		}
 		return Reply{}, contract.Refuse(contract.CodeCouldNotCheck).WithData(map[string]string{"seat": pin.Seat}).WithCommand("agent-bus seat status --seat " + pin.Seat)
 	}

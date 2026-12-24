@@ -445,6 +445,82 @@ pins with the current launch before mutation. Mismatch returns `state_conflict`
 and the command to read current seat status. The existing evidence-bearing
 stop request still requires both evidence pins.
 
+### Restart a stopped seat (D121)
+
+`agent-bus start --seat S` is the restart. There is no separate restart
+command. When two probes read absent, the dispatch is completed, the seat is
+not held and the launch, epoch and session pins match, the command releases
+the old launch itself, also for a bound session that is `idle` or `working`.
+A live process still returns `already_running`, and an unknown probe still
+returns `could_not_check`.
+
+That release is a `session.stop` with `process: absent` and `release:
+"restart"`. The server checks the launch, epoch and binding first and changes
+nothing on a mismatch (`state_conflict`). It applies due transitions, then
+leaves a live bound session `away` with `away_since` at the evidence time, its
+claims held and no lease deadline key left behind. An away, gone or retired
+session stays as it is. The seat becomes `vacant` and keeps its conversation.
+`release` with any other `process` is `request_invalid`. A stop without
+`release` is unchanged.
+
+The server decides how the seat comes back, by the one resume decision of
+D109, and says so in `disposition`. The CLI follows it and computes no window.
+
+| `seat.start` reply | `disposition` | Next step |
+|---|---|---|
+| `ok`, a resumed launch | `resume` in `data` | none |
+| `ok`, the new launch that follows a fresh decision | `fresh` in `data` | none |
+| `ok`, any other start, including a seat's first start | absent | none. The reply is unchanged. |
+| refused resume of a fresh-eligible seat: its session was removed, was retired by rule past the resume window, or belongs to a revoked agent while an unrevoked agent is registered for the seat's machine and provider | `fresh` in `data`. For the revoked agent, `data.replacement_agents` lists every such unrevoked agent, in id order | `agent-bus start --seat S`. The CLI records a new conversation with a fenced `seat.configure` and starts new, with `identity_resumed: false` and no handover. With `replacement_agents`, it does so only after the check below. |
+| refused `unauthenticated`: the agent's base credential is revoked and nothing replaces it | `recover` in `data` | The message and `next_step.text` stay the fixed `unauthenticated` texts. `next_step.command` is `agent-bus identity issue --max-registrations 1 --expires-in-seconds 3600 --secret-out <FILE>`. The operator then runs `agent-bus identity register` on the seat's machine with that secret file. The next start is `fresh`. |
+| any other refusal, including `not_member` with reason `session_retired` for a slot taken inside the window, a competing holder and a full role | absent | The refusal's own next step, unchanged. The resume decision's refusals inside the window are never remapped. |
+
+The server cannot tell which registered agent the seat's launch account holds.
+So before it replaces the conversation on a `fresh` refusal with
+`replacement_agents`, the CLI checks that the base stored in the profile the
+seat launches from is for one of those agents. It compares agent ids only:
+through the launch child's check for a terminal seat, and in its own profile
+for an attended seat. A hosted seat is not checked. When the base is for
+another agent or is missing, the CLI records no new conversation, dispatches
+nothing and returns `unauthenticated` with `disposition` `recover`.
+`next_step.command` is then
+`agent-bus identity register --registration-secret-file <FILE> --provider <provider> --model <MODEL>`,
+to run in that profile after the operator's `agent-bus identity issue`; the
+CLI's diagnostic names the profile's account and machine and the issue
+command. Any other failed prerequisite of that check is refused as a start
+refuses it, also before anything is replaced.
+
+The CLI changes one refusal that carries no `disposition`. When the resume is
+refused `not_member` with reason `session_retired` and the vacant seat's view
+serves `session_state` `retired` with no `session_retirement`, the history is
+unknown: the CLI returns `state_conflict` with the command
+`agent-bus seat questions --seat S`, records no new conversation and
+dispatches nothing. Every other such refusal passes through. That includes
+the same code and reason for a slot taken inside the window, where the view
+serves `session_retirement` with cause `rule`: the operator gets the server's
+reply and its own next step.
+
+A resume launch attaches with `--launch-id`. When that launch is a reservation
+that is not redeemed, attach sends the launch-bound `session.join`, with the
+launch proof and the stored session bearer, before any other authenticated
+call.
+
+- When it is already the seat's verified binding, the one launch-bound join is
+  refused `forbidden` (capability `base`) before any change, and attach then
+  refreshes and reconnects.
+- An away session on its own current binding gets the reconnect hint and
+  continues through it.
+- With no launch id, attach reconnects as before and sends no join.
+
+The `seat.configure` that replaces the conversation for a fresh start carries
+`expected_conversation`. In the transaction that writes, the server refuses
+`state_conflict` with reason `conversation_changed` unless the seat still
+records that conversation, and with reason `not_fresh_eligible` unless that
+conversation's session is still fresh-eligible. Both carry the command
+`agent-bus start --seat S`. A newer conversation is never overwritten.
+
+Adoption of a hand-joined conversation is not part of D121 (agent-bus#338).
+
 ### Provision a seat
 
 `seat add --project P --role R [--seat S] [--repo owner/name | --workspace DIR]
@@ -509,18 +585,11 @@ The wrapper uses the existing attach target. Live attended reach names the
 machine and its terminal, with a null command. Otherwise attended reach is
 the plain start command on that machine. Existing hosted reach is preserved.
 
-`seat restart --seat S [--launch L --epoch E]` consumes the same eligibility
-decision as `start --resume`. The conversation need not have a prior seated
-join. Mission B owns `agent-bus session join --conversation C`. Away, gone
-and rule-retired sessions within the seven-day window resume the same id.
-The seat still rechecks launch evidence. B refuses an ineligible retirement
-with `not_member`, `data.reason = "session_retired"` and the exact enrol
-command. Credential recovery still applies to revocation of the base or a
-stale epoch. Past the window, start, restart and autostart record a fresh
-conversation on the same seat and start new. Report that the old identity
-could not resume. No question or work handover occurs. Restart after deliberate
-removal also enrols fresh. Autostart leaves a removed or revoked session for
-the operator.
+There is no `seat restart` command. `agent-bus start --seat S` is the restart:
+see [Restart a stopped seat (D121)](#restart-a-stopped-seat-d121) for the
+procedure, the server's `disposition` and each refusal. Adoption of a
+hand-joined conversation into a seat is deferred (agent-bus#338). Autostart
+leaves a removed or revoked session for the operator.
 
 ### Detached consent
 

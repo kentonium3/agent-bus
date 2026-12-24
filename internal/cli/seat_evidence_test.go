@@ -175,7 +175,7 @@ func assertStopCouldNotCheck(t *testing.T, name string, reply Reply, err error, 
 		data["seat"] != "seat" || len(data) != 1 || refusal.Command != "agent-bus seat status --seat seat" {
 		t.Fatalf("%s = %s, data %v, command %q", name, refusal.Code, refusal.Data, refusal.Command)
 	}
-	want := "agent-bus: the provider of seat seat may still be running. Run the stop again on the seat's machine, as the same user and with the HOME that start used.\n"
+	want := "agent-bus: the provider of seat seat may still be running. Run the stop again on the seat's machine, as the same user and with the HOME that start used. On macOS, first close the terminal of an attended provider.\n"
 	if stderr != want {
 		t.Fatalf("%s wrote %q to stderr", name, stderr)
 	}
