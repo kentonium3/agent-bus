@@ -10,9 +10,12 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -341,8 +344,11 @@ func TestRecordingOfJumpsAndWaits(t *testing.T) {
 		t.Fatal(err)
 	}
 	docs := decodeLines(t, raw)
+	beat := func(ms float64) any {
+		return map[string]any{"actor": "lead", "at_ms": ms, "refresh": true, "read": false, "readiness": nil}
+	}
 	want := map[string]any{"kind": "jump", "pointer": "/vectors/0/steps/1", "from_ms": 2.0, "to_ms": 10002.0,
-		"beats": 2.0, "path": "replay", "reason": "this harness has no other path", "error": nil}
+		"beats": []any{beat(4001), beat(8001)}, "path": "replay", "reason": "this harness has no other path", "error": nil}
 	if got := kindOf(docs, "jump"); len(got) != 1 || fmt.Sprint(got[0]) != fmt.Sprint(want) {
 		t.Errorf("jumps = %v, want %v", got, want)
 	}
@@ -590,5 +596,204 @@ func TestMissingRootIsAGapOnlyAfterAController(t *testing.T) {
 		if says := strings.Contains(string(raw), "started no controller"); says == started {
 			t.Errorf("controller started %t: the note is present: %t", started, says)
 		}
+	}
+}
+
+// productIDPrefixes finds the ID prefixes in the product source: the calls that
+// make an ID, the places that give one another prefix, and the ID patterns.
+func productIDPrefixes(t *testing.T) []string {
+	t.Helper()
+	word, pattern := regexp.MustCompile(`^[a-z]+-$`), regexp.MustCompile(`([a-z]+)-\[0-9a-z\]\{26\}`)
+	found := map[string]bool{}
+	for _, root := range []string{"../../../internal", "../../../cmd"} {
+		err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if entry.IsDir() && (entry.Name() == "contracttest" || entry.Name() == "testdata") {
+				return filepath.SkipDir
+			}
+			if entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return nil
+			}
+			file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+			if err != nil {
+				return err
+			}
+			ast.Inspect(file, func(node ast.Node) bool {
+				switch node := node.(type) {
+				case *ast.CallExpr:
+					name, _ := node.Fun.(*ast.SelectorExpr)
+					if name == nil || name.Sel.Name != "NewID" || len(node.Args) != 1 {
+						break
+					}
+					letter, ok := node.Args[0].(*ast.BasicLit)
+					if !ok {
+						t.Errorf("%s: NewID without a literal prefix", path)
+						break
+					}
+					prefix, _ := strconv.Unquote(letter.Value)
+					found[prefix] = true
+				case *ast.BinaryExpr:
+					literal, _ := node.X.(*ast.BasicLit)
+					if _, sliced := node.Y.(*ast.SliceExpr); literal == nil || !sliced {
+						break
+					}
+					if text, _ := strconv.Unquote(literal.Value); word.MatchString(text) {
+						found[strings.TrimSuffix(text, "-")] = true
+					}
+				case *ast.BasicLit:
+					if node.Kind != token.STRING {
+						break
+					}
+					text, _ := strconv.Unquote(node.Value)
+					for _, match := range pattern.FindAllStringSubmatch(text, -1) {
+						found[match[1]] = true
+					}
+				}
+				return true
+			})
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return slices.Sorted(maps.Keys(found))
+}
+
+const idTail = "0a1b2c3d4e5f6g7h8i9j0k1l2m"
+
+// A new kind of ID in the product needs a name here.
+func TestEveryProductIDGetsAName(t *testing.T) {
+	prefixes := productIDPrefixes(t)
+	if len(prefixes) < 14 {
+		t.Fatalf("found only the prefixes %q", prefixes)
+	}
+	for _, prefix := range prefixes {
+		n := testNamer("")
+		got := n.text("id " + prefix + "-" + idTail)
+		if strings.Contains(got, idTail) || !strings.HasSuffix(got, ":1>") || len(n.unresolved) != 0 {
+			t.Errorf("prefix %q: got %q, unresolved %v", prefix, got, n.unresolved)
+		}
+		if n.text(got); !n.lookalike {
+			t.Errorf("%s is not known as a name of the recorder", got)
+		}
+	}
+}
+
+func TestIDWithUnknownPrefixIsReported(t *testing.T) {
+	n := testNamer("yy-" + idTail)
+	n.place = "controller 1"
+	if got, want := n.text("zz-"+idTail+" yy-"+idTail), "zz-"+idTail+" yy-"+idTail; got != want {
+		t.Errorf("got %q", got)
+	}
+	if want := []unresolvedValue{{"zz-" + idTail, "controller 1"}}; !slices.Equal(n.unresolved, want) {
+		t.Errorf("unresolved = %v, want %v", n.unresolved, want)
+	}
+}
+
+// recordedStore gives the records of one store as the recording shows them.
+func recordedStore(t *testing.T, records ...familyRecord) (list []any, end map[string]any) {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "recording")
+	recorder, err := NewRecorder(dir, []string{"order"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, store := recorder.vector("order", "vectors/s.json"), &storeCopy{}
+	r.final = store
+	slices.SortFunc(records, func(a, b familyRecord) int { return strings.Compare(fmt.Sprint(a.key), fmt.Sprint(b.key)) })
+	stores := map[*storeCopy][]familyRecord{store: records}
+	n := r.namer(stores)
+	raw, err := encodeLines(append(r.lines(n, stores), r.end(n, "passed", "")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	docs := decodeLines(t, raw)
+	return at(kindOf(docs, "store_at_end")[0], "store", "records").([]any), docs[len(docs)-1]
+}
+
+func storedAs(family, id string, generation uint64, rest string) familyRecord {
+	raw := fmt.Sprintf(`{"id":%q,"generation":%d%s}`, id, generation, rest)
+	return familyRecord{family: family, generation: generation, storedRecord: storedRecord{key: []any{id}, raw: []byte(raw)}}
+}
+
+// Which random value sorts first is chance. It must not move a record.
+func TestRandomValuesDoNotOrderTheStore(t *testing.T) {
+	low, high := "0000000000000000000000000a", "zzzzzzzzzzzzzzzzzzzzzzzzzz"
+	for _, prefix := range []string{"cm-", "zz-"} {
+		for _, ids := range [][2]string{{low, high}, {high, low}} {
+			list, end := recordedStore(t, storedAs("manager/commitments", prefix+ids[0], 5, ""), storedAs("manager/commitments", prefix+ids[1], 6, ""))
+			if at(list, 0, "value", "json", "generation") != 5.0 || at(list, 1, "value", "json", "generation") != 6.0 {
+				t.Errorf("%s: order = %v", prefix, list)
+			}
+			if ties, _ := end["ties"].([]any); len(ties) != 0 {
+				t.Errorf("%s: ties = %v", prefix, ties)
+			}
+		}
+	}
+}
+
+// Two new records of one commit are told apart by the records they refer to.
+// If nothing tells them apart, the recording says so.
+func TestTiesAreRecorded(t *testing.T) {
+	low, high := "0000000000000000000000000a", "zzzzzzzzzzzzzzzzzzzzzzzzzz"
+	for _, ids := range [][2]string{{low, high}, {high, low}} {
+		list, end := recordedStore(t,
+			storedAs("manager/commitments", "cm-"+high, 1, ""), storedAs("manager/commitments", "cm-"+low, 2, ""),
+			storedAs("messaging/deliveries", "d-"+ids[0], 3, `,"about":"cm-`+high+`"`), storedAs("messaging/deliveries", "d-"+ids[1], 3, `,"about":"cm-`+low+`"`))
+		if at(list, 2, "value", "json", "id") != "<delivery:1>" || at(list, 2, "value", "json", "about") != "<commitment:1>" {
+			t.Errorf("deliveries = %v", list[2:])
+		}
+		if ties, _ := end["ties"].([]any); len(ties) != 0 {
+			t.Errorf("ties = %v", ties)
+		}
+	}
+	_, end := recordedStore(t, storedAs("messaging/deliveries", "d-"+low, 3, ""), storedAs("messaging/deliveries", "d-"+high, 3, ""))
+	want := []any{map[string]any{"place": "store at the end", "family": "messaging/deliveries", "values": []any{"<delivery:1>", "<delivery:2>"}}}
+	if fmt.Sprint(end["ties"]) != fmt.Sprint(want) {
+		t.Errorf("ties = %v, want %v", end["ties"], want)
+	}
+}
+
+// Another key layout must not stop the run. The recording shows the gap.
+func TestUnexpectedStoreKeyIsAProblem(t *testing.T) {
+	for _, family := range []string{"storage/retry_keys", "membership/seats", "governance/programs"} {
+		for _, key := range [][]any{{uint64(7)}, {}, {true}} {
+			_, end := recordedStore(t, familyRecord{family: family, storedRecord: storedRecord{key: key, raw: []byte(`{}`)}})
+			if end["complete"] != false || !strings.Contains(fmt.Sprint(end["problems"]), family) {
+				t.Errorf("%s with key %v: end = %v", family, key, end)
+			}
+		}
+	}
+}
+
+// Without a recorder a wait uses the plain pause and reads no clock.
+func TestPauseIsPlainWithoutRecorder(t *testing.T) {
+	var none *vectorRecord
+	timed, _ := none.timedPause()
+	if reflect.ValueOf(timed).Pointer() != reflect.ValueOf(pause).Pointer() {
+		t.Error("a run without a recorder does not use the plain pause")
+	}
+}
+
+// The product numbers the messages of one commit. If only IDs tell them apart,
+// chance can decide which one comes first.
+func TestMessagesOfOneCommitAreATie(t *testing.T) {
+	message := func(sequence uint64, id, commitment, body string) familyRecord {
+		raw := fmt.Sprintf(`{"generation":3,"id":"m-%s","about":"cm-%s","sequence":%d,"body":%q}`, id, commitment, sequence, body)
+		return familyRecord{family: "messaging/messages", generation: 3, storedRecord: storedRecord{key: []any{sequence}, raw: []byte(raw)}}
+	}
+	low, high := "0000000000000000000000000a", "zzzzzzzzzzzzzzzzzzzzzzzzzz"
+	first, second := storedAs("manager/commitments", "cm-"+high, 1, ""), storedAs("manager/commitments", "cm-"+low, 2, "")
+	_, end := recordedStore(t, first, second, message(5, low, high, "quiet"), message(6, high, low, "quiet"))
+	want := []any{map[string]any{"place": "store at the end", "family": "messaging/messages", "values": []any{"<message:1>", "<message:2>"}}}
+	if fmt.Sprint(end["ties"]) != fmt.Sprint(want) {
+		t.Errorf("ties = %v, want %v", end["ties"], want)
+	}
+	_, end = recordedStore(t, first, second, message(5, low, high, "quiet"), message(6, high, low, "another text"))
+	if fmt.Sprint(end["ties"]) != "[]" {
+		t.Errorf("ties = %v, want none", end["ties"])
 	}
 }

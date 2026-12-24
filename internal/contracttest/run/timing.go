@@ -19,8 +19,9 @@ import (
 func (x *executor) advance(ctx context.Context, delay time.Duration) (err error) {
 	x.advanceMu.Lock()
 	defer x.advanceMu.Unlock()
-	start, beats := x.clock.now(), 0
+	start := x.clock.now()
 	target := start.Add(delay)
+	var beats []beatRecord
 	defer func() { x.record.jump(ctx, start, target, beats, err) }()
 	x.heartbeatMu.Lock()
 	defer x.heartbeatMu.Unlock()
@@ -42,10 +43,10 @@ func (x *executor) advance(ctx context.Context, delay time.Duration) (err error)
 			return err
 		}
 		h := x.heartbeats[actor]
+		beats = x.record.beat(x, beats, h.args)
 		if err := x.heartbeatRound(ctx, nil, h.args); err != nil {
 			return fmt.Errorf("fixture heartbeat: %w", err)
 		}
-		beats++
 		h.next = x.clock.now().Add(h.every)
 		x.heartbeats[actor] = h
 	}
@@ -204,13 +205,8 @@ func (x *executor) releasePoll(ctx, waitCtx context.Context, id string, delay ti
 }
 
 func (x *executor) waitLogical(ctx context.Context, delay time.Duration) error {
-	var slept time.Duration
-	defer func() { x.record.wait(ctx, delay, slept) }()
-	pause := func(ctx context.Context, rest time.Duration) error {
-		started := time.Now()
-		defer func() { slept += time.Since(started) }()
-		return pause(ctx, rest)
-	}
+	pause, slept := x.record.timedPause()
+	defer func() { x.record.wait(ctx, delay, *slept) }()
 	if pulse := x.attachRefreshWitness(delay); pulse != "" {
 		// These vectors leave lease renewal to the real attach child.
 		// Each complete heartbeat interval needs a successful response.

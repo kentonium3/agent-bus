@@ -10,10 +10,9 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"math"
-	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -324,9 +323,6 @@ func (r *vectorRecord) variables(x *executor) {
 			r.place(text, "<path:"+name+">")
 		case name == "server.listen", name == "relay.connect", name == "other.listen", name == "closed.addr":
 			r.place(text, "<address:"+name+">")
-			if _, port, err := net.SplitHostPort(text); err == nil {
-				r.place(":"+port, "<port:"+name+">")
-			}
 		}
 	}
 }
@@ -378,13 +374,33 @@ func (r *vectorRecord) secret(variable, value string) {
 	r.secrets = append(r.secrets, namedValue{value, uniqueName(r.secrets, nameText(name))})
 }
 
-func (r *vectorRecord) jump(ctx context.Context, from, to time.Time, beats int, err error) {
+// beatRecord is one heartbeat of a jump, as the harness is about to send it.
+type beatRecord struct {
+	Actor     string  `json:"actor"`
+	At        int64   `json:"at_ms"`
+	Refresh   bool    `json:"refresh"`
+	Read      bool    `json:"read"`
+	Readiness *string `json:"readiness"`
+}
+
+func (r *vectorRecord) beat(x *executor, beats []beatRecord, args heartbeatArgs) []beatRecord {
+	if r == nil {
+		return nil
+	}
+	return append(beats, beatRecord{args.Actor, r.since(x.clock.now()), args.Refresh, args.Read, args.Readiness})
+}
+
+// jump lists its beats. If the jump has an error, the last beat may have failed.
+func (r *vectorRecord) jump(ctx context.Context, from, to time.Time, beats []beatRecord, err error) {
 	if r == nil {
 		return
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	start, target := r.since(from), r.since(to)
+	if beats == nil {
+		beats = []beatRecord{}
+	}
 	r.moves = append(r.moves, func(n *namer) map[string]any {
 		return map[string]any{"kind": "jump", "pointer": recordedPointer(ctx), "from_ms": start, "to_ms": target,
 			"beats": beats, "path": "replay", "reason": "this harness has no other path", "error": n.err(err)}
@@ -398,6 +414,20 @@ func (r *vectorRecord) wait(ctx context.Context, asked, slept time.Duration) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.addWait(recordedPointer(ctx), asked, slept)
+}
+
+// timedPause gives the pause for a wait and the time that it slept.
+// Without a recorder it is the plain pause, which reads no clock.
+func (r *vectorRecord) timedPause() (timed func(context.Context, time.Duration) error, slept *time.Duration) {
+	slept = new(time.Duration)
+	if r == nil {
+		return pause, slept
+	}
+	return func(ctx context.Context, delay time.Duration) error {
+		started := time.Now()
+		defer func() { *slept += time.Since(started) }()
+		return pause(ctx, delay)
+	}, slept
 }
 
 func (r *vectorRecord) addWait(pointer string, asked, slept time.Duration) {
@@ -514,7 +544,6 @@ var storeFamilies = []string{
 type familyRecord struct {
 	family     string
 	generation uint64
-	shape      string
 	storedRecord
 }
 
@@ -556,17 +585,110 @@ func (s *storeCopy) records() (records []familyRecord, err error) {
 				if json.Unmarshal(record.raw, &stamp) == nil && stamp.Generation != nil {
 					generation = *stamp.Generation
 				}
-				records = append(records, familyRecord{name, generation, exactPattern.ReplaceAllString(string(record.raw), "?"), record})
+				records = append(records, familyRecord{name, generation, record})
 			}
 		}
 		return nil
 	})
-	// Keys are often random. The order of the commits is not, so numbers are
-	// given in that order.
-	slices.SortStableFunc(records, func(a, b familyRecord) int {
-		return cmp.Or(cmp.Compare(a.generation, b.generation), strings.Compare(a.family, b.family), strings.Compare(a.shape, b.shape))
-	})
 	return records, err
+}
+
+// numberStore names the IDs of a store. Keys are often random, but the order of
+// the commits is not. Records of one commit are ordered by all that is known
+// about them, such as the names of the records they refer to.
+func (n *namer) numberStore(records []familyRecord) {
+	order := func(a, b familyRecord) int {
+		return cmp.Or(cmp.Compare(a.generation, b.generation), strings.Compare(a.family, b.family))
+	}
+	slices.SortStableFunc(records, order)
+	type peeked struct {
+		record  familyRecord
+		known   string
+		unnamed []string
+	}
+	for len(records) != 0 {
+		size := 1
+		for size < len(records) && order(records[0], records[size]) == 0 {
+			size++
+		}
+		group := make([]peeked, size)
+		for i, record := range records[:size] {
+			key, value, unnamed := n.peek(record)
+			group[i] = peeked{record, key + value, unnamed}
+		}
+		slices.SortStableFunc(group, func(a, b peeked) int { return strings.Compare(a.known, b.known) })
+		for i, item := range group {
+			records[i] = item.record
+			n.key(item.record)
+			n.text(string(item.record.raw))
+		}
+		for i := 0; i < size; {
+			next, tied := i+1, []string{}
+			for ; next < size && group[next].known == group[i].known; next++ {
+				if !slices.Equal(group[next].unnamed, group[i].unnamed) {
+					for _, value := range slices.Concat(group[i].unnamed, group[next].unnamed) {
+						tied = appendNew(tied, n.assigned[value])
+					}
+				}
+			}
+			n.tie(group[i].record.family, tied)
+			i = next
+		}
+		records = records[size:]
+	}
+}
+
+func (n *namer) tie(family string, values []string) {
+	if len(values) != 0 {
+		n.ties = append(n.ties, tiedRecords{n.place, family, values})
+	}
+}
+
+// peek shows a record without random values and times.
+func (n *namer) peek(record familyRecord) (key, value string, unnamed []string) {
+	n.peeking, n.unnamed = true, nil
+	defer func() { n.peeking, n.unnamed = false, nil }()
+	parts, _ := json.Marshal(n.key(record))
+	return string(parts), n.text(string(record.raw)), n.unnamed
+}
+
+func (n *namer) key(record familyRecord) []any {
+	key := make([]any, len(record.key))
+	for i, part := range record.key {
+		switch part := part.(type) {
+		case string:
+			key[i] = n.text(part)
+		case uint64:
+			key[i] = part
+			if i == 0 && strings.HasSuffix(record.family, "/deadlines") {
+				// Deadline keys hold the time in milliseconds.
+				key[i] = n.instant(time.UnixMilli(int64(part)), 3, strconv.FormatUint(part, 10))
+			}
+		default:
+			key[i] = "unexpected key part" // keyProblem reports it.
+		}
+	}
+	return key
+}
+
+// firstText is the first part of a key, for the families that start with one.
+func (f familyRecord) firstText() string {
+	if len(f.key) == 0 {
+		return ""
+	}
+	text, _ := f.key[0].(string)
+	return text
+}
+
+// textKeyed are the families whose first key part the recorder uses.
+var textKeyed = []string{"storage/retry_keys", "membership/seats", "governance/programs"}
+
+func (f familyRecord) keyProblem() bool {
+	return len(f.key) == 0 || slices.Contains(textKeyed, f.family) && f.firstText() == "" || slices.ContainsFunc(f.key, func(part any) bool {
+		_, text := part.(string)
+		_, number := part.(uint64)
+		return !text && !number
+	})
 }
 
 // orderedSteps follows the documents, not the clock, so that a background
@@ -640,22 +762,9 @@ func (r *vectorRecord) finish(outcome, reason string) {
 
 	n := r.namer(stores)
 	lines := r.lines(n, stores)
-	limits := recordLimit
-	if r.began && len(r.controllers) == 0 {
-		limits = append(slices.Clone(limits), "This vector started no controller through the harness. Its evidence is only what its steps show.")
-	}
-	end := map[string]any{"kind": "end", "outcome": outcome, "reason": n.text(reason), "not_recorded": notRecorded, "limits": limits,
-		"unresolved": n.unresolved, "lines": len(lines) + 1}
-	if r.failed != nil && outcome == "failed" {
-		end["failing_step"] = r.failed.pointer
-	} else if pointer, _, found := strings.Cut(reason, ": "); found && outcome == "failed" && strings.Contains(pointer, "/steps/") {
-		end["failing_step"] = pointer
-	}
-	if n.lookalike {
-		r.problem("a recorded text already looks like a name of the recorder")
-	}
+	end := r.end(n, outcome, reason)
+	end["lines"] = len(lines) + 1
 	complete := len(r.problems) == 0
-	end["problems"], end["complete"] = n.texts(r.problems), complete
 	lines = append(lines, end)
 
 	data, err := encodeLines(lines)
@@ -673,6 +782,26 @@ func (r *vectorRecord) finish(outcome, reason string) {
 	r.recorder.mu.Lock()
 	defer r.recorder.mu.Unlock()
 	r.recorder.complete[r.id] = complete
+}
+
+// end is the last line. It says whether the recording is complete.
+func (r *vectorRecord) end(n *namer, outcome, reason string) map[string]any {
+	limits := recordLimit
+	if r.began && len(r.controllers) == 0 {
+		limits = append(slices.Clone(limits), "This vector started no controller through the harness. Its evidence is only what its steps show.")
+	}
+	end := map[string]any{"kind": "end", "outcome": outcome, "reason": n.text(reason), "not_recorded": notRecorded, "limits": limits,
+		"unresolved": n.unresolved, "ties": n.ties}
+	if r.failed != nil && outcome == "failed" {
+		end["failing_step"] = r.failed.pointer
+	} else if pointer, _, found := strings.Cut(reason, ": "); found && outcome == "failed" && strings.Contains(pointer, "/steps/") {
+		end["failing_step"] = pointer
+	}
+	if n.lookalike {
+		r.problem("a recorded text already looks like a name of the recorder")
+	}
+	end["problems"], end["complete"] = n.texts(r.problems), len(r.problems) == 0
+	return end
 }
 
 // namer goes through the whole recording once, so that every ID has its number
@@ -709,7 +838,16 @@ func (r *vectorRecord) namer(stores map[*storeCopy][]familyRecord) *namer {
 			n.marked(batchPattern, store.carry, "batch")
 		}
 	}
+	for _, store := range r.storesInOrder() {
+		for _, record := range stores[store] {
+			if text := "the recorder does not know the key layout of " + record.family; record.keyProblem() && !slices.Contains(r.problems, text) {
+				r.problem("%s", text)
+			}
+		}
+	}
+	n.naming = true
 	r.lines(n, stores)
+	n.naming = false
 
 	for _, step := range r.orderedSteps() {
 		n.intent(step)
@@ -720,13 +858,13 @@ func (r *vectorRecord) namer(stores map[*storeCopy][]familyRecord) *namer {
 		for _, record := range stores[store] {
 			n.scopes(record.raw)
 			if record.family == "storage/retry_keys" {
-				receipts = append(receipts, record.key[0].(string))
+				receipts = append(receipts, record.firstText())
 			}
 			if record.family == "membership/seats" {
-				n.scope["seat"] = appendNew(n.scope["seat"], record.key[0].(string))
+				n.scope["seat"] = appendNew(n.scope["seat"], record.firstText())
 			}
 			if record.family == "governance/programs" {
-				n.scope["program"] = appendNew(n.scope["program"], record.key[0].(string))
+				n.scope["program"] = appendNew(n.scope["program"], record.firstText())
 			}
 		}
 	}
@@ -785,36 +923,81 @@ func (s *storeCopy) lines(n *namer, stores map[*storeCopy][]familyRecord) map[st
 	if s.hasCarry {
 		out["counters_carry"] = n.content(s.carry)
 	}
-	type rendered struct {
-		order string
-		line  map[string]any
+	if n.naming {
+		n.numberStore(stores[s])
+		return out
 	}
-	records := []rendered{}
-	for _, record := range stores[s] {
-		key := make([]any, len(record.key))
-		for i, part := range record.key {
-			switch part := part.(type) {
-			case string:
-				key[i] = n.text(part)
-			case uint64:
-				key[i] = part
-				if i == 0 && strings.HasSuffix(record.family, "/deadlines") {
-					// Deadline keys hold the time in milliseconds.
-					key[i] = n.instant(time.UnixMilli(int64(part)), 3, strconv.FormatUint(part, 10))
-				}
-			}
-		}
-		line := map[string]any{"family": record.family, "key": key, "value": n.content(record.raw)}
-		order, _ := json.Marshal([]any{record.family, key, line["value"]})
-		records = append(records, rendered{string(order), line})
-	}
-	slices.SortStableFunc(records, func(a, b rendered) int { return strings.Compare(a.order, b.order) })
-	list := make([]any, len(records))
-	for i, record := range records {
-		list[i] = record.line
-	}
-	out["records"] = list
+	out["records"] = n.storeLines(stores[s])
 	return out
+}
+
+// storeLines orders the records by their names and by the commit order. A
+// random value or a time never decides, except where a tie is reported.
+func (n *namer) storeLines(records []familyRecord) []any {
+	type rendered struct {
+		familyRecord
+		peekKey, peekValue string
+	}
+	ordered := make([]rendered, len(records))
+	for i, record := range records {
+		key, value, _ := n.peek(record)
+		ordered[i] = rendered{record, key, value}
+	}
+	deadline := func(r rendered) uint64 {
+		if !strings.HasSuffix(r.family, "/deadlines") || len(r.key) == 0 {
+			return 0
+		}
+		at, _ := r.key[0].(uint64)
+		return at
+	}
+	compare := func(a, b rendered) int {
+		return cmp.Or(strings.Compare(a.family, b.family), strings.Compare(a.peekKey, b.peekKey), cmp.Compare(a.generation, b.generation),
+			strings.Compare(a.peekValue, b.peekValue), cmp.Compare(deadline(a), deadline(b)))
+	}
+	slices.SortStableFunc(ordered, compare)
+	n.messageTies(records)
+	list, tied := make([]any, len(ordered)), []string{}
+	for i, record := range ordered {
+		key := n.key(record.familyRecord)
+		list[i] = map[string]any{"family": record.family, "key": key, "value": n.content(record.raw)}
+		before, after := i > 0 && compare(ordered[i-1], record) == 0, i+1 < len(ordered) && compare(record, ordered[i+1]) == 0
+		if before || after {
+			tied = append(tied, fmt.Sprint(key))
+		}
+		if !after {
+			n.tie(record.family, tied)
+			tied = nil
+		}
+	}
+	return list
+}
+
+var sequencePattern = regexp.MustCompile(`"sequence":\d+`)
+
+// messageTies reports messages of one commit that differ only in IDs and in
+// their sequence number. Chance can decide which of them the product numbers
+// first.
+func (n *namer) messageTies(records []familyRecord) {
+	groups, order := map[string][]string{}, []string{}
+	for _, record := range records {
+		var message struct{ ID string }
+		if record.family != "messaging/messages" || json.Unmarshal(record.raw, &message) != nil {
+			continue
+		}
+		_, value, _ := n.peek(record)
+		value = namePattern.ReplaceAllString(sequencePattern.ReplaceAllString(value, "?"), "?")
+		group := strconv.FormatUint(record.generation, 10) + " " + value
+		if groups[group] == nil {
+			order = append(order, group)
+		}
+		groups[group] = append(groups[group], n.text(message.ID))
+	}
+	for _, group := range order {
+		if len(groups[group]) > 1 {
+			slices.Sort(groups[group])
+			n.tie("messaging/messages", groups[group])
+		}
+	}
 }
 
 // part is the action of the step without its expectation.
@@ -903,14 +1086,27 @@ type namer struct {
 	unresolved []unresolvedValue
 	reported   map[string]bool
 	lookalike  bool
+
+	naming  bool     // The first pass, which gives the numbers.
+	peeking bool     // Show what is known. Name and report nothing.
+	unnamed []string // Values without a name yet, found while peeking.
+	ties    []tiedRecords
+}
+
+// tiedRecords are records that only random values or times tell apart. Their
+// numbers or their places can be exchanged between two runs.
+type tiedRecords struct {
+	Place  string   `json:"place"`
+	Family string   `json:"family"`
+	Values []string `json:"values"`
 }
 
 func newNamer(origin time.Time, fixed []namedValue) *namer {
-	n := &namer{origin: origin, assigned: map[string]string{}, count: map[string]int{}, literal: map[string]bool{},
+	n := &namer{origin: origin, assigned: map[string]string{}, ties: []tiedRecords{}, count: map[string]int{}, literal: map[string]bool{},
 		retryKeys: map[string]bool{}, scope: map[string][]string{}, reported: map[string]bool{}}
 	for _, value := range fixed {
 		n.explicit(value)
-		if value.numbered() || strings.HasPrefix(value.name, "<path:") || strings.HasPrefix(value.name, "<address:") || strings.HasPrefix(value.name, "<port:") {
+		if value.numbered() || strings.HasPrefix(value.name, "<path:") || strings.HasPrefix(value.name, "<address:") {
 			continue
 		}
 		sum := sha256.Sum256([]byte(value.value))
@@ -919,8 +1115,7 @@ func newNamer(origin time.Time, fixed []namedValue) *namer {
 	return n
 }
 
-// explicit also covers the value as it looks inside JSON, a URL query and a
-// contract path.
+// explicit also covers the value as it looks inside JSON and a contract path.
 func (n *namer) explicit(value namedValue) {
 	if value.value == "" {
 		return
@@ -934,12 +1129,8 @@ func (n *namer) explicit(value namedValue) {
 	if quoted, err := json.Marshal(value.value); err == nil {
 		add(string(quoted[1:len(quoted)-1]), value.name)
 	}
-	if !value.numbered() {
-		base := strings.TrimSuffix(value.name, ">")
-		add(url.QueryEscape(value.value), base+";query>")
-		if strings.HasPrefix(value.name, "<path:") {
-			add(platform.ToContractPath(value.value), base+";contract>")
-		}
+	if strings.HasPrefix(value.name, "<path:") {
+		add(platform.ToContractPath(value.value), strings.TrimSuffix(value.name, ">")+";contract>")
 	}
 	slices.SortStableFunc(n.fixed, func(a, b namedValue) int { return cmp.Compare(len(b.value), len(a.value)) })
 }
@@ -947,13 +1138,25 @@ func (n *namer) explicit(value namedValue) {
 var (
 	exactPattern = regexp.MustCompile(`\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z` +
 		`|\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d\d (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d\d:\d\d:\d\d GMT\b` +
-		`|\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b|\b[acdjlmoprs]-[0-9a-z]{26}\b|\b[0-9a-f]{32,}\b`)
+		`|\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b|\b[A-Za-z]+-[0-9a-z]{26}\b|\b[0-9a-f]{32,}\b`)
 	runPattern  = regexp.MustCompile(`[A-Za-z0-9_-]{20,}`)
-	namePattern = regexp.MustCompile(`<(?:attempt|batch|bearer|proof|nonce|secret|sha256|retry|receipt|intent|effect|opaque|time|uuid|path|address|port|agent|registration|credential|join|session|message|delivery|launch|observation|approval):[^<>\s]*>`)
+	idPattern   = regexp.MustCompile(`^([A-Za-z]+)-[0-9a-z]{26}$`)
+	namePattern = regexp.MustCompile(`<(?:attempt|batch|bearer|proof|nonce|secret|sha256|retry|receipt|intent|effect|opaque|time|uuid|path|address|` +
+		strings.Join(slices.Sorted(maps.Values(idKinds)), "|") + `):[^<>\s]*>`)
 )
 
-var idKinds = map[byte]string{'a': "agent", 'r': "registration", 'c': "credential", 'j': "join", 's': "session",
-	'm': "message", 'd': "delivery", 'l': "launch", 'o': "observation", 'p': "approval"}
+// idKinds names the ID prefixes of the product. A test reads the prefixes from
+// the product source, so a new one cannot be missed.
+var idKinds = map[string]string{"a": "agent", "r": "registration", "c": "credential", "j": "join", "s": "session",
+	"m": "message", "d": "delivery", "l": "launch", "o": "observation", "p": "approval",
+	"cm": "commitment", "wt": "wait", "os": "operator_step", "cp": "capacity"}
+
+func idPrefix(token string) string {
+	if parts := idPattern.FindStringSubmatch(token); parts != nil {
+		return parts[1]
+	}
+	return ""
+}
 
 // secretLength is the length of a generated credential in base64.
 const secretLength = 43
@@ -1029,7 +1232,7 @@ func (n *namer) replaceFixed(text string, next int) string {
 
 // index does not find an address whose port goes on.
 func (v namedValue) index(text string) int {
-	numeric := strings.HasPrefix(v.name, "<address:") || strings.HasPrefix(v.name, "<port:")
+	numeric := strings.HasPrefix(v.name, "<address:")
 	for from := 0; ; {
 		at := strings.Index(text[from:], v.value)
 		if at < 0 {
@@ -1077,13 +1280,15 @@ func (n *namer) exact(token string) string {
 			return token
 		}
 		return strings.TrimSuffix(n.instant(at, 3, token), ">") + "/http>"
-	case token[1] == '-':
-		return n.number(idKinds[token[0]], token)
+	case idPrefix(token) != "":
+		if kind := idKinds[idPrefix(token)]; kind != "" {
+			return n.number(kind, token)
+		}
+		return n.visible(token)
 	case strings.Contains(token, "-"):
 		return n.number("uuid", token)
 	default:
-		n.report(token)
-		return token
+		return n.visible(token)
 	}
 }
 
@@ -1094,6 +1299,9 @@ func (n *namer) instant(at time.Time, decimals int, text string) string {
 	since := at.Sub(n.origin)
 	if since > century || since < -century {
 		return text // A sentinel. A duration cannot hold every distance.
+	}
+	if n.peeking {
+		return "<time>"
 	}
 	value := strconv.FormatInt(since.Milliseconds(), 10)
 	if since%time.Millisecond != 0 {
@@ -1124,13 +1332,22 @@ func (n *namer) run(token string) string {
 		n.report(name)
 		return name
 	case mixed && strings.ContainsAny(token, "0123456789"):
-		n.report(token)
+		return n.visible(token)
 	}
 	return token
 }
 
+// visible keeps a value that may be random as it is, and reports it.
+func (n *namer) visible(token string) string {
+	if n.peeking {
+		return "?"
+	}
+	n.report(token)
+	return token
+}
+
 func (n *namer) report(value string) {
-	if !n.reported[value] {
+	if !n.peeking && !n.reported[value] {
 		n.reported[value] = true
 		n.unresolved = append(n.unresolved, unresolvedValue{value, n.place})
 	}
@@ -1139,6 +1356,10 @@ func (n *namer) report(value string) {
 func (n *namer) number(kind, value string) string {
 	if name := n.assigned[value]; name != "" {
 		return name
+	}
+	if n.peeking {
+		n.unnamed = append(n.unnamed, value)
+		return "?"
 	}
 	n.count[kind]++
 	name := fmt.Sprintf("<%s:%d>", kind, n.count[kind])
@@ -1209,7 +1430,7 @@ func (n *namer) receipts(hashes []string) {
 	for _, hash := range hashes {
 		open[hash] = n.assigned[hash] == ""
 	}
-	ids, keys := map[byte][]string{}, []string{}
+	ids, keys := map[string][]string{}, []string{}
 	for _, known := range []func(func(string)){
 		func(add func(string)) {
 			for value := range n.assigned {
@@ -1223,23 +1444,23 @@ func (n *namer) receipts(hashes []string) {
 		},
 	} {
 		known(func(value string) {
-			if len(value) == 28 && value[1] == '-' && idKinds[value[0]] != "" {
-				ids[value[0]] = appendNew(ids[value[0]], value)
+			if prefix := idPrefix(value); prefix != "" {
+				ids[prefix] = appendNew(ids[prefix], value)
 			}
 		})
 	}
 	for key := range n.retryKeys {
 		keys = append(keys, key)
 	}
-	keys = append(keys, ids['o']...)
+	keys = append(keys, ids["o"]...)
 	var scopes [][]any
-	for _, session := range ids['s'] {
+	for _, session := range ids["s"] {
 		scopes = append(scopes, []any{"session", session})
 		for _, program := range n.scope["program"] {
 			scopes = append(scopes, []any{"session", session, "program", program})
 		}
 	}
-	for _, credential := range slices.Concat(ids['c'], ids['r']) {
+	for _, credential := range slices.Concat(ids["c"], ids["r"]) {
 		for _, kind := range []string{"operator", "registration", "credential"} {
 			scopes = append(scopes, []any{kind, credential})
 		}
@@ -1247,7 +1468,7 @@ func (n *namer) receipts(hashes []string) {
 			scopes = append(scopes, []any{"operator", credential, seat})
 		}
 	}
-	for _, agent := range ids['a'] {
+	for _, agent := range ids["a"] {
 		for _, conversation := range n.scope["conversation_ref"] {
 			scopes = append(scopes, []any{"base", agent, conversation})
 		}
