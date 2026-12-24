@@ -44,8 +44,8 @@ func TestTimersAreTheExpiryMembers(t *testing.T) {
 	if !reflect.DeepEqual(members, map[string]int(set)) || reflect.TypeFor[core.Expiry]().NumField() != len(timers) {
 		t.Errorf("expiry members = %v, want %v", members, set)
 	}
-	want := append(timerNames(), "role_limits", "role_capacity", "program_floors")
-	if got := Names(); !slices.Equal(got, want) || len(got) != 17 {
+	want := append(timerNames(), "role_limits", "role_capacity", "program_floors", "signal_delivery", "lead_step_seconds")
+	if got := Names(); !slices.Equal(got, want) || len(got) != 19 {
 		t.Errorf("Names() = %v", got)
 	}
 }

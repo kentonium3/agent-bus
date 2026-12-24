@@ -68,10 +68,12 @@ root, and so its own file.
 | `projects.<project>.role_limits.<role>` | Optional. How many sessions may hold the role: 1 to 64. Built-in default 1. |
 | `projects.<project>.role_capacity.<role>` | Optional. How much open work each session that holds the role may hold: 0 to 64. Built-in default 0. It is not a limit for the role as a whole: with two holders and capacity 1, the role can hold two open items. |
 | `program_floors.<program>` | Optional. `commitment_unresponsive_windows` and `lead_absent_seconds` only: a lowest value for every project of the program. |
+| `signal_delivery.<type>` | Optional. Turns a signal type on and sets who hears each level. See [Signal delivery](#signal-delivery). |
 
 Project and role names match `^[a-z][a-z0-9-]{0,47}$`, and program names
 `^[a-z0-9][a-z0-9-]{0,63}$`. Every value is an integer. A member the table
-doesn't list is a failure.
+doesn't list is a failure. The values under `signal_delivery` are the
+exception: `deliver` is a word.
 
 ### Timers and thresholds
 
@@ -110,6 +112,62 @@ floor raises a value and never lowers one.
 A role limit or capacity is the project's entry for the role, or the built-in
 default: limit 1, capacity 0. `defaults` holds no limits or capacities.
 
+### Signal delivery
+
+A host service can report a signal, such as a power warning, to the bus. The
+[signal guide](external-signals.md) covers the service and its credential.
+The settings file decides which signal types the bus accepts and who is told.
+
+A type is off until `signal_delivery` names it. The only type is `power`.
+`controller configure` and `controller settings init` write a file without
+the group, so every type starts off. This is enough to turn `power` on with
+the defaults:
+
+```json
+"signal_delivery": {
+  "power": {}
+}
+```
+
+It means the same as this:
+
+```json
+"signal_delivery": {
+  "power": {
+    "notice": {"deliver": "leads"},
+    "urgent": {"deliver": "leads_then_seats", "lead_step_seconds": 120}
+  }
+}
+```
+
+Each level you list needs `deliver`. A level you leave out keeps its default.
+
+| `deliver` | Who is told |
+|---|---|
+| `leads` | The lead of each project. The lead decides what to tell the seats. |
+| `all` | Every session at once. |
+| `leads_then_seats` | The lead first. The bus tells the seats itself if the lead hasn't acknowledged when the lead step ends. For `urgent` only: `notice` has no deadline to work a lead step back from. |
+
+`lead_step_seconds` is how long the lead has: 30 to 300, built-in default 120.
+It is allowed only beside `leads_then_seats`. The bus shortens the step when
+the deadline is close.
+
+The trade-off: `leads_then_seats` lets a lead stop the seats in an order that
+suits the work, at the cost of up to one lead step of the warning time, while
+`all` gives every seat the full warning and no coordination.
+
+`clear` has no setting. The end of a signal goes to everyone who was told of it.
+
+To tell everyone at once, make one edit and restart the controller:
+
+```json
+"signal_delivery": {
+  "power": {
+    "urgent": {"deliver": "all"}
+  }
+}
+```
+
 ## Create the file: `controller settings init`
 
 ```sh
@@ -141,7 +199,11 @@ Run it after every edit. It changes nothing. For a valid file it prints:
   (`built_in`, `defaults`, `projects` or `program_floors`) and the `pointer`
   of the member that set it;
 - `warnings`: see below;
-- `store_checks`: `checked`, or `unchecked` while the controller runs.
+- `store_checks`: `checked`, or `unchecked` while the controller runs;
+- `signal_delivery`: only when a signal type is on. One entry for each level
+  of the type, with its `deliver` and, for `leads_then_seats`, its
+  `lead_step_seconds`. Each has a `value`, a `source` (`built_in` or
+  `signal_delivery`) and the `pointer` of the member that set it.
 
 While the controller runs, it holds the store and the check reads only the
 file. It then lists only the projects and roles that the file names, applies
@@ -176,10 +238,10 @@ lists every failure at once, each with the JSON `pointer` of the member and a
 | `syntax` | Not valid JSON. `data.offset` is the byte offset of the error. Nothing else is checked. |
 | `duplicate_member` | The same member appears twice. |
 | `case_folded_member` | The member differs from a known one only by case. `data.expected` is the right name. |
-| `unknown_member` | Not a member of the file. |
-| `missing_member` | `schema_version` or `hat` is absent. |
+| `unknown_member` | Not a member of the file. For `lead_step_seconds` it means the level's `deliver` is not the one in `data.expected`. |
+| `missing_member` | `schema_version` or `hat` is absent, or a signal level has no `deliver`. |
 | `wrong_type` | The value is not of the type in `data.expected`. |
-| `out_of_bounds` | The value is outside `data.bounds`. |
+| `out_of_bounds` | The value is outside `data.bounds`, or `deliver` is not one of the values in `data.expected`. |
 | `version_unsupported` | `schema_version` is not in `data.supported`. |
 | `hat_mismatch` | `hat` is not the hat of this bus root, which is in `data.expected`. |
 | `invalid_id` | A project, program or role name doesn't match `data.pattern`. |

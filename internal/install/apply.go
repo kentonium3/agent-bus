@@ -143,15 +143,17 @@ func applyRelease(ctx context.Context, options map[string]string, _ io.Reader) (
 
 // requireSettings refuses, before anything stops, an update whose controller
 // could not start again because its settings file is missing or invalid. A
-// store below the target format is left out: its migration writes the file. So
-// is a controller this update has already stopped.
+// store below the settings format is left out: its migration writes the file.
+// A later store already runs on the file, also when it is below the target
+// format, and no step of its migration writes one. A controller this update
+// has already stopped is left out too.
 func (u *applySession) requireSettings() error {
 	if u.plan.TargetFormat < migrate.SettingsFormat {
 		return nil
 	}
 	var roots []string
 	running := func(unit suiteUpdate) bool { return u.journal == nil || unit.step("controller_stopped") == nil }
-	if u.plan.Controller != nil && !u.needsMigration() && running(u.scopedUnit()) {
+	if u.plan.Controller != nil && (u.plan.Store == nil || u.plan.Store.Format >= migrate.SettingsFormat) && running(u.scopedUnit()) {
 		roots = append(roots, u.busRoot)
 	}
 	for i := range u.plan.Suites {

@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.signal.status.request:1",
+  "title": "signal.status request query, version 1",
+  "description": "As operator, read the signals, the producer credentials and the signal types that are on.",
+  "type": "object",
+  "properties": {},
+  "required": [],
+  "additionalProperties": false
+}

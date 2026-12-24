@@ -36,8 +36,9 @@ var (
 	format6 = widen(format5, format6Changes(format5))
 	// Format 7 (step7.go, D112) takes the admin settings out of policies, roles
 	// and programs. A later format changes format7 in the same way.
-	format7        = widen(format6, format7Changes(format6))
-	frozenFamilies = [...][]storage.Family{nil, format1, format2, format3, format4, format5, format6, format7}
+	format7 = widen(format6, format7Changes(format6))
+	// The format after format 7 is signalsFormat (step8.go, D128).
+	frozenFamilies = [...][]storage.Family{nil, format1, format2, format3, format4, format5, format6, format7, signalsFormat}
 )
 
 func familyShape(families []storage.Family, name string) *contract.Shape {

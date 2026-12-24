@@ -73,6 +73,7 @@ var layouts = map[string]map[string][]PartKind{
 		"operator_steps": {PartString, PartString},
 		"lead_absence":   {PartString},
 		"waits":          {PartString, PartString},
+		"signals":        {PartString},
 	},
 	"status": {
 		"observations": {PartString, PartString},

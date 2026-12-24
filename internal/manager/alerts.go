@@ -52,7 +52,7 @@ func sessionAwayChecked(shape *contract.Shape) *contract.Shape {
 }
 
 func managerFamilies() []storage.Family {
-	return slices.Concat([]storage.Family{{Name: "manager/" + alertsFamily, Kind: storage.Record, Shape: alertShape}}, commitmentFamilies(), waitFamilies())
+	return slices.Concat([]storage.Family{{Name: "manager/" + alertsFamily, Kind: storage.Record, Shape: alertShape}}, commitmentFamilies(), waitFamilies(), signalFamilies())
 }
 
 type alertRecord struct {

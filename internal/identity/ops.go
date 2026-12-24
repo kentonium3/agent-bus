@@ -26,6 +26,8 @@ func (s *Service) identityOps() []op.Op {
 			Shape: listShape, Handle: s.list, Policy: func(json.RawMessage, op.Principal) op.Policy {
 				return op.Policy{Header: op.HeaderForbidden, Key: op.KeyNone, Renew: op.RenewNever}
 			}},
+		{Name: "signal.issue", Method: http.MethodPost, Bearers: op.Operator, Policy: keyed, Owner: "identity", OK: http.StatusCreated, Shape: signalIssueShape, Handle: s.signalIssue},
+		{Name: "signal.revoke", Method: http.MethodPost, Bearers: op.Operator, Policy: keyed, Owner: "identity", OK: http.StatusOK, Shape: signalRevokeShape, Handle: s.signalRevoke},
 	}
 }
 

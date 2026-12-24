@@ -46,7 +46,7 @@ var (
 func identityFamilies() []storage.Family {
 	return []storage.Family{
 		{Name: "identity/credentials", Kind: storage.Record, Shape: storage.RecordShape(nil,
-			contract.RequiredMember("kind", enumeration("base", "session", "operator")), contract.RequiredMember("subject", text), contract.RequiredMember("hash", hashShape),
+			contract.RequiredMember("kind", enumeration("base", "session", "operator", "producer")), contract.RequiredMember("subject", text), contract.RequiredMember("hash", hashShape),
 			contract.RequiredMember("capabilities", &contract.Shape{Kind: contract.Array, Items: text}), contract.RequiredMember("audience", audienceShape),
 			contract.RequiredMember("issued_at", timestamp), contract.RequiredMember("expires_at", nullableTime), contract.RequiredMember("revoked_at", nullableTime),
 			contract.Member{Name: "renewed_at", Shape: nullableTime}, contract.RequiredMember("epoch", integer(1, storage.MaxIdentityEpoch)))},
