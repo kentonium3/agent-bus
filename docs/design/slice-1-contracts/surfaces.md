@@ -3424,7 +3424,11 @@ store is reopened strictly. A nonnegative integer `format_version` other
 than 3, including 0, returns `migration_required` with `data.from_version`.
 A negative or non-integer `format_version` is corrupt metadata. Both
 `controller run` and `controller migrate` return `record_corrupt` with
-`data.bucket` `storage` and `data.family` `meta`. Formats 1 and 2 require an
+`data.bucket` `storage` and `data.family` `meta`. A store file shorter than
+the store it holds was cut short: `controller run` returns `record_corrupt`
+with `data.role` `store` and `next_step.command`
+`agent-bus controller restore --help`, and leaves the file as it is (D130).
+Formats 1 and 2 require an
 offline `controller migrate`. Format 4 and later are newer than this reader.
 **Format 4 (D96, specified; the anchor change lands with its
 implementation).** An offline, adjacent, idempotent 3 → 4 step rewrites
