@@ -641,7 +641,8 @@ func TestRunRequiresAValidSettingsFile(t *testing.T) {
 func TestRunRefusesAStoreCutShort(t *testing.T) {
 	root, _ := controllerFixture(t, nil)
 	path := filepath.Join(root, "store.db")
-	const size = 4096 + 100
+	// Past the two metadata pages, where the engine itself does not refuse.
+	size := int64(3 * os.Getpagesize())
 	if err := os.Truncate(path, size); err != nil {
 		t.Fatal(err)
 	}
