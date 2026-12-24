@@ -142,7 +142,7 @@
     },
     "WP05": {
       "actor": "claude",
-      "agent": "claude:claude-opus-5-6:reviewer-renata:reviewer",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -155,6 +155,7 @@
         "Isolation checks at dbe07b40; open: hygiene fails on WP04 file clockwire/catchup.go:15 (api_token)"
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/harness-logical-time-01MAKR1A/tasks/WP05-isolation/review-cycle-1.md",
         "reference": "review-cycle://harness-logical-time-01MAKR1A/WP05-isolation/review-cycle-1.md",
@@ -162,15 +163,15 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 1437253,
-      "shell_pid_created_at": "1798120909.63",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T026": "done",
-        "T027": "done",
-        "T028": "done",
-        "T029": "done",
-        "T030": "done",
-        "T031": "done"
+        "T026": "planned",
+        "T027": "planned",
+        "T028": "planned",
+        "T029": "planned",
+        "T030": "planned",
+        "T031": "planned"
       }
     },
     "WP06": {
