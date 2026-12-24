@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.signal.revoke.request:1",
+  "title": "signal.revoke request body, version 1",
+  "description": "As operator, revoke one producer credential by its id.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "producer": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/bearer_id"
+    }
+  },
+  "required": [
+    "schema_version",
+    "producer"
+  ],
+  "additionalProperties": false
+}

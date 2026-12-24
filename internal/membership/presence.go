@@ -132,6 +132,25 @@ func (s *Service) LiveInRole(tx *storage.Tx, project, role string) ([]string, er
 	return ids, nil
 }
 
+// Present lists every session that has not left or retired at the given time,
+// away and gone ones included, by id, each in the state it has at that time.
+// Nothing is written.
+func (s *Service) Present(tx *storage.Tx, at time.Time) ([]core.SessionView, error) {
+	records, err := s.sessions(tx, func(r sessionRecord) bool { return !r.departed() })
+	views := make([]core.SessionView, 0, len(records))
+	for _, r := range records {
+		if err == nil {
+			_, err = s.effective(tx, &r, at)
+		}
+		if err == nil && !r.departed() {
+			var view core.SessionView
+			view, err = s.sessionView(tx, &r)
+			views = append(views, view)
+		}
+	}
+	return views, err
+}
+
 func (s *Service) Candidates(tx *storage.Tx, project, role string) ([]core.SessionView, error) {
 	return s.sessionViews(tx, func(r sessionRecord) bool {
 		return r.Project == project && r.Role == role && !r.departed()

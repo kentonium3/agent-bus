@@ -119,13 +119,15 @@ type CheckWarning struct {
 	Commitments []string `json:"commitments,omitempty"`
 }
 
-// Check is the answer of a check on a valid file.
+// Check is the answer of a check on a valid file. SignalDelivery is absent
+// when no signal type is on.
 type Check struct {
-	Valid       bool           `json:"valid"`
-	Failures    []Failure      `json:"failures"`
-	Projects    []CheckProject `json:"projects"`
-	Warnings    []CheckWarning `json:"warnings"`
-	StoreChecks string         `json:"store_checks"`
+	Valid          bool           `json:"valid"`
+	Failures       []Failure      `json:"failures"`
+	Projects       []CheckProject `json:"projects"`
+	Warnings       []CheckWarning `json:"warnings"`
+	StoreChecks    string         `json:"store_checks"`
+	SignalDelivery []SignalPolicy `json:"signal_delivery,omitempty"`
 }
 
 // Check reports every project's effective values with their sources, and the
@@ -133,7 +135,7 @@ type Check struct {
 // projects and roles are listed, no floor is applied and no finding that
 // needs the store is reported, as passed or as failed.
 func (s *Settings) Check(facts *Facts) Check {
-	out := Check{Valid: true, Failures: []Failure{}, Projects: []CheckProject{}, Warnings: []CheckWarning{}, StoreChecks: "unchecked"}
+	out := Check{Valid: true, Failures: []Failure{}, Projects: []CheckProject{}, Warnings: []CheckWarning{}, StoreChecks: "unchecked", SignalDelivery: s.SignalPolicies()}
 	file, known := s.data(), Facts{}
 	if facts != nil {
 		out.StoreChecks, known = "checked", *facts

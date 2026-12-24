@@ -259,3 +259,43 @@ func TestLiveInRoleJudgesTheTransactionTime(t *testing.T) {
 		return err
 	})
 }
+
+// Risk: a signal skips a session that is away or gone, which hears nothing
+// about a level it was told of, or reaches one that has left or retired. The
+// read also judges a lapsed lease at the given time and stores nothing.
+func TestPresentListsEverySessionThatHasNotDeparted(t *testing.T) {
+	s, store := sessionStore(t)
+	deadline := exampleTime.Add(time.Minute)
+	lapsing := seedSession(t, s, store, 1, "idle", "worker", deadline)
+	live := seedSession(t, s, store, 2, "working", "lead", deadline.Add(time.Hour))
+	away := seedSession(t, s, store, 3, "away", "worker", exampleTime)
+	gone := seedSession(t, s, store, 4, "gone", "reviewer", exampleTime)
+	seedSession(t, s, store, 5, "left", "worker", exampleTime)
+	seedSession(t, s, store, 6, "retired", "worker", exampleTime)
+	states := func(at time.Time) (got []string) {
+		mustView(t, store, func(tx *storage.Tx) error {
+			views, err := s.Present(tx, at)
+			for _, view := range views {
+				got = append(got, view.ID+" "+view.Project+" "+view.Role+" "+view.State)
+			}
+			return err
+		})
+		return got
+	}
+	row := func(id, role, state string) string { return id + " " + exampleProject + " " + role + " " + state }
+	want := []string{row(lapsing, "worker", "idle"), row(live, "lead", "working"), row(away, "worker", "away"), row(gone, "reviewer", "gone")}
+	if got := states(exampleTime); !slices.Equal(got, want) {
+		t.Fatalf("present = %v, want %v", got, want)
+	}
+	want[0] = row(lapsing, "worker", "away")
+	if got := states(deadline); !slices.Equal(got, want) {
+		t.Fatalf("present at the lease deadline = %v, want %v", got, want)
+	}
+	mustView(t, store, func(tx *storage.Tx) error {
+		state, _, err := s.State(tx, lapsing)
+		if err == nil && state != "idle" {
+			t.Fatalf("the read stored the lapse: state %q", state)
+		}
+		return err
+	})
+}

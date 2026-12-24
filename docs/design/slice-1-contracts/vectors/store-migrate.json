@@ -7,7 +7,7 @@
   "vectors": [
     {
       "id": "st-migrate-slice1",
-      "title": "A pending delivery and open obligation survive migration from format 1 to 7",
+      "title": "A pending delivery and open obligation survive migration from format 1 to 8",
       "cites": [
         "FR-021",
         "R1-3",
@@ -57,7 +57,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 1,
-                "to_version": 7,
+                "to_version": 8,
                 "steps": [
                   {
                     "from": 1,
@@ -100,6 +100,13 @@
                     "name": "format-7",
                     "generation_before": 20,
                     "generation_after": 21
+                  },
+                  {
+                    "from": 7,
+                    "to": 8,
+                    "name": "format-8",
+                    "generation_before": 21,
+                    "generation_after": 22
                   }
                 ],
                 "snapshot": "/example/path",
@@ -146,7 +153,7 @@
               "bucket": "storage",
               "family": "migrations",
               "where": {},
-              "count": 6
+              "count": 7
             }
           }
         },
@@ -415,7 +422,7 @@
                   "effect_key": "84326c258b42731e6628b150256bb32052f3a321a86a7d00054a7d20e6d7f163",
                   "evidence": [],
                   "external_effect": null,
-                  "generation": 22,
+                  "generation": 23,
                   "handover": "not_handed",
                   "handover_epoch": 0,
                   "handover_lease": null,
@@ -537,7 +544,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 2,
-                "to_version": 7,
+                "to_version": 8,
                 "steps": [
                   {
                     "from": 2,
@@ -573,6 +580,13 @@
                     "name": "format-7",
                     "generation_before": 5,
                     "generation_after": 6
+                  },
+                  {
+                    "from": 7,
+                    "to": 8,
+                    "name": "format-8",
+                    "generation_before": 6,
+                    "generation_after": 7
                   }
                 ],
                 "snapshot": "/example/path",
@@ -621,7 +635,7 @@
               "bucket": "storage",
               "family": "migrations",
               "where": {},
-              "count": 5
+              "count": 6
             }
           }
         },
@@ -818,8 +832,8 @@
               "message": "Already in the requested state; nothing changed.",
               "data": {
                 "root": "/example/path",
-                "from_version": 7,
-                "to_version": 7,
+                "from_version": 8,
+                "to_version": 8,
                 "steps": [],
                 "snapshot": null,
                 "admin_settings": {
@@ -879,7 +893,7 @@
     },
     {
       "id": "st-migrate-legacy-approval",
-      "title": "A legacy intent approval survives 2 to 7 byte-for-byte",
+      "title": "A legacy intent approval survives 2 to 8 byte-for-byte",
       "cites": [
         "CR-S5-7"
       ],
@@ -970,7 +984,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 2,
-                "to_version": 7,
+                "to_version": 8,
                 "steps": [
                   {
                     "from": 2,
@@ -1006,6 +1020,13 @@
                     "name": "format-7",
                     "generation_before": 5,
                     "generation_after": 6
+                  },
+                  {
+                    "from": 7,
+                    "to": 8,
+                    "name": "format-8",
+                    "generation_before": 6,
+                    "generation_after": 7
                   }
                 ],
                 "snapshot": "/example/path",
@@ -1094,7 +1115,7 @@
     },
     {
       "id": "st-migrate-scoped-approval",
-      "title": "Format-2 legacy and scoped intent approvals survive 2 to 7 byte-for-byte",
+      "title": "Format-2 legacy and scoped intent approvals survive 2 to 8 byte-for-byte",
       "cites": [
         "CR-S5-7"
       ],
@@ -1295,7 +1316,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 2,
-                "to_version": 7,
+                "to_version": 8,
                 "steps": [
                   {
                     "from": 2,
@@ -1331,6 +1352,13 @@
                     "name": "format-7",
                     "generation_before": 5,
                     "generation_after": 6
+                  },
+                  {
+                    "from": 7,
+                    "to": 8,
+                    "name": "format-8",
+                    "generation_before": 6,
+                    "generation_after": 7
                   }
                 ],
                 "snapshot": "/example/path",
@@ -1767,7 +1795,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 2,
-                "to_version": 7,
+                "to_version": 8,
                 "steps": [
                   {
                     "from": 2,
@@ -1803,6 +1831,13 @@
                     "name": "format-7",
                     "generation_before": 5,
                     "generation_after": 6
+                  },
+                  {
+                    "from": 7,
+                    "to": 8,
+                    "name": "format-8",
+                    "generation_before": 6,
+                    "generation_after": 7
                   }
                 ],
                 "snapshot": "/example/path",
@@ -1838,7 +1873,7 @@
               "bucket": "storage",
               "family": "migrations",
               "where": {},
-              "count": 5
+              "count": 6
             }
           }
         },
@@ -1950,7 +1985,7 @@
     {
       "id": "st-migrate-format-4-acknowledgements",
       "setup": "format4-team",
-      "title": "Format 3 to 7 keeps each old project digest, marks it stale, keeps an outstanding delivery, reopens strictly, keeps the stale member eligible and is cleared by one acknowledgement",
+      "title": "Format 3 to 8 keeps each old project digest, marks it stale, keeps an outstanding delivery, reopens strictly, keeps the stale member eligible and is cleared by one acknowledgement",
       "cites": [
         "FR-001",
         "NFR-002",
@@ -2167,7 +2202,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 3,
-                "to_version": 7,
+                "to_version": 8,
                 "steps": [
                   {
                     "from": 3,
@@ -2196,6 +2231,13 @@
                     "name": "format-7",
                     "generation_before": 4,
                     "generation_after": 5
+                  },
+                  {
+                    "from": 7,
+                    "to": 8,
+                    "name": "format-8",
+                    "generation_before": 5,
+                    "generation_after": 6
                   }
                 ],
                 "snapshot": "/example/path",
@@ -2225,6 +2267,8 @@
               "/data/steps/2/generation_after",
               "/data/steps/3/generation_before",
               "/data/steps/3/generation_after",
+              "/data/steps/4/generation_before",
+              "/data/steps/4/generation_after",
               "/data/admin_settings/sha256"
             ],
             "templates": {
@@ -3233,7 +3277,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 4,
-                "to_version": 7,
+                "to_version": 8,
                 "steps": [
                   {
                     "from": 4,
@@ -3255,6 +3299,13 @@
                     "name": "format-7",
                     "generation_before": 3,
                     "generation_after": 4
+                  },
+                  {
+                    "from": 7,
+                    "to": 8,
+                    "name": "format-8",
+                    "generation_before": 4,
+                    "generation_after": 5
                   }
                 ],
                 "snapshot": "/example/path",
@@ -3282,6 +3333,8 @@
               "/data/steps/1/generation_after",
               "/data/steps/2/generation_before",
               "/data/steps/2/generation_after",
+              "/data/steps/3/generation_before",
+              "/data/steps/3/generation_after",
               "/data/admin_settings/sha256"
             ],
             "templates": {
@@ -3967,7 +4020,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 4,
-                "to_version": 7,
+                "to_version": 8,
                 "steps": [
                   {
                     "from": 4,
@@ -3989,6 +4042,13 @@
                     "name": "format-7",
                     "generation_before": 3,
                     "generation_after": 4
+                  },
+                  {
+                    "from": 7,
+                    "to": 8,
+                    "name": "format-8",
+                    "generation_before": 4,
+                    "generation_after": 5
                   }
                 ],
                 "snapshot": "/example/path",
@@ -4016,6 +4076,8 @@
               "/data/steps/1/generation_after",
               "/data/steps/2/generation_before",
               "/data/steps/2/generation_after",
+              "/data/steps/3/generation_before",
+              "/data/steps/3/generation_after",
               "/data/admin_settings/sha256"
             ],
             "templates": {

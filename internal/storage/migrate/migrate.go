@@ -128,6 +128,12 @@ func migrate(ctx context.Context, root string, target int, snapshotDest string, 
 		if err := canceled(ctx); err != nil {
 			return err
 		}
+		if format >= SettingsFormat {
+			// No step writes the file of a store that already runs on one.
+			if result.AdminSettings, err = servedSettings(store, root); err != nil {
+				return err
+			}
+		}
 		if err := store.OpenWritable(format, manifest.Generation); err != nil {
 			return err
 		}

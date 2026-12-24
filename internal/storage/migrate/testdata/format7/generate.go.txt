@@ -1,0 +1,58 @@
+package api
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/core"
+)
+
+// This test wrote store.db, the format-7 fixture of step8_test.go, with the
+// product's own operations. To write it again, extract commit b00198d5 (the
+// last build of store format 7) into an empty directory, save this file there
+// as internal/api/format7_fixture_test.go, and run:
+//
+//	FORMAT7_FIXTURE_OUT=<path>/store.db go test ./internal/api -run 'TestWriteFormat7Fixture$'
+//
+// The fixture of that package signs on an operator, registers one agent with
+// a base credential, publishes a policy and joins a lead and a worker session.
+// Identifiers are drawn at random, so a new store differs in them.
+func TestWriteFormat7Fixture(t *testing.T) {
+	out := os.Getenv("FORMAT7_FIXTURE_OUT")
+	if out == "" {
+		t.Skip("set FORMAT7_FIXTURE_OUT")
+	}
+	f, clock, _ := newSweepFixture(t, nil)
+	pending := f.send("fixture-pending", f.worker)
+	var work struct {
+		Message  struct{ ID string }
+		Delivery struct{ ID string }
+	}
+	f.ok(f.post("work/assign", hoLead, "fixture-work", map[string]any{
+		"assignee": f.worker, "subject": "Example", "body": "Example assignment.", "allow_not_wake_ready": true,
+	}), 201, &work)
+	// Past the 20 s not-begun limit and inside the 60 s lease: the lead is told.
+	clock.at = clock.at.Add(25 * time.Second)
+	attachMust(t, f.h.app.Sweeper.Sweep(clock.at))
+	var inbox struct {
+		Items []struct {
+			Delivery struct{ ID string }
+			Message  struct {
+				ID    string
+				Alert *core.AlertEvent
+			}
+		}
+	}
+	f.ok(respond(f.h, request("GET", "/v1/message/read?kind=alert", "", hoLead)), 200, &inbox)
+	if len(inbox.Items) != 1 || inbox.Items[0].Message.Alert == nil || inbox.Items[0].Message.Alert.Rule != core.RuleNotBegun {
+		t.Fatalf("alerts = %+v", inbox.Items)
+	}
+	attachMust(t, f.store.Close())
+	raw, err := os.ReadFile(filepath.Join(f.root, "store.db"))
+	attachMust(t, err)
+	attachMust(t, os.WriteFile(out, raw, 0600))
+	t.Logf("pending delivery %s; work request %s, delivery %s; alert message %s, delivery %s; lead %s; worker %s",
+		pending, work.Message.ID, work.Delivery.ID, inbox.Items[0].Message.ID, inbox.Items[0].Delivery.ID, f.lead, f.worker)
+}
