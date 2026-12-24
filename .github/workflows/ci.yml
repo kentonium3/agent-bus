@@ -29,7 +29,8 @@ jobs:
     steps:
       - name: Run every family
         id: full
-        run: echo "every family runs on $GITHUB_SHA"
+        # Probe B: hold the other jobs. Cancel the run while this step sleeps.
+        run: sleep 1200
 
   test:
     needs: select
