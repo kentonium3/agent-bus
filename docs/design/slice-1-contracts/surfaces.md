@@ -3248,6 +3248,8 @@ agent-bus claude [args...]
 - It runs in the current directory. This is a plain session, not a seat, so D101 does not apply.
 - `args` is everything after `claude`. `head` is the part of `args` before the first `--` token, or all of it.
 - The planner is a pure function of two inputs: `args`, and whether standard output is a terminal (`launcher.Interactive`). It returns one of three modes: pass-through, start without the channel, or attached start. **Any doubt resolves to pass-through.**
+- A bus fault never stops the operator starting the provider: an attached start that fails falls back to a start with exactly `args` ([Attached start](#attached-start)).
+- The launcher has three fixed messages, each one line on standard error: the line of a start without the channel, the fallback line, and the line for a provider that is not on the path. It prints nothing else.
 
 ### Reading `head`
 
@@ -3303,8 +3305,8 @@ This also applies when `head` holds `--mcp-config=<value>` or `--dangerously-loa
 
 ### Attached start
 
-1. Read the client config. If the client was never configured, report the existing refusal and exit non-zero. There is no fall-back to the plain provider.
-2. Write the per-run MCP config and prune old ones. The file is `<client state dir>/claude/<ref>.json`, mode 0600 in a directory of mode 0700, with the content `{"mcpServers":{"agent-bus":{"command":"<P>","args":["attach","--conversation","<ref>"],"env":{}}}}`, where `<P>` is the executable as invoked, made absolute without resolving symlinks. It holds no credential and is rewritten with the same bytes at every attached start of that ref. The prune first checks that the directory is the launcher's own (a real, owner-only directory, not a link), then removes only regular files named `<uuid>.json` whose modification time is older than 30 days. Errors while removing are ignored.
+1. Read the client config. If it cannot be read, which includes a client that was never configured, the start falls back (below).
+2. Write the per-run MCP config and prune old ones. The file is `<client state dir>/claude/<ref>.json`, mode 0600 in a directory of mode 0700, with the content `{"mcpServers":{"agent-bus":{"command":"<P>","args":["attach","--conversation","<ref>"],"env":{}}}}`, where `<P>` is the executable as invoked, made absolute without resolving symlinks. It holds no credential and is rewritten with the same bytes at every attached start of that ref. The prune first checks that the directory is the launcher's own (a real, owner-only directory, not a link), then removes only regular files named `<uuid>.json` whose modification time is older than 30 days. Errors while removing are ignored. If the file cannot be written, which includes an unsafe or unwritable client state directory, the start falls back (below).
 3. Build the argv: `head`, then the bus flags, then `--` and the rest when `args` had a `--`.
 
 Bus flags, appended in this order:
@@ -3317,6 +3319,16 @@ Bus flags, appended in this order:
 
 `--strict-mcp-config` is never added, so the operator's own MCP servers stay. The operator's own args keep their order and values.
 
+**Fallback.** Any failure to attach, in step 1 or step 2, falls back. The launcher writes nothing in its directory, prints one line on standard error and runs the provider program with exactly `args`, as a start without the channel does: no session flag, no bus flag, and `AGENT_BUS_CONVERSATION` removed. The program is then `claude`, found on the path, unless the client config was read. The line is
+
+```text
+agent-bus: bus not connected (<code>); starting claude without it.
+```
+
+where `<code>` is the catalogue code of the refusal that stopped the attach (`internal_error` when the failure carries none). Only the code is printed: no path, no message and no other detail. The launcher's exit code is the provider's.
+
+*Dated note, 2026-12-24.* The fallback is the lead's ruling of 2026-12-24 (agent bus `m-q878h6ryrg2fopgu7xhxejql6t`, confirmed by `m-8bp62706r16vosoj5aoycgy8w7`). The first text of this section, published earlier the same day, refused a never-configured client with a non-zero exit and no fallback.
+
 ### Environment
 
 `AGENT_BUS_CONVERSATION` belongs to the launcher.
@@ -3324,7 +3336,7 @@ Bus flags, appended in this order:
 | Mode | The provider's environment |
 |---|---|
 | attached | `AGENT_BUS_CONVERSATION=<ref>` |
-| pass-through, or without the channel | `AGENT_BUS_CONVERSATION` removed, so a value inherited from an outer session is never taken for this one |
+| pass-through, without the channel, or a fallback start | `AGENT_BUS_CONVERSATION` removed, so a value inherited from an outer session is never taken for this one |
 
 Nothing else in the environment changes.
 
