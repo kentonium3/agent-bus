@@ -1,7 +1,7 @@
 {
-  "event_count": 1,
-  "last_event_id": "01MAKSEKPQ8MKBKFA6C21YCWMC",
-  "materialized_at": "2026-12-24T10:27:20.919691+00:00",
+  "event_count": 2,
+  "last_event_id": "01MAKSEMGDSV29CXWCHCW84VEZ",
+  "materialized_at": "2026-12-24T10:27:21.741429+00:00",
   "mission_number": "",
   "mission_slug": "harness-logical-time-01MAKR1A",
   "mission_type": "software-dev",
@@ -15,7 +15,7 @@
     "for_review": 0,
     "in_progress": 0,
     "in_review": 0,
-    "planned": 1
+    "planned": 2
   },
   "work_packages": {
     "WP01": {
@@ -24,6 +24,13 @@
       "lane": "planned",
       "last_event_id": "01MAKSEKPQ8MKBKFA6C21YCWMC",
       "last_transition_at": "2026-12-24T10:27:20.919691+00:00"
+    },
+    "WP02": {
+      "actor": "finalize-tasks",
+      "force_count": 0,
+      "lane": "planned",
+      "last_event_id": "01MAKSEMGDSV29CXWCHCW84VEZ",
+      "last_transition_at": "2026-12-24T10:27:21.741429+00:00"
     }
   }
 }
