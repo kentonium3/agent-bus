@@ -6,7 +6,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strings"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/launcher"
@@ -109,8 +111,13 @@ func (a *launchAccount) attendedLaunch(input launcher.ChildInput) (launcher.Laun
 	if err != nil {
 		return launcher.Launch{}, err
 	}
-	spec, err := a.provider(profile, store, input, a.config.ProviderProgram, map[string]string{platform.ClientDirVariable: profile.configDir})
-	spec.Environment = append(os.Environ(), platform.ClientDirVariable+"="+profile.configDir) // The last value wins.
+	client := platform.ClientDirVariable
+	spec, err := a.provider(profile, store, input, a.config.ProviderProgram, map[string]string{client: profile.configDir})
+	inherited := slices.DeleteFunc(os.Environ(), func(entry string) bool { // Windows names ignore case.
+		name, _, _ := strings.Cut(entry, "=")
+		return name == client || runtime.GOOS == "windows" && strings.EqualFold(name, client)
+	})
+	spec.Environment = append(inherited, client+"="+profile.configDir)
 	return spec, err
 }
 

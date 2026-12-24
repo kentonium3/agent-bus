@@ -1201,3 +1201,25 @@ func TestAttendedProfilePreflight(t *testing.T) {
 		})
 	}
 }
+
+// Risk guarded (#328): a launcher that itself runs with AGENT_BUS_CLIENT_DIR
+// set must not pass its own value on. The provider sees exactly one entry,
+// and it names the seat profile.
+func TestAttendedSeatReplacesInheritedClientDir(t *testing.T) {
+	bus := newSeatBus(t, "attended")
+	out := attendedProvider(t, bus, "terminal")
+	noDetachedChild(t)
+	// The launcher's own profile is one directory for config and state.
+	own := bus.fixture.local.configDir
+	t.Setenv("AGENT_BUS_CLIENT_DIR", own)
+	bus.fixture.local = NewLocal(own, own)
+	if exit, stdout := bus.run("start", "--seat", "desk"); exit != 0 {
+		t.Fatalf("start: exit %d, output %s, stderr %s", exit, stdout, bus.stderr.String())
+	}
+	profile := bus.seatProfile().configDir
+	raw, _ := os.ReadFile(filepath.Join(out, "env"))
+	if got := providerEnvironment(t, out)["AGENT_BUS_CLIENT_DIR"]; len(got) != 1 || got[0] != profile || profile == own ||
+		strings.Contains(string(raw), "AGENT_BUS_CLIENT_DIR="+own+"\n") {
+		t.Fatalf("AGENT_BUS_CLIENT_DIR = %q, want only %q", got, profile)
+	}
+}
