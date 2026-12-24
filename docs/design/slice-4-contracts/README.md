@@ -12,14 +12,14 @@ go run ./cmd/contract-test validate docs/design/slice-4-contracts
 ```
 
 [Surface contracts](surfaces.md) define the wire and lifecycle behavior.
-The [test index](contract-tests.md) identifies 81 active cases. The pin generator
+The [test index](contract-tests.md) identifies 99 active cases (D121 turned on `entry-restart` and `entry-mode`; D112 added `entry-admission`). The pin generator
 covers the D74 journal, suite-local pairing schema, managed action and hosted
 create vectors, together with the seven D75 handover cases.
 
 The contract-first checkpoint runs strict validation, then expects exactly five
 `harness:hosted_create_check` gaps and 66 passes from the logical-time candidate.
-The combined candidate requires 81 passes with zero gaps, failures and OS exclusions
-on Linux and macOS. The managed gate takes the untagged release helper from
+The combined candidate requires a pass for every active case, 98 since D121, with zero gaps, failures and OS exclusions
+on Linux and macOS. CI counts the active cases from the vector files. The managed gate takes the untagged release helper from
 `AGENT_BUS_4D_PRODUCT_BIN` and the tagged command-test executable from
 `AGENT_BUS_4D_TEST_BIN`. The open control uses the tagged controller supplied by
 `AGENT_BUS_4E2A_TAGGED_CANDIDATE_BIN`. The re-pair vector uses the `--bin` candidate
@@ -88,3 +88,17 @@ reuses the public seated fixture before running the real CLI.
 | WP12 provider boundary and help | 120 | 144 |
 
 Shared lines count once. WP12 reconciles measured buildgate caps.
+
+## Seat restart checkpoint (D121)
+
+D121 freezes the restart contracts before the product work of mission
+seat-restart-01MAGJTN. Its vectors are active and expected red until their
+owners land:
+
+- WP06 owns `entry-restart`, through the fixed test `TestSeatRestartUsesMissionB`.
+- WP05 owns the case subtests of `entry-mode`.
+- WP04 owns slice-1 `attach-resume-launch-first` and
+  `attach-reconnect-current-binding`, through the fixed test `TestAttachLaunchFirst`.
+
+`entry-adopt-attended` is parked with `entry-live-adoption` until agent-bus#338.
+The [test index](contract-tests.md#seat-restart-d121) lists the restart cases.

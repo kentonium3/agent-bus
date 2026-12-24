@@ -141,6 +141,9 @@ func TestFrozenPendingSnapshot(t *testing.T) {
 		"st-format-4-binary-refuses-format-5": "harness:store_record_members",
 		"work-force-cancel-away":              "harness:store_record_members",
 		"join-resume-retired-past-window":     "harness:relay_reset_count",
+		// seat-restart WP01 (D121): the attach order is observed by a fixed wake test.
+		"attach-resume-launch-first":       "harness:seat_entry_check",
+		"attach-reconnect-current-binding": "harness:seat_entry_check",
 	}
 	dir := filepath.Join("..", "..", "..", "docs", "design", "slice-1-contracts")
 	pkg, findings := load.Load(dir)
@@ -185,8 +188,9 @@ func TestFrozenPendingSnapshot(t *testing.T) {
 		"harness:configure_historical_store": 4, "harness:file_inspect": 1,
 		"harness:migration_snapshot_inspect": 1, "harness:store_record_replace_member": 7,
 		"harness:store_record_members": 7, "harness:store_record_digest": 2,
+		"harness:seat_entry_check": 2,
 	}
-	if len(got) != 117 || !maps.Equal(histogram, wantHistogram) {
+	if len(got) != 119 || !maps.Equal(histogram, wantHistogram) {
 		t.Errorf("pending count %d, reason counts %v", len(got), histogram)
 	}
 }
