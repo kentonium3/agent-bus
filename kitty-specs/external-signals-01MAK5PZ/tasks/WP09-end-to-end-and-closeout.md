@@ -142,3 +142,11 @@ Reviewer: a Claude model other than the implementer's, read-only. The implemente
 1. Does the test fail if seats are told when they shouldn't be?
 2. Are the measured numbers from this build?
 3. Is anything in the spec's requirement table without a test?
+
+## Added 2026-12-24 (orchestrator)
+
+1. **Slice-6 rollback vector at format 8.** In `docs/design/slice-6-contracts/vectors/install-rollback.json`, vector `in-rollback-store-written`, the longer upgrade chain leaves the store at generation 7. Change the replace step to `expect` 7, `value` 8, and the next `store_stamp` step to `generation` 8. The lead asked for this edit (m-l712mlh14xxe6par5crxywe8z3); the other mission's commit 7a3f0ca8 has the same one. Regenerate any pin that covers the file. See the vector fail before the edit and pass after it.
+2. **Run the slice-6 vector gate locally**, as far as it goes without the service opt-in. WP02 didn't run it, which is how item 1 was missed.
+3. **After the claim, make one WP09 commit that touches `internal/buildgate/gates_test.go`** (a re-measure note is enough). The dependency merge happens before the claim, and consolidate refuses content that no package authored (open-kitty/spec-kitty#8511).
+4. **Guide line:** a credential issued after the snapshot is unknown to a restored store. Five tries give `busy` for up to 15 minutes, so stop the hook during a restore, then reissue.
+5. **Schema check:** add the signal cases to `TestSchemaAndWalkerAgree`.
