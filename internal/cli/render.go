@@ -98,7 +98,7 @@ func (inv invocation) call(ctx context.Context, stdin io.Reader, stderr io.Write
 		for key, values := range inv.values {
 			options[key] = values[0]
 		}
-		w := writeCommand{req, options, stdin, stderr}
+		w := writeCommand{Request: req, Options: options, Stdin: stdin, Stderr: stderr}
 		if inv.operation == "seat.start" || inv.operation == "session.stop" {
 			// Only a seat and --new that were both typed name a seat whose unknown
 			// history the start may replace (S4). A seat the menu picks is never captured.

@@ -394,6 +394,24 @@ and the three new CLI files contain no record write.
    (`internal/membership`) and `TestSeatListCountsMatchQuestionReads`
    (`internal/api`) green.
 
+## Post-merge review
+
+Codex gpt-6.2-astra at high effort, 2026-12-24, read-only at `8275aa71`,
+triaged by the orchestrator. Security verdicts: S1 holds, S3 holds, the wake
+relay holds, and S4 was broken by F1 until the fix below.
+
+| Finding | Disposition |
+|---|---|
+| F1 (S4): `seat configure --attempt A` could send a saved `replace_unknown_history` body that was recorded but never sent, with no typed start behind it | Fixed. No replay route sends such a record: it refuses `usage_invalid` and names `agent-bus start --seat S --new`. `--discard` still removes the record. Test: `TestStartSeatModeDecision/unknown-history-new/interrupted-replacement`. |
+| F2: two remote-read tests required the reader's `local.shell` to be `posix`, which fails on the Windows CI job | Fixed in the tests: the reader's shell follows the reader's OS, and the seat-machine form stays POSIX. Not run on Windows here. |
+| F3: status and the questions read can pick different sessions | Known limit (below). |
+| F4: after a dispatch, a start that ended `busy` or at a consent prompt was told the seat "was not started" | Fixed. The sentence is printed only when the attempt recorded no dispatch and the reply offers no `--attempt` retry. Test: `TestStartSeatModeDecision/unknown-history-new/busy-after-dispatch`. |
+| F5: a session-only profile's `seat list` answers `credential_missing`, where US2.4 said `forbidden` | Spec corrected (US2.4, dated). The CLI is unchanged. `TestSeatListAndStatusPhases` now runs a real session-only profile. Its plain `credential_missing` reply has no `profile` or command, which the seat schemas ask for: that is the parked `entry-credential` work (KL-3). |
+| F6: the `seat list` response schema did not list `response_invalid`, the answer to a server before D126 | Fixed in the schema under a dated D126 amendment; the older-server reply is now validated against it. |
+
+Also: the subtest "operator_stopped when held" is renamed
+"not_fresh_eligible when held".
+
 ## Known limits
 
 From the plan (KL-1 to KL-7):
@@ -436,7 +454,15 @@ From the work-package reviews:
 - An attended seat with unknown history keeps the old refusal; attach uses the
   current config's account (WP04).
 - After a committed replacement, a refused start prints its "not started"
-  sentence also when the start failed in transport (WP04).
+  sentence also when the start failed in transport (WP04). Narrowed
+  2026-12-24 (post-merge finding F4): a reply that carries its own
+  `--attempt` retry no longer gets the sentence; a transport error that
+  returns no reply before any dispatch still does.
+- `seat.status` shows the newest session that matches the seat's
+  conversation, so another agent's hand-joined session that is now gone can
+  make the printed `start --seat S --new` refuse, or put `idle` beside a
+  `session_lost` count (post-merge finding F3; rare, and a refusal, not data
+  loss).
 - The relay has no header line (WP05).
 - Test gaps recorded by the reviewers: the `fillQuestions` storage errors are
   covered only through the scan path (WP02); no test asserts that the

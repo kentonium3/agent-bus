@@ -548,6 +548,29 @@ func TestStartSeatModeDecision(t *testing.T) {
 				t.Fatalf("plain start after the replacement: exit %d, starts %v, configures %v, dispatched %+v, output %s", exit, bus.starts, bus.configures, *dispatched, stdout)
 			}
 		})
+		// Risk guarded (Codex post-merge review, F4): once the provider is
+		// dispatched, a start that ends busy (the provider never joined in
+		// time) must not tell the operator it was not started, or send them
+		// to a plain start in place of the attempt's own next step.
+		t.Run("busy-after-dispatch", func(t *testing.T) {
+			bus := unknownHistoryBus(t, nil)
+			bus.joinWithin = -2 * time.Minute
+			bus.refuseStart = func(map[string]any) []byte {
+				if len(bus.starts) == 1 {
+					return nil
+				}
+				refusal := contract.Refuse(contract.CodeBusy).WithData(map[string]any{"seat": "desk", "launch": bus.view["reservation"], "own_reservation": true})
+				refusal.RetryAfter = 1
+				return contract.RefusalEnvelope("seat.start", refusal)
+			}
+			dispatched := detachedChild(t)
+			exit, stdout := bus.run("start", "--seat", "desk", "--new", "--json")
+			said := bus.stderr.String()
+			if exit == 0 || len(bus.configures) != 1 || len(*dispatched) != 1 || !strings.Contains(stdout, `"code":"busy"`) || !strings.Contains(stdout, "agent-bus start --attempt ") ||
+				!strings.Contains(said, "is replaced by a fresh one") || strings.Contains(said, "was not started") || strings.Contains(said, `run "agent-bus start --seat desk"`) {
+				t.Fatalf("exit %d, configures %v, dispatched %+v, output %s, stderr %s", exit, bus.configures, *dispatched, stdout, said)
+			}
+		})
 		// Risk guarded (Codex WP04 review, F2): the replacement and its start
 		// are two writes, and a supplied retry key could cover neither. It is
 		// refused, before anything is replaced, and not silently dropped.
@@ -562,6 +585,52 @@ func TestStartSeatModeDecision(t *testing.T) {
 			if untouched(t, bus, dispatched, stdout); exit != contract.ExitCode(contract.CodeUsageInvalid) || !strings.Contains(stdout, `"code":"usage_invalid"`) ||
 				!strings.Contains(stdout, `"command":"agent-bus start --seat desk --new"`) {
 				t.Fatalf("exit %d, output %s", exit, stdout)
+			}
+		})
+		// Risk guarded (Codex post-merge review, F1; S4): the replacement is
+		// saved as a durable attempt before it is sent. If the command stops
+		// between the two, a replay of that record would do the first
+		// replacement with no typed "start --seat S --new" behind it.
+		t.Run("interrupted-replacement", func(t *testing.T) {
+			bus := unknownHistoryBus(t, nil)
+			dispatched := detachedChild(t)
+			func() {
+				defer func() {
+					crashPoint = nil
+					if r := recover(); r != "interrupted" {
+						t.Fatalf("the start did not stop at the recorded replacement: %v", r)
+					}
+				}()
+				crashPoint = func(step string) {
+					if step == "recorded" {
+						panic("interrupted")
+					}
+				}
+				bus.run("start", "--seat", "desk", "--new", "--json")
+			}()
+			a := wpSingleAttempt(t, bus.fixture.local)
+			if a.Operation != "seat.configure" || !strings.Contains(string(a.Intent.Body), `"replace_unknown_history":true`) {
+				t.Fatalf("the interrupted start left %s %s; want the recorded replacement", a.Operation, a.Intent.Body)
+			}
+			unsent := func(route, stdout string) {
+				t.Helper()
+				if len(bus.configures) != 0 || len(bus.starts) != 0 || len(*dispatched) != 0 || bus.view["conversation_ref"] != "recorded-conversation" {
+					t.Fatalf("%s sent the saved replacement: configures %v, starts %v, dispatched %+v, conversation %v, output %s", route, bus.configures,
+						bus.starts, *dispatched, bus.view["conversation_ref"], stdout)
+				}
+			}
+			exit, stdout := bus.run("seat", "configure", "--attempt", a.Ref, "--json")
+			if unsent("seat configure --attempt", stdout); exit != contract.ExitCode(contract.CodeUsageInvalid) || !strings.Contains(stdout, `"code":"usage_invalid"`) ||
+				!strings.Contains(stdout, `"command":"`+typed+`"`) {
+				t.Fatalf("seat configure --attempt: exit %d, output %s; want usage_invalid naming the typed start", exit, stdout)
+			}
+			exit, stdout = bus.run("start", "--attempt", a.Ref, "--json")
+			if unsent("start --attempt", stdout); exit == 0 {
+				t.Fatalf("start --attempt on the saved replacement: exit %d, output %s", exit, stdout)
+			}
+			reply, err := NewClient(bus.fixture.local, nil).ReplayAttempt(context.Background(), a.Ref)
+			if unsent("ReplayAttempt", string(reply.Raw)); err == nil {
+				t.Fatalf("ReplayAttempt on the saved replacement = %+v; want a refusal", reply)
 			}
 		})
 		// The server's fence refuses (a revoked base is D121's): its answer and

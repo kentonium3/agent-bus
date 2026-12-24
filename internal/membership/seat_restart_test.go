@@ -398,7 +398,7 @@ func TestSeatRestartUsesMissionB(t *testing.T) {
 		})
 		// Known limit: the contract has no operator_stopped reason for
 		// configure, so a hold is state_conflict with the release command.
-		t.Run("operator_stopped when held", func(t *testing.T) {
+		t.Run("not_fresh_eligible when held", func(t *testing.T) {
 			f := unknown(t)
 			f.edit(func(r *seatRecord) { r.Hold, r.HoldEpoch = true, 1 })
 			refused(t, f, replace(nil), "not_fresh_eligible", "agent-bus seat pause --seat desk --release")

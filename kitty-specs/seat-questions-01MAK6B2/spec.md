@@ -70,7 +70,7 @@ The operator runs `agent-bus seat list` and sees every seat that isn't retired, 
 1. **Given** seats in vacant, starting, ready, paused, uncertain and retired states, **When** the operator runs `seat status`, `seat list` and `seat list --all`, **Then** they show the phases requested, launched, enrolled, paused, uncertain and retired, the default list leaves out the retired seat, `--all` includes it, and every row has `session_state` and a question count equal to the length of that seat's `seat questions` answer.
 2. **Given** a detached (terminal) seat with a running launch on machine node, **When** the operator lists seats, **Then** its reach is `agent-bus seat attach --seat S` to run on node, with node's shell and the recorded profile prefix.
 3. **Given** an attended seat whose recorded process is alive, **When** the operator lists seats, **Then** its reach names node and its terminal and has a null command. **Given** an attended seat that is stopped, **Then** its reach is the plain start command on node.
-4. **Given** a session credential, **When** it runs `seat list`, **Then** it is refused `forbidden`.
+4. **Given** a session credential, **When** it runs `seat list`, **Then** it is refused `forbidden`. *Corrected 2026-12-24 (post-merge review, F5): through the CLI, a profile that holds only a session credential is refused `credential_missing` before any request is sent, because the menu read selects the operator credential only (consistent with KL-3). `forbidden` with capability `operator` is the HTTP-level refusal of a session bearer.*
 
 ---
 

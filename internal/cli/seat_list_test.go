@@ -197,11 +197,29 @@ func TestSeatListAndStatusPhases(t *testing.T) {
 		delete(bus.seats[0], "questions")
 		if exit, stdout := bus.run("seat", "list", "--json"); exit == 0 || decodeList(t, stdout).Code != "response_invalid" {
 			t.Fatalf("a row with no question count exited %d: %s", exit, stdout)
+		} else {
+			valid(t, stdout) // the refusal is one the frozen list schema allows
 		}
 		// The server refuses any credential but the operator's, and the list says so.
 		bus.forbidden = true
 		if exit, stdout := bus.run("seat", "list", "--json"); exit != contract.ExitCode(contract.CodeForbidden) || !strings.Contains(stdout, `"capability":"operator"`) {
 			t.Fatalf("a refused menu read exited %d: %s", exit, stdout)
+		}
+		// A session-only profile holds no operator credential. The menu is the
+		// operator's, so the list sends nothing and says which credential is
+		// missing (US2.4 as corrected 2026-12-24; KL-3). The reply is the plain
+		// one: its schema's profile and command wait on entry-credential.
+		if err := bus.local.updateBearers(func(st *bearerStore) error {
+			st.Operator = nil
+			st.Sessions = append(st.Sessions, sessionEntry{wpConversation, wpSession, "project", "worker", "example-session", ""})
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		sent := len(bus.menus)
+		exit, stdout := bus.run("seat", "list", "--json")
+		if exit != contract.ExitCode(contract.CodeCredentialMissing) || decodeList(t, stdout).Code != "credential_missing" || len(bus.menus) != sent {
+			t.Fatalf("a session-only profile's list exited %d after %d menu reads: %s", exit, len(bus.menus)-sent, stdout)
 		}
 		if bus.writes != 0 {
 			t.Fatalf("the list sent %d requests that are not reads", bus.writes)

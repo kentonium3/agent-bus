@@ -525,6 +525,12 @@ with an explicit `agent-bus start --seat S --new`.
   `state_conflict` with reason `not_fresh_eligible`, with the next step
   `agent-bus seat pause --seat S --release`. It is not `operator_stopped`:
   the frozen schemas have no such code or reason for `seat.configure`.
+- **Amended 2026-12-24 (D126, post-merge review).** A saved
+  `seat.configure` attempt that carries `replace_unknown_history` is never
+  sent again from its record. `agent-bus seat configure --attempt A`, and
+  every other replay of that record, refuses `usage_invalid` with the next
+  step `agent-bus start --seat S --new`; `--discard` still removes it. Only
+  the typed start may send the replacement.
 - A plain `agent-bus start --seat S` is unchanged: it keeps the refusal above.
 - **Autostart must never use `--new` or set `replace_unknown_history`.**
 
@@ -609,6 +615,11 @@ see the amendment below.
 nullable bound session state, pending question count and reach. Vacant maps to
 requested, starting to launched and ready to enrolled. Paused, uncertain and
 retired keep their names. Phase is derived. Away belongs to the session.
+**Amended 2026-12-24 (D126, post-merge review).** A menu row without its
+`questions` or `reach` comes from a server before D126: `seat list` guesses
+nothing and answers `response_invalid`, which its response schema now lists.
+A profile with no operator credential gets `credential_missing` before any
+request is sent.
 Detached reach is `agent-bus seat attach --seat S` on the recorded machine.
 The wrapper uses the existing attach target. Live attended reach names the
 machine and its terminal, with a null command. Otherwise attended reach is

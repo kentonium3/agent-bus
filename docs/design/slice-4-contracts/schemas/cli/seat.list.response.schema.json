@@ -18,6 +18,7 @@
             "credential_missing",
             "forbidden",
             "bus_unreachable",
+            "response_invalid",
             "busy"
           ]
         }

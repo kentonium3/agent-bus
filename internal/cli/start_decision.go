@@ -323,11 +323,14 @@ func (c *Client) freshStart(ctx context.Context, w writeCommand, view seatView, 
 		return seatReplyFor(reply, "seat.start"), err
 	}
 	fmt.Fprintf(w.Stderr, "agent-bus: "+said, view.ID)
+	dispatched := false
 	next := writeCommand{Request: Request{Operation: "seat.start", Root: w.Request.Root}, Stdin: w.Stdin, Stderr: w.Stderr,
-		Options: map[string]string{"seat": view.ID, "new": "true"}}
+		Options: map[string]string{"seat": view.ID, "new": "true"}, dispatched: &dispatched}
 	reply, err := c.seatAttempt(ctx, next)
-	if unknown && (err != nil || reply.Status == "refused") {
-		// The replacement is committed, and a plain start runs the fresh conversation.
+	if unknown && !dispatched && !reply.AttemptCommand() && (err != nil || reply.Status == "refused") {
+		// The replacement is committed and nothing was dispatched, so a plain
+		// start runs the fresh conversation. After a dispatch, or with an
+		// attempt to retry, the reply's own next step stands alone.
 		fmt.Fprintf(w.Stderr, "agent-bus: seat %s was not started, and its recorded conversation was already replaced by a fresh one. Once the role has room or approval, run \"agent-bus start --seat %s\".\n", view.ID, view.ID)
 	}
 	var data map[string]json.RawMessage

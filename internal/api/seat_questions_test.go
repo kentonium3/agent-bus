@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -343,7 +344,11 @@ func TestSeatQuestionsKindsAndAuthority(t *testing.T) {
 		}
 		remote := seatForm("remote")
 		own := cli.OperatorCommand(f.local.OperatorProfile(), text)
-		if local := remote.Local; local == nil || local.RunsOn != "example" || local.Shell != "posix" || local.Command != own ||
+		localShell := "posix" // the reader's own shell; the seat's machine stays POSIX
+		if runtime.GOOS == "windows" {
+			localShell = "powershell"
+		}
+		if local := remote.Local; local == nil || local.RunsOn != "example" || local.Shell != localShell || local.Command != own ||
 			local.Prefix == "" || local.Prefix == prefix || local.Prefix != strings.TrimSuffix(own, " "+text) {
 			t.Fatalf("the remote reader's local form = %+v, want %q on example", remote.Local, own)
 		}

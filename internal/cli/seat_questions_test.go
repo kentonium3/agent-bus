@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -156,12 +157,16 @@ func TestSeatQuestionsLocalFormsAndPlainOutput(t *testing.T) {
 	}
 	localApprove, localMap := OperatorCommand(bus.local.OperatorProfile(), approve), OperatorCommand(bus.local.OperatorProfile(), mapClone)
 	prefix := strings.TrimSuffix(localApprove, " "+approve)
+	localShell := "posix" // the reader's own shell; the seat's machine stays POSIX
+	if runtime.GOOS == "windows" {
+		localShell = "powershell"
+	}
 	for _, portable := range []struct {
 		question int
 		command  string
 	}{{0, localApprove}, {1, localMap}} {
 		choice := questions[portable.question].Choices[0]
-		if choice.Local == nil || choice.Local.RunsOn != "example" || choice.Local.Shell != "posix" || choice.Local.Prefix != prefix || prefix == "" ||
+		if choice.Local == nil || choice.Local.RunsOn != "example" || choice.Local.Shell != localShell || choice.Local.Prefix != prefix || prefix == "" ||
 			choice.Local.Command != portable.command || choice.RunsOn != "node" || !strings.HasPrefix(choice.Command, "XDG_CONFIG_HOME=/team/config ") {
 			t.Errorf("portable choice = %+v (local %+v), want a local form for example with prefix %q", choice, choice.Local, prefix)
 		}

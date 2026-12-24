@@ -33,7 +33,7 @@ ef49d257ad338d52eef278694e2a3100dc110d528d016b9b202bace2bd311a4e  docs/design/sl
 78bd97b582aedbdb14197ef8e559c5f960686535afa3fe50b0965517cb7dfc14  docs/design/slice-4-contracts/schemas/cli/seat.add.response.schema.json
 610b9aceb46fba03e1ac055e3175d4b43685bd4c1ef80f8b098c2f8507fe85f1  docs/design/slice-4-contracts/schemas/cli/seat.attach.response.schema.json
 ca9397d9fe7cc21c6fbced3e01d1754a1d79bf4a56bb4a477ee9f3cf8f05c4fb  docs/design/slice-4-contracts/schemas/cli/seat.configure.response.schema.json
-b039fe1b90cfb79b31237282a4608637d287605a1602b85487721ce9162cdca3  docs/design/slice-4-contracts/schemas/cli/seat.list.response.schema.json
+87270b23348ea615406b7e355bd3b6a003e6462d6a8f82f1d8900827dcb83553  docs/design/slice-4-contracts/schemas/cli/seat.list.response.schema.json
 01717a0e24b44667c9851c317183bcf4fd88aa4b60231a431ca5d442eb52e543  docs/design/slice-4-contracts/schemas/cli/seat.pause.response.schema.json
 678e2e7d756f4461db2cc56b9876c00dcaf98fa697dbb7464eaa79bbce4bc4aa  docs/design/slice-4-contracts/schemas/cli/seat.questions.response.schema.json
 60e7dc1b7f7e2119a3459b85c4d727df2cbffa5d97ababd55ae5e59ce1535a37  docs/design/slice-4-contracts/schemas/cli/seat.report.response.schema.json
@@ -68,7 +68,7 @@ bdfc708d24ec4d164315ed3cf29a7ec54c1f52dde3f368fa8aeeeded02cc63e8  docs/design/sl
 c57b0e8c2017192793748e43514c3dcd6d1fb9ac646f6a03a4f0c11b18729d37  docs/design/slice-4-contracts/schemas/local/t3-pairing.schema.json
 be2ba88670f0bf26ffb216aa13425ae0b79456a88fa34370e12e89c7deac03fc  docs/design/slice-4-contracts/schemas/parked-4c-envelope.schema.json
 32efaba676ef1796b73b9c0e18974c520c44d17b43146f304b1200633b31f835  docs/design/slice-4-contracts/schemas/vector.schema.json
-7801a850b778e93c5b2d3cdf49577cfe3ff2ae782802a9ac3cc1b6b2fad2fec5  docs/design/slice-4-contracts/surfaces.md
+df57620dc9bc4db7cdf892d0f4866232b8c4d75cc17418a4c4bbe7a5dffefe5a  docs/design/slice-4-contracts/surfaces.md
 169345c2937e4f95cc698796b69707696b22dfd7694c373d9b06c541192940e4  docs/design/slice-4-contracts/vectors/cli-start.json
 9d9e614ed24aa550d9d629b489bd96cabb2af95d98bfb6cf707bfd967d8e38bb  docs/design/slice-4-contracts/vectors/cli-start.json#start-attempt
 cb5ed189fc69e84a37660041d4a35eefa9ec684ec491b7980deb6abca4c81268  docs/design/slice-4-contracts/vectors/cli-start.json#start-attempt-competing
