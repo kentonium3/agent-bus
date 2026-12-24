@@ -909,6 +909,7 @@ func applyFrozenFamilyChanges(id string, vector map[string]any) {
 	applyFrozenCapacityChange(id, vector)
 	applyFrozenCommitmentFamilies(id, vector)
 	applyFrozenWaitFamily(id, vector)
+	applyFrozenSignalFamily(id, vector)
 }
 
 // D104 (2026-12-21, commitments WP02) inserts manager/commitments,
@@ -925,6 +926,11 @@ func applyFrozenCommitmentFamilies(id string, vector map[string]any) {
 // D108 (2026-12-21, declared-waits WP01) adds manager/waits after the D104 families.
 func applyFrozenWaitFamily(id string, vector map[string]any) {
 	applyManagerFamilyDelta(id, vector, 34, 14, [][2]string{{"manager/waits", "wait.list"}})
+}
+
+// D128 (2026-12-24, external-signals WP01) adds manager/signals before manager/waits.
+func applyFrozenSignalFamily(id string, vector map[string]any) {
+	applyManagerFamilyDelta(id, vector, 35, 14, [][2]string{{"manager/signals", "signal.status"}})
 }
 
 func applyManagerFamilyDelta(id string, vector map[string]any, oldCount, at int, familiesToAdd [][2]string) {
@@ -1100,10 +1106,10 @@ func moveFrozenFamilyCount(vector map[string]any, index int, path string, from, 
 	}
 }
 
-// D104 and D108 move the compared count from family 22 to 26.
+// D104, D108 and D128 move the compared count from family 22 to 27.
 func TestFrozenSliceFiveFamilyChangesRejectOtherChanges(t *testing.T) {
 	checkFrozenSliceFiveSibling(t, frozenVectorStep{"stat-ok", 0}, "/expect/body/data/families/3/read", "controller.status", "work.read")
-	checkFrozenSliceFiveSibling(t, frozenVectorStep{"stat-index-refused", 1}, "/expect/body/data/families/26/records", json.Number("1"), json.Number("0"))
+	checkFrozenSliceFiveSibling(t, frozenVectorStep{"stat-index-refused", 1}, "/expect/body/data/families/27/records", json.Number("1"), json.Number("0"))
 }
 
 // D30 adds one workspace reference field at each of these restore join steps.

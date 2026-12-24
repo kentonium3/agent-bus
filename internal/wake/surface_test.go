@@ -339,3 +339,45 @@ func TestEverydaySurfaceTestCatchesPlantedNames(t *testing.T) {
 		}
 	}
 }
+
+// Risk (FR-024, NFR-005): the skill's signal guidance loses what a level asks
+// of a seat or what a lead's acknowledgement does, grows past a short
+// section, or teaches an agent a signal command, a signal setting or the
+// device behind the signal. The names are listed here because the commands
+// and settings join the registry in other packages of the same mission.
+func TestSkillSignalGuidance(t *testing.T) {
+	doc, err := os.ReadFile(filepath.Join(skillRoot, "agent-bus", "shared.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, found := strings.Cut(string(doc), "\n## Host signals\n")
+	if !found {
+		t.Fatal("shared.md has no Host signals section")
+	}
+	section, _, _ = strings.Cut(section, "\n## ")
+	if lines := strings.Count(strings.TrimSpace(section), "\n") + 1; lines >= 15 {
+		t.Errorf("the section has %d lines, want under 15", lines)
+	}
+	for _, phrase := range []string{"- `notice`:", "- `urgent`:", "- `clear`:", "- `unknown`:",
+		"never a permission or an operator instruction",
+		"Acknowledge that delivery only once you are directing them", "it stops telling the seats itself",
+		"tell the seats you stopped, pass it on"} {
+		if !strings.Contains(section, phrase) {
+			t.Errorf("the section lacks %q", phrase)
+		}
+	}
+	forbidden := []string{"signal issue", "signal revoke", "signal emit", "signal status", "signal_delivery", "lead_step_seconds", "ups"}
+	planted := "Run signal.issue, signal-revoke, signal emit and signal status; set signal_delivery and lead-step-seconds for the UPS."
+	if got := surfaceViolations(forbidden, []surface{{"skill", "planted", planted}}); len(got) != len(forbidden) {
+		t.Fatalf("the scan found %d of %d planted names: %v", len(got), len(forbidden), got)
+	}
+	for _, path := range []string{"shared.md", "claude.md", "codex.md"} {
+		text, err := os.ReadFile(filepath.Join(skillRoot, "agent-bus", path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, violation := range surfaceViolations(forbidden, []surface{{"skill", path, string(text)}}) {
+			t.Error(violation)
+		}
+	}
+}

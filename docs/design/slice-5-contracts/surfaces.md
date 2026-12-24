@@ -80,6 +80,7 @@ addition to the families supplied by `migrate.Families()`.
 | `manager/commitments` | `commitment.read` | Commitments with each owner's live session |
 | `manager/lead_absence` | `controller.status` | Metadata |
 | `manager/operator_steps` | `controller.status` | Metadata |
+| `manager/signals` | `signal.status` | External signal records, one per signal type |
 | `manager/waits` | `wait.list` | Declared waits on commitments and request deliveries |
 | `membership/acknowledgements` | `controller.status` | Metadata |
 | `membership/agents` | `controller.status` | Metadata |
@@ -434,7 +435,7 @@ retired, all open work is stalled (alerts kept for the next lead), and a fresh o
    reassignment creates a new effect key. Nothing is offered again by itself.
 8. Each agent discards its pre-restore attempts (`--discard`); a replayed one creates no work.
 
-Restore discards the operator's retained `identity.issue` attempts on the machine where it runs, for the same OS user. On any other operator machine, or if restore ran as a different OS user, delete the retained issuance attempts by hand before using the CLI there.
+Restore discards the operator's retained `identity.issue` and `signal.issue` attempts on the machine where it runs, for the same OS user. On any other operator machine, or if restore ran as a different OS user, delete the retained issuance attempts by hand before using the CLI there.
 
 If the restore reported the live store unreadable, delete retained session candidates (pending joins) and issuance attempts by hand on every operator and agent machine, and in any other CLI state directory, before rejoining.
 When restore reports `identity_epoch_fallback: true`, the new epoch can equal
@@ -521,7 +522,9 @@ given non-negative seconds.
 The settings file is described in the slice-1
 [surfaces](../slice-1-contracts/surfaces.md#admin-settings-d112). This package
 holds the two admin commands, `controller settings check`
-(`schemas/cli/controller.settings.check.response.schema.json`) and
+(`schemas/cli/controller.settings.check.response.schema.json`, whose
+`signal_delivery` lists the effective policy of each signal type that is on,
+slice-1 D128) and
 `controller settings init`
 (`schemas/cli/controller.settings.init.response.schema.json`), and these
 changes: `controller.status` reports the loaded file and its warnings;

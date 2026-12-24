@@ -2,6 +2,7 @@ package op
 
 import (
 	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -16,6 +17,7 @@ const (
 	Registration
 	Base
 	Session
+	Producer // reports signals; a route accepts it alone, with LocalOnly
 )
 
 type Principal struct {
@@ -25,6 +27,12 @@ type Principal struct {
 	SessionID    string // session, including gone, left or retired
 	SessionState string // stored state at authentication
 	Grants       []string
+	SignalTypes  []string // producer: the signal types it was issued for
+}
+
+// MayReport reports whether a producer credential was issued for the type.
+func (p Principal) MayReport(signalType string) bool {
+	return p.Kind == Producer && slices.Contains(p.SignalTypes, signalType)
 }
 
 // HeldScan is private to one held request: the last record key an empty
@@ -98,6 +106,7 @@ type Policy struct {
 }
 type Op struct {
 	PureRead   bool // keep the domain read transaction read-only and skip lease renewal
+	LocalOnly  bool // refuse a peer that is not the controller's own host, before lockout and authentication
 	Name       string
 	Method     string
 	Bearers    BearerKind

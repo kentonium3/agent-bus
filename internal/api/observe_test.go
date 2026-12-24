@@ -426,3 +426,20 @@ func TestRetentionSkipsAndCountsUndecodableReceiptData(t *testing.T) {
 		t.Fatal("retention warning did not count the skipped receipt")
 	}
 }
+
+// Risk (NFR-003): a timed signal rule is applied and the log names it
+// "unregistered", so an operator cannot see which rule told the seats.
+func TestSignalRulesAreLoggedByName(t *testing.T) {
+	for _, rule := range []string{core.RuleSignalSettled, core.RuleSignalLeadStep, core.RuleSignalExpired} {
+		var logs bytes.Buffer
+		logRules(serverLogger(&logs, platform.SystemClock{}), status.ComponentSweeper, []string{rule})
+		var line struct{ Rule string }
+		if err := json.Unmarshal(logs.Bytes(), &line); err != nil {
+			t.Fatal(err)
+		}
+		if line.Rule != rule {
+			t.Errorf("logged rule = %q, want %s", line.Rule, rule)
+		}
+		checkControllerSchema(t, "local.log-line:1", logs.Bytes())
+	}
+}

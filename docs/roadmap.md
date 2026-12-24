@@ -14,6 +14,7 @@ The lanes are a proposal: the operator confirms them in review, and they may cha
 |---|---|---|
 | Slices 1-6 | Join and governance, the work lifecycle, wake, status and operations, and install, update and rollback. Related discussion (`--relates-to`) was refused at 267fc8d9 ([issue 217](../../../issues/217)) and fixed on `main` by [pull request 219](../../../issues/219) after 267fc8d9 | [slice plan](design/slice-plan.md) |
 | Cutover | The move from the earlier Python bus to this one | [slice plan](design/slice-plan.md) |
+| External signals | A service on the bus host reports a power warning, and the bus tells the agents in time to stop safely. See the [setup guide](operator/external-signals.md). | [issue 354](../../../issues/354) |
 
 ## Next
 
@@ -43,4 +44,4 @@ Read next: back to the [README](../README.md).
 
 ---
 
-Describes main at 267fc8d9.
+Describes main at 267fc8d9, with external signals added in Done for the external signals mission.

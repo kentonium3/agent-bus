@@ -52,6 +52,10 @@ func TestCommandTable(t *testing.T) {
 		"identity.issue max-registrations expires-in-seconds secret-out",
 		"identity.register registration-secret-file provider model capability",
 		"identity.revoke agent registration-key",
+		"signal.issue name type secret-out",
+		"signal.revoke producer",
+		"signal.emit type level deadline-seconds credential-file", // Risk: the producer's report must stay unkeyed, with its secret named by file only.
+		"signal.status",
 		"governance.convert export-file out root", // Risk: the converter is local; it must not gain a bearer, a route or a retry key.
 		"governance.plan export-file",
 		"governance.publish export-file digest expected-revision",
@@ -132,8 +136,8 @@ func TestCommandTable(t *testing.T) {
 			t.Errorf("%s options = %v, want %v", c.operation, names, expect)
 		}
 	}
-	if len(resultShapes) != 64 {
-		t.Errorf("got %d result shape rows, want 64", len(resultShapes))
+	if len(resultShapes) != 68 {
+		t.Errorf("got %d result shape rows, want 68", len(resultShapes))
 	}
 }
 
@@ -367,6 +371,7 @@ func TestEveryCommandHasOneSurfaceClass(t *testing.T) {
 		"controller.status": operator, "controller.start": admin, "install.apply": admin, "identity.list": admin,
 		"governance.publish": operator, "seat.start": operator, "message.read": everyday, "capacity.request": everyday,
 		"hosted.pair": admin, "seat.status": operator, "launch.print": operator,
+		"signal.issue": admin, "signal.revoke": admin, "signal.emit": admin, "signal.status": admin,
 	} {
 		if c, _ := commandFor(operation); c.class != want {
 			t.Errorf("%s is %q, want %q", operation, c.class, want)
@@ -382,14 +387,17 @@ func TestEveryCommandHasOneSurfaceClass(t *testing.T) {
 		t.Fatalf("SurfaceCommands lists %d of %d commands", len(surfaced), len(commands))
 	}
 	for i, c := range commands {
-		// A session can call whatever is neither local nor operator-only, so a
-		// bearer kind added later counts as session-callable until it is ruled out.
-		session := c.bearer != noBearer && c.bearer != operatorBearer
+		// A session can call whatever is neither local, operator-only nor
+		// producer-only, so a bearer kind added later counts as session-callable
+		// until it is ruled out. A producer credential is a host hook's, never a
+		// session's (external signals, research R-08).
+		session := c.bearer != noBearer && c.bearer != operatorBearer && c.bearer != producerBearer
 		if surfaced[i] != (SurfaceCommand{c.path(), c.operation, c.class, session}) {
 			t.Errorf("SurfaceCommands()[%d] = %+v", i, surfaced[i])
 		}
 		if want, pinned := map[string]bool{"seat.status": true, "message.read": true, "identity.register": true, "session.cancel": true,
-			"governance.acknowledge": true, "controller.status": false, "seat.start": false, "attach": false, "controller.run": false}[c.operation]; pinned && surfaced[i].Session != want {
+			"governance.acknowledge": true, "controller.status": false, "seat.start": false, "attach": false, "controller.run": false,
+			"signal.emit": false, "signal.issue": false}[c.operation]; pinned && surfaced[i].Session != want {
 			t.Errorf("%s session-callable = %t, want %t", c.operation, surfaced[i].Session, want)
 		}
 		if session && c.class == admin {

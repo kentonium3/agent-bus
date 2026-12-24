@@ -37,6 +37,7 @@ func TestLockoutKey(t *testing.T) {
 		{op.Base | op.Session, "agent"},
 		{op.Session | op.Operator, "shared"},
 		{op.Registration, "registration"},
+		{op.Producer, "producer"},
 	} {
 		got := LockoutKey(peer, tc.bearers)
 		want := fmt.Sprintf("%x", sha256.Sum256([]byte(peer+"/"+tc.class)))
@@ -48,8 +49,8 @@ func TestLockoutKey(t *testing.T) {
 		}
 		keys[got] = true
 	}
-	if len(keys) != 4 || LockoutKey("", op.Operator) != "" {
-		t.Fatal("expected four distinct class keys and an empty key for an empty peer")
+	if len(keys) != 5 || LockoutKey("", op.Operator) != "" {
+		t.Fatal("expected five distinct class keys and an empty key for an empty peer")
 	}
 }
 

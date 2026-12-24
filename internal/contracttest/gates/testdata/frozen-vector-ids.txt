@@ -766,3 +766,18 @@ svc-start-settings-missing
 attach-reconnect-current-binding
 attach-resume-launch-first
 entry-adopt-attended
+# D128 external signals
+sig-clear-in-lead-step
+sig-clear-reaches-told
+sig-expired-then-clear
+sig-lead-acks
+sig-lead-silent
+sig-lockout-class
+sig-no-lead
+sig-out-of-date
+sig-policy-all
+sig-producer-only-emits
+sig-revoked
+sig-settle
+sig-short-warning
+sig-type-refusals

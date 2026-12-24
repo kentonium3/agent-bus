@@ -81,7 +81,7 @@ func parseArgs(args []string) (invocation, *contract.Refusal) {
 		if o.boolean() && value != "true" && value != "false" {
 			return inv, usage(inv.command)
 		}
-		if (name == "choice" || name == "facet") && !slices.Contains(strings.Split(o.kind, "|"), value) {
+		if (name == "choice" || name == "facet" || name == "level") && !slices.Contains(strings.Split(o.kind, "|"), value) {
 			return inv, usage(inv.command)
 		}
 		if o.kind == "F|-" && value == "-" {
@@ -105,7 +105,9 @@ func parseArgs(args []string) (invocation, *contract.Refusal) {
 	}
 	hasConversation, hasProject := inv.values["conversation"] != nil, inv.values["project"] != nil
 	if inv.operation == "wait.declare" && hasConversation == hasProject ||
-		inv.operation == "wait.list" && hasConversation && hasProject {
+		inv.operation == "wait.list" && hasConversation && hasProject ||
+		// A deadline goes with urgent and with no other level.
+		inv.operation == "signal.emit" && (inv.values["deadline-seconds"] != nil) != slices.Equal(inv.values["level"], []string{"urgent"}) {
 		return inv, usage(inv.command)
 	}
 	for _, o := range inv.options {

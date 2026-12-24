@@ -444,7 +444,7 @@ func (c *Client) executeWriteMode(ctx context.Context, w writeCommand, mode atta
 			body["project"] = jsonValue(bound.Project)
 		}
 	}
-	if out := w.Options["secret-out"]; cmd.operation == "identity.issue" && out != "" {
+	if out := w.Options["secret-out"]; (cmd.operation == "identity.issue" || cmd.operation == "signal.issue") && out != "" {
 		// Check before the first client file is created for this attempt.
 		if err := c.local.checkSecretOutput(out, false); err != nil {
 			return Reply{}, err

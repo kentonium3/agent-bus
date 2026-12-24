@@ -19,6 +19,11 @@ const (
 	RuleLeadAbsent             = "lead_absent"
 	// Manager's internal sweep key for an open wait's deadline; never stored as an alert (R-05).
 	RuleWaitExpired = "wait_expired"
+	// The alert rule of a signal message, and manager's three timed signal rules.
+	RuleExternalSignal = "external_signal"
+	RuleSignalSettled  = "signal_settled"
+	RuleSignalLeadStep = "signal_lead_step"
+	RuleSignalExpired  = "signal_expired"
 )
 
 func CompareDue(a, b Due) int {
@@ -61,6 +66,14 @@ func ruleOrder(rule string) int {
 		return 8
 	case RuleWaitExpired: // After the commitment rules: abandonment wins a tie (R-03).
 		return 10
+	// The signal rules run last and in this order: a level that settles ends
+	// the lead step, and a level about to be sent is not replaced by unknown.
+	case RuleSignalSettled:
+		return 11
+	case RuleSignalLeadStep:
+		return 12
+	case RuleSignalExpired:
+		return 13
 	default:
 		return 9
 	}

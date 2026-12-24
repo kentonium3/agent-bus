@@ -374,6 +374,13 @@ func (r *restoration) stage(src restoreSource) (c *restoreCandidate, err error) 
 		}
 		c.settings = src.manifest.AdminSettings.SHA256
 	} else {
+		carried := src.manifest.FormatVersion >= migrate.SettingsFormat
+		if carried {
+			// No later step makes a settings file: the snapshot's own are staged.
+			if err := platform.WriteAtomic(stagedSettings, src.settings, 0600); err != nil {
+				return nil, err
+			}
+		}
 		c.settings, err = migrateStaged(filepath.Join(r.root, stage), filepath.Join(dir, src.name), func(store *storage.MigrationStore, format int) error {
 			if format != src.manifest.FormatVersion {
 				return snapshotMismatch("format_version")
@@ -386,6 +393,9 @@ func (r *restoration) stage(src restoreSource) (c *restoreCandidate, err error) 
 		if err != nil {
 			return nil, err
 		}
+		if carried {
+			c.settings = src.manifest.AdminSettings.SHA256
+		}
 		if _, err := c.open(r.families); err != nil {
 			return nil, contract.Refuse(contract.CodeInternalError)
 		}
@@ -394,8 +404,10 @@ func (r *restoration) stage(src restoreSource) (c *restoreCandidate, err error) 
 }
 
 // migrateStaged brings the store in dir, a private copy, to the current
-// format with the steps of controller migrate: the settings are extracted from
-// the format-6 view and published in dir, never in the root, and each journal
+// format with the steps of controller migrate: a copy from before the settings
+// format has its settings extracted from the format-6 view and published in
+// dir, never in the root (settings is their digest, empty for a later copy,
+// whose settings the caller stages), and each journal
 // row names source, the file the copy was made from. verify runs first, on
 // the copy as it was written, with the definitions of its own format.
 func migrateStaged(dir, source string, verify func(*storage.MigrationStore, int) error) (settings string, err error) {

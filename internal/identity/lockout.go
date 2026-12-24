@@ -20,6 +20,8 @@ func LockoutKey(peer string, bearers op.BearerKind) string {
 		class = "registration"
 	case bearers == op.Operator:
 		class = "operator"
+	case bearers == op.Producer:
+		class = "producer"
 	case bearers&op.Operator != 0 && bearers&(op.Base|op.Session) != 0:
 		class = "shared"
 	}

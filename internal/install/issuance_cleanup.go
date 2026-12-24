@@ -112,5 +112,5 @@ func isIssuanceAttempt(dir *platform.PublicationDir, name, ref, origin string) (
 		} `json:"scope"`
 	}
 	return json.Unmarshal(raw, &attempt) == nil && attempt.Ref == ref &&
-		attempt.Operation == "identity.issue" && attempt.Scope.Origin == origin, nil
+		(attempt.Operation == "identity.issue" || attempt.Operation == "signal.issue") && attempt.Scope.Origin == origin, nil
 }

@@ -86,13 +86,19 @@ type actor struct {
 
 func (a actor) command(ctx context.Context, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, a.bin, append(args, "--json")...)
-	cmd.Env = []string{
+	cmd.Env = a.env()
+	return cmd
+}
+
+// env is the whole environment of an actor's commands: its own scratch home
+// and nothing of the account that runs the tests.
+func (a actor) env() []string {
+	return []string{
 		"HOME=" + a.home,
 		"XDG_CONFIG_HOME=" + filepath.Join(a.home, "config"),
 		"XDG_STATE_HOME=" + filepath.Join(a.home, "state"),
 		"PATH=" + os.Getenv("PATH"),
 	}
-	return cmd
 }
 
 func (a actor) run(t *testing.T, step string, exit int, code contract.Code, args ...string) envelope {
