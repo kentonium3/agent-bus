@@ -34,6 +34,11 @@ type reply struct {
 // never returns an away session (D109).
 func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestInput, scanning, admitted, recheck bool) (reply, error) {
 	var out reply
+	if operation.LocalOnly && !input.local {
+		// Before any transaction, so before the lockout and credential checks:
+		// another host can neither raise a lockout counter nor probe a credential.
+		return out, contract.Refuse(contract.CodeForbidden).WithData(map[string]string{"reason": "not_local"})
+	}
 	var outside *op.Call
 	var lockoutWrite, admissionWrite func(*storage.Tx) error
 	kind := membership.FirstAdmission
@@ -327,6 +332,8 @@ func (h *handler) authorize(operation op.Op, call *op.Call, input requestInput, 
 			return forbidden("base")
 		case operation.Bearers&op.Session != 0:
 			return forbidden("session")
+		case operation.Bearers&op.Producer != 0:
+			return forbidden("producer")
 		default:
 			return forbidden("operator")
 		}
