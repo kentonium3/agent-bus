@@ -94,3 +94,18 @@ func useShapeExamples(t *testing.T, steps []any) {
 	}
 	t.Chdir(root)
 }
+
+// Risk: the store refuses the producer credential the contract adds, so one
+// can never be issued, or it admits a kind no reader knows.
+func TestCredentialShapeAdmitsAProducer(t *testing.T) {
+	const fields = `{"schema_version":1,"id":"c-00000000000000000000000001","revision":1,"generation":1,"created_at":"2000-01-01T00:00:00.000Z",` +
+		`"updated_at":"2000-01-01T00:00:00.000Z","last_change":{"by":"command","name":"signal.issue","actor":null},"subject":"ups",` +
+		`"hash":"0000000000000000000000000000000000000000000000000000000000000000","capabilities":["signal:power"],` +
+		`"audience":{"origin":"https://bus.example.test","hat":"example"},"issued_at":"2000-01-01T00:00:00.000Z","expires_at":null,"revoked_at":null,"epoch":1,"kind":`
+	shape := Families()[0].Shape
+	for kind, valid := range map[string]bool{"producer": true, "base": true, "signal": false} {
+		if _, refusal := contract.Decode([]byte(fields+`"`+kind+`"}`), shape); (refusal == nil) != valid {
+			t.Errorf("kind %s: refusal = %v, want valid = %t", kind, refusal, valid)
+		}
+	}
+}

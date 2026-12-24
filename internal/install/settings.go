@@ -88,14 +88,15 @@ func formatUnknown(root, installRoot string, then ...string) *contract.Refusal {
 	return refusal
 }
 
-// storeFormat refuses a store that is not at the format this binary runs. An
-// older one gets the exact migrate command; no migration helps a newer one.
+// storeFormat refuses a store that is not at the format this binary runs, or
+// is below floor when the caller also accepts older ones. An older one gets
+// the exact migrate command; no migration helps a newer one.
 // A running controller holds the store, so the format is asked of it over
 // the status call the update plan already uses: with the caller's client
 // profile when that is this bus's operator, else with the root's own
 // credential. A format nobody can establish is busy: nothing is decided on
 // a guess, and nothing is stopped.
-func storeFormat(ctx context.Context, root, given, installRoot string, then ...string) error {
+func storeFormat(ctx context.Context, root, given, installRoot string, floor int, then ...string) error {
 	stamp, err := migrate.ReadStamp(root)
 	format := stamp.Format
 	if errors.Is(err, storage.ErrServerRunning) {
@@ -105,6 +106,9 @@ func storeFormat(ctx context.Context, root, given, installRoot string, then ...s
 	}
 	if err != nil {
 		return err
+	}
+	if format >= floor && format < storage.CurrentFormat {
+		return nil
 	}
 	return adminsettings.StoreFormat(format, storage.CurrentFormat, commandRoot(given, root))
 }
@@ -116,7 +120,7 @@ func storeFormat(ctx context.Context, root, given, installRoot string, then ...s
 // controller running.
 func requireStartSettings(ctx context.Context, root, given, installRoot string) error {
 	given = commandRoot(given, root)
-	if err := storeFormat(ctx, root, given, installRoot, "controller", "start"); err != nil {
+	if err := storeFormat(ctx, root, given, installRoot, storage.CurrentFormat, "controller", "start"); err != nil {
 		return err
 	}
 	hat, err := endpointHat(root)
@@ -128,10 +132,12 @@ func requireStartSettings(ctx context.Context, root, given, installRoot string) 
 }
 
 // settingsInit creates the settings file with the built-in defaults. It never
-// replaces a file, and it writes none beside a store that still needs the
-// migration: that store's values are not the defaults. Beside a running
-// controller at the current format it still writes, so an admin whose file
-// was lost can put it back without a stop.
+// replaces a file, and it writes none beside a store below the settings
+// format: that store's values are still in its records and its migration
+// writes the file. From the settings format on it writes, also below the
+// current format, because no later step of the migration writes a file and
+// that migration names this command. Beside a running controller it still
+// writes, so an admin whose file was lost can put it back without a stop.
 func settingsInit(ctx context.Context, options map[string]string, _ io.Reader) (contract.Result, error) {
 	root, hat, err := settingsRoot(options["root"])
 	if err != nil {
@@ -146,7 +152,7 @@ func settingsInit(ctx context.Context, options map[string]string, _ io.Reader) (
 	if _, err := os.Lstat(path); err == nil {
 		return contract.Result{}, exists
 	}
-	if err := storeFormat(ctx, root, options["root"], "", "controller", "settings", "init"); err != nil {
+	if err := storeFormat(ctx, root, options["root"], "", migrate.SettingsFormat, "controller", "settings", "init"); err != nil {
 		return contract.Result{}, err
 	}
 	data := adminsettings.Encode(adminsettings.Default(hat))

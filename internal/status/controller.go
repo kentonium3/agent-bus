@@ -46,6 +46,7 @@ var familyReads = map[string]string{
 	"manager/commitments":                "commitment.read",
 	"manager/lead_absence":               statusRead,
 	"manager/operator_steps":             statusRead,
+	"manager/signals":                    "signal.status",
 	"membership/acknowledgements":        statusRead,
 	"membership/agents":                  statusRead,
 	"membership/deadlines":               statusRead,
