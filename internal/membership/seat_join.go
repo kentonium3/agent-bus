@@ -49,10 +49,13 @@ func (s *Service) resumeSeat(c *op.Call, r seatRecord) (sessionRecord, intentRec
 	if err != nil {
 		return sessionRecord{}, intentRecord{}, err
 	}
+	// A hand-joined session never had a launch: the session the seat's
+	// adoption mark names resumes on its joined intent without one (D122).
+	adopted := r.PendingAdoption != nil && r.PendingAdoption.Session == session.ID
 	var joined intentRecord
 	for _, intent := range intents {
 		if intent.State == intentJoined && intent.Session != nil && *intent.Session == session.ID &&
-			intent.LaunchID != nil && intent.Scope != nil && intent.Scope.Project == r.Project && intent.Scope.Role == r.Role {
+			(intent.LaunchID != nil || adopted) && intent.Scope != nil && intent.Scope.Project == r.Project && intent.Scope.Role == r.Role {
 			if intent.Origin != s.deps.Origin || intent.Hat != s.deps.Hat {
 				continue
 			}
@@ -73,11 +76,13 @@ func (s *Service) resumeSeat(c *op.Call, r seatRecord) (sessionRecord, intentRec
 }
 
 // seatOwnSession is the one session bound to this seat on its recorded
-// conversation, whatever its state.
+// conversation, whatever its state. A seat resumes only the session whose
+// seat it is, widened for one session: the hand-started session its adoption
+// mark names, in either credential state (D122).
 func (s *Service) seatOwnSession(tx *storage.Tx, r seatRecord) (sessionRecord, bool, error) {
 	sessions, err := s.sessions(tx, func(session sessionRecord) bool {
-		return r.ConversationRef != nil && session.ConversationRef == *r.ConversationRef &&
-			session.Project == r.Project && session.Role == r.Role && session.Seat != nil && *session.Seat == r.ID
+		return r.ConversationRef != nil && session.ConversationRef == *r.ConversationRef && session.Project == r.Project && session.Role == r.Role &&
+			(session.Seat != nil && *session.Seat == r.ID || r.PendingAdoption != nil && r.PendingAdoption.Session == session.ID)
 	})
 	if err != nil || len(sessions) != 1 {
 		return sessionRecord{}, false, err
@@ -92,6 +97,10 @@ const identityIssueCommand = "agent-bus identity issue --max-registrations 1 --e
 // is refused with a disposition, fresh or recover, and its command. Any other
 // refusal of the resume decision passes through: one inside the window is
 // never turned into fresh.
+//
+// Departure answers first. Only then is every resume refused while the seat's
+// adoption mark is source: the hand profile still holds the session's usable
+// credential, so its provider may be running (D122).
 func (s *Service) restartSeat(c *op.Call, r seatRecord) (sessionRecord, intentRecord, error) {
 	session, joined, err := s.resumeSeat(c, r)
 	if session.ID == "" || session.live() {
@@ -117,6 +126,9 @@ func (s *Service) restartSeat(c *op.Call, r seatRecord) (sessionRecord, intentRe
 			data["replacement_agents"] = replacements
 		}
 		return session, joined, contract.Refuse(contract.CodeNotMember).WithData(data).WithCommand("agent-bus start --seat " + r.ID).Committing()
+	case r.PendingAdoption != nil && r.PendingAdoption.Credential == "source":
+		return session, joined, contract.Refuse(contract.CodeCouldNotCheck).WithData(map[string]any{"reason": "provider_exit_unconfirmed"}).
+			WithCommand("agent-bus start --seat " + r.ID + " --provider-exited")
 	}
 	return session, joined, err
 }
@@ -146,6 +158,11 @@ func (s *Service) freshEligible(tx *storage.Tx, seat seatRecord, session session
 		})
 		slices.Sort(fresh)
 		return fresh, fresh == nil, err
+	}
+	// The session an adoption mark names is also fresh once it has left: no
+	// other path frees its seat. An unmarked seat keeps D121's plain refusal.
+	if seat.PendingAdoption != nil && seat.PendingAdoption.Session == session.ID && session.State == "left" {
+		return []string{}, false, nil
 	}
 	// Fresh needs evidence: a retirement with no record is unknown history.
 	if session.State != "retired" || session.Retirement == nil {
@@ -349,9 +366,11 @@ func (s *Service) clearSeatReadiness(tx *storage.Tx, sessionID string) error {
 	return s.deps.ClearReadiness(tx, sessionID)
 }
 
+// bindSeat binds the seat and the session to each other. The bind consumes an
+// adoption mark: from here the session is the seat's own (D122).
 func (s *Service) bindSeat(c *op.Call, r seatRecord, session *sessionRecord) error {
 	session.Seat, r.BoundSession = &r.ID, &session.ID
-	r.ConversationRef = &session.ConversationRef
+	r.ConversationRef, r.PendingAdoption = &session.ConversationRef, nil
 	return s.rotateSeatReadiness(c, r, session.ID)
 }
 

@@ -262,7 +262,10 @@ func TestRestoreRefusals(t *testing.T) {
 		// A manifest below the settings format is valid only without the settings member.
 		// An older format is restored through the migration, so a manifest
 		// that claims one for a current store is a mismatch, found on the copy.
-		{"older format", edit(func(m *migrate.Manifest) { m.FormatVersion--; m.AdminSettings = migrate.SettingsMember{} }), contract.CodeRecordCorrupt, mismatch("format_version"), ""},
+		{"older format", edit(func(m *migrate.Manifest) {
+			m.FormatVersion = migrate.SettingsFormat - 1
+			m.AdminSettings = migrate.SettingsMember{}
+		}), contract.CodeRecordCorrupt, mismatch("format_version"), ""},
 		// Risk: a restore publishes a store with settings other than the ones
 		// it ran with. The settings member is verified with the database.
 		{"missing settings", func(t *testing.T, f restoreFixture) restoreFixture {
