@@ -30,7 +30,8 @@
       "last_transition_at": "2026-12-24T11:39:50.981497+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Recorder ready at 960cac6f: 422 of 422 slice-1 vectors pass with recording, step results equal to a run without it; timing.go is the allowed out-of-map edit"
+        "Recorder ready at 960cac6f: 422 of 422 slice-1 vectors pass with recording, step results equal to a run without it; timing.go is the allowed out-of-map edit",
+        "Round 1 finding fixed at 124b0e25: every product ID is named, store order is free of random values, ties are listed; 422 of 422 slice-1 vectors pass and are complete"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
