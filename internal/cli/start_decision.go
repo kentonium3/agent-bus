@@ -37,6 +37,18 @@ type startDecision struct {
 	Reason string
 }
 
+// autoStart carries autostart run's two options through the start chain: it
+// returns after the dispatch without waiting for readiness, and it never
+// starts fresh after a removal or revocation. The chain records here what it
+// did for the seat. A manual start has none, and keeps its own behaviour.
+type autoStart struct {
+	reason  string // The reason of the last row decided, or of the server's answer to a resume.
+	stopped bool   // A pinned stop released the launch; its reason is the one reported.
+	started string // The mode dispatched, if a dispatch completed.
+	// dispatching: a dispatch was attempted, so an empty started means it did not complete.
+	dispatching bool
+}
+
 // decideStart is the one start-mode decision for manual start and autostart.
 // It reads the seat view and the local evidence for the current launch, and
 // nothing else. Whether a session can resume is the server's to say, so a
@@ -164,6 +176,13 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 			var rebooted bool
 			dispatch, process, rebooted, journal = c.startEvidence(ctx, child, view, w.Request.Root, bus)
 			decision = decideStart(view, dispatch, process, rebooted)
+			if w.auto != nil {
+				// Autostart leaves a seat where a manual start would ask the server
+				// or the operator: no request, stop or dispatch follows.
+				if w.auto.reason = decision.Reason; decision.Action == startLeave {
+					return nil, Reply{Operation: "seat.start", Code: contract.CodeOK}, nil
+				}
+			}
 		}
 		// An explicit mode is checked against the decision, never instead of it.
 		// A joined conversation refuses --new whatever the launch evidence says. A hosted seat is the server's: admission answers first.
@@ -188,7 +207,9 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 			if reply, err := c.seatWrite(ctx, stop); err != nil || reply.Code != contract.CodeOK {
 				return nil, seatReplyFor(reply, "seat.start"), err
 			}
-			released = true
+			if released = true; w.auto != nil {
+				w.auto.stopped = true
+			}
 			continue // Reread the released seat and apply the table again.
 		case "evidence_unknown":
 			// An absent probe left alone for its session is the operator's call.
@@ -273,7 +294,7 @@ func (c *Client) freshStart(ctx context.Context, w writeCommand, view seatView, 
 	}
 	fmt.Fprintf(w.Stderr, "agent-bus: the old identity could not resume. Seat %s starts a fresh conversation.\n", view.ID)
 	next := writeCommand{Request: Request{Operation: "seat.start", Root: w.Request.Root}, Stdin: w.Stdin, Stderr: w.Stderr,
-		Options: map[string]string{"seat": view.ID, "new": "true"}}
+		Options: map[string]string{"seat": view.ID, "new": "true"}, auto: w.auto}
 	reply, err := c.seatAttempt(ctx, next)
 	var data map[string]json.RawMessage
 	if err == nil && reply.Code == contract.CodeOK && json.Unmarshal(reply.Data, &data) == nil && data != nil {
@@ -378,6 +399,9 @@ func (c *Client) refusedResume(ctx context.Context, w writeCommand, reply Reply)
 	}
 	_ = json.Unmarshal(reply.Data, &refused)
 	if refused.Disposition == "recover" {
+		if w.auto != nil {
+			w.auto.reason = "session_removed_or_revoked"
+		}
 		_, view, err := seatStatus(ctx, c, w.Request.Root, seat)
 		cfg, cfgErr := c.local.ReadConfig()
 		if err != nil || cfgErr != nil {
@@ -397,6 +421,15 @@ func (c *Client) refusedResume(ctx context.Context, w writeCommand, reply Reply)
 	case err != nil || attempted.Conversation == "" || now.Conversation != attempted.Conversation:
 		return Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus start --seat " + seat)
 	case refused.Disposition == "fresh":
+		if w.auto != nil {
+			// Autostart follows the frozen row: only a rule retirement past the
+			// window starts fresh. A removed or revoked session, including a
+			// replaced base, is left for the operator, with nothing recorded.
+			if w.auto.reason = "session_removed_or_revoked"; now.Cause != "rule" || len(refused.Agents) != 0 {
+				return Reply{Operation: "seat.start", Code: contract.CodeOK}, nil
+			}
+			w.auto.reason = "resume_window_expired"
+		}
 		if err := c.checkReplacement(ctx, w, view, refused.Agents); err != nil {
 			return Reply{}, err
 		}

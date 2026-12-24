@@ -148,6 +148,6 @@ mutations only in the service CI allocation.
 
 | Vector | What the test asserts | Behaviour owner |
 |---|---|---|
-| `entry-autostart-unit` | Render a one-shot unit for the client profile. | WP08 |
-| `entry-autostart-run` | Reconcile every state from observable evidence. | WP08 |
-| `entry-autostart-refusals` | Report the missing operator profile and a timed-out endpoint. | WP08 |
+| `entry-autostart-unit` | Render a one-shot unit for the client profile. | WP08 (active in CI, D125) |
+| `entry-autostart-run` | Reconcile every state from observable evidence. | WP08 (active in CI, D125) |
+| `entry-autostart-refusals` | Report the missing operator profile and a timed-out endpoint. | WP08 (active in CI, D125) |

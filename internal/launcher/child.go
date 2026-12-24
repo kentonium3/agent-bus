@@ -44,6 +44,8 @@ type ChildResult struct {
 	// PathNameable says that group write is all that keeps it untrusted.
 	Path         string `json:",omitempty"`
 	PathNameable bool   `json:",omitempty"`
+	// Consent is the detached prompt's outcome after a completed dispatch.
+	Consent Consent `json:",omitempty"`
 }
 
 func (c Child) Invoke(ctx context.Context, mode string, input ChildInput) ChildResult {
@@ -443,7 +445,13 @@ func runChild(ctx context.Context, mode, provider string, terminal Terminal, inp
 		if err := writeMarker(terminal.seatMarker(input.ID), []byte(input.Seat), 0600); err != nil {
 			return ChildResult{Failure: "unknown", Dispatch: "completed"}
 		}
-		return ChildResult{Dispatch: "completed"}
+		// The seat has started: a consent error is journaled as not seen and
+		// never fails the dispatch.
+		consent, err := terminal.Consent(ctx, process)
+		if err != nil {
+			consent = ConsentNotSeen
+		}
+		return ChildResult{Dispatch: "completed", Consent: consent}
 	}
 	return ChildResult{Failure: "unknown"}
 }

@@ -127,7 +127,7 @@ go run ./internal/buildgate/vectorgate --logical-time --bin "$RUNNER_TEMP/agent-
 extra=()
 if [[ "$RUNNER_OS" == macOS ]]; then extra+=(--allow-capability=service-manager); fi
 log="$RUNNER_TEMP/vectorgate-slice6.txt"
-go run ./internal/buildgate/vectorgate --bin "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" \
+go run ./internal/buildgate/vectorgate --bin "$RUNNER_TEMP/agent-bus-clock$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" \
   --select all-ci --require-zero-gaps --require-opt-in "${extra[@]}" docs/design/slice-6-contracts | tee "$log"
 `, ""},
 }

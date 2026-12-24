@@ -98,7 +98,7 @@ func (inv invocation) call(ctx context.Context, stdin io.Reader, stderr io.Write
 		for key, values := range inv.values {
 			options[key] = values[0]
 		}
-		w := writeCommand{req, options, stdin, stderr}
+		w := writeCommand{Request: req, Options: options, Stdin: stdin, Stderr: stderr}
 		if inv.operation == "seat.start" || inv.operation == "session.stop" {
 			return client.seatWrite(ctx, w)
 		}
@@ -272,6 +272,7 @@ func LocalHandlers(configure func() Handler, run func(context.Context, string) e
 		"controller.compact": compact,
 		"install.configure":  install,
 		"enroll.advance":     enrollAdvance,
+		"autostart.run":      autostartRun,
 		"status.line":        statusLine,
 	}
 	for _, group := range additional {
