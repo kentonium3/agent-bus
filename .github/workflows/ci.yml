@@ -1203,3 +1203,5 @@ jobs:
             | if . != [] then error("\($row): " + join("; "))
               elif $work == "omit" then "\($row): omitted. The select job gives the reason."
               else "\($row): every step ran." end' <<<"$STEPS" | tee -a "$GITHUB_STEP_SUMMARY"
+
+# CI probe: the base moves with a protected change.
