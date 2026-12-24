@@ -1,0 +1,1070 @@
+{
+  "schema_version": 1,
+  "suite": "seat-adoption",
+  "title": "Seat adoption",
+  "surface": "cli",
+  "setup": "",
+  "vectors": [
+    {
+      "id": "adopt-session-credential",
+      "title": "Authenticate the adopted session by its bearer in a second header",
+      "cites": [
+        "D122",
+        "CD-2",
+        "R-2"
+      ],
+      "ci": true,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "digest-as-credential": {
+                  "given": "Hand session S on conversation C holds a current bearer",
+                  "when": "Send seat.adopt with the SHA-256 of that bearer as the Agent-Bus-Session-Authorization value",
+                  "expect": "unauthenticated, HTTP 401. No seat, mark or receipt is written, and the session's bearer still authenticates."
+                },
+                "no-subject": {
+                  "given": "A valid operator credential and a well-formed body",
+                  "when": "Send seat.adopt with no Agent-Bus-Session-Authorization header",
+                  "expect": "unauthenticated. Nothing is written and no receipt is kept."
+                },
+                "two-subjects": {
+                  "given": "Two valid session bearers",
+                  "when": "Send seat.adopt with two Agent-Bus-Session-Authorization values",
+                  "expect": "unauthenticated. Nothing is written and no receipt is kept."
+                },
+                "base-in-subject": {
+                  "given": "The session's agent holds a base bearer",
+                  "when": "Send seat.adopt with the base bearer in the session header",
+                  "expect": "unauthenticated. Nothing is written and no receipt is kept."
+                },
+                "operator-in-subject": {
+                  "given": "A valid operator bearer",
+                  "when": "Send seat.adopt with the operator bearer in both headers",
+                  "expect": "unauthenticated. Nothing is written and no receipt is kept."
+                },
+                "other-session": {
+                  "given": "Session T of another agent holds a current bearer",
+                  "when": "Send seat.adopt naming session S and its agent, with T's bearer in the session header",
+                  "expect": "unauthenticated. Neither session changes."
+                },
+                "no-receipt-before-subject": {
+                  "given": "A settled seat.adopt receipt exists for retry key K",
+                  "when": "Resend the same body and key with a missing, then a wrong, session header",
+                  "expect": "unauthenticated both times. The saved receipt is not served and replayed is never true."
+                },
+                "away-not-revived": {
+                  "given": "Session S is away",
+                  "when": "Send an accepted seat.adopt for S without provider_exited",
+                  "expect": "ok. S is still away with the same lease, incarnation and claims: the subject lookup never runs the session gate."
+                },
+                "failures-clear-after-both": {
+                  "given": "The operator address has recorded authentication failures below the lockout",
+                  "when": "Send seat.adopt with a valid operator bearer and a wrong session bearer, then with both valid",
+                  "expect": "The first request is unauthenticated, counts one more failure and clears none. The counters clear only on the second, after both credentials pass."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Expected red until WP02. Driver: internal/api TestSeatAdoptSessionCredential."
+    },
+    {
+      "id": "adopt-format",
+      "title": "Migrate a seated store to the adoption format and verify rollback",
+      "cites": [
+        "D122",
+        "CD-7",
+        "R-3"
+      ],
+      "ci": true,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "migrate": {
+                  "given": "The store is at the format before adoption's, with a configured terminal seat and a bound conversation",
+                  "when": "Migrate once and reopen strictly twice",
+                  "expect": "The store reports storage.CurrentFormat, the next format by lead ruling m-yx340ybl69mlptj1qt4co2ehx8. No seat row is rewritten, seat status reports adoption null, and a seat written with pending_adoption reopens."
+                },
+                "restore": {
+                  "given": "The pre-migration snapshot exists, with the settings file",
+                  "when": "Restore it before a write in the new format and reopen at the earlier format",
+                  "expect": "The earlier format, and the original seat, policy, settings and conversation are readable."
+                },
+                "corrupt": {
+                  "given": "A seat at the earlier format has an invalid backend",
+                  "when": "Attempt migration and read the original store",
+                  "expect": "record_corrupt. No new format stamp and no partial migration."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Expected red until WP03. Driver: internal/storage/migrate TestFormatAdoptMigrateReopenRestore. The format number is provisional and is never written here."
+    },
+    {
+      "id": "adopt-server",
+      "title": "Record the adoption and move the credential only on the exit proof",
+      "cites": [
+        "D122",
+        "CD-1",
+        "CD-3",
+        "CD-6",
+        "CD-13",
+        "R-2",
+        "R-3",
+        "R-4",
+        "R-5"
+      ],
+      "ci": true,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "pending-away": {
+                  "given": "Hand session S on C is away and unseated",
+                  "when": "Send the add form without provider_exited",
+                  "expect": "ok, adoption.credential unchanged, reason provider_exit_unconfirmed. The seat exists, vacant, on C; its view shows adoption {S, source}. S is still away and its bearer still authenticates."
+                },
+                "pending-gone": {
+                  "given": "Hand session S on C is gone and unseated",
+                  "when": "Send the add form without provider_exited",
+                  "expect": "ok, adoption.credential unchanged, reason provider_exit_unconfirmed. The view shows adoption {S, source} and S's bearer still authenticates."
+                },
+                "moved-away": {
+                  "given": "Hand session S on C is away and unseated",
+                  "when": "Send the add form with provider_exited true",
+                  "expect": "ok, adoption.credential moved, reason null, candidate equal to the tag of the request's digest. The view shows adoption {S, seat}. The old bearer is unauthenticated, the replacement authenticates as S, and S's state, lease, incarnation and claims are unchanged."
+                },
+                "moved-gone": {
+                  "given": "Hand session S on C is gone and unseated",
+                  "when": "Send the add form with provider_exited true",
+                  "expect": "ok, adoption.credential moved, reason null. The view shows adoption {S, seat} and the old bearer is unauthenticated."
+                },
+                "live-recorded": {
+                  "given": "Hand session S on C is live",
+                  "when": "Send the add form without provider_exited",
+                  "expect": "ok, adoption.credential unchanged, reason session_live. The view shows adoption {S, source}. S stays live with its bearer, wake and readiness untouched."
+                },
+                "live-flag-refused": {
+                  "given": "Hand session S on C is live",
+                  "when": "Send the add form with provider_exited true",
+                  "expect": "session_live, HTTP 409. No seat and no mark are written, and S's bearer still authenticates."
+                },
+                "wrong-role": {
+                  "given": "Session S joined C as project P, role R",
+                  "when": "Send the add form with another project, then another role",
+                  "expect": "state_conflict both times. No seat and no mark are written."
+                },
+                "already-seated": {
+                  "given": "Session S is bound to seat A, or named by seat A's adoption mark",
+                  "when": "Send the add form for seat B",
+                  "expect": "state_conflict, with the command agent-bus seat status --seat A. Seat A is unchanged and seat B is not written."
+                },
+                "attended-taken": {
+                  "given": "An attended seat A records conversation C",
+                  "when": "Send the add form for a terminal seat B on C",
+                  "expect": "state_conflict, with the command agent-bus seat status --seat A. The attended seat is unchanged."
+                },
+                "unknown-conversation": {
+                  "given": "The bus has no conversation D",
+                  "when": "Send the add form naming D",
+                  "expect": "not_found. Nothing is written."
+                },
+                "workspace-mismatch": {
+                  "given": "S's newest joined intent recorded workspace reference X",
+                  "when": "Send the add form with workspace_ref Y",
+                  "expect": "workspace_mismatch, HTTP 409, data.workspace_ref X, the code-wide next-step text, and the corrected seat add command with --conversation C and --workspace '<workspace>'. No seat and no mark are written, and S's bearer still authenticates."
+                },
+                "refused-writes-nothing": {
+                  "given": "S was retired by rule and its resume window has passed",
+                  "when": "Send the add form with provider_exited true",
+                  "expect": "not_member, reason session_retired. Only the due transitions commit: no seat, approval or mark exists afterwards."
+                },
+                "replay-secret-free": {
+                  "given": "An accepted seat.adopt with retry key K",
+                  "when": "Resend the same body and key with S's current bearer, then with another session's bearer",
+                  "expect": "The first replay returns the same data with replayed true; the stored receipt holds no bearer and no bearer digest. The second is unauthenticated."
+                },
+                "seat-not-downgraded": {
+                  "given": "The seat's mark is {S, seat} after a move with candidate tag T",
+                  "when": "Resend the adoption for S with the same digest and provider_exited false",
+                  "expect": "ok, adoption.credential moved, candidate T. The mark is still {S, seat} and nothing is rotated."
+                },
+                "other-candidate-refused": {
+                  "given": "The seat's mark is {S, seat}",
+                  "when": "Send seat.adopt for S with another bearer_sha256",
+                  "expect": "state_conflict. The session's credential is not rotated again."
+                },
+                "configure-pinned": {
+                  "given": "The seat carries an adoption mark for S, which has not departed",
+                  "when": "Send seat.configure changing the conversation, then the project, then the role",
+                  "expect": "state_conflict each time, with the command agent-bus seat status --seat SEAT. The seat and the mark are unchanged."
+                },
+                "removal-source": {
+                  "given": "The seat's mark is {S, source}",
+                  "when": "Send seat.configure with remove",
+                  "expect": "ok. The seat is retired and the mark cleared. S keeps its state and its bearer."
+                },
+                "removal-seat-refused": {
+                  "given": "The seat's mark is {S, seat}",
+                  "when": "Send seat.configure with remove",
+                  "expect": "state_conflict, with the command agent-bus start --seat SEAT. The seat and the mark are unchanged."
+                },
+                "deferred-needs-source": {
+                  "given": "The seat has no adoption mark",
+                  "when": "Send the deferred form for S with provider_exited true",
+                  "expect": "state_conflict. The session's credential is unchanged."
+                },
+                "deferred-workspace-recheck": {
+                  "given": "The seat's mark is {S, source}, and S has since rejoined by hand from another workspace",
+                  "when": "Send the deferred form with the earlier workspace_ref and provider_exited true",
+                  "expect": "workspace_mismatch with data.workspace_ref. The mark stays {S, source} and S's bearer still authenticates."
+                },
+                "if-conversation": {
+                  "given": "A vacant seat records conversation D",
+                  "when": "Send seat.configure with if_conversation C, then with if_conversation D, then with if_conversation and expected_conversation together",
+                  "expect": "state_conflict with reason conversation_changed and the seat status command; ok; request_invalid. A null conversation also passes."
+                },
+                "source-continuity-rejoin": {
+                  "given": "The seat's mark is {S, source}",
+                  "when": "The hand provider sends its ordinary continuity join; later the credential moves and the hand provider joins again",
+                  "expect": "The first join succeeds, rotates the bearer and leaves the mark. After the move the hand profile's bearer is unauthenticated."
+                },
+                "not-operator": {
+                  "given": "A base credential that is not the operator's",
+                  "when": "Send seat.adopt with it in Authorization and S's bearer in the session header",
+                  "expect": "forbidden. Nothing is written."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Expected red until WP04. Driver: internal/membership TestSeatAdoptServer."
+    },
+    {
+      "id": "adopt-restart",
+      "title": "Start an adopted seat: departure first, then the source guard, then resume",
+      "cites": [
+        "D122",
+        "CD-4",
+        "R-3",
+        "R-4"
+      ],
+      "ci": true,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "source-guard": {
+                  "given": "The seat's mark is {S, source} and S is away",
+                  "when": "Send seat.start to resume",
+                  "expect": "could_not_check, data.reason provider_exit_unconfirmed, no disposition, and the command agent-bus start --seat SEAT --provider-exited. No reservation exists."
+                },
+                "source-guard-check-only": {
+                  "given": "The seat's mark is {S, source} and S is away",
+                  "when": "Send the check-only seat.start",
+                  "expect": "The same could_not_check refusal with reason provider_exit_unconfirmed. Nothing is reserved."
+                },
+                "marked-left-fresh": {
+                  "given": "The seat's mark names S, and S has left",
+                  "when": "Send seat.start to resume, then the fenced fresh seat.configure",
+                  "expect": "not_member with data.disposition fresh and the command agent-bus start --seat SEAT; the configure clears the mark (lead ruling m-ca2lecsvexxvf86hi0odusjpbg)."
+                },
+                "unmarked-left-not-member": {
+                  "given": "A seat with no adoption mark whose own session has left",
+                  "when": "Send seat.start to resume",
+                  "expect": "not_member with null data and no disposition, as D121 froze it (lead ruling m-ca2lecsvexxvf86hi0odusjpbg)."
+                },
+                "marked-removed-fresh": {
+                  "given": "The seat's mark names S, and S was deliberately removed",
+                  "when": "Send seat.start to resume, then the fenced fresh seat.configure",
+                  "expect": "not_member with data.disposition fresh; the configure clears the mark."
+                },
+                "rule-retired-keeps-guard": {
+                  "given": "The seat's mark is {S, source} and S was retired by rule",
+                  "when": "Send seat.start to resume inside the resume window, then again past it",
+                  "expect": "Inside the window: could_not_check with reason provider_exit_unconfirmed. Past it: not_member with data.disposition fresh."
+                },
+                "seat-resumes-same-session": {
+                  "given": "The seat's mark is {S, seat} and S is away with no launch-bound intent",
+                  "when": "Send seat.start to resume, then the launch-bound join with the seat profile's bearer",
+                  "expect": "ok with disposition resume. The join keeps session id S and raises the incarnation by one."
+                },
+                "first-join-consumes-mark": {
+                  "given": "The seat's mark is {S, seat} and the seat holds a reservation",
+                  "when": "Complete the first launch-bound join",
+                  "expect": "The seat is bound to S, S's seat is this seat, and the view shows adoption null."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Expected red until WP05. Driver: internal/membership TestAdoptedSeatRestart."
+    },
+    {
+      "id": "adopt-client",
+      "title": "Stage, verify, promote and reconcile the replacement credential on the client",
+      "cites": [
+        "D122",
+        "CD-8",
+        "CD-16",
+        "R-2"
+      ],
+      "ci": true,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "staged-before-send": {
+                  "given": "A source entry for C in the default profile and an empty seat profile",
+                  "when": "Run the adoption and stop it at transmission",
+                  "expect": "The seat profile holds a pending entry of kind adoption, synced to disk, and the attempt record holds the intent with bearer_sha256 only. No bearer is in the attempt record or the checkpoint."
+                },
+                "promote-on-moved": {
+                  "given": "A staged candidate, and a reply moved whose seat, session and candidate tag match the intent",
+                  "when": "Process the reply",
+                  "expect": "The entry moves to sessions[] with the seat id, the base is installed if absent, the source entry is deleted, and only then is the attempt settled."
+                },
+                "drop-on-unchanged": {
+                  "given": "A staged candidate, and a verified reply unchanged",
+                  "when": "Process the reply",
+                  "expect": "Only the candidate is dropped. The source entry is untouched and still authenticates."
+                },
+                "keep-on-inconclusive": {
+                  "given": "A staged candidate",
+                  "when": "The call ends outcome_unknown, response_invalid, busy or bus_unreachable",
+                  "expect": "The candidate and the attempt are kept, and the attempt is pending reconciliation."
+                },
+                "screen-refuses-secret": {
+                  "given": "A reply, fresh, replayed or refused, that contains a known bearer or its SHA-256",
+                  "when": "Process the reply",
+                  "expect": "response_invalid. Nothing from the reply is printed or forwarded, and the candidate and attempt stay recoverable."
+                },
+                "old-bearer-refused": {
+                  "given": "A promoted move",
+                  "when": "Use the hand profile's old bearer",
+                  "expect": "unauthenticated, with the credential-recovery next step."
+                },
+                "source-kept-changed": {
+                  "given": "A promoted move, and a source entry that no longer matches the saved source proof",
+                  "when": "Finish the adoption",
+                  "expect": "The source entry is kept and the result reports source_entry kept_changed."
+                },
+                "workspace-mismatch-rendered": {
+                  "given": "The server answers workspace_mismatch with HTTP 409",
+                  "when": "Process the reply from the session's workspace, then from another directory",
+                  "expect": "The refusal is rendered as workspace_mismatch, never outcome_unknown, with data.workspace_ref. The command names the workspace path in the first run and keeps '<workspace>' in the second. The candidate is dropped."
+                },
+                "launch-account-other-agent": {
+                  "given": "The seat's launch account holds a base of another agent than the source session's",
+                  "when": "Run the adoption",
+                  "expect": "state_conflict, with the command agent-bus seat status --seat SEAT. Nothing is staged or sent."
+                },
+                "restore-absent-profile": {
+                  "given": "The seat profile had no bearers.json before staging",
+                  "when": "The candidate is dropped",
+                  "expect": "bearers.json and the directories this attempt created are gone."
+                },
+                "lost-reply-staged-first": {
+                  "given": "The move committed and its reply was lost",
+                  "when": "Rerun the same command",
+                  "expect": "The same body and key are sent with the staged bearer first. The reply moved promotes the entry. No new secret is generated."
+                },
+                "unauthenticated-reads-status": {
+                  "given": "A rerun is answered unauthenticated",
+                  "when": "The client reads seat status with the operator credential alone, in each of three states",
+                  "expect": "Status refused: everything is kept and operator recovery is reported. Mark seat: the candidate and attempt are kept, credential_missing. No mark or mark source: the attempt is kept and no source retry follows."
+                },
+                "source-retry-needs-declaration": {
+                  "given": "An unsettled attempt whose body has provider_exited true",
+                  "when": "Run attempt replay, then start without the flag, then the command with --provider-exited",
+                  "expect": "The first two present only the candidate. The source bearer is presented only on the third, and only while the source entry still equals the saved source proof."
+                },
+                "rejoined-source-restarts": {
+                  "given": "An uncommitted attempt, and a hand provider that rejoined and rotated its bearer",
+                  "when": "Rerun the command with --provider-exited",
+                  "expect": "The old attempt and candidate are discarded and the adoption starts again from the current entry with new retry keys."
+                },
+                "publication-states": {
+                  "given": "One interruption each: candidate durable with no attempt record; unchanged verified with the attempt unsettled; moved promoted with the source not yet deleted",
+                  "when": "Rerun the command in each state",
+                  "expect": "First: the identical intent is rebuilt under the same key and sent. Second: cleanup finishes and nothing is sent. Third: the promoted entry is checked against the intent, the source is deleted and the attempt settled."
+                },
+                "no-source-entry": {
+                  "given": "The default profile has no session entry for C",
+                  "when": "Run the adoption",
+                  "expect": "credential_missing, with the next step to run from the profile that joined C. Nothing is staged or sent."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Expected red until WP06. Driver: internal/cli TestSeatAdoptClient. Fixtures name a secret and never print its value."
+    },
+    {
+      "id": "adopt-recovery-start",
+      "title": "Recover an adoption attempt and finish a pending adoption at start",
+      "cites": [
+        "D122",
+        "CD-4",
+        "CD-16",
+        "R-2",
+        "R-4"
+      ],
+      "ci": true,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "replay-hand-off": {
+                  "given": "An unsettled seat.adopt attempt",
+                  "when": "Run attempt replay for it",
+                  "expect": "The seat flow runs under the provision lock and presents only the candidate."
+                },
+                "discard-hand-off": {
+                  "given": "An unsettled seat.adopt attempt whose seat has no mark, or a mark with credential source",
+                  "when": "Run attempt discard for it",
+                  "expect": "The seat flow runs under the provision lock and drops the candidate and the attempt."
+                },
+                "discard-refused-when-moved": {
+                  "given": "An unsettled seat.adopt attempt, and seat status shows the mark {S, seat}",
+                  "when": "Run attempt discard for it",
+                  "expect": "state_conflict, naming the rerun. The candidate and the attempt are kept."
+                },
+                "start-live-refused": {
+                  "given": "The seat's mark is {S, source} and S is live",
+                  "when": "Run start --seat SEAT, with and without --provider-exited",
+                  "expect": "session_live. No credential moves and the provider keeps running."
+                },
+                "start-guard-names-flag": {
+                  "given": "The seat's mark is {S, source} and S is away",
+                  "when": "Run start --seat SEAT",
+                  "expect": "could_not_check with data.reason provider_exit_unconfirmed and the command agent-bus start --seat SEAT --provider-exited. Nothing is reserved and no attempt is recorded."
+                },
+                "start-deferred-move": {
+                  "given": "The seat's mark is {S, source} and S is away",
+                  "when": "Run start --seat SEAT --provider-exited",
+                  "expect": "A check-only seat.start, then the deferred seat.adopt under the second retry key with the workspace reference recomputed from the checkpoint, then the ordinary start. The seat resumes session S."
+                },
+                "start-deferred-lost-reply": {
+                  "given": "The deferred move committed and its reply was lost",
+                  "when": "Run start --seat SEAT again, with or without the flag",
+                  "expect": "The staged candidate is reconciled before the flag is read and promoted on the committed mark. The start is not refused and resumes S."
+                },
+                "start-fresh-on-departure": {
+                  "given": "The seat's mark is {S, source} and S has left",
+                  "when": "Run start --seat SEAT --provider-exited",
+                  "expect": "The check-only start answers fresh. The client follows the fresh start, sends no seat.adopt, and the mark is cleared."
+                },
+                "start-after-moved": {
+                  "given": "The seat's mark is {S, seat}",
+                  "when": "Run start --seat SEAT",
+                  "expect": "The seat resumes session S. No flag is needed."
+                },
+                "flag-refused-launch-record": {
+                  "given": "A seat with no adoption mark, then a seat with a local dispatch journal",
+                  "when": "Run start --seat SEAT --provider-exited",
+                  "expect": "state_conflict both times, with the command agent-bus start --seat SEAT."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Expected red until WP08. Driver: internal/cli TestAdoptRecoveryAndStart."
+    },
+    {
+      "id": "adopt-seat-add",
+      "title": "Adopt a session with seat add --conversation",
+      "cites": [
+        "D122",
+        "CD-5",
+        "CD-12",
+        "CD-13",
+        "R-5",
+        "R-6"
+      ],
+      "ci": true,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "adopt-moved": {
+                  "given": "Hand session S on C is away, with a source entry in the default profile",
+                  "when": "Run seat add --project P --role R --conversation C --workspace W --provider-exited",
+                  "expect": "ok. data.adoption is {S, moved, null, deleted} and the launch line is the plain start command. The checkpoint ends at approved and no seat.configure was sent."
+                },
+                "adopt-pending": {
+                  "given": "Hand session S on C is away",
+                  "when": "Run the same command without --provider-exited",
+                  "expect": "ok. data.adoption is {S, pending, provider_exit_unconfirmed, null} and the launch line ends with --provider-exited."
+                },
+                "missing-workspace": {
+                  "given": "Any bus state",
+                  "when": "Run seat add with --conversation and no --workspace",
+                  "expect": "choice_required, with the exact rerun naming --workspace. Nothing is sent."
+                },
+                "repo-with-conversation": {
+                  "given": "Any bus state",
+                  "when": "Run seat add with --conversation and --repo",
+                  "expect": "usage_invalid. Nothing is sent."
+                },
+                "initial-refusal-clean": {
+                  "given": "The first seat.adopt of an add is refused workspace_mismatch",
+                  "when": "Inspect the machine, then run the corrected command",
+                  "expect": "No checkpoint, candidate, source proof, attempt, seat, wake file or new child profile remains. The corrected command starts with new keys and succeeds."
+                },
+                "rerun-same-seat": {
+                  "given": "A finished adoption add",
+                  "when": "Run the same command again",
+                  "expect": "The same answer, from the checkpoint's stored outcome. Nothing is sent."
+                },
+                "other-conversation-refused": {
+                  "given": "A checkpoint for the seat adopting C1",
+                  "when": "Run seat add for the same seat with --conversation C2",
+                  "expect": "state_conflict. C1's result is not returned and the checkpoint is unchanged."
+                },
+                "legacy-checkpoint": {
+                  "given": "A part-way new-seat checkpoint with no mode member",
+                  "when": "Rerun the new-seat add",
+                  "expect": "It resumes as a new-seat recipe, and its final seat.configure carries if_conversation."
+                },
+                "interleaved-profile-refused": {
+                  "given": "Another operator profile recorded a different conversation on the seat after this add's status read",
+                  "when": "Send this add's final write",
+                  "expect": "state_conflict with reason conversation_changed. The other conversation is not overwritten."
+                },
+                "wake-after-acceptance": {
+                  "given": "An adoption add",
+                  "when": "Observe the wake configuration before and after seat.adopt is accepted",
+                  "expect": "It is absent before acceptance and published after."
+                },
+                "workspace-path-missing": {
+                  "given": "W is not an existing directory",
+                  "when": "Run seat add --conversation C --workspace W",
+                  "expect": "workspace_missing with data.path. Nothing is staged or sent."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Expected red until WP07. Driver: internal/install TestSeatAddAdoption."
+    },
+    {
+      "id": "adopt-secret-scan",
+      "title": "No bearer and no bearer digest leaves the adoption path",
+      "cites": [
+        "D122",
+        "CD-8",
+        "R-2"
+      ],
+      "ci": true,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "pending-then-start": {
+                  "given": "A pending adoption finished by start --seat SEAT --provider-exited",
+                  "when": "Scan every response, retry receipt, client attempt, the checkpoint, the logs and both renderers",
+                  "expect": "None holds the source bearer, the replacement, the bearer after the first launch-bound join, or the SHA-256 of any of them."
+                },
+                "moved-then-start": {
+                  "given": "An adoption moved at seat add, then started",
+                  "when": "Scan the same outputs",
+                  "expect": "None holds any of the three bearers or their SHA-256."
+                },
+                "lost-reply-rerun": {
+                  "given": "A move whose reply was lost, then rerun",
+                  "when": "Scan the same outputs, including the replayed reply",
+                  "expect": "None holds any of the three bearers or their SHA-256."
+                },
+                "one-usable-credential": {
+                  "given": "The credential step has run",
+                  "when": "Try every stored copy of a credential for the session",
+                  "expect": "Only the seat's launch profile holds a usable credential for the session."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Expected red until WP09. Driver: internal/api TestAdoptionSecretScan."
+    },
+    {
+      "id": "adopt-wire-codes",
+      "title": "Wire shapes of the seat.adopt replies and the seat add workspace refusal",
+      "cites": [
+        "D122",
+        "CD-1",
+        "CD-5",
+        "CD-6"
+      ],
+      "ci": false,
+      "setup": "team",
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/adopt",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "headers": {
+              "Agent-Bus-Session-Authorization": "Bearer example-session-bearer"
+            },
+            "idempotency_key": "adopt-wire-pending",
+            "body": {
+              "schema_version": 1,
+              "seat": "desk",
+              "conversation_ref": "example-conv-worker",
+              "session": "s-00000000000000000000000001",
+              "agent": "a-00000000000000000000000001",
+              "bearer_sha256": "00000000000000000000000000000000000000000000000000000000000000a1",
+              "provider_exited": false,
+              "workspace_ref": "example-workspace-ref",
+              "project": "example-project",
+              "role": "worker",
+              "machine": "example-machine-worker",
+              "backend": "terminal",
+              "provider": "claude_code",
+              "autostart": false,
+              "workspace": "/example/path",
+              "operator_profile": null,
+              "role_approval": true
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.adopt.request:1",
+          "subst": {
+            "/http/body/session": "worker.session",
+            "/http/body/agent": "worker.agent"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.adopt.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.adopt",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "seat": {
+                  "id": "desk",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker",
+                  "backend": "terminal",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "vacant",
+                  "hold": false,
+                  "hold_epoch": 0,
+                  "reservation": null,
+                  "bound_session": null,
+                  "readiness": null,
+                  "autostart": false,
+                  "role_approval": null,
+                  "operator_profile": null,
+                  "conversation_ref": "example-conv-worker",
+                  "phase": "requested",
+                  "session_state": "away",
+                  "adoption": {
+                    "session": "s-00000000000000000000000001",
+                    "credential": "source"
+                  }
+                },
+                "adoption": {
+                  "session": "s-00000000000000000000000001",
+                  "credential": "unchanged",
+                  "reason": "provider_exit_unconfirmed",
+                  "candidate": "00000000000000000000000000000000000000000000000000000000000000c1"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/seat/adoption/session": "worker.session",
+              "/data/adoption/session": "worker.session"
+            },
+            "ignore": [
+              "/data/seat/workspace",
+              "/data/seat/role_approval",
+              "/data/seat/session_state",
+              "/data/adoption/candidate"
+            ]
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/adopt",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "headers": {
+              "Agent-Bus-Session-Authorization": "Bearer example-session-bearer"
+            },
+            "idempotency_key": "adopt-wire-live",
+            "body": {
+              "schema_version": 1,
+              "seat": "desk",
+              "conversation_ref": "example-conv-worker",
+              "session": "s-00000000000000000000000001",
+              "agent": "a-00000000000000000000000001",
+              "bearer_sha256": "00000000000000000000000000000000000000000000000000000000000000a1",
+              "provider_exited": true,
+              "workspace_ref": "example-workspace-ref",
+              "project": "example-project",
+              "role": "worker",
+              "machine": "example-machine-worker",
+              "backend": "terminal",
+              "provider": "claude_code",
+              "autostart": false,
+              "workspace": "/example/path",
+              "operator_profile": null,
+              "role_approval": true
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.adopt.request:1",
+          "subst": {
+            "/http/body/session": "worker.session",
+            "/http/body/agent": "worker.agent"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.seat.adopt.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.adopt",
+              "status": "refused",
+              "code": "session_live",
+              "message": "This conversation still has a live provider.",
+              "data": null,
+              "next_step": {
+                "text": "Close the provider and rerun the start command once the session is away.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/adopt",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "headers": {
+              "Agent-Bus-Session-Authorization": "Bearer example-session-bearer"
+            },
+            "idempotency_key": "adopt-wire-workspace",
+            "body": {
+              "schema_version": 1,
+              "seat": "desk",
+              "conversation_ref": "example-conv-worker",
+              "session": "s-00000000000000000000000001",
+              "agent": "a-00000000000000000000000001",
+              "bearer_sha256": "00000000000000000000000000000000000000000000000000000000000000a1",
+              "provider_exited": false,
+              "workspace_ref": "example-other-ref",
+              "project": "example-project",
+              "role": "worker",
+              "machine": "example-machine-worker",
+              "backend": "terminal",
+              "provider": "claude_code",
+              "autostart": false,
+              "workspace": "/example/path",
+              "operator_profile": null,
+              "role_approval": true
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.adopt.request:1",
+          "subst": {
+            "/http/body/session": "worker.session",
+            "/http/body/agent": "worker.agent"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.seat.adopt.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.adopt",
+              "status": "refused",
+              "code": "workspace_mismatch",
+              "message": "The given workspace differs from the recorded seat workspace.",
+              "data": {
+                "workspace_ref": "example-workspace-ref"
+              },
+              "next_step": {
+                "text": "Rerun with --workspace naming the recorded workspace.",
+                "command": "agent-bus seat add --project example-project --role worker --seat desk --conversation example-conv-worker --workspace '<workspace>'"
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/workspace_ref",
+              "/next_step/command"
+            ]
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/adopt",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "headers": {
+              "Agent-Bus-Session-Authorization": "Bearer example-session-bearer"
+            },
+            "idempotency_key": "adopt-wire-role",
+            "body": {
+              "schema_version": 1,
+              "seat": "desk",
+              "conversation_ref": "example-conv-worker",
+              "session": "s-00000000000000000000000001",
+              "agent": "a-00000000000000000000000001",
+              "bearer_sha256": "00000000000000000000000000000000000000000000000000000000000000a1",
+              "provider_exited": false,
+              "workspace_ref": "example-workspace-ref",
+              "project": "example-project",
+              "role": "reviewer",
+              "machine": "example-machine-worker",
+              "backend": "terminal",
+              "provider": "claude_code",
+              "autostart": false,
+              "workspace": "/example/path",
+              "operator_profile": null,
+              "role_approval": true
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.adopt.request:1",
+          "subst": {
+            "/http/body/session": "worker.session",
+            "/http/body/agent": "worker.agent"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.seat.adopt.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.adopt",
+              "status": "refused",
+              "code": "state_conflict",
+              "message": "The object's current state does not allow this change.",
+              "data": null,
+              "next_step": {
+                "text": "Read the current state, decide, and send a new request.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/adopt",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "headers": {
+              "Agent-Bus-Session-Authorization": "Bearer example-session-bearer"
+            },
+            "idempotency_key": "adopt-wire-unknown",
+            "body": {
+              "schema_version": 1,
+              "seat": "desk",
+              "conversation_ref": "example-conv-missing",
+              "session": "s-00000000000000000000000001",
+              "agent": "a-00000000000000000000000001",
+              "bearer_sha256": "00000000000000000000000000000000000000000000000000000000000000a1",
+              "provider_exited": false,
+              "workspace_ref": "example-workspace-ref",
+              "project": "example-project",
+              "role": "worker",
+              "machine": "example-machine-worker",
+              "backend": "terminal",
+              "provider": "claude_code",
+              "autostart": false,
+              "workspace": "/example/path",
+              "operator_profile": null,
+              "role_approval": true
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.adopt.request:1",
+          "subst": {
+            "/http/body/session": "worker.session",
+            "/http/body/agent": "worker.agent"
+          },
+          "expect": {
+            "status": 404,
+            "schema": "urn:agent-bus:contract:op.seat.adopt.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.adopt",
+              "status": "refused",
+              "code": "not_found",
+              "message": "The named object does not exist in the scope examined.",
+              "data": null,
+              "next_step": {
+                "text": "List the scope with the matching read command and check the id.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/adopt",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "headers": {
+              "Agent-Bus-Session-Authorization": "Bearer example-session-bearer"
+            },
+            "idempotency_key": "adopt-wire-lockout",
+            "body": {
+              "schema_version": 1,
+              "seat": "desk",
+              "conversation_ref": "example-conv-worker",
+              "session": "s-00000000000000000000000001",
+              "agent": "a-00000000000000000000000001",
+              "bearer_sha256": "00000000000000000000000000000000000000000000000000000000000000a1",
+              "provider_exited": false,
+              "workspace_ref": "example-workspace-ref",
+              "project": "example-project",
+              "role": "worker",
+              "machine": "example-machine-worker",
+              "backend": "terminal",
+              "provider": "claude_code",
+              "autostart": false,
+              "workspace": "/example/path",
+              "operator_profile": null,
+              "role_approval": true
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.adopt.request:1",
+          "subst": {
+            "/http/body/session": "worker.session",
+            "/http/body/agent": "worker.agent"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.seat.adopt.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.adopt",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "seat",
+              "add",
+              "--seat",
+              "desk",
+              "--project",
+              "example-project",
+              "--role",
+              "worker",
+              "--conversation",
+              "example-conv-worker",
+              "--workspace",
+              "/example/missing",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.seat.add.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.add",
+              "status": "refused",
+              "code": "workspace_missing",
+              "message": "The seat's workspace is not an existing directory.",
+              "data": {
+                "path": "/example/missing"
+              },
+              "next_step": {
+                "text": "Restore the directory at data.path, or re-run with --workspace naming the seat's workspace.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ],
+      "note": "Parked. It pins one literal reply per seat.adopt code for the validator's code coverage, and is not a behaviour test: the eight driver vectors above own the behaviour. The session header value is a placeholder, and the lockout step assumes a locked address."
+    }
+  ]
+}

@@ -39,6 +39,16 @@ var seatEntryDrivers = map[string]struct{ pkg, test string }{
 	"entry-unready":           {"internal/manager", "TestSeatUnreadyTriggersAndControls"},
 	"entry-wake-questions":    {"internal/wake", "TestWakeSeatQuestionsBeforeAndAfterEnroll"},
 
+	// D122: seat adoption. The owning work package writes each test.
+	"adopt-client":             {"internal/cli", "TestSeatAdoptClient"},
+	"adopt-format":             {"internal/storage/migrate", "TestFormatAdoptMigrateReopenRestore"},
+	"adopt-recovery-start":     {"internal/cli", "TestAdoptRecoveryAndStart"},
+	"adopt-restart":            {"internal/membership", "TestAdoptedSeatRestart"},
+	"adopt-seat-add":           {"internal/install", "TestSeatAddAdoption"},
+	"adopt-secret-scan":        {"internal/api", "TestAdoptionSecretScan"},
+	"adopt-server":             {"internal/membership", "TestSeatAdoptServer"},
+	"adopt-session-credential": {"internal/api", "TestSeatAdoptSessionCredential"},
+
 	// D121: slice 1 has no seat actions, so one fixed wake test observes the
 	// request order for both attach vectors.
 	"attach-reconnect-current-binding": {"internal/wake", "TestAttachLaunchFirst"},
