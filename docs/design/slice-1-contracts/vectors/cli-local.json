@@ -2764,7 +2764,7 @@
                 "seat_workspace": "/example/workspace"
               },
               "next_step": {
-                "text": "Run from the seat workspace, or drop --workspace.",
+                "text": "Rerun with --workspace naming the recorded workspace.",
                 "command": null
               },
               "warnings": [],

@@ -11,6 +11,9 @@ import (
 // SeatStartCheckOnlyHeader permits a seat decision or replay without reserving a new launch.
 const SeatStartCheckOnlyHeader = "Agent-Bus-Seat-Start-Check-Only"
 
+// SessionAuthorizationHeader carries a session's current bearer as a subject proof; never journaled.
+const SessionAuthorizationHeader = "Agent-Bus-Session-Authorization"
+
 var intentDefaults = map[string][]Field{
 	"message.send":       {{Name: "subject"}},
 	"observation.report": {{Name: "subject"}},
