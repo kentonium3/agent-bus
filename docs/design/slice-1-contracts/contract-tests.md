@@ -375,7 +375,7 @@ File `vectors/cli-local.json`, surface `cli`, setup `root`.
 | `cl-launch-unsafe` | A group-readable wake configuration is refused without printing a launch line | `unsafe_location` | FR-006, NFR-002 |
 | `cl-launch-workspace-source` | Launch print never uses the current directory: unknown and missing workspaces refuse without a launch line, an explicit workspace is recorded, and the recorded workspace is reused with workspace_unverified when the bus cannot be asked. | `ok`, `unchanged`, `workspace_unknown`, `workspace_missing` | FR-007, D83, D101 |
 | `cl-enroll-wait-range` | Out-of-range enrollment wait refuses before sending a request | `usage_invalid` | FR-013, NFR-002 |
-| `cl-enroll-boundary` | An open worker role yields the acknowledgement shape without leaking a prospective bearer; bus refusals pass through | `ok`, `not_found`, `choice_required` | FR-005, FR-009, NFR-002 |
+| `cl-enroll-boundary` | An open worker role, named with `--role worker` because the fixture's lead is vacant (D133), yields the acknowledgement shape without leaking a prospective bearer; bus refusals pass through | `ok`, `not_found`, `choice_required` | FR-005, FR-009, NFR-002 |
 | `join-late-unscoped-same-hash` | A late unscoped join adopts the pending scoped intent on the same bearer hash | `ok` | FR-010, SM-join |
 | `cl-configure` | controller configure: unchanged, conflict, unsafe root | `unchanged`, `ok`, `state_conflict`, `unsafe_location`, `usage_invalid` | CS-STATUS3 |
 | `cl-run` | controller run: second opener, missing root, clean stop | `busy`, `root_not_found`, `usage_invalid`, `ok` | TD-store-1, reopen |
@@ -387,6 +387,23 @@ File `vectors/cli-local.json`, surface `cli`, setup `root`.
 | `cl-provider-floor` | below, at and above the provider floor | `prerequisite_missing`, `ok` | FR-007, OI-63, K-19 |
 | `cl-install-conversation` | per-conversation wake configuration: minted reference, reused on repeat, distinct per destination | `ok`, `unchanged` | FR-017, F4, OI-32 |
 | `cl-install-tuple` | an operator bearer under a different provisioning tuple is refused before any write | `state_conflict`, `unchanged` | R-08, R-25, R-33, XV-05 |
+
+## install configure --agents (D133)
+
+File `vectors/install-agents.json`, surface `cli`, setup `root`.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `cl-install-agents` | `install configure --agents claude,codex` in the actor's scratch home creates both provider skills, claude before codex, and reports the registration as missing with the `identity register` command; the same command again changes nothing and reports both skills unchanged. Paths and the alias member differ by platform and are checked by the schema only | `ok`, `unchanged` | CS-STATUS3, join-from-session-01MAMWND FR-002, join-from-session-01MAMWND FR-003, join-from-session-01MAMWND FR-010 |
+
+## Enrolment menu with a vacant or a held lead (D133)
+
+File `vectors/enroll-lead.json`, surface `cli`, setup `team_cli`; `cl-enroll-lead-held` uses `program_team`.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `cl-enroll-lead-vacant` | With two open projects, the one whose lead nobody holds is labelled `(lead vacant)` and its command names no role, while the one whose lead is held hands back the `--role worker` command. Naming the vacant-lead project stops at the role choice: `Lead P (vacant)` first, the other open roles in the server's order, then the waiting choice, and a null next command. A first call in a new conversation stops at the same choice and joins nothing | `ok` | SM-join, join-from-session-01MAMWND FR-007, join-from-session-01MAMWND FR-008, join-from-session-01MAMWND FR-010 |
+| `cl-enroll-lead-held` | With every lead held, no project label is marked and each project choice of a fresh, unscoped join carries `--role worker` | `ok` | SM-join, join-from-session-01MAMWND FR-007, join-from-session-01MAMWND FR-010 |
 
 ## The per-conversation wake channel: agent-bus attach
 
