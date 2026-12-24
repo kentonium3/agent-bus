@@ -2527,8 +2527,8 @@ A report that passes is applied by the first rule that matches:
 2. **Up** (`urgent` from `notice`, or `notice` or `urgent` from `clear` or
    `unknown`): settling is cancelled and the level is sent at once. From
    `clear` or `unknown` it opens the next episode.
-3. **Same level:** settling is cancelled. The expiry moves when it moves by
-   60 s or more. An `urgent` whose deadline is at least 60 s earlier than the
+3. **Same level:** settling is cancelled, and the new deadline and expiry
+   are recorded. An `urgent` whose deadline is at least 60 s earlier than the
    deadline last sent is sent again with the new deadline.
 4. **Down** (including `clear` from `unknown`): settling starts, due 120 s
    from now. If the signal is already settling, its settling level rises to
@@ -2540,7 +2540,11 @@ sent), `reported` (the newest level reported), `episode`, `deadline`,
 due). A type never reported is `clear` at episode 0. `data.effect` is `sent`
 when messages went out, `settling` when a lower level started to settle and
 `none` otherwise. The code is `unchanged` when `data.signal` is the same as
-before the report, and `ok` otherwise. `data.short_warning` is true when the
+before the report, and `ok` otherwise. An exact repeat is always `unchanged`;
+a same-level report observed later moves `expires_at`, so it is `ok` with
+effect `none`. Once a type has a record, every accepted report saves its
+`observed_at`, even when nothing else changes, so an older report cannot be
+accepted later. A `clear` for a type with no record writes nothing. `data.short_warning` is true when the
 report is `urgent` with fewer than 600 `deadline_seconds`; the record keeps
 the value of the episode's first `urgent`. A short warning is delivered all
 the same.
