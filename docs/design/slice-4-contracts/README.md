@@ -12,13 +12,13 @@ go run ./cmd/contract-test validate docs/design/slice-4-contracts
 ```
 
 [Surface contracts](surfaces.md) define the wire and lifecycle behavior.
-The [test index](contract-tests.md) identifies 99 active cases (D121 turned on `entry-restart` and `entry-mode`; D112 added `entry-admission`). The pin generator
+The [test index](contract-tests.md) identifies 107 active cases (D121 turned on `entry-restart` and `entry-mode`; D112 added `entry-admission`; D122 added the eight adoption vectors in `vectors/seat-adoption.json`). The pin generator
 covers the D74 journal, suite-local pairing schema, managed action and hosted
 create vectors, together with the seven D75 handover cases.
 
 The contract-first checkpoint runs strict validation, then expects exactly five
 `harness:hosted_create_check` gaps and 66 passes from the logical-time candidate.
-The combined candidate requires a pass for every active case, 98 since D121, with zero gaps, failures and OS exclusions
+The combined candidate requires a pass for every active case, 107 since D122, with zero gaps, failures and OS exclusions
 on Linux and macOS. CI counts the active cases from the vector files. The managed gate takes the untagged release helper from
 `AGENT_BUS_4D_PRODUCT_BIN` and the tagged command-test executable from
 `AGENT_BUS_4D_TEST_BIN`. The open control uses the tagged controller supplied by
@@ -100,5 +100,6 @@ owners land:
 - WP04 owns slice-1 `attach-resume-launch-first` and
   `attach-reconnect-current-binding`, through the fixed test `TestAttachLaunchFirst`.
 
-`entry-adopt-attended` is parked with `entry-live-adoption` until agent-bus#338.
+`entry-adopt-attended` is parked with `entry-live-adoption`: D122 (agent-bus#338) adds terminal adoption and leaves attended adoption as it is.
+The [test index](contract-tests.md#seat-adoption-d122) lists the adoption vectors and the work package that owns each.
 The [test index](contract-tests.md#seat-restart-d121) lists the restart cases.
