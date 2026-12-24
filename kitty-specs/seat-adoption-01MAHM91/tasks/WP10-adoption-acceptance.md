@@ -1,7 +1,8 @@
 ---
 work_package_id: WP10
 title: Adoption acceptance on a scratch bus (Office4) and the lean audit
-dependencies: [WP09]
+dependencies:
+- WP09
 requirement_refs:
 - SC-001
 - SC-002
@@ -15,9 +16,12 @@ requirement_refs:
 planning_base_branch: feat/seat-adoption
 merge_target_branch: feat/seat-adoption
 branch_strategy: Planning artifacts for this mission were generated on feat/seat-adoption. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/seat-adoption unless the human explicitly redirects the landing branch.
-subtasks: [T050, T051, T052, T053]
+subtasks:
+- T050
+- T051
+- T052
+- T053
 phase: Phase 7 - Acceptance
-agent: claude
 history:
 - at: '2026-12-24T04:52:38Z'
   actor: system
@@ -26,7 +30,7 @@ agent_profile: implementer-ivan
 authoritative_surface: docs/acceptance/
 create_intent:
 - docs/acceptance/seat-adoption-stage-a.md
-execution_mode: planning_artifact
+execution_mode: code_change
 model: claude-fable-5-2
 owned_files:
 - docs/acceptance/seat-adoption-stage-a.md
