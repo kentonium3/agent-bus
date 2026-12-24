@@ -1128,14 +1128,24 @@ func TestRelativeClientDirRefused(t *testing.T) {
 }
 
 // Risk guarded (#328): a resume must give the provider the same seat profile,
-// with the session the seat's earlier provider left in it.
+// with the session the seat's earlier provider left in it. A session with no
+// recorded seat still resumes; only another seat's session is refused.
 func TestAttendedResumeUsesProfile(t *testing.T) {
+	for _, seat := range []string{"desk", ""} {
+		t.Run("seat-"+seat, func(t *testing.T) { attendedResume(t, seat) })
+	}
+}
+
+func attendedResume(t *testing.T, seat string) {
 	bus := newSeatBus(t, "attended")
 	out := attendedProvider(t, bus, "terminal")
 	noDetachedChild(t)
 	bus.view["session_state"] = "away"
 	bus.seedSeatSession(t)
 	profile := bus.seatProfile()
+	if err := profile.updateBearers(func(st *bearerStore) error { st.Sessions[0].Seat = seat; return nil }); err != nil {
+		t.Fatal(err)
+	}
 	exit, stdout := bus.run("start", "--seat", "desk", "--resume")
 	if exit != 0 || len(bus.starts) != 1 || bus.starts[0]["mode"] != "resume" {
 		t.Fatalf("exit %d, starts %v, output %s, stderr %s", exit, bus.starts, stdout, bus.stderr.String())

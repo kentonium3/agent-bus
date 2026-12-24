@@ -196,7 +196,7 @@ func checkLaunchProfile(child, store bearerStore, input launcher.ChildInput) err
 	}
 	if input.Mode == "resume" && (child.Base == nil || child.Base.Agent != store.Base.Agent ||
 		!slices.ContainsFunc(child.Sessions, func(entry sessionEntry) bool {
-			return entry.Seat == input.Seat && (input.Conversation == "" || entry.ConversationRef == input.Conversation) && retryKey.Pattern.MatchString(entry.Bearer)
+			return (entry.Seat == input.Seat || entry.Seat == "") && (input.Conversation == "" || entry.ConversationRef == input.Conversation) && retryKey.Pattern.MatchString(entry.Bearer)
 		})) {
 		return contract.Refuse(contract.CodeStateConflict)
 	}

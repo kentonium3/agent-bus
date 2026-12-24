@@ -123,7 +123,7 @@ func TestLaunchAccountPreflightFencesReservation(t *testing.T) {
 			if err := account.WriteConfig(cfg, trust); err != nil {
 				t.Fatal(err)
 			}
-			session := sessionEntry{wpConversation, wpSession, "project", "worker", strings.Repeat("S", 43), "seat"}
+			session := sessionEntry{wpConversation, wpSession, "project", "worker", strings.Repeat("S", 43), ""}
 			store := bearerStore{Origin: cfg.Origin, Hat: cfg.Hat, TrustRootSHA256: sha256Hex(trust),
 				Base: &baseEntry{wpBase, wpAgent, strings.Repeat("B", 43)}, Sessions: []sessionEntry{session}}
 			switch tc.name {
@@ -222,7 +222,7 @@ func TestLaunchDispatchRequiresExactResumeContinuity(t *testing.T) {
 	if result := runLaunchChildFixture(t, "--check", input); result.Failure != "continuity" {
 		t.Fatalf("check before the saved session reported failure %q for program %q, want continuity", result.Failure, result.Program)
 	}
-	saved := sessionEntry{wpConversation, wpSession, "project", "worker", strings.Repeat("S", 43), "seat"}
+	saved := sessionEntry{wpConversation, wpSession, "project", "worker", strings.Repeat("S", 43), ""}
 	if err := profile.updateBearers(func(st *bearerStore) error {
 		st.Origin, st.Hat, st.TrustRootSHA256 = store.Origin, store.Hat, store.TrustRootSHA256
 		st.Base = &baseEntry{wpBase, wpAgent, strings.Repeat("A", 43)}
