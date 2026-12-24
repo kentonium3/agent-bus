@@ -1,13 +1,13 @@
 # Slice 4 contract tests
 
 Run `go run ./cmd/contract-test validate docs/design/slice-4-contracts` from
-the repository root. There are 99 active cases on Linux and macOS. They
+the repository root. There are 107 active cases on Linux and macOS. They
 were added as follows. The 66
 Slice 4c cases include 60 inherited cases. D74 adds five hosted transport cases.
 D75 activates the five `ho-*` cases, `st-i` and `sr-claim-paused`.
 WP03 added `hc-hosted-re-pair-required` (80). WP05 adds
 `hc-hosted-create-open-control` (81), superseding the enabled-policy tails
-under their existing IDs. D84 adds `ho-program-excluded` (82). Commitments WP02 adds `commitment-create-seat` (83). Commitments WP07 adds `roster-commitments` (84). D113 adds `wake-status-ack-saving` (85). D121 turns on `entry-restart` and `entry-mode` (98). D112 adds `entry-admission`; the vector index now has 99 active cases, which CI counts itself. `ho-guards` owns literal coverage of
+under their existing IDs. D84 adds `ho-program-excluded` (82). Commitments WP02 adds `commitment-create-seat` (83). Commitments WP07 adds `roster-commitments` (84). D113 adds `wake-status-ack-saving` (85). D121 turns on `entry-restart` and `entry-mode` (98). D112 adds `entry-admission` (99). D122 adds eight adoption vectors; the vector index now has 107 active cases, which CI counts itself. `ho-guards` owns literal coverage of
 `lease_not_held`. See the
 [freeze decisions D69–D75](../slice-1-contracts/freeze.md#phase-5-contract-changes-slice-2).
 
@@ -696,3 +696,25 @@ suite's actions cannot configure a seat or reserve a launch.
 The attach half of D121 is in slice-1
 [`cli-attach.json`](../slice-1-contracts/contract-tests.md): `attach-resume-launch-first`
 and `attach-reconnect-current-binding`.
+
+## Seat adoption (D122)
+
+File `vectors/seat-adoption.json`, surface `cli`, no setup. D122 adds eight
+active vectors. Each runs one fixed test through `seat_entry_check`, with one
+subtest per named case. The owning work package of mission
+seat-adoption-01MAHM91 writes the test and removes its "Expected red" sentence.
+
+| Vector | What the test asserts | Driver | Behaviour owner |
+|---|---|---|---|
+| `adopt-session-credential` | The adopted session is authenticated by its real bearer in `Agent-Bus-Session-Authorization`: a digest, a missing or second value, and a base, operator or other session's bearer are all `unauthenticated`; no receipt is served before the subject passes; an away session is not revived; failure counters clear only after both credentials pass. | `internal/api` `TestSeatAdoptSessionCredential` | WP02. |
+| `adopt-format` | The adoption format step migrates, reopens and restores from the pre-migration snapshot; a corrupt seat stops it. The format number is provisional (lead ruling m-yx340ybl69mlptj1qt4co2ehx8) and the vector never names it. | `internal/storage/migrate` `TestFormatAdoptMigrateReopenRestore` | WP03. |
+| `adopt-server` | `seat.adopt` records the mark and moves the credential only on the exit proof: pending and moved for away and gone sessions, a live session recorded or refused with the flag, every ownership refusal, the workspace refusal over HTTP 409, checks before writes, a secret-free replay, the monotonic mark, the pinned seat, removal, the deferred form, and `seat.configure`'s `if_conversation`. | `internal/membership` `TestSeatAdoptServer` | WP04. |
+| `adopt-restart` | Starting an adopted seat: departure answers first for a marked seat and an unmarked seat keeps D121's plain `not_member` (lead ruling m-ca2lecsvexxvf86hi0odusjpbg); the `source` guard refuses `could_not_check` with reason `provider_exit_unconfirmed`, check-only too; a `seat` mark resumes the same session and the first launch-bound join clears it. | `internal/membership` `TestAdoptedSeatRestart` | WP05. Expected red until WP05. |
+| `adopt-client` | The client stages before it sends, promotes only a verified `moved`, drops only on a verified `unchanged`, keeps the candidate on anything inconclusive, screens every reply for secrets, and reconciles a lost reply, a `401` and each interrupted publication state. | `internal/cli` `TestSeatAdoptClient` | WP06. Expected red until WP06. |
+| `adopt-recovery-start` | `attempt replay` and `attempt discard` hand a `seat.adopt` to the seat flow, and `start --seat` finishes a pending adoption: live refused, the guard names `--provider-exited`, the deferred move and its lost reply, fresh on departure, and the flag refused on any other seat. | `internal/cli` `TestAdoptRecoveryAndStart` | WP08. Expected red until WP08. |
+| `adopt-seat-add` | `seat add --conversation`: moved and pending results, the argument refusals, a clean state after an initial refusal, the same answer on a rerun, another conversation refused, a legacy checkpoint, the interleaved profile refused by `if_conversation`, and the wake file published only after acceptance. | `internal/install` `TestSeatAddAdoption` | WP07. Expected red until WP07. |
+| `adopt-secret-scan` | No response, receipt, client attempt, checkpoint, log or rendered output holds the source bearer, the replacement, the post-join bearer or a SHA-256 of one; after the credential step only the seat's launch profile holds a usable credential. | `internal/api` `TestAdoptionSecretScan` | WP09. Expected red until WP09. |
+| `adopt-wire-codes` | Parked. One literal reply for each `seat.adopt` code (`ok`, `session_live`, `workspace_mismatch`, `state_conflict`, `not_found`, `busy`) and `seat add`'s `workspace_missing`, so the validator's code coverage holds. It is not a behaviour test. | none | parked |
+
+`entry-adopt-attended` stays parked: attended adoption (agent-bus#330) is
+unchanged by D122.

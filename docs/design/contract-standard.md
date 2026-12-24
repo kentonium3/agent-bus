@@ -530,6 +530,20 @@ schema lists, and its vectors cover each of those codes (see
   through with its own code. It never rewraps a 401 as `forbidden` or a 403 as
   `unauthenticated`. A wrong registration secret is therefore `unauthenticated`
   from the server to the CLI's output.
+- **A session subject in a second header (D122).** An operation that declares
+  a session subject, today only `seat.adopt`, also takes
+  `Agent-Bus-Session-Authorization: Bearer <session bearer>`. No other
+  operation accepts the header.
+  - There is exactly one value, with the `Bearer` scheme and bearer syntax.
+    It must resolve to a session-kind credential whose agent and session
+    equal the body's. A missing or second value, or a base, operator or
+    registration credential, is `unauthenticated`.
+  - Both credentials authenticate before any retry receipt is served. The
+    failure counters clear only after both pass, and a failure of either
+    counts toward the lockout.
+  - The lookup does not revive an away session.
+  - A digest is never proof: SHA-256 of a bearer is the server's lookup key,
+    and it is refused as a credential.
 - **`busy`** carries both `Retry-After` and `retry_after_seconds`.
 - **Unknown routes and methods.** An unknown path is `not_found` (404). A
   known path with an unsupported method is `method_not_allowed` (405) with
@@ -577,7 +591,12 @@ result:
    and it is useless without the local attempt record.
 4. Diagnostics taken from a child process or an upstream reply are not copied
    into output. The envelope names the condition by code.
-5. **Contract test.** A synthetic secret marker is passed in a malformed
+5. The session bearer in `Agent-Bus-Session-Authorization` (D122) is never
+   journaled, is not part of the receipt digest, and never appears in a
+   request body, a response, a receipt, an attempt record or a log. A body
+   carries only the digest of a replacement credential, and a reply never
+   echoes that digest.
+6. **Contract test.** A synthetic secret marker is passed in a malformed
    argument, in a simulated upstream error, and as the retry key of a write
    whose reply is lost. The test asserts that neither stdout nor stderr nor the
    log contains it.

@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
 )
 
 type memoryConn struct {
@@ -156,5 +158,30 @@ func TestResponseDeadlineAndCancellation(t *testing.T) {
 		if got.outcome != writtenNoReply || got.written == 0 || !cancelEarly && elapsed < timeout {
 			t.Fatalf("cancel=%v: outcome %v after %v", cancelEarly, got.outcome, elapsed)
 		}
+	}
+}
+
+// Risk (C-003): the session subject proof is missing from the wire, or it
+// reaches the request body, which attempt records and journals store.
+func TestSessionBearerTravelsOnlyInItsHeader(t *testing.T) {
+	const bearer, body = "example-session-bearer", `{"session":"s-example"}`
+	conn := &memoryConn{reply: strings.NewReader("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}")}
+	req := request{method: post, path: "/v1/seat/adopt", bearer: "example-operator", body: []byte(body), sessionBearer: bearer}
+	if got := sendWithDial(context.Background(), target{host: "bus.example.test", timeout: time.Second}, req, conn.dial); got.outcome != completeReply {
+		t.Fatalf("outcome %v", got.outcome)
+	}
+	sent, err := http.ReadRequest(bufio.NewReader(&conn.wrote))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wire, err := io.ReadAll(sent.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := sent.Header.Values(contract.SessionAuthorizationHeader); len(got) != 1 || got[0] != "Bearer "+bearer {
+		t.Fatal("the session header is not on the wire exactly once")
+	}
+	if sent.Header.Get("Authorization") != "Bearer example-operator" || string(wire) != body {
+		t.Fatal("the session bearer displaced the operator credential or changed the body")
 	}
 }

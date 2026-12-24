@@ -1,0 +1,191 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.seat.adopt.response:1",
+  "title": "seat.adopt result envelope, version 1",
+  "description": "The reply never carries a bearer or a bearer's digest (D122). adoption.candidate is SHA-256 of the ASCII tag \"agent-bus seat.adopt candidate\", one zero byte, and the request's bearer_sha256 as its 64 lowercase hex characters; the client recomputes it from its own intent. A repeat for a mark that is already seat with the same candidate answers moved again; any other candidate is state_conflict. A hand join that recorded no workspace reference is accepted with the workspace_unverified warning.",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "seat.adopt"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "busy",
+            "not_found",
+            "state_conflict",
+            "session_live",
+            "workspace_mismatch",
+            "forbidden",
+            "not_member",
+            "request_invalid",
+            "request_too_large",
+            "version_unsupported",
+            "method_not_allowed",
+            "unauthenticated",
+            "internal_error",
+            "retry_key_reused"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "seat": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_view"
+              },
+              "adoption": {
+                "type": "object",
+                "properties": {
+                  "session": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+                  },
+                  "credential": {
+                    "enum": [
+                      "moved",
+                      "unchanged"
+                    ],
+                    "description": "moved: the session's usable credential is now the replacement in the seat's launch profile. unchanged: the adoption is recorded and the hand profile's credential still works."
+                  },
+                  "reason": {
+                    "enum": [
+                      null,
+                      "session_live",
+                      "provider_exit_unconfirmed"
+                    ]
+                  },
+                  "candidate": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256",
+                    "description": "The candidate tag, never the request's bearer_sha256."
+                  }
+                },
+                "required": [
+                  "session",
+                  "credential",
+                  "reason",
+                  "candidate"
+                ],
+                "additionalProperties": false,
+                "if": {
+                  "properties": {
+                    "credential": {
+                      "const": "moved"
+                    }
+                  },
+                  "required": [
+                    "credential"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "reason": {
+                      "type": "null"
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "reason": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "required": [
+              "seat",
+              "adoption"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    },
+    {
+      "description": "The workspace refusal names the reference the session's newest joined intent recorded, and the exact corrected seat add command.",
+      "if": {
+        "properties": {
+          "code": {
+            "const": "workspace_mismatch"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "workspace_ref"
+            ]
+          },
+          "next_step": {
+            "type": "object",
+            "required": [
+              "command"
+            ],
+            "properties": {
+              "command": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "workspace_ref appears only on workspace_mismatch.",
+      "if": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "workspace_ref"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "then": {
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "const": "workspace_mismatch"
+          }
+        }
+      }
+    }
+  ]
+}

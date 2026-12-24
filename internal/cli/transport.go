@@ -37,6 +37,10 @@ type request struct {
 	wait                           time.Duration
 	sent                           func() error // Publish the fully written state before reading the reply.
 	checkOnly                      bool
+	// sessionBearer is a session's current bearer, sent as a subject proof. Its
+	// caller fills it from memory, never from an attempt intent, and it is never
+	// copied into an attempt record, a journal or a log line.
+	sessionBearer string
 }
 
 type transportReply struct {
@@ -81,6 +85,9 @@ func sendWithDial(ctx context.Context, destination target, req request, dial dia
 	}
 	if req.retryKey != "" {
 		httpReq.Header.Set("Idempotency-Key", req.retryKey)
+	}
+	if req.sessionBearer != "" {
+		httpReq.Header.Set(contract.SessionAuthorizationHeader, "Bearer "+req.sessionBearer)
 	}
 	if req.checkOnly {
 		httpReq.Header.Set(contract.SeatStartCheckOnlyHeader, "true")
