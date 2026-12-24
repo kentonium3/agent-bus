@@ -1,7 +1,7 @@
 {
-  "event_count": 5,
-  "last_event_id": "01MAK6R98TZV8J3BN5TF72V5GA",
-  "materialized_at": "2026-12-24T05:00:34.970537+00:00",
+  "event_count": 6,
+  "last_event_id": "01MAK6RA2395XXV2FKBMMWFK89",
+  "materialized_at": "2026-12-24T05:00:35.779494+00:00",
   "mission_number": "",
   "mission_slug": "external-signals-01MAK5PZ",
   "mission_type": "software-dev",
@@ -15,7 +15,7 @@
     "for_review": 0,
     "in_progress": 0,
     "in_review": 0,
-    "planned": 5
+    "planned": 6
   },
   "work_packages": {
     "WP01": {
@@ -52,6 +52,13 @@
       "lane": "planned",
       "last_event_id": "01MAK6R98TZV8J3BN5TF72V5GA",
       "last_transition_at": "2026-12-24T05:00:34.970537+00:00"
+    },
+    "WP06": {
+      "actor": "finalize-tasks",
+      "force_count": 0,
+      "lane": "planned",
+      "last_event_id": "01MAK6RA2395XXV2FKBMMWFK89",
+      "last_transition_at": "2026-12-24T05:00:35.779494+00:00"
     }
   }
 }
