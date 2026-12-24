@@ -375,6 +375,28 @@ func TestIssueRefusesUnknownHome(t *testing.T) {
 	}
 }
 
+// Risk: a caller whose environment gives the client a home but leaves the
+// operating system none to report (Windows with HOME and no USERPROFILE, as
+// the vector fixtures run) is refused although the client's folders are known.
+func TestIssueWithoutReportedHome(t *testing.T) {
+	var requests int
+	wpFake(t, func(*http.Request) (int, []byte) { requests++; return 201, wpIssued() })
+	previous := userHomeDir
+	userHomeDir = func() (string, error) { return "", errors.New("no reported home") }
+	t.Cleanup(func() { userHomeDir = previous })
+	path := filepath.Join(t.TempDir(), "registration")
+	exit, raw, _ := wpRun(t, "", append(wpIssueArgs, path)...)
+	if _, err := platform.ReadOwnerFile(path); exit != 0 || requests != 1 || err != nil {
+		t.Fatalf("a missing reported home returned exit %d after %d requests, read error %v", exit, requests, err)
+	}
+	wpIssueReply(t, raw, path)
+	// The client's own folders are still refused.
+	exit, _, _ = wpRun(t, "", append(wpIssueArgs, filepath.Join(os.Getenv("HOME"), ".ab-tmux", "bearers.json"))...)
+	if exit != 2 || requests != 1 {
+		t.Fatalf("the terminal folder returned exit %d after %d requests", exit, requests)
+	}
+}
+
 // Risk: the folder of --secret-out becomes a link into a client folder after
 // the attempt is recorded, and the save or the recovery follows the link.
 func TestIssueRecoveryRefusesClientFolder(t *testing.T) {
