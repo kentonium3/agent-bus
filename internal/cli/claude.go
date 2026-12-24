@@ -2,6 +2,7 @@ package cli
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -21,10 +22,11 @@ import (
 var claudeTerminal = func() bool { return launcher.Interactive(os.Stdout) }
 
 // ClaudeMain is `agent-bus claude [args...]` (contracts/launcher-argv.md):
-// args is everything after `claude`. Only an attached start reads a required
-// client config, writes a file or adds flags; every other start gives the
-// provider exactly args. It never reads a bearer and prints nothing itself on
-// a pass-through start.
+// args is everything after `claude`. Only an attached start writes a file or
+// adds flags; every other start gives the provider exactly args. A bus fault
+// never stops the operator starting claude: an attach that fails says why in
+// one line and starts without the bus (lead ruling, 2026-12-24). It never
+// reads a bearer and prints nothing itself on a pass-through start.
 func ClaudeMain(args []string, _ io.Reader, _, stderr io.Writer) int {
 	plan := launcher.PlanPlain(args, claudeTerminal())
 	program, ref, mcpFile := "claude", plan.Ref, ""
@@ -36,7 +38,6 @@ func ClaudeMain(args []string, _ io.Reader, _, stderr io.Writer) int {
 	}
 	switch plan.Mode {
 	case launcher.Attached:
-		// A client that was never configured is refused: no fall-back to plain claude.
 		if err == nil {
 			if plan.Mint {
 				ref = contract.NewConversationRef()
@@ -44,7 +45,12 @@ func ClaudeMain(args []string, _ io.Reader, _, stderr io.Writer) int {
 			mcpFile, err = local.writeClaudeConfig(ref)
 		}
 		if err != nil {
-			return render(stderr, "claude", Reply{}, err, false)
+			code := contract.CodeInternalError
+			if refusal, ok := errors.AsType[*contract.Refusal](err); ok {
+				code = refusal.Code
+			}
+			fmt.Fprintf(stderr, "agent-bus: bus not connected (%s); starting claude without it.\n", code)
+			plan, ref = launcher.PlainPlan{}, ""
 		}
 	case launcher.Unattached:
 		fmt.Fprintln(stderr, launcher.UnattachedNotice)
@@ -86,6 +92,10 @@ var claudeConfigName = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[
 // the form `install configure --wake-config` writes, and prunes old ones. It
 // holds the executable, the conversation and nothing else: no credential.
 func (l *Local) writeClaudeConfig(ref string) (string, error) {
+	executable, err := InvokedExecutable()
+	if err != nil {
+		return "", err
+	}
 	path, err := l.stateFile("claude", ref, ".json", true)
 	if err != nil {
 		return "", err
@@ -100,10 +110,7 @@ func (l *Local) writeClaudeConfig(ref string) (string, error) {
 		} `json:"mcpServers"`
 	}
 	entry := &cfg.Servers.AgentBus
-	if entry.Command, err = InvokedExecutable(); err != nil {
-		return "", err
-	}
-	entry.Args = []string{"attach", "--conversation", ref}
+	entry.Command, entry.Args = executable, []string{"attach", "--conversation", ref}
 	if err := platform.WriteAtomic(path, append(jsonValue(cfg), '\n'), 0600); err != nil {
 		return "", err
 	}

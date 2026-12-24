@@ -271,12 +271,17 @@ func TestClaudeStart(t *testing.T) {
 		t.Errorf("a pass-through start wrote in the profile: %v", err)
 	}
 
-	// Attached on a client that was never configured: refused, never plain claude.
-	run = b.run(bare, true)
-	if run.record != nil || run.exit == 0 || run.stdout != "" || !strings.Contains(run.stderr, "credential_missing") {
-		t.Errorf("unconfigured attached start: exit %d, started=%t, stdout %q, stderr %q", run.exit, run.record != nil, run.stdout, run.stderr)
+	// A bus fault never stops the operator starting claude (lead ruling, 2026-12-24).
+	// A client that was never configured: plain claude, one line saying why, nothing written.
+	run = b.run(bare, true, "--model", "opus")
+	got = b.started("unconfigured", run, "agent-bus: bus not connected (credential_missing); starting claude without it.\n")
+	if !slices.Equal(got.Argv, []string{"--model", "opus"}) || got.Set {
+		t.Errorf("unconfigured: argv %q, variable set=%t", got.Argv, got.Set)
 	}
-	noSecret("refusal", run)
+	if _, err := os.Lstat(filepath.Join(bare, "claude")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("an unconfigured start wrote in the profile: %v", err)
+	}
+	noSecret("unconfigured", run)
 
 	// The provider is not on the path.
 	t.Setenv("PATH", t.TempDir())
@@ -363,10 +368,21 @@ func TestClaudeStart(t *testing.T) {
 	if err := os.Chmod(mcpDir, 0755); err != nil {
 		t.Fatal(err)
 	}
-	if run = b.run(configured, true, "--resume", named); run.record != nil || run.exit == 0 || !strings.Contains(run.stderr, "unsafe_location") {
-		t.Errorf("start with a readable MCP directory: exit %d, started=%t, stderr %q", run.exit, run.record != nil, run.stderr)
+	names := func() (list []string) {
+		entries, _ := os.ReadDir(mcpDir)
+		for _, entry := range entries {
+			list = append(list, entry.Name())
+		}
+		return list
 	}
-	if missing := present(mcpDir, oldRef+".json"); len(missing) != 0 {
-		t.Errorf("a refused start pruned %q", missing)
+	before := names()
+	run = b.run(configured, true, "--resume", dirRef)
+	got = b.started("readable MCP directory", run, "agent-bus: bus not connected (unsafe_location); starting claude without it.\n")
+	if !slices.Equal(got.Argv, []string{"--resume", dirRef}) || got.Set {
+		t.Errorf("readable MCP directory: argv %q, variable set=%t", got.Argv, got.Set)
+	}
+	noSecret("readable MCP directory", run)
+	if after := names(); !slices.Contains(before, oldRef+".json") || !slices.Equal(before, after) {
+		t.Errorf("a start without the bus changed the MCP directory: %q, then %q", before, after)
 	}
 }
