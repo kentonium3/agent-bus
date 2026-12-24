@@ -123,7 +123,7 @@
     },
     "WP04": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": "claude::reviewer-renata",
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 0,
@@ -137,7 +137,8 @@
         "- 2026-12-24T11:22:15Z – claude – shell_pid=2184099 – internal/api/observe.go: the server log code allowlist gains workspace_mismatch, to stay equal to the slice-5 log-line schema enum (CD-14)",
         "- 2026-12-24T11:22:17Z – claude – shell_pid=2184099 – docs/design/slice-4-contracts/vectors/seat-adoption.json: removed 'Expected red until WP04.' from the adopt-server note; pins regenerated with it",
         "- 2026-12-24T11:22:19Z – claude – shell_pid=2184099 – internal/buildgate/gates_test.go, slice4b-contract-pins.txt, contract-tests.md: sanctioned shared edits (membership cap +308 measured, regenerated pins, adopt-server marker removed)",
-        "Ready for review"
+        "Ready for review",
+        "Review passed (Opus 5.5, 2026-12-24): exit proof, one-time ReplaceSession of the subject credential, tagged candidate only, subject-bound replay, checks before writes and the mark pin all hold; gates green. Known limits: operator_profile can still change on a seat-marked seat via seat.configure (rare, reversible); a repeat add form on a seat mark renders the body's config in the view without writing (rare); wrong-role refusal carries no command where surfaces lists seat status (cosmetic); workspace_unverified not replayed; log code enum lacks session_live (pre-existing)."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
