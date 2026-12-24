@@ -35,7 +35,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	want, err := inventory(dirs, expect)
 	if err != nil {
-		fmt.Fprintf(stdout, "inventory:\n%v\nverdict: NOT EQUAL\n", err)
+		fmt.Fprintf(stdout, "inventory:\n%v\nverdict: NOT EQUAL\n", hide(err.Error()))
 		return 1
 	}
 	for _, id := range expect.Batch {
@@ -139,6 +139,8 @@ func setup(args []string) (dirs [3]string, expect expectation, rules []*noiseRul
 		if err == nil {
 			if err = r.check(); err != nil {
 				err = fmt.Errorf("rule %d: %w", i+1, err)
+			} else if !expect.runs(r.Vector) {
+				err = fmt.Errorf("rule %d: no system runs the vector %s", i+1, r.Vector)
 			}
 		}
 	}
@@ -161,6 +163,15 @@ func (e *expectation) check() error {
 		}
 	}
 	return nil
+}
+
+func (e *expectation) runs(id string) bool {
+	for _, system := range e.Systems {
+		if slices.Contains(system.Vectors, id) {
+			return true
+		}
+	}
+	return false
 }
 
 func repeated(list []string) bool {
@@ -273,10 +284,10 @@ func report(out io.Writer, results []*result, excluded []string, rules []*noiseR
 	_ = table.Flush()
 	for _, r := range results {
 		for _, f := range r.differences {
-			fmt.Fprintf(out, "\ndifferent: %s, %s, %d in this part, the first at\n  %s\n  %s\n", r.id, f.part, f.count, hide(f.place), hide(f.detail))
+			fmt.Fprintf(out, "\ndifferent: %s, %s, %d in this part, the first at\n  %s\n  %s\n", r.id, hide(f.part), f.count, hide(f.place), hide(f.detail))
 		}
 		for _, f := range r.open {
-			fmt.Fprintf(out, "\nundecidable: %s, field %s, %d times, first at\n  %s\n  %s\n", r.id, f.part, f.count, hide(f.place), hide(f.detail))
+			fmt.Fprintf(out, "\nundecidable: %s, field %s, %d times, first at\n  %s\n  %s\n", r.id, hide(f.part), f.count, hide(f.place), hide(f.detail))
 		}
 	}
 	fmt.Fprintln(out, "\nnoise rules (differences covered, of these between the references):")

@@ -1,0 +1,110 @@
+{
+ "schema_version": 1,
+ "rules": [
+  {
+   "fields": [
+    "controller/log/*/duration_ms"
+   ],
+   "form": "milliseconds or absent",
+   "reason": "The real time that the controller needed for a request. It leaves out a zero.",
+   "vector": "commitment-away"
+  },
+  {
+   "fields": [
+    "wait/slept_ms"
+   ],
+   "form": "milliseconds",
+   "reason": "The real time that a wait slept. The asked time is compared.",
+   "vector": "lx-gone"
+  },
+  {
+   "fields": [
+    "step/matcher/elapsed_ms"
+   ],
+   "form": "milliseconds",
+   "reason": "The real time that a step needed.",
+   "vector": "commitment-away"
+  },
+  {
+   "fields": [
+    "step/answer/headers/Date/0"
+   ],
+   "form": "http date",
+   "reason": "The web server stamps this header with the real clock, in whole seconds.",
+   "vector": "commitment-away"
+  },
+  {
+   "fields": [
+    "controller/store/records/identity/credentials/*/value/json/created_at",
+    "controller/store/records/identity/credentials/*/value/json/issued_at",
+    "controller/store/records/identity/credentials/*/value/json/updated_at",
+    "store_at_end/store/records/identity/credentials/*/value/json/created_at",
+    "store_at_end/store/records/identity/credentials/*/value/json/issued_at",
+    "store_at_end/store/records/identity/credentials/*/value/json/updated_at"
+   ],
+   "when": {
+    "last_change/name": "controller.configure"
+   },
+   "form": "setup time",
+   "reason": "The setup command runs before the simulated clock and stamps the operator credential with the real time.",
+   "vector": "commitment-away"
+  },
+  {
+   "fields": [
+    "controller/store/records/storage/meta/0/value/json/created_at",
+    "store_at_end/store/records/storage/meta/0/value/json/created_at"
+   ],
+   "form": "setup time",
+   "reason": "The setup command creates the store before the simulated clock, in real time.",
+   "vector": "commitment-away"
+  },
+  {
+   "fields": [
+    "controller/store/records/status/observations/*/value/json/content_sha256",
+    "store_at_end/store/records/status/observations/*/value/json/content_sha256"
+   ],
+   "when": {
+    "subject": "wake_readiness"
+   },
+   "form": "sha256",
+   "reason": "The hash of a readiness report. The report holds a calendar time and a random ID. The record shows both beside the hash.",
+   "vector": "commitment-away"
+  },
+  {
+   "fields": [
+    "controller/store/records/storage/retry_keys/*/value/json/intent_sha256",
+    "store_at_end/store/records/storage/retry_keys/*/value/json/intent_sha256"
+   ],
+   "when": {
+    "operation": "observation.report"
+   },
+   "form": "sha256",
+   "reason": "The hash of the same readiness report, on its receipt.",
+   "vector": "commitment-away"
+  },
+  {
+   "fields": [
+    "step/answer/body/json/data/effects_sha256"
+   ],
+   "form": "sha256",
+   "reason": "The hash of the effects of a removal, which name a random session ID. The answer shows the same effects beside it.",
+   "vector": "join-resume-after-removal"
+  },
+  {
+   "fields": [
+    "step/request/body/expected_effects_sha256"
+   ],
+   "form": "repeat",
+   "reason": "The next request sends that hash back.",
+   "vector": "join-resume-after-removal"
+  },
+  {
+   "fields": [
+    "end/unresolved/*/value"
+   ],
+   "form": "repeat",
+   "reason": "The recorder lists the hashes above once more. Only values that a rule covered elsewhere count.",
+   "vector": "commitment-away"
+  }
+ ]
+}

@@ -162,6 +162,7 @@ type recording struct {
 type recordedLine struct {
 	kind, label string
 	doc         *object
+	replayed    string // A long jump that did not batch: how long it was, and why.
 }
 
 func (r *recording) end() *object { return r.lines[len(r.lines)-1].doc }
@@ -215,7 +216,7 @@ func parseRecording(id string, data []byte) (*recording, error) {
 		case "jump", "wait":
 			line.label += " in " + plain(at(doc, "pointer"))
 			if line.kind == "jump" {
-				err = r.addJump(doc)
+				line.replayed, err = r.addJump(doc)
 			}
 		case "end":
 			if at(doc, "complete") != leaf("true") || text(at(doc, "problems")) != "[]" {
@@ -250,21 +251,27 @@ func parseRecording(id string, data []byte) (*recording, error) {
 	return r, nil
 }
 
+const longJump = 1000 // Beats. A vector on the batch list must batch such a jump.
+
 // addJump takes the path out of the line. The batch list decides about it.
-func (r *recording) addJump(doc *object) error {
+func (r *recording) addJump(doc *object) (replayed string, err error) {
+	beats, ok := at(doc, "beats").([]any)
+	if !ok {
+		return "", errors.New("no list of beats")
+	}
 	switch plain(at(doc, "path")) {
 	case "batch":
 		r.batches++
 	case "replay":
+		if len(beats) >= longJump {
+			replayed = fmt.Sprintf("a jump of %d beats replayed: %s", len(beats), plain(at(doc, "reason")))
+		}
 	default:
-		return fmt.Errorf("unknown path %s", text(at(doc, "path")))
-	}
-	if _, ok := at(doc, "beats").([]any); !ok {
-		return errors.New("no list of beats")
+		return "", fmt.Errorf("unknown path %s", text(at(doc, "path")))
 	}
 	doc.drop("path")
 	doc.drop("reason")
-	return nil
+	return replayed, nil
 }
 
 // addStore checks a dump and groups its records by family, so that a missing
@@ -504,7 +511,7 @@ var forms = map[string]form{
 	"milliseconds":           {regexp.MustCompile(`^\d+(\.\d+)?$`), true},
 	"milliseconds or absent": {regexp.MustCompile(`^(\d+(\.\d+)?|\(absent\))$`), true}, // The log leaves out a zero.
 	"http date":              {regexp.MustCompile(`^"<time:-?\d+/http>"$`), true},
-	"setup time":             {regexp.MustCompile(`^"<time:\d{1,5}>"$`), true}, // Under 100 seconds.
+	"setup time":             {regexp.MustCompile(`^"<time:\d{1,4}>"$`), true}, // Under 10 seconds.
 	"sha256":                 {regexp.MustCompile(`^"[0-9a-f]{64}"$`), false},
 	"repeat":                 {nil, false},
 }
@@ -637,6 +644,13 @@ func (c *comparison) paths(runs [3]*recording) {
 	case !c.mustBatch && c.batches != 0:
 		c.differ("paths", runNames[2], fmt.Sprintf("%d batches, but the vector is not on the batch list", c.batches))
 	}
+	for _, line := range runs[2].lines {
+		if c.mustBatch && line.replayed != "" { // Each has its own reason, so none is left out.
+			c.total++
+			c.different++
+			c.differences = append(c.differences, finding{"paths", line.label, line.replayed, 1})
+		}
+	}
 }
 
 // inventory compares steps, starts, dumps, jumps and waits before any value.
@@ -750,6 +764,10 @@ func (c *comparison) allows(form, field string) bool {
 func (c *comparison) judge(place string, v [3]any) {
 	values := [3]string{text(v[0]), text(v[1]), text(v[2])}
 	noisy := values[0] != values[1]
+	if c.line.kind+place == "wait/slept_ms" && hardlySlept(values) {
+		c.differ(c.line.kind, c.line.label+": "+place, "the candidate slept less than half of the shorter reference: "+showValues(values))
+		return
+	}
 	if !noisy && values[0] == values[2] {
 		c.total++
 		c.equal++
@@ -785,6 +803,19 @@ func (c *comparison) judge(place string, v [3]any) {
 		c.undecidable++
 		c.open = addFinding(c.open, numbers.ReplaceAllString(field, "/*"), where, detail)
 	}
+}
+
+// hardlySlept sees a wait that became shorter, which no noise rule may excuse.
+func hardlySlept(values [3]string) bool {
+	var slept [3]float64
+	for i, value := range values {
+		var err error
+		if slept[i], err = strconv.ParseFloat(value, 64); err != nil {
+			return false // Then it is no time, and the ordinary comparison judges it.
+		}
+	}
+	shorter := min(slept[0], slept[1])
+	return shorter >= 1 && slept[2] < shorter/2 // Below a millisecond there was no pause, only the clock's own time.
 }
 
 var numbers = regexp.MustCompile(`/\d+\b`)

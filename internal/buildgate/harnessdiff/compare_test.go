@@ -199,13 +199,92 @@ func diff(t *testing.T, s setupCase) (int, string) {
 	if s.noise != "" {
 		rules = s.noise
 	}
-	expect := write("expect.json", fmt.Sprintf(`{"schema_version":1,"batch":[%s],"systems":{"linux":{"vectors":["v"],"excluded":["x"]}}}`, batch))
+	expect := write("expect.json", fmt.Sprintf(`{"schema_version":1,"batch":[%s],"systems":{"linux":{"vectors":["v"],"excluded":["x"]},"darwin":{"vectors":["v","elsewhere"],"excluded":["nowhere"]}}}`, batch))
 	var stdout, stderr bytes.Buffer
 	code := run([]string{"--reference", dirs[0], "--reference", dirs[1], "--candidate", dirs[2], "--expect", expect, "--noise", write("noise.json", rules)}, &stdout, &stderr)
 	return code, stdout.String() + stderr.String()
 }
 
 var batched = first(`"path":"replay","reason":"short"`, `"path":"batch"`)
+
+func slept(ms string) edit { return first(`"slept_ms":0`, `"slept_ms":`+ms) }
+
+// addJump adds a jump with this many beats, at the same place as the first one.
+func addJump(beats int, path string) edit {
+	list := strings.TrimSuffix(strings.Repeat(`{"actor":"lead","at_ms":1},`, beats), ",")
+	return first(`{"kind":"wait"`, `{"kind":"jump","pointer":"/vectors/0/steps/1","beats":[`+list+`],`+path+"}\n"+`{"kind":"wait"`)
+}
+
+const sleptRule = `{"fields":["wait/slept_ms"],"form":"milliseconds","reason":"real time","vector":"v"}`
+
+func withRule(rule string) string {
+	return strings.Replace(testNoise, `"rules":[`, `"rules":[`+rule+",", 1)
+}
+
+// The mission must not shorten a wait. The real time varies, so half of the
+// shorter reference is enough.
+func TestCandidateMustSleep(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		slept [3]string
+		code  int
+	}{
+		{"not at all", [3]string{"88000.5", "87000", "0"}, 1},
+		{"less than half of the shorter one", [3]string{"88000", "2000", "999.9"}, 1},
+		{"half of the shorter one", [3]string{"88000", "2000", "1000"}, 0},
+		{"longer than both", [3]string{"1000", "2000", "88000"}, 0},
+		{"no pause at all in any run", [3]string{"0.002", "0.001", "0"}, 0},
+		{"equal references", [3]string{"2000", "2000", "999"}, 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := setupCase{noise: withRule(sleptRule)}
+			if tt.slept[0] == tt.slept[1] {
+				s.noise = "" // The rule would not be proven.
+			}
+			for i, ms := range tt.slept {
+				s.edits[i] = slept(ms)
+			}
+			code, out := diff(t, s)
+			if code != tt.code || code == 1 && !strings.Contains(out, "slept less than half of the shorter reference") {
+				t.Errorf("exit %d, want %d\n%s", code, tt.code, out)
+			}
+		})
+	}
+}
+
+// A vector on the batch list must batch every long jump, not only one of them.
+func TestLongJumpsMustBatch(t *testing.T) {
+	replay, batch := `"path":"replay","reason":"no marker"`, `"path":"batch"`
+	for _, tt := range []struct {
+		name  string
+		beats int
+		path  string
+		code  int
+		want  string
+	}{
+		{"long jump replayed", 1000, replay, 1, "jump in /vectors/0/steps/1 #2\n  a jump of 1000 beats replayed: no marker"},
+		{"long jump batched", 1000, batch, 0, "verdict: EQUAL"},
+		{"short jump replayed", 999, replay, 0, "verdict: EQUAL"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			reference := addJump(tt.beats, replay)
+			code, out := diff(t, setupCase{batch: true, edits: [3]edit{reference, reference, edits(batched, addJump(tt.beats, tt.path))}})
+			if code != tt.code || !strings.Contains(out, tt.want) {
+				t.Errorf("exit %d, want %d and %q\n%s", code, tt.code, tt.want, out)
+			}
+		})
+	}
+	// Each one is printed, not only the first.
+	two := edits(addJump(1000, replay), addJump(1200, replay))
+	if code, out := diff(t, setupCase{batch: true, edits: [3]edit{two, two, edits(batched, two)}}); code != 1 ||
+		!strings.Contains(out, "a jump of 1000 beats replayed") || !strings.Contains(out, "a jump of 1200 beats replayed") {
+		t.Errorf("exit %d\n%s", code, out)
+	}
+	// Any other vector may replay a long jump, as today.
+	if code, out := diff(t, setupCase{edits: [3]edit{two, two, two}}); code != 0 {
+		t.Errorf("exit %d\n%s", code, out)
+	}
+}
 
 func TestEqualRuns(t *testing.T) {
 	for name, s := range map[string]setupCase{
@@ -287,6 +366,7 @@ func TestDifferentRuns(t *testing.T) {
 		{"batch without permission", batched, "1 batches, but the vector is not on the batch list"},
 		{"unknown path", first(`"path":"replay"`, `"path":"mixed"`), `unknown path "mixed"`},
 		{"setup time of another record", first(`"<time:70>"`, `"<time:71>"`), "/store/records/identity/credentials/1/value/json/created_at"},
+		{"setup time of 10 seconds", first(`"<time:56>"`, `"<time:10056>"`), "/store/records/identity/credentials/0/value/json/created_at"},
 		{"setup time far away", first(`"<time:56>"`, `"<time:259200056>"`), "/store/records/identity/credentials/0/value/json/created_at"},
 		{"measured time missing", first(`"elapsed_ms":58`, `"other":58`), "step /vectors/0/steps/0: /matcher/elapsed_ms"},
 		{"hash missing", first(`"content_sha256":"`+runNoise[2].sha+`",`, ""), "/store/records/status/observations/0/value/json/content_sha256"},
@@ -316,6 +396,7 @@ func TestAlertsThatDoNotTieKeepTheirOrder(t *testing.T) {
 		"another time":     replace(`"entered_at":"<time:90037>","lead_alert":{"message":"<message:2>"}`, `"entered_at":"<time:90038>","lead_alert":{"message":"<message:2>"}`),
 		"another due time": replace(`"due_at":"<time:90000>","entered_at":"<time:90037>","lead_alert":{"message":"<message:2>"}`, `"due_at":"<time:90001>","entered_at":"<time:90037>","lead_alert":{"message":"<message:2>"}`),
 		"unknown times":    edits(replace(`"lead_alert":{"message":"<message:1>"}`, `"lead_alert":null`), replace(`"lead_alert":{"message":"<message:2>"}`, `"lead_alert":null`)),
+		"no named time":    edits(replace(`"entered_at":"<time:90037>","lead_alert":{"message":"<message:1>"}`, `"entered_at":"soon","lead_alert":{"message":"<message:1>"}`), replace(`"entered_at":"<time:90037>","lead_alert":{"message":"<message:2>"}`, `"entered_at":"soon","lead_alert":{"message":"<message:2>"}`)),
 		"another rule":     replace(`"commitment":"<commitment:2>","recipient_role":"lead","rule":"commitment_quiet"`, `"commitment":"<commitment:2>","recipient_role":"lead","rule":"commitment_abandoned"`),
 		"another commit":   replace(`"generation":9,"id":"<message:2>"`, `"generation":10,"id":"<message:2>"`),
 		"another role":     replace(`"commitment":"<commitment:2>","recipient_role":"lead"`, `"commitment":"<commitment:2>","recipient_role":"owner"`),
@@ -372,6 +453,7 @@ func TestReferencesThatDiffer(t *testing.T) {
 		{"batch in a reference", setupCase{edits: [3]edit{1: batched}}, 1, "a reference must only replay"},
 		{"no batch where one must be", setupCase{batch: true}, 1, "no batch, but the vector is on the batch list"},
 		{"failed reference", setupCase{edits: [3]edit{first(`"outcome":"passed","reason"`, `"outcome":"failed","reason"`), first(`"outcome":"passed","reason"`, `"outcome":"failed","reason"`), first(`"outcome":"passed","reason"`, `"outcome":"failed","reason"`)}}, 1, "the reference did not pass"},
+		{"failed second reference", setupCase{edits: [3]edit{1: first(`"outcome":"passed","reason"`, `"outcome":"failed","reason"`)}}, 1, "reference 2\n  the reference did not pass"},
 		{"another reason of the same failure", setupCase{edits: [3]edit{
 			first(`"outcome":"passed","reason":""`, `"outcome":"failed","failing_step":"/vectors/0/steps/0","reason":"status 409"`),
 			first(`"outcome":"passed","reason":""`, `"outcome":"failed","failing_step":"/vectors/0/steps/0","reason":"status 409"`),
@@ -386,8 +468,7 @@ func TestReferencesThatDiffer(t *testing.T) {
 }
 
 func TestNoiseRulesMustBeProven(t *testing.T) {
-	add := func(rule string) string { return strings.Replace(testNoise, `"rules":[`, `"rules":[`+rule+",", 1) }
-	slept := `{"fields":["wait/slept_ms"],"form":"milliseconds","reason":"real time","vector":"v"}`
+	add, slept := withRule, sleptRule
 	for _, tt := range []struct {
 		name string
 		s    setupCase
@@ -406,6 +487,9 @@ func TestNoiseRulesMustBeProven(t *testing.T) {
 		{"absent outside the log", setupCase{noise: add(strings.Replace(slept, `"milliseconds"`, `"milliseconds or absent"`, 1))}, 2, "only a log line"},
 		{"condition without a record", setupCase{noise: add(strings.Replace(slept, `"form"`, `"when":{"a":"b"},"form"`, 1))}, 2, "needs a store record"},
 		{"unknown key", setupCase{noise: add(strings.Replace(slept, `"form"`, `"extra":1,"form"`, 1))}, 2, "unknown field"},
+		{"vector of no system", setupCase{noise: add(strings.Replace(slept, `"v"`, `"typo"`, 1))}, 2, "rule 1: no system runs the vector typo"},
+		{"vector that every system excludes", setupCase{noise: add(strings.Replace(slept, `"v"`, `"nowhere"`, 1))}, 2, "rule 1: no system runs the vector nowhere"},
+		{"repeated key", setupCase{noise: add(strings.Replace(slept, `"form"`, `"reason":"a","form"`, 1))}, 2, `--noise: repeated key "reason"`},
 		{"no rules", setupCase{noise: `{"schema_version":1}`}, 2, "are required"},
 		{"another version", setupCase{noise: strings.Replace(testNoise, `"schema_version":1`, `"schema_version":2`, 1)}, 2, "are required"},
 	} {
@@ -432,9 +516,11 @@ func TestInventoryOfRuns(t *testing.T) {
 		{"not a run", setupCase{runJSON: [3]string{2: strings.Replace(wholeRun, `"kind":"run"`, `"kind":"end"`, 1)}}, "candidate: run.json is not the list"},
 		{"missing file", setupCase{files: func(dirs [3]string) { _ = os.Remove(filepath.Join(dirs[2], "v.jsonl")) }}, "candidate: files: vector v is missing"},
 		{"added file", setupCase{files: func(dirs [3]string) { _ = os.WriteFile(filepath.Join(dirs[2], "note"), nil, 0o600) }}, "candidate: unexpected file note"},
+		{"recording that is no file", setupCase{files: func(dirs [3]string) { _ = os.Mkdir(filepath.Join(dirs[2], "w.jsonl"), 0o700) }}, "candidate: unexpected file w.jsonl"},
+		{"long value", setupCase{runJSON: [3]string{2: strings.Replace(wholeRun, `["v"]`, `["v","`+longValue+`"]`, 1)}}, "candidate: run.json: vector <hidden:"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if code, out := diff(t, tt.s); code != 1 || !strings.Contains(out, tt.want) {
+			if code, out := diff(t, tt.s); code != 1 || !strings.Contains(out, tt.want) || strings.Contains(out, longValue) {
 				t.Errorf("exit %d, want %q\n%s", code, tt.want, out)
 			}
 		})
@@ -451,6 +537,7 @@ func TestWrongUse(t *testing.T) {
 		{[]string{"--reference", dir, "--candidate", dir, "--expect", "e", "--noise", "n"}, "are required"},
 		{[]string{"--reference", dir, "--reference", dir, "--candidate", t.TempDir(), "--expect", "e", "--noise", "n"}, "is given twice"},
 		{[]string{"--reference", t.TempDir(), "--reference", dir, "--candidate", dir + "/.", "--expect", "e", "--noise", "n"}, "is given twice"},
+		{[]string{"--reference", t.TempDir(), "--reference", t.TempDir(), "--candidate", dir, "--expect", "e", "--noise", "n", "extra"}, "are required"},
 		{[]string{"--reference", t.TempDir(), "--reference", t.TempDir(), "--candidate", dir, "--expect", filepath.Join(dir, "none"), "--noise", "n"}, "--expect"},
 	} {
 		var stdout, stderr bytes.Buffer
@@ -473,6 +560,7 @@ func TestExpectationIsStrict(t *testing.T) {
 		`{"schema_version":1,"batch":[],"systems":{"linux":{"vectors":["v"],"excluded":["v"]}}}`,
 		`{"schema_version":1,"batch":[],"systems":{"linux":{"vectors":["v"]}}}`,
 		`{"schema_version":1,"batch":["v","v"],"systems":{"linux":{"vectors":["v"],"excluded":[]}}}`,
+		`{"schema_version":1,"batch":["v"],"batch":[],"systems":{"linux":{"vectors":["v"],"excluded":[]}}}`,
 	} {
 		file := filepath.Join(t.TempDir(), "expect.json")
 		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
@@ -503,8 +591,20 @@ func TestWeakEvidenceIsListed(t *testing.T) {
 	}
 }
 
+var longValue = strings.Repeat("aB3_", 11)
+
 func TestReportHidesLongValues(t *testing.T) {
-	secret := strings.Repeat("aB3_", 11)
+	secret := longValue
+	// The names of a store family and of a member reach the report too.
+	named := replace(`"family":"status/counters"`, `"family":"status/`+secret+`"`)
+	for name, s := range map[string]setupCase{
+		"family with a change": {edits: [3]edit{named, named, edits(named, first(`"value":3336`, `"value":3337`))}},
+		"field that is noise":  {edits: [3]edit{first(`"counters":7`, `"`+secret+`":7`), first(`"counters":7`, `"`+secret+`":8`), first(`"counters":7`, `"`+secret+`":7`)}},
+	} {
+		if _, out := diff(t, s); strings.Contains(out, secret) || !strings.Contains(out, "<hidden:") {
+			t.Errorf("%s:\n%s", name, out)
+		}
+	}
 	code, out := diff(t, setupCase{edits: [3]edit{2: edits(first(`"counters":7`, `"counters":"`+secret+`"`),
 		dropLine(`"kind":"wait"`), first(`"outcome":"passed","reason":""`, `"outcome":"failed","reason":"`+secret+`"`))}})
 	if code != 1 || strings.Contains(out, secret[:12]) || !strings.Contains(out, "<hidden:") {
