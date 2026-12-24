@@ -153,6 +153,8 @@ Create `internal/membership/seat_adopt_test.go` with `TestSeatAdoptServer`, the 
 | `removal-source`, `removal-seat-refused` | removal strands the only usable credential (KL-1) | `source`: seat retired, mark cleared; `seat`: `state_conflict`, command `agent-bus start --seat S` |
 | `deferred-needs-source`, `deferred-workspace-recheck` | the deferred form moves a credential with no recorded adoption, or into a changed workspace (round-2 item 4) | no mark: `state_conflict`; changed reference: `workspace_mismatch`, hand credential still valid |
 | `if-conversation` | a second operator profile's seat is overwritten (FR-009) | `if_conversation` ≠ stored: `state_conflict`, `conversation_changed`; null or equal: OK; with `expected_conversation`: `request_invalid` |
+| `source-continuity-rejoin` (analyze fold, 2026-12-24) | the mark's hold (T020.3) blocks the live hand provider's own rejoin (FR-004; this would disturb a live provider) | mark `source`: the marked hand session's own continuity rejoin on C succeeds (`self` is never blocked), and its session and credential behave as before adoption |
+| `not-operator` (analyze fold, 2026-12-24) | a non-operator caller adopts a session (FR-002, US3 scenario 2) | a valid session subject with a non-operator `Authorization`: `forbidden`; no seat, mark or approval written; `ReplaceSession` not called |
 
 Plus, in `seats_test.go`, one test that a fresh join on C in another scope is refused while a gone session holds a mark (T020.3), and the attended-adoption path in `configureSeat` (agent-bus#330) still passes its existing tests unchanged (C-005).
 

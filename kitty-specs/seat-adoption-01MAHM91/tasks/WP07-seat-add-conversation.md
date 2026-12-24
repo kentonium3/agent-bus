@@ -116,6 +116,7 @@ For `mode: adopt`, the steps are `resolved → adopted → promoted → approved
 | `adopt-moved` | the one command doesn't make a seat (FR-001) | with the flag, an away hand session: `ok`, `adoption.credential: moved`, one launch line, wake file for C, seat profile holds the entry, default profile doesn't |
 | `adopt-pending` | a live or undeclared session is cut off (FR-006) | without the flag: `pending`, reason named, launch line names `--provider-exited` (away) or the plain start (live) |
 | `missing-workspace` | the seat starts in the wrong place (FR-003) | `choice_required`, command is the exact rerun with `--workspace <path>` |
+| `workspace-path-missing` (analyze fold, 2026-12-24) | a seat is recorded with a workspace that no longer exists (FR-003, edge case) | W is not an existing directory: `workspace_missing`, `data.flag: "--workspace"`, command is the rerun with a corrected `--workspace`; no checkpoint, nothing sent |
 | `repo-with-conversation` | two workspace sources | `usage_invalid` |
 | `initial-refusal-clean` | a refused adoption blocks the corrected command | `workspace_mismatch`: no checkpoint, no wake file, no candidate, no new child profile; the corrected command then succeeds |
 | `rerun-same-seat` | an interrupted add makes a second seat or credential (FR-008) | crash after the server commits, rerun: same seat, one credential, `approved` |

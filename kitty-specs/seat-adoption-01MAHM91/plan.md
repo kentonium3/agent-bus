@@ -19,6 +19,8 @@ A live session is recorded and left running, and its credential step runs at the
 
 **The credential design goes to Kent for a decision before the build (C-003).** It is research R-2: one recommended option, R, with alternatives A1 to A3. Next to it is a scope decision: whether C-003 covers the adopted session's bearers only (recommended) or also slice 1's launch-protocol secrets (research R-2, added 2026-12-23 after post-plan round 1, finding 3).
 
+(analyze fold, 2026-12-24) **Decided.** Kent decided both on 2026-12-23 (relayed by the lead, m-xy0l1ytzegceei1memz5pmxgc7): credential design R, with the narrow C-003 scope. Launch-protocol hardening is parked in kentonium3/agent-bus#352. See "Engineering Alignment" below.
+
 **Post-plan round 1** (Codex gpt-6.2-astra high, 2026-12-23: REQUEST CHANGES, 10 blockers and 2 notes) is folded in below and in research R-2 to R-7, each change marked with its finding. **Post-plan round 2** (same reviewer, REQUEST CHANGES) is folded per lead ruling m-9c75jzbbidsnefsw6atbafnrty: items 1–5 and 7 and the round-1 threads marked PARTLY, each marked "after post-plan round 2"; item 6 is a known limit (KL-7).
 
 ## Technical Context
@@ -67,6 +69,10 @@ The branch is rebased onto main when they land (lead ruling m-1sey3ugtvul93g8jz8
 - **Format 7 is a row rewrite plus the admin settings file** (`storage/migrate/step7.go`, `settings.go:22`), not a widening, and every snapshot from format 7 on carries the settings file. Format 8 stays a widening of format 7 (data-model.md).
 
 **Needs a lead ruling (revised 2026-12-24 against slice 2 as built, PR #376).** The decided "Departure first" (round 2, item 5) sends a marked session that **left** to `fresh`. Slice 2's frozen D121 answers a seat session that left with plain `not_member` and no disposition. Keeping the decision costs about 3 lines (a marked-seat-only clause in `freshEligible`) and a D122 amendment of the `seat.start` response description. Aligning with D121 instead would leave a `seat`-marked seat whose session left with no way out, because removal is refused while the mark is `seat` (AD-3). The plan keeps the decision as written until the lead rules.
+
+(analyze fold, 2026-12-24) **Ruled.** On 2026-12-24 (lead ruling m-ca2lecsvexxvf86hi0odusjpbg), the lead kept departure first for adopt-marked seats only, as a D122 amendment of D121. A marked session that left goes to `fresh`. An unmarked seat session that left still gets D121's plain `not_member`. WP01 records the amendment in `freeze.md`, and WP05 owns the code and its two tests (`marked-left-fresh`, `unmarked-left-not-member`).
+
+(analyze fold, 2026-12-24) The spec's assumption that adoption's first start goes through slice 2's path "unchanged" (spec.md, Assumptions) is superseded by that ruling and by WP05's widening for marked seats only: `seatOwnSession` returns the marked session, `resumeSeat` waives the launch id for it, and `freshEligible` gains the left clause.
 
 **Implementation host**: Office4, with Go 1.27.4, tmux, and a live Claude Code for acceptance.
 

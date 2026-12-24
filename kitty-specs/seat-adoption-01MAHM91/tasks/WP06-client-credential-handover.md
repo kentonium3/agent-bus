@@ -184,6 +184,7 @@ The server never mints and the body never changes, so `retry_key_reused` cannot 
 | `keep-on-inconclusive` | an unknown outcome drops the only usable credential | `outcome_unknown`, `busy`, `response_invalid`: candidate and attempt kept |
 | `screen-refuses-secret` | a reply carrying a bearer or its digest is printed or trusted | a reply containing the candidate's `bearer_sha256`: `response_invalid`, nothing rendered |
 | `old-bearer-refused` | two profiles hold usable credentials (NFR-002) | after `moved`, the fake bus refuses the source bearer; the default profile has no entry for C |
+| `no-source-entry` (analyze fold, 2026-12-24) | adoption from a profile that never joined C (FR-002, US3 scenario 1) | the default profile has no entry for C: `credential_missing` ("run from the profile that joined C"); nothing staged, no source proof written, nothing sent |
 | `source-kept-changed` | compare-delete removes a newer hand entry | source rotated between read and delete: kept, `source_entry: "kept_changed"` |
 | `workspace-mismatch-rendered` | the 409 refusal becomes `outcome_unknown` | `workspace_mismatch` with `data.workspace_ref` reaches the caller as itself; candidate dropped |
 | `launch-account-other-agent` | the credential moves into a seat that can never start (slice 2 KL-3) | launch account without the source agent: `state_conflict` before staging; nothing written |

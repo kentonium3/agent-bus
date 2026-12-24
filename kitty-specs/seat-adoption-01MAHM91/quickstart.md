@@ -19,6 +19,7 @@ Run on a scratch bus root with its own hat and ports (never the live bus), termi
 5. **Lost reply (US3).** On a third conversation, interrupt `seat add … --seat P-R-lost --provider-exited` after the server commits (fault injection in the test build), then rerun the same command.
    - Expect: the same seat, no second credential, and the seat profile holding the one usable bearer.
 6. **Secret scan (NFR-001, NFR-002).** Grep every response, CLI attempt file, `provision.json`, server journal and log, and both renderings, for each bearer used: the source bearer, the replacement, and the bearer after the first launch-bound join rotated it (`internal/membership/join.go:621`). Expect 0 hits.
-   - Inspect attempt files **at publication**, through the test build's publication hook (`internal/cli/attempts.go:78`), because settlement removes them (`attempts.go:195-197`).
+   - (analyze fold, 2026-12-24) On the release build, the live form of this step is WP10 step 6. It opens no credential file, so it checks every 64-hex string against the digests the CLI prints. The bearer-value scan listed above is `TestAdoptionSecretScan` (WP09).
+   - (analyze fold, 2026-12-24) The live run uses a release build, which has no publication hook. Attempt files at publication (settlement removes them, `internal/cli/attempts.go:195-197`) are covered by the Go tests: `TestAdoptionSecretScan` (WP09) through the test build's hook (`attempts.go:78`). The live check is WP10 step 6.
    - After the first start, present each profile's copy: exactly 1 is accepted.
-   - The launch proof and readiness challenge are out of this scan under the recommended C-003 scope (research R-2); under literal C-003 they are added.
+   - The launch proof and readiness challenge are out of this scan under the C-003 scope Kent decided on 2026-12-23 (research R-2). (analyze fold, 2026-12-24) Hardening them is parked in kentonium3/agent-bus#352.

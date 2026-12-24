@@ -17,7 +17,7 @@ New optional member `pending_adoption`:
 - While `credential == "source"`, `seat.start` refuses resume and no reservation exists.
 - `pending_adoption` is never read by wake, readiness or `SeatApproval`. Holds read it only to make the marked session hold C in every scope against fresh joins (`conversationHeld`).
 - (added 2026-12-23 after post-plan round 1, finding 4) Monotonic: `seat` never becomes `source`. A repeat for the same session is idempotent; a different candidate is refused once `seat`, so the credential rotates at most once.
-- (finding 4) While a mark exists and its session has not left or been removed, the seat's `conversation_ref`, project, role and the marked session are pinned: `seat.configure` refuses changing them, `seat.start` never returns slice 2's `fresh`, and competing fresh joins on C are refused. The hand provider's continuity rejoin works while `source`.
+- (finding 4) While a mark exists and its session has not left or been removed, the seat's `conversation_ref`, project, role and the marked session are pinned: `seat.configure` refuses changing them, `seat.start` never returns slice 2's `fresh`, and competing fresh joins on C are refused. The hand provider's continuity rejoin works while `source`. (analyze fold, 2026-12-24) Except KL-11: a marked session whose agent's base is revoked can get slice 2's `fresh` or `recover` from `seat.start`, and the mark's pin then refuses the fresh configure with `state_conflict`.
 - (added 2026-12-23 after post-plan round 2, item 3) `seat.adopt` writes nothing to the seat, approval or mark before its last eligibility check; only due transitions may commit with a committing refusal.
 - (added 2026-12-23 after post-plan round 2, item 5) A rule-retired session that can still resume keeps the `source` guard; one that left or was deliberately removed (`Retirement.Cause == "deliberate"`) does not.
 - (revised 2026-12-24 against slice 2 as built, PR #376) `seatOwnSession` (`membership/seat_join.go:77-86`) returns the marked session in either credential state, so `resumeSeat`, `joinLaunch` and `freshFence` all see it. Resume is refused while `source` by the guard in `restartSeat`. `bindSeat` (`:352-356`) clears the mark.
@@ -37,6 +37,7 @@ null --seat.adopt (--provider-exited, not live)--> {credential: seat}
 any --marked session left or removed, then removal or fresh--> null
 any --start, marked session left, deliberately removed or no longer resumable--> fresh, mark cleared   (round 2, item 5; checked before the source guard and the flag)
      (revised 2026-12-24 against slice 2 as built, PR #376: decided on the server in restartSeat's fresh/recover switch, before the source guard; the mark is cleared by the fenced fresh seat.configure; "left" needs a lead ruling, because D121 gives a left seat session plain not_member)
+     (analyze fold, 2026-12-24) Ruled by lead ruling m-ca2lecsvexxvf86hi0odusjpbg (2026-12-24): departure first for adopt-marked seats only, as a D122 amendment of D121. A seat with no mark keeps D121's plain not_member for a left session.
 {source} --deferred seat.adopt (no seat configuration, workspace_ref rechecked)--> {seat}   (round 2, item 4; refused without an existing source mark for S)
 ```
 
@@ -65,6 +66,13 @@ Unchanged shapes. The credential step is `ReplaceSession(old credential, bearer_
 ### `seat.adopt` reply
 
 `{seat, adoption: {session, credential: "moved" | "unchanged", reason, candidate}}`. `candidate` is `SHA-256("agent-bus seat.adopt candidate\0" + bearer_sha256)`, never the raw `bearer_sha256` (finding 1).
+
+**Credential-state names across surfaces** (analyze fold, 2026-12-24). One state, three vocabularies:
+
+| Meaning | HTTP `seat.adopt` reply `adoption.credential` | CLI `seat add` data `adoption.credential` | Seat view `adoption.credential` and stored `pending_adoption.credential` |
+|---|---|---|---|
+| the credential is still the hand profile's | `unchanged` | `pending` | `source` |
+| the credential has moved to the seat profile | `moved` | `moved` | `seat` |
 
 ## Client files
 

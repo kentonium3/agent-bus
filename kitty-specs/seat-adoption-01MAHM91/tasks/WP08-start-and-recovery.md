@@ -116,6 +116,7 @@ In `recovery.go`:
 | `start-deferred-lost-reply` | a lost deferred reply is refused as "flag on a moved seat" | rerun with the flag reconciles first and continues |
 | `start-fresh-on-departure` | the CLI computes departure itself, or follows the guard over `fresh` | the hand session left: the check-only answer is `fresh`; `freshStart` runs; the mark is cleared server-side |
 | `start-after-moved` | a seat whose move already ran asks for the flag again (NFR-003) | mark `seat`: plain `start --seat S` resumes; no `seat.adopt` sent |
+| `flag-refused-launch-record` (analyze fold, 2026-12-24) | the flag bypasses a launch fence (D2(a), edge case) | `--provider-exited` on a seat with a local dispatch journal (`startEvidence`): `state_conflict`, command the plain `agent-bus start --seat S`; no `seat.adopt` sent, nothing reserved |
 
 Remove the "Expected red until WP08." marker for `adopt-recovery-start` once green. Run the existing `TestStartSeatModeDecision` (`entry-mode`) unchanged.
 
