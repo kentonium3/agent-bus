@@ -124,8 +124,6 @@ func (s *Service) startSeatWithAdmission(c *op.Call, admitted bool) (contract.Re
 	}
 	// A resume brings back a session that already holds its slot. A new
 	// conversation adds a holder and is compared.
-	// TODO(agent-bus#252): check its room by roleOccupancy (reservations and
-	// holders), and refuse a full role with its limit, occupancy and source.
 	if resume.ID == "" {
 		room, err := s.roleOccupancy(c.Tx, core.IntentScope{Project: r.Project, Role: r.Role}, r.ID, c.Now)
 		if err != nil {
