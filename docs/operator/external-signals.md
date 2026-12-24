@@ -73,6 +73,11 @@ level. This is what each one does, with and without a live lead in a project:
   doesn't tell that project's seats. The lead does.
 - `clear` has no policy. Everyone who was told hears that it is over.
 
+Finish a warning with `clear` before you turn `power` off or change a
+policy: while the type is off every report is refused, `clear` included, so
+an open warning ends only by expiring (`unknown`), and a new policy applies
+to later messages, not to people already told.
+
 ## 3. Issue a credential and install it
 
 The hook proves who it is with a **producer credential**. It can report
@@ -278,8 +283,10 @@ every producer credential, and the hook is answered `unauthenticated`.
 | after the snapshot | The restored store doesn't know it. The status doesn't list it. |
 
 Nothing else tells you: the hook fails quietly until the power does. Five
-reports with an ended credential also lock producers out for up to 15
-minutes (`busy`). So do a restore in this order:
+reports with a credential issued after the snapshot, which the restored
+store doesn't know, also lock producers out for up to 15 minutes (`busy`);
+a revoked credential, or one issued before the snapshot, is refused without
+counting. So do a restore in this order:
 
 1. Stop the hook, or its schedule.
 2. Restore.
