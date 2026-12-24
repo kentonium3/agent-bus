@@ -110,13 +110,6 @@ esac`)
 	}
 }
 
-// Quickstart 7 and vector entry-consent: a real dispatch through the launch
-// child against a private tmux server. The result's consent is the value the
-// caller journals.
-// Risk: the launch child never runs the consent exchange after it starts the
-// terminal, or fails a started seat over it; the detector misses the real pane
-// rendering, types into a pane that shows no prompt or only a scrolled-off
-// one, or reports confirmed while the provider is still blocked.
 // shortPrivateDir is a private home whose terminal socket fits the Unix
 // socket path limit (104 bytes on macOS). The child puts the socket at
 // <home>/.ab-tmux/bus, and t.TempDir under the subtest names is too long
@@ -134,6 +127,13 @@ func shortPrivateDir(t *testing.T) string {
 	return dir
 }
 
+// Quickstart 7 and vector entry-consent: a real dispatch through the launch
+// child against a private tmux server. The result's consent is the value the
+// caller journals.
+// Risk: the launch child never runs the consent exchange after it starts the
+// terminal, or fails a started seat over it; the detector misses the real pane
+// rendering, types into a pane that shows no prompt or only a scrolled-off
+// one, or reports confirmed while the provider is still blocked.
 func TestConsentScreenHandshake(t *testing.T) {
 	needNativeShell(t)
 	tmux := os.Getenv("AGENT_BUS_NATIVE_TMUX")
