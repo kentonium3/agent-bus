@@ -350,7 +350,7 @@ jobs:
     name: Slice-1 vector gate (windows-latest)
     needs: [select, s1_windows_1, s1_windows_2, s1_windows_3, s1_windows_4]
     # On a full run a cancelled shard makes a reducer red; on a reduced run only GitHub can stop it, so it must be able to cancel it.
-    if: ${{ !cancelled() || needs.select.outputs.slice1 != 'omit:slice1' }}
+    if: ${{ !cancelled() || needs.select.result != 'success' || needs.select.outputs.slice1 != 'omit:slice1' }}
     runs-on: ubuntu-latest
     steps:
       - name: Decide whether this row runs
@@ -414,7 +414,7 @@ jobs:
   s1_ubuntu:
     name: Slice-1 vector gate (ubuntu-latest)
     needs: [select, s1_ubuntu_1, s1_ubuntu_2, s1_ubuntu_3]
-    if: ${{ !cancelled() || needs.select.outputs.slice1 != 'omit:slice1' }}
+    if: ${{ !cancelled() || needs.select.result != 'success' || needs.select.outputs.slice1 != 'omit:slice1' }}
     runs-on: ubuntu-latest
     steps:
       - name: Decide whether this row runs
@@ -478,7 +478,7 @@ jobs:
   s1_macos:
     name: Slice-1 vector gate (macos-latest)
     needs: [select, s1_macos_1, s1_macos_2]
-    if: ${{ !cancelled() || needs.select.outputs.slice1 != 'omit:slice1' }}
+    if: ${{ !cancelled() || needs.select.result != 'success' || needs.select.outputs.slice1 != 'omit:slice1' }}
     runs-on: ubuntu-latest
     steps:
       - name: Decide whether this row runs
