@@ -1,0 +1,246 @@
+{
+  "event_count": 64,
+  "last_event_id": "01MAKR6XHNXPM64FHHVYSR832P",
+  "materialized_at": "2026-12-24T10:05:40.277944+00:00",
+  "mission_number": "32",
+  "mission_slug": "seat-questions-01MAK6B2",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 6,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "claude",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 1,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01MAKR6S048EAH3E5XRQ739011",
+      "last_transition_at": "2026-12-24T10:05:35.620925+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-24T06:05:55Z – claude – shell_pid=1157600 – T004 (D126): operator seat.status and menu views that gained questions and reach in commit 560c7849. 39 views: 38 in vectors plus the seated fixture. All are operator GET /v1/seat/status reads. Session reads and configure/start results are unchanged. Every reach is a seat command on the seat's machine, shell posix, empty profile prefix (operator_profile is null in every view), or null for a hosted seat.\n\n- cli-start.json start-no-multiplexer step 4 (status, seat example-seat-c): questions 0; reach agent-bus start --seat example-seat-c on example-machine-worker3\n- cli-start.json start-provider-logged-out step 4 (status, seat example-seat-c): questions 0; reach agent-bus start --seat example-seat-c on example-machine-worker3\n- cli-start.json start-workspace-unusable step 4 (status, seat example-seat-c): questions 0; reach agent-bus start --seat example-seat-c on example-machine-worker3\n- cli-start.json start-probe-denied step 4 (status, seat example-seat-c): questions 0; reach agent-bus start --seat example-seat-c on example-machine-worker3\n- cli-start.json start-workspace-unset step 4 (status, seat example-seat-c): questions 0; reach agent-bus start --seat example-seat-c on example-machine-worker3\n- hosted.json hc-seat-configure-reopen step 4 (status, seat example-seat-legacy): questions 0; reach agent-bus start --seat example-seat-legacy on example-machine-worker3\n- hosted.json hc-seat-configure-reopen step 12 (status, seat example-hosted-claude): questions 0; reach null\n- hosted.json hc-seat-configure-reopen step 13 (status, seat example-hosted-codex): questions 0; reach null\n- hosted.json hc-seat-configure-reopen step 14 choice 0 (menu, seat example-hosted-claude): questions 0; reach null\n- hosted.json hc-seat-configure-reopen step 14 choice 1 (menu, seat example-hosted-codex): questions 0; reach null\n- hosted.json hc-seat-configure-reopen step 14 choice 2 (menu, seat example-seat-legacy): questions 0; reach agent-bus start --seat example-seat-legacy on example-machine-worker3\n- hosted.json hc-switch-disabled step 11 (status, seat example-seat): questions 0; reach null\n- hosted.json hc-switch-disabled step 20 (status, seat example-seat): questions 0; reach null\n- hosted.json hc-switch-disabled step 28 (status, seat example-seat-new): questions 0; reach null\n- hosted.json hc-switch-disabled step 31 (status, seat example-seat): questions 0; reach null\n- hosted.json hc-switch-disabled step 37 (status, seat example-seat-new-codex): questions 0; reach null\n- hosted.json hc-switch-disabled step 40 (status, seat example-seat): questions 0; reach null\n- seat-acceptance.json accept-menu-order step 1 choice 0 (menu, seat example-seat): questions 0; reach agent-bus seat attach --seat example-seat on example-machine-worker2\n- seat-acceptance.json accept-menu-order step 1 choice 1 (menu, seat example-seat-b): questions 0; reach agent-bus start --seat example-seat-b on example-machine-worker2\n- seat-acceptance.json accept-menu-fallback step 1 choice 0 (menu, seat example-seat): questions 0; reach agent-bus seat attach --seat example-seat on example-machine-worker2\n- seat-acceptance.json accept-menu-fallback step 1 choice 1 (menu, seat example-seat-b): questions 0; reach agent-bus start --seat example-seat-b on example-machine-worker2\n- seat-acceptance.json accept-menu-fallback step 2 choice 0 (menu, seat example-seat): questions 0; reach agent-bus seat attach --seat example-seat on example-machine-worker2\n- seat-acceptance.json accept-menu-fallback step 2 choice 1 (menu, seat example-seat-b): questions 0; reach agent-bus start --seat example-seat-b on example-machine-worker2\n- seat-acceptance.json accept-start-abandonment-receipt step 10 (status, seat example-seat): questions 0; reach agent-bus seat attach --seat example-seat on example-machine-worker2\n- seat-acceptance.json accept-start-stop-receipt step 10 (status, seat example-seat): questions 0; reach agent-bus seat attach --seat example-seat on example-machine-worker2\n- seat-acceptance.json accept-waiter-exit-deadline step 10 (status, seat example-seat-c): questions 1 (late_launch); reach agent-bus seat attach --seat example-seat-c on example-machine-worker3\n- seat-acceptance.json accept-waiting-cli-abandonment step 8 (status, seat example-seat-c): questions 0; reach agent-bus seat attach --seat example-seat-c on example-machine-worker3\n- seat-acceptance.json accept-waiting-cli-abandonment step 19 (status, seat example-seat-c): questions 0; reach agent-bus seat attach --seat example-seat-c on example-machine-worker3\n- seat-acceptance.json accept-waiting-cli-stop step 10 (status, seat example-seat-c): questions 0; reach agent-bus seat attach --seat example-seat-c on example-machine-worker3\n- seat-acceptance.json accept-waiting-cli-stop step 22 (status, seat example-seat-c): questions 0; reach agent-bus seat attach --seat example-seat-c on example-machine-worker3\n- seat-acceptance.json accept-resume-capacity-and-title step 15 (status, seat example-seat): questions 0; reach agent-bus seat attach --seat example-seat on example-machine-worker2\n- seat-ready.json sr-hold-epoch step 6 (status, seat example-seat): questions 0; reach agent-bus seat attach --seat example-seat on example-machine-worker2\n- seat-ready.json sr-release-uncertain step 7 (status, seat example-seat): questions 0; reach agent-bus seat attach --seat example-seat on example-machine-worker2\n- seat-ready.json sr-release-uncertain step 10 (status, seat example-seat): questions 1 (session_lost); reach agent-bus seat attach --seat example-seat on example-machine-worker2\n- seat.json seat-decisions step 4 (status, seat example-seat-b): questions 0; reach agent-bus start --seat example-seat-b on example-machine-worker3\n- seat.json seat-overlap step 4 (status, seat example-seat-b): questions 0; reach agent-bus seat attach --seat example-seat-b on example-machine-worker3\n- seat.json seat-late-dispatch step 3 (status, seat example-seat-b): questions 1 (late_launch); reach agent-bus seat attach --seat example-seat-b on example-machine-worker3\n- seat.json seat-stale-launch-ack step 7 (status, seat example-seat-r): questions 0; reach agent-bus seat attach --seat example-seat-r on example-machine-worker2\n- fixtures/seated.json fixture seated step 7 (status, seat example-seat): questions 0; reach agent-bus seat attach --seat example-seat on example-machine-worker2\n\nWP02 instruction: three views carry questions 1, derived by rule from the fixture state and not run against code. Confirm each in the slice-4 vectorgate: accept-waiter-exit-deadline step 10 (late_launch), seat-late-dispatch step 3 (late_launch) and sr-release-uncertain step 10 (session_lost). Also confirm that seats in state starting with an unredeemed reservation read questions 0, and that hc-switch-disabled's vacant hosted seat with session_state gone reads questions 0.\n\nExpected red until WP02 (orchestrator ruling 2026-12-24): internal/contracttest/run TestReceiverHandoverTrace and TestReleaseUncertainWithDelayedReadinessHeartbeat, which run through the seated fixture.",
+        "Ready for review. Gates green (TestMoves, TestSlice4aActiveVectors, TestFreezeRows, TestSlice4bContractPins, TestSeatEntryContractCoverage, TestScope). Expected red until WP02 by orchestrator ruling 2026-12-24: internal/contracttest/run TestReceiverHandoverTrace and TestReleaseUncertainWithDelayedReadinessHeartbeat (seated fixture now expects questions and reach). Vectorgate red by design: slice 4 52 of 103, slice 4a 1 of 40.",
+        "Cycle-1 fix applied: unknown-history-new names the internal new:true start and autostart negatives; unknown-history-fence names forbidden with capability operator. Pins regenerated, gates green, validate 0 errors for slices 4 and 4a. Expected red until WP02 is unchanged: internal/contracttest/run TestReceiverHandoverTrace and TestReleaseUncertainWithDelayedReadinessHeartbeat.",
+        "Review passed (renata, Opus 5.5, 2026-12-24): cycle-1 fix c8892202 adds the internal new:true and autostart negatives to unknown-history-new (vector and contract-tests row) and names forbidden/operator for the session bearer in unknown-history-fence; pins regenerated; gates green, validate errors=0. Same-vendor different-model review (implementer Fable 5.2)."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/seat-questions-01MAK6B2/tasks/WP01-d126-contracts/review-cycle-2.md",
+        "reference": "review-cycle://seat-questions-01MAK6B2/WP01-d126-contracts/review-cycle-2.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2135583,
+      "shell_pid_created_at": "1798092670.38",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done",
+        "T006": "done",
+        "T007": "done"
+      }
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "claude",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 1,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01MAKR6SYASSR8HQWPM7F1MTBQ",
+      "last_transition_at": "2026-12-24T10:05:36.586549+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-24T06:51:46Z – claude – shell_pid=2145721 – Out-of-map edit in 9ec20df9: internal/api/routes_test.go, two lines. TestTransportTable counts every registered route and checks each against the transport table, so the new seat.questions route needed its row and the count 65 -> 66. No other out-of-map edit.",
+        "- 2026-12-24T06:51:54Z – claude – shell_pid=2145721 – Open contract point for the lead (9ec20df9): a held seat refuses replace_unknown_history with state_conflict, data.reason operator_stopped and the command agent-bus seat pause --seat S --release, as surfaces.md and QD-5 word it. The frozen schemas allow neither form: the refusal_data reason list has no operator_stopped, and the seat.configure response code list has no operator_stopped code. No vector step checks this reply against a schema (entry-restart runs the Go test), so nothing is red. Needs a WP01-owned schema edit or a ruling on the reply; not edited here.",
+        "Ready for review: 9ec20df9. seat.questions with the seat.status mask (S1), derived kinds with owned intents only (F5, F6), operator-only questions and reach from one intent index (F9, F10), menu all=true, and the exclusive operator-only replace_unknown_history fence (S4; F2, F3, F4). Caps: membership 6936 -> 7206 (measured +270, estimate +236), api unchanged at 2485 (estimate -2). go vet clean; go test ./... untagged ok; tagged hostedintegration,contractclock ok on membership, api, buildgate, contracttest. CI-faithful slice-4 gate: passed 100 of 103, harness gaps 0, exclusions 0; the 3 failures are entry-questions, entry-list and entry-mode unknown-history-new, owned by WP03 and WP04. Two history notes: the out-of-map routes_test.go row, and the operator_stopped reason missing from the frozen schemas.",
+        "- 2026-12-24T06:57:10Z – claude – shell_pid=2145721 – Accepted known limit (orchestrator ruling 2026-12-24, b341872d): the contract has no operator_stopped reason or code for seat.configure, so a held seat refuses replace_unknown_history with state_conflict, the existing reason not_fresh_eligible, and the command agent-bus seat pause --seat S --release. No pinned file was edited. This supersedes the earlier open contract point. The routes_test.go row is accepted.",
+        "Review passed (renata, Opus 5.5, 2026-12-24; implementer Fable 5.2, same vendor, different model): S1 holds (operator or bound session only; roster-grant session refused forbidden/session; intents owned by launch id or own-session agent on the recorded conversation, F5 pinned). S4 holds: exclusive operator-only replace branch in freshFence, vacant, not held, expected conversation, own session retired with no cause, base not revoked, no live holder anywhere, all in the configure transaction; freshEligible unchanged. 9 of 11 mutations on the S1/S4 guards and derivation killed. Known limits: the fence's vacancy check has no owning test (configure's later non-vacant guard still refuses); dedup of an intent matching both launch and own agent is untested; seatQuestions storage errors in fillQuestions are covered only through the scan path; an away holder of the old conversation does not block replacement (live per R-6). Tests: membership, api, contracttest/..., buildgate green; gofmt clean; membership cap 7206 exact; no store family or format change.",
+        "Reopened after approval: Codex medium S1 finding (reachable cross-agent intent leak)",
+        "Review round 1 fix, 55d9f6ef (Codex medium, S1): a question's intent owner is the bound session, or the seat's own session when unbound, never a newer hand-joined session of another agent. Red-first test in TestSeatQuestionKinds; also one question for an intent matched by launch and by own agent, and an owning test for the fence's vacancy check. Membership cap 7206 -> 7209 (measured +3). gofmt empty, go vet clean, go test ./... untagged ok (40 packages). Also in the lane: b341872d, the ruled held-seat refusal.",
+        "Review passed (renata, Opus 5.5, 2026-12-24, round 2 on b341872d..55d9f6ef): the Codex S1 finding is fixed. The intent owner is the bound session when the seat is bound and seatOwnSession when it is unbound, never a newer hand-joined session of another agent. Unknown history is still derived from seatOwnSession on a vacant, unbound seat. Reverting to seatSession fails 'another agent's newer hand-joined session'. Added tests cover the launch-and-own-agent dedup and the fence's vacancy refusal. membership tests green, gofmt clean, cap 7209 equals the measured count, no other code changed. Known limit: an unbound, non-vacant seat no longer counts intents of an earlier unseated (adopted) session of its conversation; launch-id matching still applies."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/seat-questions-01MAK6B2/tasks/WP02-server-questions-and-fence/review-cycle-1.md",
+        "reference": "review-cycle://seat-questions-01MAK6B2/WP02-server-questions-and-fence/review-cycle-1.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3439163,
+      "shell_pid_created_at": "1798096100.72",
+      "subtasks": {
+        "T008": "done",
+        "T009": "done",
+        "T010": "done",
+        "T011": "done",
+        "T012": "done",
+        "T013": "done",
+        "T014": "done"
+      }
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "claude",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 0,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01MAKR6TT8AA8YGRCB55JS1V6T",
+      "last_transition_at": "2026-12-24T10:05:37.480123+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-24T07:39:00Z – claude – shell_pid=3458887 – Out-of-map edits in 12c8f9a1, each forced by a test: internal/cli/start_decision.go (the explicitNewOption const beside decidedOption, which the typed capture sets and WP04 consumes); internal/cli/commands_test.go (three new command rows and the result shape count 64 to 65 in TestCommandTable); internal/cli/attended_start_test.go (TestOnlyTerminalRequiredUsesStderr used 'seat list' as an unknown command; it is now a real one, so the test passes an unknown option instead).",
+        "WP03 committed as 12c8f9a1 on lane-b. entry-questions is green in the CI-faithful slice-4 gate (101 of 103 pass). Two vectors stay red by design until WP04: entry-list (its owner test's attach subtest needs WP04's handler; phases and reach pass) and entry-mode. go test ./internal/cli is red on that one attach subtest only; api, contracttest, buildgate, vet and gofmt are clean. cli cap raised by the measured 238 lines. Three out-of-map test-forced edits are in the WP history. Evidence: agent-notes/seatq-wp03.",
+        "Review passed (renata, Opus 5.5, 2026-12-24; implementer Fable 5.2, same vendor, different model): S4 capture set only at the typed render.go dispatch when --seat is non-empty and --new typed; menu pick, freshStart, recovery, internal stops build fresh option maps; the private key is a usage error as argv; not persisted in the attempt record or request body. Mutations (menu-pick sets option, drop seat condition, drop new condition, local form on every operator choice) each turn the owning tests red. seat list uses the operator bearer; seat questions uses operator, session only with --conversation; local forms only on approve-intent/approve-workspace. cli cap 11649 = measured +238. Targeted run: only TestSeatListAndStatusPhases/attach red (WP04). Known limits: plain output omits since; --attempt replay with typed --seat S --new also sets the option (harmless while WP04 consumes only in planStart, which a replay skips); unbuilt seat attach answers internal_error until WP04; empty seat list prints nothing."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/seat-questions-01MAK6B2/tasks/WP03-cli-questions-list-dispatch/review-cycle-1.md",
+        "reference": "review-cycle://seat-questions-01MAK6B2/WP03-cli-questions-list-dispatch/review-cycle-1.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3991818,
+      "shell_pid_created_at": "1798097994.0",
+      "subtasks": {
+        "T015": "done",
+        "T016": "done",
+        "T017": "done",
+        "T018": "done",
+        "T019": "done",
+        "T020": "done"
+      }
+    },
+    "WP04": {
+      "actor": "merge",
+      "agent": "claude",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 1,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01MAKR6VQMZ120ZJ7ZQCSQKXPT",
+      "last_transition_at": "2026-12-24T10:05:38.420741+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-24T07:51:44Z – claude – shell_pid=4070300 – Red-first run (T021), before any product edit, on lane-b at 18342869: (1) launcher TestAttachArgvMatchesCommand fails to build, AttachArgv undefined. (2) cli TestSeatListAndStatusPhases/attach (WP03's) fails: exit 3 internal_error, the command has no handler. (3) cli TestSeatAttach: the attach case and all nine refusal cases and the failed-attach case fail with internal_error (no handler). (4) cli TestStartSeatModeDecision/unknown-history-new: typed, off-machine, held, prerequisite and server-refusal fail, each answering today's state_conflict with agent-bus start --seat desk and sending no configure. The guard cases menu-selected, internal-new and recorded-cause pass before the change, as they must: they pin that those paths never replace. removed-unknown-history is green and untouched.",
+        "- 2026-12-24T08:05:57Z – claude – shell_pid=4070300 – Green at 4306d1b4 (implementer claude, Fable 5.2, 2026-12-24). The red cases above pass: launcher TestAttachArgvMatchesCommand; cli TestSeatAttach (12 cases); TestSeatListAndStatusPhases/attach unchanged and green; TestStartSeatModeDecision/unknown-history-new (typed with the questions read before and empty after, replay, menu-selected, internal-new, off-machine, held, recorded-cause, prerequisite, server-refusal). removed-unknown-history unchanged and green. Results: gofmt empty; go vet ./... clean; untagged go test ./... 40 packages ok; CI-faithful slice-4 vectorgate 103 of 103, zero gaps and exclusions; tagged (hostedintegration,contractclock) cli, buildgate and cmd/agent-bus ok, launcher is the known setup failure agent-bus#348 (reproduced on the WP03 tree). Caps: cli 11649 to 11764 (+115 measured, estimate +95), launcher 1237 to 1247 (+10 measured, estimate +4). No out-of-map edit: the fake bus additions live in start_decision_test.go and seat_attach_test.go. Notes for review: (1) the unknown-history branch is limited to the terminal backend, the mission scope; attended and hosted seats keep today's answers. (2) internal-new asserts that the fresh start's one configure carries no replace_unknown_history, since D121's fresh start must send its own plain configure. (3) The prerequisite check also refuses an empty endpoint and an unreadable boot id before the replacement, as the start would after it. (4) seat attach takes its three streams from attendedHandles, which is os.Stdin, os.Stdout and os.Stderr outside tests; the off-machine line goes to that stderr because a local handler is given no stderr writer.",
+        "Ready for review: seat attach (S3) and the consumed typed start --seat S --new on unknown history (S4) at 4306d1b4. Red-first runs are in the history. gofmt, vet, untagged go test ./... and the slice-4 vectorgate (103 of 103) are clean; tagged launcher is agent-bus#348. Caps raised in the same commit: cli +115, launcher +10, both measured.",
+        "Review passed (renata, Opus 5.5, 2026-12-24): S3/S4 hold. Typed --seat S --new is captured only in render.go's typed dispatch and consumed in planStart; menu, internal freshStart, attempt replay and autostart never carry it; server refuses replace_unknown_history for non-operators. Machine, hold, --check, endpoint and boot id are checked before seat.configure (mutations moving hold or --check after configure fail held/prerequisite; dropping the capture fails menu-selected/internal-new). removed-unknown-history unchanged and green; identity_resumed false asserted. Attach: existing target only, terminal streams, zero CLI stdin bytes, lock released before exec, no writes, refusals pinned; -u path equals the printed AttachCommand and launch-child re-verifies marker and endpoint. Targeted suite green, gofmt clean. Known limits: delete of the capture is an equivalent mutant (structural guarantee); attended unknown-history keeps the old refusal; attach uses the current config's account.",
+        "Reopened after approval: Codex medium S4 F1 (KL plus next step) and F2 (fix)",
+        "- 2026-12-24T08:18:00Z – claude – shell_pid=583258 – Review round 2 (Codex medium F1, F2), red-first run on lane-b at c939c89e before any product edit: TestStartSeatModeDecision/unknown-history-new/refused-after-replacement fails, the choice_required refusal of the start after a committed replacement carries no sentence saying the conversation was already replaced. .../retry-key-file fails: the typed start with --retry-key-file sent the replacing configure and two starts and dispatched, the key was dropped silently.",
+        "- 2026-12-24T08:25:35Z – claude – shell_pid=583258 – Review round 2 green (implementer claude, Fable 5.2, 2026-12-24): refused-after-replacement and retry-key-file pass, with the other eight unknown-history-new cases and removed-unknown-history unchanged and green. gofmt empty, go vet clean, untagged go test ./... 40 packages ok, slice-4 vectorgate 103 of 103. cli cap 11764 to 11772 (+8 measured). F1 answer: the plain start after a refused start is not a dead end. The server derives session_state from the session holding the seat's current conversation (membership seatSession), so the fresh conversation reads never joined and a plain start runs it new; WP02's unknown-history-fence case 'accepted for the operator' already starts new on the fresh conversation. The cli test proves the client half with a fake bus. F2: the key is refused after the status read that identifies the replacement and before any write; a key on an ordinary start --seat S --new is unchanged.",
+        "Ready for re-review: Codex F1 and F2 fixed at e227d4d9, red-first runs in the history. gofmt, vet, untagged go test ./... and the slice-4 vectorgate (103 of 103) are clean. cli cap +8, measured.",
+        "Review passed (renata, Opus 5.5, 2026-12-24), round 2 on 4306d1b4..e227d4d9: F2 retry-key refusal is the first statement of replaceUnknownHistory, before config read, configure or any attempt file (planStart runs before seatAttempt's key and state writes); removing it fails retry-key-file. F1 sentence prints only inside freshStart with unknown=true after seat.configure returned OK; the test shows a later plain start goes new with no second configure. Only those two production hunks changed, cli cap 11772 matches the measured count, cli and buildgate green, gofmt clean. Known limits: F1 sentence says 'not started' also when seatAttempt returns a transport error; no test asserts the sentence is absent when configure is refused."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/seat-questions-01MAK6B2/tasks/WP04-cli-attach-and-new/review-cycle-1.md",
+        "reference": "review-cycle://seat-questions-01MAK6B2/WP04-cli-attach-and-new/review-cycle-1.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 765977,
+      "shell_pid_created_at": "1798100768.63",
+      "subtasks": {
+        "T021": "done",
+        "T022": "done",
+        "T023": "done",
+        "T024": "done",
+        "T025": "done"
+      }
+    },
+    "WP05": {
+      "actor": "merge",
+      "agent": "claude",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 0,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01MAKR6WN4PGGMVF5Q46Z2T0XF",
+      "last_transition_at": "2026-12-24T10:05:39.364963+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-24T08:34:24Z – claude – shell_pid=783386 – T026 red before any product edit (2026-12-24): go test ./internal/wake -run 'TestWakeSeatQuestionsBeforeAndAfterEnroll|TestWakeMenuMatchesRawJoinReply' fails. before: the join menu lacks the operator-runs line under the operator choice, and the continuity approval sent no notification (sent [] after 3 polls). after: no seat questions relay arrives within the 30 s bound. TestWakeMenuMatchesRawJoinReply/workspace and /approval fail on the same missing line.",
+        "- 2026-12-24T08:38:51Z – claude – shell_pid=783386 – Out-of-map edit: internal/wake/launch_attach_test.go, one line. TestLaunchResumeRecoveryUsesFreshProof read exactly two channel lines before cancelling; the continuity approval now sends its numbered menu as a notification (T027, D126), so the test reads three.",
+        "Ready for review: 87c1b2a4. One numbered choice renderer with the operator-runs line serves the join menu, the continuity approval (now a notification, once per shown state) and the new per-binding seat.questions reader (session credential via Conversation, outside the readiness gate, notifies on change only, stops with the binding, no tool added). Red first recorded. Targeted wake tests 3 runs of -count=3 green, race clean; untagged go test ./... and vet green; wake with -tags hostedintegration,contractclock green; CI-faithful vectorgate slice 4a 40/40 with entry-wake-questions passed, slice 4 103/103. Wake cap +62 measured (3227 -> 3289; plan estimated +52). Out-of-map: launch_attach_test.go, one line, recorded in history.",
+        "Review passed (renata, Opus 5.5, 2026-12-24): one numbered renderer with the operator line serves the join menu, continuity approval and relay; per-seated-binding reader uses the session bearer, runs outside the readiness gate, notifies on change only, stops with the binding (mutation-killed); tool list unchanged; wake cap +62 measured exact; out-of-map launch_attach_test.go line justified. Known limits: relay ignores hold and wake preference (rare after enrolment); full-role lines lack the operator line (not numbered choices); no header line; non-OK non-transient replies (forbidden, not_found) poll silently each heartbeat; seat.questions scans all join_intents per read, and intents are never pruned, so cost grows with history (fine at current scale, follow-up)."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/seat-questions-01MAK6B2/tasks/WP05-wake-question-relay/review-cycle-1.md",
+        "reference": "review-cycle://seat-questions-01MAK6B2/WP05-wake-question-relay/review-cycle-1.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 1194527,
+      "shell_pid_created_at": "1798102364.94",
+      "subtasks": {
+        "T026": "done",
+        "T027": "done",
+        "T028": "done",
+        "T029": "done"
+      }
+    },
+    "WP06": {
+      "actor": "merge",
+      "agent": "claude",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 1,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01MAKR6XHNXPM64FHHVYSR832P",
+      "last_transition_at": "2026-12-24T10:05:40.277944+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Ready for review: d6f70240 (T030 in f6e194ef). Gates on f6e194ef: slice 4 103/103, slice 4a 40/40, slice 1 422/422, 0 failures, gaps, exclusions; vet, gofmt, size gate and untagged go test green; tagged go test red only on agent-bus#348 (launcher import cycle, not from this mission). Live: Q1b, Q2, Q3 3 of 3, Q4, Q7 pass. Q1a and Q6 not run live (orchestrator ruling: the CLI cannot withdraw a standing role approval); Q5 CI only. Lean audit: 706 net lines against budget 623, reasons in the record. No cap edits.",
+        "Rework cycle 1 (wording only, nothing rerun): SC-002 verdict added, SC-004 stated as partial, missing known limits added, agent-bus#408 cited, unlogged claims reworded.",
+        "Review passed (renata, Opus 5.5, 2026-12-24; implementer Fable 5.2, same vendor, different model), cycle 2 on d6f70240..16aff8d9: all 7 cycle-1 points addressed. SC-002 verdict added; SC-004 recorded as partial with the --json suffix, the dead attach and the unrun retired-seat reach; WP02 contract-text divergence, agent-bus#348, WP05 header line and the test gaps added to the known limits; agent-bus#408 cited; teardown pgrep, the unlogged timings and the Q7 fixture reworded. Out-of-map list matches the WP02, WP03 and WP05 histories. New claims trace: enrolled is shown by state ready with a bound session in Q2-choice2-restart.out and SC4-reach-start.out, and the reach quote is in surfaces.md:654. The retired-seat reach is deviation 7 per the lead's ruling."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/seat-questions-01MAK6B2/tasks/WP06-acceptance-and-status/review-cycle-2.md",
+        "reference": "review-cycle://seat-questions-01MAK6B2/WP06-acceptance-and-status/review-cycle-2.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2046510,
+      "shell_pid_created_at": "1798106440.1",
+      "subtasks": {
+        "T030": "done",
+        "T031": "done",
+        "T032": "done",
+        "T033": "done"
+      }
+    }
+  }
+}

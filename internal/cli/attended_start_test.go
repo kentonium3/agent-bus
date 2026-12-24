@@ -541,7 +541,7 @@ func TestOnlyTerminalRequiredUsesStderr(t *testing.T) {
 	}
 	bus = newSeatBus(t, "attended")
 	attendedProvider(t, bus, "file")
-	if exit, stdout := bus.run("seat", "list"); exit != 2 || !strings.Contains(stdout, "usage_invalid") || bus.stderr.Len() != 0 {
+	if exit, stdout := bus.run("seat", "list", "--seat", "desk"); exit != 2 || !strings.Contains(stdout, "usage_invalid") || bus.stderr.Len() != 0 {
 		t.Fatalf("exit %d, stdout %q, stderr %q", exit, stdout, bus.stderr.String())
 	}
 }

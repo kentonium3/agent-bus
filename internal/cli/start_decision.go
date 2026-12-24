@@ -30,6 +30,10 @@ const (
 // absentOption sends start's own absence evidence, so the stop ends nothing.
 const decidedOption, witnessedOption, boundOption, absentOption = "decided", "witnessed", "bound", "absent"
 
+// explicitNewOption names the seat of a typed "start --seat S --new" (D126).
+// Only the typed dispatch sets it. No argv can: an option name never holds "=".
+const explicitNewOption = "explicit=new"
+
 // A startDecision is one row of the AD-6 table. The reason comes from the
 // autostart run result's closed list, so both callers report alike.
 type startDecision struct {
@@ -122,6 +126,9 @@ func (c *Client) startEvidence(ctx context.Context, child launcher.Child, view s
 func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.Child, bus ProvisioningTuple) (*seatView, Reply, error) {
 	seat := w.Options["seat"]
 	plain := "agent-bus start --seat " + seat
+	// The typed seat is consumed here, so no attempt, retry or later start holds it.
+	typed := w.Options["new"] != "" && w.Options[explicitNewOption] == seat
+	delete(w.Options, explicitNewOption)
 	released := false // This command's own pinned stop released the launch.
 	for range 2 {
 		status, view, err := seatStatus(ctx, c, w.Request.Root, seat)
@@ -150,6 +157,10 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 			delete(w.Options, "launch")
 		} else if err := pinMismatch(w, view); err != nil {
 			return nil, Reply{}, err
+		}
+		if now := seatRetirement(status); typed && view.Backend == "terminal" && view.State == "vacant" && view.Session == "retired" && now.Conversation != "" && now.Cause == "" {
+			reply, err := c.replaceUnknownHistory(ctx, w, child, bus, view, now.Conversation)
+			return nil, reply, err
 		}
 		decision := startDecision{startNew, ""}
 		if view.Session.joined() {
@@ -224,6 +235,39 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 	return nil, Reply{}, contract.Refuse(contract.CodeCouldNotCheck).WithData(map[string]string{"seat": seat}).WithCommand("agent-bus seat status --seat " + seat)
 }
 
+// replaceUnknownHistory answers an operator's typed "start --seat S --new" on a
+// vacant terminal seat whose session ended for no recorded cause (D126, S4).
+// Only planStart calls it, for the typed seat. Everything a start could fail
+// on here is checked before the conversation is replaced: the machine, the
+// hold and the launch prerequisites. The server's fence decides the rest.
+func (c *Client) replaceUnknownHistory(ctx context.Context, w writeCommand, child launcher.Child, bus ProvisioningTuple, view seatView, expected string) (Reply, error) {
+	if _, keyed := w.Options["retry-key-file"]; keyed || w.Request.RetryKey != "" {
+		// The replacement and its start are two writes, and one key covers neither.
+		return Reply{}, contract.Refuse(contract.CodeUsageInvalid).WithCommand("agent-bus start --seat " + view.ID + " --new")
+	}
+	cfg, err := c.local.ReadConfig()
+	if err == nil {
+		err = attendedMachine(w, cfg.Machine, view)
+	}
+	if err == nil && view.Hold {
+		err = contract.Refuse(contract.CodeOperatorStopped).WithData(map[string]string{"seat": view.ID}).WithCommand("agent-bus seat pause --seat " + view.ID + " --release")
+	}
+	if err != nil {
+		return Reply{}, err
+	}
+	endpoint, err := checkStart(ctx, child, launcher.ChildInput{Seat: view.ID, Machine: view.Machine, Workspace: view.Workspace, Mode: "new",
+		Origin: bus.Origin, Hat: bus.Hat, TrustRootSHA256: bus.TrustRootSHA256, Title: launcher.SeatTitle(view.Project, view.Role, view.Machine, view.ID)})
+	switch {
+	case err != nil:
+		return Reply{}, err
+	case endpoint == "":
+		return Reply{}, launcher.MissingProgram("launch_account", "")
+	case bootID() == "":
+		return Reply{}, noBootIdentity(view.ID)
+	}
+	return c.freshStart(ctx, w, view, expected, true)
+}
+
 // historyUnknown is the one refusal for an implicit start on a seat whose view
 // carries no session history (lead ruling, 2026-12-22). A server before format
 // 6 omits it, so a released, previously joined seat looks like a new one, and
@@ -260,21 +304,32 @@ func alreadyRunning(view seatView, child launcher.Child, journal launchJournal) 
 
 // freshStart is the one effect of the server's fresh disposition (D121):
 // record a new conversation on the same seat, start new, and say the old
-// identity could not resume. Only refusedResume calls it. The replacement
+// identity could not resume. refusedResume calls it. The replacement
 // names the conversation it was decided on, and the server refuses it, in the
 // transaction that writes, if the seat has moved on or can still resume.
-func (c *Client) freshStart(ctx context.Context, w writeCommand, view seatView, expected string) (Reply, error) {
+// Only replaceUnknownHistory passes unknown: the operator's own replacement of
+// a conversation whose session ended for no recorded cause (D126).
+func (c *Client) freshStart(ctx context.Context, w writeCommand, view seatView, expected string, unknown bool) (Reply, error) {
 	// Omitted members keep their stored values, so only the conversation changes.
 	body := map[string]any{"schema_version": 1, "seat": view.ID, "project": view.Project, "role": view.Role, "machine": view.Machine,
 		"backend": view.Backend, "provider": view.Provider, "conversation_ref": contract.NewConversationRef(), "expected_conversation": expected}
+	said := "the old identity could not resume. Seat %s starts a fresh conversation.\n"
+	if unknown {
+		body["replace_unknown_history"] = true
+		said = "seat %s's recorded conversation is replaced by a fresh one. The old conversation is not resumed.\n"
+	}
 	configure := writeCommand{Request: Request{Operation: "seat.configure", Root: w.Request.Root, Body: jsonValue(body)}, Options: map[string]string{}, Stderr: w.Stderr}
 	if reply, err := c.executeWrite(ctx, configure); err != nil || reply.Code != contract.CodeOK {
 		return seatReplyFor(reply, "seat.start"), err
 	}
-	fmt.Fprintf(w.Stderr, "agent-bus: the old identity could not resume. Seat %s starts a fresh conversation.\n", view.ID)
+	fmt.Fprintf(w.Stderr, "agent-bus: "+said, view.ID)
 	next := writeCommand{Request: Request{Operation: "seat.start", Root: w.Request.Root}, Stdin: w.Stdin, Stderr: w.Stderr,
 		Options: map[string]string{"seat": view.ID, "new": "true"}}
 	reply, err := c.seatAttempt(ctx, next)
+	if unknown && (err != nil || reply.Status == "refused") {
+		// The replacement is committed, and a plain start runs the fresh conversation.
+		fmt.Fprintf(w.Stderr, "agent-bus: seat %s was not started, and its recorded conversation was already replaced by a fresh one. Once the role has room or approval, run \"agent-bus start --seat %s\".\n", view.ID, view.ID)
+	}
 	var data map[string]json.RawMessage
 	if err == nil && reply.Code == contract.CodeOK && json.Unmarshal(reply.Data, &data) == nil && data != nil {
 		data["identity_resumed"] = jsonValue(false)
@@ -400,7 +455,7 @@ func (c *Client) refusedResume(ctx context.Context, w writeCommand, reply Reply)
 		if err := c.checkReplacement(ctx, w, view, refused.Agents); err != nil {
 			return Reply{}, err
 		}
-		return c.freshStart(ctx, w, view, attempted.Conversation)
+		return c.freshStart(ctx, w, view, attempted.Conversation, false)
 	case view.State == "vacant" && view.Session == "retired" && now.Cause == "":
 		fmt.Fprintf(w.Stderr, "agent-bus: seat %s's session has ended and the bus does not say why, so it is not resumed or replaced. Read the seat's open questions with the command below.\n", seat)
 		return Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus seat questions --seat " + seat)

@@ -94,12 +94,22 @@ func (c Child) AttachCommand(seat, id, endpoint string) string {
 	return c.interactiveCommand("--attach", seat, id, endpoint)
 }
 
+// AttachArgv is the program and arguments AttachCommand prints (D126).
+func (c Child) AttachArgv(seat, id, endpoint string) (string, []string) {
+	return c.interactiveArgv("--attach", seat, id, endpoint)
+}
+
 func (c Child) interactiveCommand(args ...string) string {
+	program, argv := c.interactiveArgv(args...)
+	return ShellCommand(program, argv...)
+}
+
+func (c Child) interactiveArgv(args ...string) (string, []string) {
 	binary, _ := os.Executable()
 	if c.Account != "" {
-		return ShellCommand(c.switchProgram(), append([]string{"-u", c.Account, "--", binary, "launch-child"}, args...)...)
+		return c.switchProgram(), append([]string{"-u", c.Account, "--", binary, "launch-child"}, args...)
 	}
-	return ShellCommand(binary, append([]string{"launch-child"}, args...)...)
+	return binary, append([]string{"launch-child"}, args...)
 }
 
 // PrivateTerminalDir locates the launch account's terminal directory.

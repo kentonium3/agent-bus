@@ -221,6 +221,7 @@
       "cites": [
         "D110",
         "D121",
+        "D126",
         "C-3",
         "C-16"
       ],
@@ -261,6 +262,11 @@
                   "given": "seat.start resume is refused not_member with data.reason session_retired and no disposition. The vacant seat's view serves session_state retired and no session_retirement",
                   "when": "Start without flags",
                   "expect": "state_conflict. Next command is agent-bus seat questions --seat desk. No new conversation and no dispatch. The same refusal with session_retirement cause rule inside the window passes through unchanged with its own next step."
+                },
+                "unknown-history-new": {
+                  "given": "Vacant seat whose session is retired with no recorded cause",
+                  "when": "Run start --seat S --new; then start --project P --role R --new, off-machine and held variants",
+                  "expect": "The typed command records a fresh conversation on the same seat, enrols new and reports identity_resumed false. Once the typed start --seat S --new has enrolled the seat, a following seat questions read returns questions []. A menu-selected --new, an internal new:true start (the fresh-start retry or an attempt recovery), autostart, an off-machine run, a held seat and a prerequisite failure each leave the recorded conversation unchanged."
                 }
               }
             }
@@ -457,10 +463,11 @@
       "title": "Return stable questions and exact commands",
       "cites": [
         "D110",
+        "D126",
         "C-6",
         "C-10"
       ],
-      "ci": false,
+      "ci": true,
       "setup": "",
       "steps": [
         {
@@ -471,7 +478,7 @@
                 "approval": {
                   "given": "Pending intent J awaiting approval for desk",
                   "when": "Read twice as operator and own session",
-                  "expect": "One approval question with id J and identical since. Session running the operator choice gets forbidden. Operator command approves J."
+                  "expect": "One approval question with id J and identical since. Session running the operator choice gets forbidden. Operator command approves J. A same-reference intent of a different agent is not returned or counted."
                 },
                 "workspace": {
                   "given": "Intent J choosing a workspace for desk",
@@ -486,19 +493,24 @@
                 "lost": {
                   "given": "Bound session left the away hold with seat uncertain",
                   "when": "Read questions",
-                  "expect": "One session_lost with restart and stop commands pinned to the current launch and epoch."
+                  "expect": "One session_lost with restart and stop commands pinned to the current launch and epoch. A live bound session with an inconclusive stop yields no question."
                 },
                 "remote": {
-                  "given": "POSIX seat uses /team/config and /team/state. Remote reader uses a different profile",
-                  "when": "Read the same question locally and from the remote CLI",
-                  "expect": "Seat-machine command and prefix use the recorded profile. The local command and prefix use the authenticated local profile. Both name runs_on and shell."
+                  "given": "POSIX seat uses /team/config and /team/state and has a pending approval question. Remote reader uses a different profile",
+                  "when": "Read the same approval question locally and from the remote CLI",
+                  "expect": "Seat-machine command and prefix use the recorded profile. The local command and prefix use the authenticated local profile. Both name runs_on and shell. The seat-machine start choice has no local form."
+                },
+                "unknown-history": {
+                  "given": "Vacant seat whose session is retired with no recorded cause",
+                  "when": "Read questions",
+                  "expect": "One session_lost with id desk:<session id>; prompt says the recorded conversation is replaced and the old one is not resumed; one operator choice agent-bus start --seat desk --new"
                 }
               }
             }
           }
         }
       ],
-      "note": "Run each named case through the public surface in an isolated fixture. WP10 owns the candidate check. Expected red until WP10."
+      "note": "Run each named case through the public surface in an isolated fixture. D126."
     },
     {
       "id": "entry-credential",
@@ -537,9 +549,10 @@
       "title": "List phases, counts and reachable processes",
       "cites": [
         "D110",
+        "D126",
         "C-12"
       ],
-      "ci": false,
+      "ci": true,
       "setup": "",
       "steps": [
         {
@@ -549,13 +562,13 @@
               "cases": {
                 "phases": {
                   "given": "Seats in vacant, starting, ready, paused, uncertain and retired states",
-                  "when": "Read status, list, list --all and status page",
+                  "when": "Read status, list and list --all",
                   "expect": "requested, launched, enrolled, paused, uncertain, retired. Default list omits retired. --all includes it. Each row has session_state and question count."
                 },
                 "reach": {
                   "given": "Detached seat, live attended seat and stopped attended seat on node",
                   "when": "Read the menu and local and remote lists",
-                  "expect": "Detached uses seat attach on node. Live attended identifies the foreground terminal on node with null command. Stopped attended uses start on node. Commands carry the correct machine, shell and prefix."
+                  "expect": "Detached uses seat attach on node. Live attended identifies the foreground terminal on node with null command. Stopped attended uses start on node. Commands carry the correct machine, shell and prefix. A hosted seat has reach null."
                 },
                 "attach": {
                   "given": "Occupied detached seat",
@@ -567,7 +580,7 @@
           }
         }
       ],
-      "note": "Run each named case through the public surface in an isolated fixture. WP10 owns the candidate check. Expected red until WP10."
+      "note": "Run each named case through the public surface in an isolated fixture. D126."
     },
     {
       "id": "entry-unready",
@@ -659,6 +672,7 @@
       "cites": [
         "D110",
         "D121",
+        "D126",
         "C-16",
         "C-4"
       ],
@@ -724,6 +738,11 @@
                   "given": "A seat's bound live session holds a leased delivery. Its stored lease deadline is later than the evidence time",
                   "when": "session.stop with process absent, dispatch completed, matching pins and release restart",
                   "expect": "The session is away with away_since at the evidence time. Its claims stay with the same session. No session lease deadline key is left for it, at its stored deadline or at the evidence time. The seat is vacant and keeps its conversation. The same stop without release still makes the session gone."
+                },
+                "unknown-history-fence": {
+                  "given": "Vacant seat, own session retired with no cause",
+                  "when": "seat.configure with replace_unknown_history",
+                  "expect": "Accepted for the operator. Refused not_fresh_eligible without the member, for a recorded cause, for a revoked base and with a live holder of the old conversation elsewhere; conversation_changed for a stale expected conversation; operator_stopped when held; a session bearer is refused forbidden with capability operator."
                 }
               }
             }
@@ -1534,9 +1553,10 @@
       "title": "Only the operator and bound session can read the seat",
       "cites": [
         "D110",
+        "D126",
         "C-10"
       ],
-      "ci": false,
+      "ci": true,
       "setup": "seated",
       "steps": [
         {
@@ -1672,16 +1692,17 @@
           }
         }
       ],
-      "note": "Expected red until WP10."
+      "note": "D126."
     },
     {
       "id": "entry-question-busy",
       "title": "Questions respect the same authenticated lockout as status",
       "cites": [
         "D110",
+        "D126",
         "C-10"
       ],
-      "ci": false,
+      "ci": true,
       "setup": "project",
       "steps": [
         {
@@ -1889,7 +1910,7 @@
           }
         }
       ],
-      "note": "Expected red until WP10."
+      "note": "D126."
     },
     {
       "id": "entry-seated-mismatch",

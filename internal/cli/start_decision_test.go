@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"maps"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -382,6 +383,232 @@ func TestStartSeatModeDecision(t *testing.T) {
 			t.Fatalf("exit %d, starts %v, output %s", exit, bus.starts, stdout)
 		}
 	})
+	// Risk guarded (D126, Q5; S4): an operator's typed "start --seat S --new" is
+	// the only thing that may replace a conversation whose session ended for no
+	// recorded cause. If a seat the menu picked, the fresh start's own new
+	// start or a replayed attempt took the same path, a conversation would be
+	// replaced that no operator named. If the replacement were sent before the
+	// machine, hold and prerequisite checks, a start that then fails would
+	// leave the seat with its old conversation gone and nothing running.
+	t.Run("unknown-history-new", func(t *testing.T) {
+		const typed = "agent-bus start --seat desk --new"
+		questions := func(bus *seatBus) string {
+			_, stdout := bus.run("seat", "questions", "--seat", "desk", "--json")
+			return stdout
+		}
+		// untouched fails unless nothing was replaced, reserved or dispatched.
+		untouched := func(t *testing.T, bus *seatBus, dispatched *[]launcher.ChildInput, stdout string) {
+			t.Helper()
+			if len(bus.configures) != 0 || len(bus.starts) != 0 || len(*dispatched) != 0 || bus.view["conversation_ref"] != "recorded-conversation" ||
+				len(localEffects(bus.fixture.local)) != 0 {
+				t.Fatalf("configures %v, starts %v, dispatched %+v, conversation %v, local %v, output %s, stderr %s", bus.configures, bus.starts,
+					*dispatched, bus.view["conversation_ref"], localEffects(bus.fixture.local), stdout, bus.stderr.String())
+			}
+		}
+		t.Run("typed", func(t *testing.T) {
+			bus := unknownHistoryBus(t, nil)
+			bus.replayStart = true
+			dispatched := detachedChild(t)
+			if asked := questions(bus); !strings.Contains(asked, `"kind":"session_lost"`) || !strings.Contains(asked, `"command":"`+typed+`"`) {
+				t.Fatalf("the seat's question does not offer the typed command: %s", asked)
+			}
+			exit, stdout := bus.run("start", "--seat", "desk", "--new", "--json")
+			fresh, _ := bus.view["conversation_ref"].(string)
+			if exit != 0 || len(bus.configures) != 1 || bus.configures[0]["replace_unknown_history"] != true || bus.configures[0]["seat"] != "desk" ||
+				bus.configures[0]["expected_conversation"] != "recorded-conversation" || fresh == "" || fresh == "recorded-conversation" ||
+				bus.configures[0]["conversation_ref"] != fresh || len(bus.starts) == 0 || bus.starts[0]["mode"] != "new" ||
+				len(*dispatched) != 1 || (*dispatched)[0].Conversation != fresh || (*dispatched)[0].Mode != "new" || !strings.Contains(stdout, `"identity_resumed":false`) ||
+				!strings.Contains(bus.stderr.String(), "is replaced") || !strings.Contains(bus.stderr.String(), "not resumed") {
+				t.Fatalf("exit %d, configures %v, starts %v, dispatched %+v, output %s, stderr %s", exit, bus.configures, bus.starts, *dispatched, stdout, bus.stderr.String())
+			}
+			// Once the seat has enrolled, it has no question left.
+			if asked := questions(bus); !strings.Contains(asked, `"questions":[]`) {
+				t.Fatalf("questions after the start: %s", asked)
+			}
+			// No saved attempt keeps the capture, and a replay replaces nothing:
+			// the seat looks as it did, and the attempt is sent again.
+			var ref string
+			entries, _ := os.ReadDir(filepath.Join(bus.fixture.local.stateDir, "attempts"))
+			for _, entry := range entries {
+				raw, _ := os.ReadFile(filepath.Join(bus.fixture.local.stateDir, "attempts", entry.Name()))
+				if strings.Contains(string(raw), "explicit") {
+					t.Fatalf("attempt %s keeps the typed choice: %s", entry.Name(), raw)
+				}
+				if name := strings.TrimSuffix(entry.Name(), ".json"); strings.Contains(string(raw), `"seat.start"`) {
+					ref = name
+				}
+			}
+			if ref == "" {
+				t.Fatalf("the start left no attempt to replay: %v", entries)
+			}
+			bus.view["state"], bus.view["reservation"], bus.view["session_state"] = "vacant", nil, "retired"
+			bus.run("start", "--attempt", ref, "--json")
+			if len(bus.configures) != 1 || bus.view["conversation_ref"] != fresh {
+				t.Fatalf("a replayed attempt replaced the conversation: configures %v", bus.configures)
+			}
+		})
+		// The menu picks the seat: the operator typed --new but named no seat.
+		t.Run("menu-selected", func(t *testing.T) {
+			bus := unknownHistoryBus(t, nil)
+			dispatched := detachedChild(t)
+			exit, stdout := bus.run("start", "--project", "project", "--role", "worker", "--new", "--json")
+			if untouched(t, bus, dispatched, stdout); exit != 2 || !strings.Contains(stdout, `"code":"state_conflict"`) ||
+				!strings.Contains(stdout, `"command":"agent-bus start --seat desk"`) {
+				t.Fatalf("exit %d, output %s", exit, stdout)
+			}
+		})
+		// The fresh start's own new start (D121) names no operator choice, even
+		// when the seat it reads again looks like unknown history.
+		t.Run("internal-new", func(t *testing.T) {
+			bus := unknownHistoryBus(t, nil)
+			bus.refuseStart = disposed(contract.CodeNotMember, map[string]any{"disposition": "fresh"}, "agent-bus start --seat desk")
+			bus.onStatus = func() {
+				if len(bus.configures) == 1 {
+					bus.view["session_state"] = "retired"
+				}
+			}
+			dispatched := detachedChild(t)
+			exit, stdout := bus.run("start", "--seat", "desk", "--json")
+			_, replaced := bus.configures[0]["replace_unknown_history"]
+			if exit != 2 || len(bus.configures) != 1 || replaced || len(bus.starts) != 1 || len(*dispatched) != 0 || !strings.Contains(stdout, `"code":"state_conflict"`) {
+				t.Fatalf("exit %d, configures %v, starts %v, output %s", exit, bus.configures, bus.starts, stdout)
+			}
+		})
+		for name, row := range map[string]struct {
+			arrange       func(*seatBus)
+			code, command string
+			stderr        string
+		}{
+			"off-machine": {func(bus *seatBus) { bus.view["machine"] = "node" }, "insecure_endpoint", "null", "seat desk runs on node"},
+			"held":        {func(bus *seatBus) { bus.view["hold"] = true }, "operator_stopped", `"agent-bus seat pause --seat desk --release"`, ""},
+			// A recorded cause is D121's to settle: --new on a joined conversation is refused as before.
+			"recorded-cause": {func(bus *seatBus) {
+				bus.view["session_retirement"] = map[string]any{"cause": "rule", "at": "2026-01-01T00:00:00.000Z"}
+			}, "state_conflict", `"agent-bus start --seat desk"`, ""},
+		} {
+			t.Run(name, func(t *testing.T) {
+				bus := unknownHistoryBus(t, nil)
+				row.arrange(bus)
+				dispatched := detachedChild(t)
+				exit, stdout := bus.run("start", "--seat", "desk", "--new", "--json")
+				if untouched(t, bus, dispatched, stdout); exit == 0 || !strings.Contains(stdout, `"code":"`+row.code+`"`) ||
+					!strings.Contains(stdout, `"command":`+row.command) || !strings.Contains(bus.stderr.String(), row.stderr) {
+					t.Fatalf("exit %d, output %s, stderr %s", exit, stdout, bus.stderr.String())
+				}
+			})
+		}
+		// The launch child's --check fails: the provider could not start here.
+		t.Run("prerequisite", func(t *testing.T) {
+			bus := unknownHistoryBus(t, nil)
+			dispatched := detachedChild(t)
+			inner, checked := invokeSeatChild, 0
+			invokeSeatChild = func(child launcher.Child, ctx context.Context, mode string, input launcher.ChildInput) launcher.ChildResult {
+				if mode != "--check" {
+					return inner(child, ctx, mode, input)
+				}
+				if checked++; input.Seat != "desk" || input.Mode != "new" || input.Machine != "example" {
+					t.Errorf("check input = %+v", input)
+				}
+				return launcher.ChildResult{Failure: "prerequisite", Program: "terminal"}
+			}
+			t.Cleanup(func() { invokeSeatChild = inner })
+			exit, stdout := bus.run("start", "--seat", "desk", "--new", "--json")
+			if untouched(t, bus, dispatched, stdout); exit == 0 || checked != 1 || !strings.Contains(stdout, `"code":"prerequisite_missing"`) || !strings.Contains(stdout, `"program":"terminal"`) {
+				t.Fatalf("exit %d, checks %d, output %s", exit, checked, stdout)
+			}
+		})
+		// Risk guarded (Codex WP04 review, F1): the replacement commits before
+		// the start, and the server can still refuse the start (a full role, or
+		// one that needs approval). The operator must be told the conversation
+		// is already replaced and what to run, and that plain start must not
+		// meet the unknown-history refusal again: that would be a dead end.
+		t.Run("refused-after-replacement", func(t *testing.T) {
+			bus := unknownHistoryBus(t, nil)
+			full := true
+			bus.refuseStart = func(map[string]any) []byte {
+				if !full {
+					return nil
+				}
+				return contract.RefusalEnvelope("seat.start", startChoices("desk", choice("Start the seat once the role has room", "agent-bus start --seat desk"), seatChoice{2, "Wait", nil, "agent"}))
+			}
+			dispatched := detachedChild(t)
+			exit, stdout := bus.run("start", "--seat", "desk", "--new", "--json")
+			fresh, _ := bus.view["conversation_ref"].(string)
+			said := bus.stderr.String()
+			if exit == 0 || !strings.Contains(stdout, `"code":"choice_required"`) || !strings.Contains(stdout, "once the role has room") ||
+				!strings.Contains(said, "was already replaced by a fresh one") || !strings.Contains(said, `"agent-bus start --seat desk"`) ||
+				len(bus.configures) != 1 || fresh == "" || fresh == "recorded-conversation" || len(*dispatched) != 0 {
+				t.Fatalf("exit %d, configures %v, dispatched %+v, output %s, stderr %s", exit, bus.configures, *dispatched, stdout, said)
+			}
+			// Room again: the plain start runs the fresh conversation, with no new replacement.
+			full, bus.replayStart = false, true
+			exit, stdout = bus.run("start", "--seat", "desk", "--json")
+			if last := bus.starts[len(bus.starts)-1]; exit != 0 || last["mode"] != "new" || len(bus.configures) != 1 || len(*dispatched) != 1 ||
+				(*dispatched)[0].Conversation != fresh || strings.Contains(stdout, "state_conflict") || strings.Contains(stdout, "seat questions") {
+				t.Fatalf("plain start after the replacement: exit %d, starts %v, configures %v, dispatched %+v, output %s", exit, bus.starts, bus.configures, *dispatched, stdout)
+			}
+		})
+		// Risk guarded (Codex WP04 review, F2): the replacement and its start
+		// are two writes, and a supplied retry key could cover neither. It is
+		// refused, before anything is replaced, and not silently dropped.
+		t.Run("retry-key-file", func(t *testing.T) {
+			bus := unknownHistoryBus(t, nil)
+			dispatched := detachedChild(t)
+			key := filepath.Join(t.TempDir(), "key")
+			if err := os.WriteFile(key, []byte(strings.Repeat("k", 43)+"\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			exit, stdout := bus.run("start", "--seat", "desk", "--new", "--retry-key-file", key, "--json")
+			if untouched(t, bus, dispatched, stdout); exit != contract.ExitCode(contract.CodeUsageInvalid) || !strings.Contains(stdout, `"code":"usage_invalid"`) ||
+				!strings.Contains(stdout, `"command":"agent-bus start --seat desk --new"`) {
+				t.Fatalf("exit %d, output %s", exit, stdout)
+			}
+		})
+		// The server's fence refuses (a revoked base is D121's): its answer and
+		// next step reach the operator, and nothing is started.
+		t.Run("server-refusal", func(t *testing.T) {
+			refusal := contract.RefusalEnvelope("seat.configure", contract.Refuse(contract.CodeStateConflict).
+				WithData(map[string]string{"reason": "not_fresh_eligible"}).WithCommand("agent-bus start --seat desk"))
+			bus := unknownHistoryBus(t, refusal)
+			dispatched := detachedChild(t)
+			exit, stdout := bus.run("start", "--seat", "desk", "--new", "--json")
+			if untouched(t, bus, dispatched, stdout); exit != 2 || !strings.Contains(stdout, `"operation":"seat.start"`) || !strings.Contains(stdout, `"code":"state_conflict"`) ||
+				!strings.Contains(stdout, `"reason":"not_fresh_eligible"`) || !strings.Contains(stdout, `"command":"agent-bus start --seat desk"`) {
+				t.Fatalf("exit %d, output %s", exit, stdout)
+			}
+		})
+	})
+}
+
+// unknownHistoryBus is a seat bus whose vacant terminal seat has a session
+// retired for no recorded cause (D126). It also answers the status menu with
+// that one seat, and the seat's questions as the server derives them. A
+// refusal, when given, answers every seat.configure, which is then not applied.
+func unknownHistoryBus(t *testing.T, refusal []byte) *seatBus {
+	t.Helper()
+	bus := newSeatBus(t, "terminal")
+	bus.view["session_state"] = "retired"
+	bus.fixture = wpFake(t, func(req *http.Request) (int, []byte) {
+		switch {
+		case req.URL.Path == "/v1/seat/questions":
+			bus.mu.Lock()
+			defer bus.mu.Unlock()
+			asked := []map[string]any{}
+			if bus.view["state"] == "vacant" && bus.view["session_state"] == "retired" && bus.view["session_retirement"] == nil {
+				asked = append(asked, listQuestion("desk", "desk:s-00000000000000000000000001"))
+			}
+			return 200, wpOK("seat.questions", map[string]any{"questions": asked})
+		case req.URL.Path == "/v1/seat/status" && req.URL.Query().Get("menu") == "true":
+			bus.mu.Lock()
+			defer bus.mu.Unlock()
+			return 200, wpOK("seat.status", map[string]any{"fallback": false, "choices": []map[string]any{{"number": 1, "seat": bus.view}}})
+		case req.URL.Path == "/v1/seat/configure" && refusal != nil:
+			return 409, refusal
+		}
+		return bus.serve(req)
+	})
+	readDial = writeDial // newSeatBus restores the original.
+	return bus
 }
 
 // disposed is seat.start's refusal of a resume with the given code, data and

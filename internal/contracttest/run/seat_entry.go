@@ -32,7 +32,7 @@ var seatEntryDrivers = map[string]struct{ pkg, test string }{
 	"entry-process":           {"internal/cli", "TestProviderIdentitySurvivesLauncher"},
 	"entry-profile":           {"internal/core", "TestOperatorProfileRendering"},
 	"entry-provision":         {"internal/install", "TestSeatAddLocalRepoAndRetry"},
-	"entry-questions":         {"internal/membership", "TestSeatQuestionsKindsAndAuthority"},
+	"entry-questions":         {"internal/api", "TestSeatQuestionsKindsAndAuthority"}, // D126: the remote case needs the CLI.
 	"entry-restart":           {"internal/membership", "TestSeatRestartUsesMissionB"},
 	"entry-role-grant":        {"internal/membership", "TestSeatRoleApprovalGrant"},
 	"entry-terminal-required": {"internal/cli", "TestAttendedPreflightNoReservation"},

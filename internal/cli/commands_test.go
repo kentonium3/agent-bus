@@ -108,6 +108,9 @@ func TestCommandTable(t *testing.T) {
 		"seat.status seat conversation",
 		"seat.start seat project role new resume launch epoch",
 		"session.stop seat launch epoch",
+		"seat.questions seat conversation",
+		"seat.list all",
+		"seat.attach seat",
 		"seat.add project role seat repo workspace",
 	}
 	if len(rows) != len(commands) {
@@ -132,8 +135,8 @@ func TestCommandTable(t *testing.T) {
 			t.Errorf("%s options = %v, want %v", c.operation, names, expect)
 		}
 	}
-	if len(resultShapes) != 64 {
-		t.Errorf("got %d result shape rows, want 64", len(resultShapes))
+	if len(resultShapes) != 65 {
+		t.Errorf("got %d result shape rows, want 65", len(resultShapes))
 	}
 }
 

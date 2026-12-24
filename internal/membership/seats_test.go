@@ -173,13 +173,6 @@ func TestSeatConfigureApprovalAndFields(t *testing.T) {
 			t.Errorf("configure changed %s", member)
 		}
 	}
-	// Later seat packages add their operation and view members through the hooks.
-	seatEntryOps = func(*Service) []op.Op { return []op.Op{{Name: "seat.example"}} }
-	seatEntryProjection = func(_ *Service, _ *op.Call, r seatRecord, view *seatEntry) { view.Questions = len(r.ID) }
-	t.Cleanup(func() { seatEntryOps, seatEntryProjection = nil, nil })
-	if ops := s.seatOps(); ops[len(ops)-1].Name != "seat.example" || seatStatusView(t, s, store, "desk", exampleTime)["questions"] != float64(4) {
-		t.Error("a registered seat entry hook was not used")
-	}
 }
 
 // entryCase runs one named case of a seat entry vector (D110). The vector

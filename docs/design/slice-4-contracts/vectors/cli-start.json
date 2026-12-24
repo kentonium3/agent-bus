@@ -3013,7 +3013,14 @@
                   "operator_profile": null,
                   "phase": "requested",
                   "conversation_ref": null,
-                  "session_state": null
+                  "session_state": null,
+                  "questions": 0,
+                  "reach": {
+                    "runs_on": "example-machine-worker3",
+                    "shell": "posix",
+                    "profile_prefix": "",
+                    "command": "agent-bus start --seat example-seat-c"
+                  }
                 }
               },
               "next_step": null,
@@ -3217,7 +3224,14 @@
                   "operator_profile": null,
                   "phase": "requested",
                   "conversation_ref": null,
-                  "session_state": null
+                  "session_state": null,
+                  "questions": 0,
+                  "reach": {
+                    "runs_on": "example-machine-worker3",
+                    "shell": "posix",
+                    "profile_prefix": "",
+                    "command": "agent-bus start --seat example-seat-c"
+                  }
                 }
               },
               "next_step": null,
@@ -3407,7 +3421,14 @@
                   "operator_profile": null,
                   "phase": "requested",
                   "conversation_ref": null,
-                  "session_state": null
+                  "session_state": null,
+                  "questions": 0,
+                  "reach": {
+                    "runs_on": "example-machine-worker3",
+                    "shell": "posix",
+                    "profile_prefix": "",
+                    "command": "agent-bus start --seat example-seat-c"
+                  }
                 }
               },
               "next_step": null,
@@ -3594,7 +3615,14 @@
                   "operator_profile": null,
                   "phase": "requested",
                   "conversation_ref": null,
-                  "session_state": null
+                  "session_state": null,
+                  "questions": 0,
+                  "reach": {
+                    "runs_on": "example-machine-worker3",
+                    "shell": "posix",
+                    "profile_prefix": "",
+                    "command": "agent-bus start --seat example-seat-c"
+                  }
                 }
               },
               "next_step": null,
@@ -3788,7 +3816,14 @@
                   "operator_profile": null,
                   "phase": "requested",
                   "conversation_ref": null,
-                  "session_state": null
+                  "session_state": null,
+                  "questions": 0,
+                  "reach": {
+                    "runs_on": "example-machine-worker3",
+                    "shell": "posix",
+                    "profile_prefix": "",
+                    "command": "agent-bus start --seat example-seat-c"
+                  }
                 }
               },
               "next_step": null,

@@ -23,6 +23,10 @@ var seatCommands = []command{
 	define("seat.status", get, sessionOrOperatorBearer, 200, false, "seat:SEAT [conversation:C]", ""),
 	define("seat.start", post, operatorBearer, 200, true, "[seat:SEAT] [project:P] [role:R] [new] [resume] [launch:L] [epoch:N]", "new resume"),
 	define("session.stop", post, operatorBearer, 200, true, "seat:SEAT [launch:L] [epoch:N]", ""),
+	define("seat.questions", get, sessionOrOperatorBearer, 200, false, "seat:SEAT [conversation:C]", ""),
+	// Local commands: the list reads the status menu, and attach opens a terminal on this machine.
+	define("seat.list", "", noBearer, 0, false, "[all]", ""),
+	define("seat.attach", "", noBearer, 0, false, "seat:SEAT", ""),
 }
 
 func init() {
@@ -32,6 +36,9 @@ func init() {
 	for _, operation := range []string{"seat.configure", "seat.pause", "seat.report"} {
 		resultShapes[operation] = []*contract.Shape{open(contract.RequiredMember("seat", view))}
 	}
+	resultShapes["seat.questions"] = []*contract.Shape{open(contract.RequiredMember("questions", array(open(contract.RequiredMember("id", str), contract.RequiredMember("seat", slugShape),
+		contract.RequiredMember("kind", str), contract.RequiredMember("prompt", str), contract.RequiredMember("choices", array(open(contract.RequiredMember("number", integer),
+			contract.RequiredMember("label", str), contract.RequiredMember("command", str), contract.RequiredMember("runs_on", str), contract.RequiredMember("approver", str))))))))}
 	resultShapes["seat.renew"] = []*contract.Shape{open(contract.RequiredMember("lease_deadline", attemptTime),
 		contract.RequiredMember("heartbeat_seconds", integer), contract.RequiredMember("session", open(contract.RequiredMember("id", str))))}
 	for _, operation := range []string{"seat.start", "session.stop"} {
