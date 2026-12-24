@@ -1,7 +1,7 @@
 {
-  "event_count": 59,
-  "last_event_id": "01MAKGPQ77GVJJSJ26E6W38N9Q",
-  "materialized_at": "2026-12-24T07:54:29.479112+00:00",
+  "event_count": 63,
+  "last_event_id": "01MAKGYF6H6WQ5049AQQJD86T9",
+  "materialized_at": "2026-12-24T07:58:43.317635+00:00",
   "mission_number": "",
   "mission_slug": "seat-autostart-01MAK5TT",
   "mission_type": "software-dev",
@@ -13,8 +13,8 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
-    "in_review": 1,
+    "in_progress": 1,
+    "in_review": 0,
     "planned": 0
   },
   "work_packages": {
@@ -161,37 +161,38 @@
     },
     "WP05": {
       "actor": "claude",
-      "agent": "claude:claude-sonnet-5-5:reviewer-renata",
+      "agent": "claude:claude-opus-5-5:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
-      "force_count": 1,
+      "force_count": 2,
       "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan",
-      "lane": "in_review",
-      "last_event_id": "01MAKGPQ77GVJJSJ26E6W38N9Q",
-      "last_transition_at": "2026-12-24T07:54:29.479112+00:00",
+      "lane": "in_progress",
+      "last_event_id": "01MAKGYF6H6WQ5049AQQJD86T9",
+      "last_transition_at": "2026-12-24T07:58:43.317635+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Ready for review",
         "Review passed (Claude Opus 5.5, reviewer-renata, 2026-12-24; implementer Fable 5.2). Range cbbd7baa..a7ff8e1e, plus 0c6ee9e9 (finding 3: D125 now states the gate sets no contract clock; freeze-row pin regenerated) and e0a4d93c on the mission branch (finding 2: dated plan note recording ruling m-ux88ssooe0zm0akwasxc5gn5ny against AD-5). Lead rulings (a), the contractclock candidate and the #254 stderr read are all met. Finding 1, open evidence: macOS NFR-002 is proven only if the native-autostart job summary shows the four observed lines; hosted runners may lack a GUI domain, in which case NFR-002 on macOS stays open; bootstrap stands in for a login. Known limitations (rare): a duplicate stuck at the consent prompt would not be counted; the copied consent constant in native_terminal_test.go can drift (it would go red); the windows_test exemption covers only the exact literal.",
-        "Round 2, merge-only: lane-c (with a, b, d) incorporated into lane-e for consolidation; cli row comment-only conflict; no WP05 change"
+        "Round 2, merge-only: lane-c (with a, b, d) incorporated into lane-e for consolidation; cli row comment-only conflict; no WP05 change",
+        "Round 2, merge-only (lead ruling m-xowozv9o1owh4a91oyz20y0583): Claude Sonnet 5.5 reviewer-renata, 2026-12-24, approves merge 2df5653c (lane-c with a, b, d into lane-e, by Opus 5.5). Only the cli row hand-resolved (comment-only, 11650 both sides). WP05 files unchanged; build, cli/install/launcher/service/membership/gates/buildgate and -tags contractclock cli ok. Stale-lane route: #7880 registry row, #8480 recurrence."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
       "review_result": {
-        "feedback_path": "kitty-specs/seat-autostart-01MAK5TT/tasks/WP05-contracts-ci-rollout/review-cycle-2.md",
-        "reference": "review-cycle://seat-autostart-01MAK5TT/WP05-contracts-ci-rollout/review-cycle-2.md",
-        "reviewer": "claude:claude-opus-5-5:reviewer-renata",
+        "feedback_path": "kitty-specs/seat-autostart-01MAK5TT/tasks/WP05-contracts-ci-rollout/review-cycle-4.md",
+        "reference": "review-cycle://seat-autostart-01MAK5TT/WP05-contracts-ci-rollout/review-cycle-4.md",
+        "reviewer": "claude:claude-sonnet-5-5:reviewer-renata",
         "verdict": "changes_requested"
       },
-      "role": "reviewer",
-      "shell_pid": 56254,
-      "shell_pid_created_at": "1798098845.79",
+      "role": "implementer",
+      "shell_pid": 191107,
+      "shell_pid_created_at": "1798099115.92",
       "subtasks": {
-        "T016": "done",
-        "T017": "done",
-        "T018": "done",
-        "T019": "done",
-        "T020": "done"
+        "T016": "planned",
+        "T017": "planned",
+        "T018": "planned",
+        "T019": "planned",
+        "T020": "planned"
       }
     }
   }
