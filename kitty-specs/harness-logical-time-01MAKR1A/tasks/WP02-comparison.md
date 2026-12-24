@@ -10,6 +10,9 @@ requirement_refs:
 planning_base_branch: feat/harness-logical-time
 merge_target_branch: feat/harness-logical-time
 branch_strategy: Planning artifacts for this mission were generated on feat/harness-logical-time. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/harness-logical-time unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-harness-logical-time-01MAKR1A
+base_commit: 89384bac4ef3f52b6768509f3f1b7525b0f61041
+created_at: '2026-12-24T12:10:36.611773+00:00'
 subtasks:
 - T007
 - T008
