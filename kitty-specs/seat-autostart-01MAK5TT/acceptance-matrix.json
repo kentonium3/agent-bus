@@ -98,10 +98,10 @@
       "criterion_id": "FR-010",
       "description": "Verify FR-010 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "docs/design/slice-1-contracts/freeze.md D125; internal/contracttest/gates TestMoves, TestFreezeRows; local slice-6 gate 59 passed, 0 gaps, 0 failures (all-ci-local)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-24T07:35:14.468289+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
