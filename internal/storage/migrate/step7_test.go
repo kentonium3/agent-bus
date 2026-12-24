@@ -96,7 +96,7 @@ func servedStore(t *testing.T, root string) (*storage.Store, *governance.Service
 func TestFormat7ChangesNoValueInForceAndNoStanding(t *testing.T) {
 	root, expected := format6Store(t)
 	result := migrateToCurrent(t, root)
-	if result.FromVersion != 6 || result.ToVersion != 7 || len(result.Steps) != 1 || result.Steps[0].Name != "format-7" {
+	if result.FromVersion != 6 || result.ToVersion != storage.CurrentFormat || len(result.Steps) != storage.CurrentFormat-6 || result.Steps[0].Name != "format-7" {
 		t.Fatalf("migration = %+v", result)
 	}
 	store, policies, members := servedStore(t, root)
