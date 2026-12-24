@@ -187,7 +187,14 @@
                   "operator_profile": null,
                   "phase": "requested",
                   "conversation_ref": null,
-                  "session_state": null
+                  "session_state": null,
+                  "questions": 0,
+                  "reach": {
+                    "runs_on": "example-machine-worker3",
+                    "shell": "posix",
+                    "profile_prefix": "",
+                    "command": "agent-bus start --seat example-seat-legacy"
+                  }
                 }
               },
               "next_step": null,
@@ -500,7 +507,9 @@
                   "operator_profile": null,
                   "phase": "requested",
                   "conversation_ref": null,
-                  "session_state": null
+                  "session_state": null,
+                  "questions": 0,
+                  "reach": null
                 }
               },
               "next_step": null,
@@ -559,7 +568,9 @@
                   "operator_profile": null,
                   "phase": "requested",
                   "conversation_ref": null,
-                  "session_state": null
+                  "session_state": null,
+                  "questions": 0,
+                  "reach": null
                 }
               },
               "next_step": null,
@@ -624,7 +635,9 @@
                       "operator_profile": null,
                       "phase": "requested",
                       "conversation_ref": null,
-                      "session_state": null
+                      "session_state": null,
+                      "questions": 0,
+                      "reach": null
                     }
                   },
                   {
@@ -648,7 +661,9 @@
                       "operator_profile": null,
                       "phase": "requested",
                       "conversation_ref": null,
-                      "session_state": null
+                      "session_state": null,
+                      "questions": 0,
+                      "reach": null
                     }
                   },
                   {
@@ -672,7 +687,14 @@
                       "operator_profile": null,
                       "phase": "requested",
                       "conversation_ref": null,
-                      "session_state": null
+                      "session_state": null,
+                      "questions": 0,
+                      "reach": {
+                        "runs_on": "example-machine-worker3",
+                        "shell": "posix",
+                        "profile_prefix": "",
+                        "command": "agent-bus start --seat example-seat-legacy"
+                      }
                     }
                   }
                 ]
@@ -1108,7 +1130,9 @@
                   "operator_profile": null,
                   "phase": "requested",
                   "conversation_ref": "00000000-0000-4000-8000-000000000033",
-                  "session_state": "gone"
+                  "session_state": "gone",
+                  "questions": 0,
+                  "reach": null
                 }
               },
               "next_step": null,
@@ -1383,7 +1407,9 @@
                   "operator_profile": null,
                   "phase": "requested",
                   "conversation_ref": "00000000-0000-4000-8000-000000000033",
-                  "session_state": "gone"
+                  "session_state": "gone",
+                  "questions": 0,
+                  "reach": null
                 }
               },
               "next_step": null,
@@ -1614,7 +1640,9 @@
                   "operator_profile": null,
                   "phase": "requested",
                   "conversation_ref": null,
-                  "session_state": null
+                  "session_state": null,
+                  "questions": 0,
+                  "reach": null
                 }
               },
               "next_step": null,
@@ -1740,7 +1768,9 @@
                   "operator_profile": null,
                   "phase": "requested",
                   "conversation_ref": "00000000-0000-4000-8000-000000000033",
-                  "session_state": "gone"
+                  "session_state": "gone",
+                  "questions": 0,
+                  "reach": null
                 }
               },
               "next_step": null,
@@ -1887,7 +1917,9 @@
                   "operator_profile": null,
                   "phase": "requested",
                   "conversation_ref": null,
-                  "session_state": null
+                  "session_state": null,
+                  "questions": 0,
+                  "reach": null
                 }
               },
               "next_step": null,
@@ -2013,7 +2045,9 @@
                   "operator_profile": null,
                   "phase": "requested",
                   "conversation_ref": "00000000-0000-4000-8000-000000000033",
-                  "session_state": "gone"
+                  "session_state": "gone",
+                  "questions": 0,
+                  "reach": null
                 }
               },
               "next_step": null,

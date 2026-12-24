@@ -3,7 +3,6 @@ package wake
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -294,7 +293,7 @@ func (s *supervisor) resumeContinuity(parent, bound context.Context, sessionID s
 	defer cancel()
 	presented := make(map[string]bool)
 	var ack string // the acknowledgement choice last returned, on its own line
-	var approvalShown bool
+	var approvalShown string
 	// A refusal's own command goes to the terminal report with the code.
 	stop := func(message string, code contract.Code) (cli.Reply, terminal) {
 		s.log.write(message + ack)
@@ -315,14 +314,10 @@ func (s *supervisor) resumeContinuity(parent, bound context.Context, sessionID s
 		}
 		if joined.Intent.State == "awaiting_approval" {
 			ack = ""
-			if !approvalShown {
-				s.log.write("resume is waiting for operator approval.")
-				for _, choice := range joined.Choices {
-					if choice.Approver == "operator" && choice.Command != nil {
-						s.log.write(*choice.Command)
-					}
-				}
-				approvalShown = true
+			// The numbered menu, once per shown state, as join sends it (D126).
+			if menu, shown := joinMenu(joined); shown != approvalShown {
+				s.peer.notify(pollCtx, menu, map[string]string{"intent": id})
+				approvalShown = shown
 			}
 		} else {
 			digest := joined.Policy.Digest
@@ -652,10 +647,7 @@ func joinMenu(joined joinResult) (menu, shown string) {
 	}
 	lines := []string{title}
 	for _, choice := range joined.Choices {
-		lines = append(lines, fmt.Sprintf("%d. %s (%s)", choice.Number, choice.Label, choice.Approver))
-		if choice.Command != nil {
-			lines = append(lines, *choice.Command)
-		}
+		lines = append(lines, choiceLines(choice.Number, choice.Label, choice.Approver, choice.Command)...)
 	}
 	shown = strings.Join(append([]string{joined.Intent.ID, joined.Intent.State, scope.Project, scope.Role}, lines[1:]...), "\n")
 	for _, role := range joined.FullRoles {
@@ -749,10 +741,10 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 	defer s.peer.tools.bind(nil)
 	failures := make(chan terminal)
 	changes := make(chan expiry)
-	var heartbeat, poll, readiness *worker
+	var heartbeat, poll, readiness, questions *worker
 	defer func() {
 		cancel()
-		for _, w := range []*worker{heartbeat, poll, readiness} {
+		for _, w := range []*worker{heartbeat, poll, readiness, questions} {
 			if w != nil {
 				w.stop()
 			}
@@ -807,6 +799,9 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 	// hinted deliveries, and reads changed timers through s.timers.
 	initial := timing
 	poll = startWorker(ctx, func(ctx context.Context) { s.poll(ctx, session, initial, failures, &preferences) })
+	if session.Seat != nil { // One reader per seated binding, outside the readiness gate (D126).
+		questions = startWorker(ctx, func(ctx context.Context) { s.relayQuestions(ctx, *session.Seat, initial) })
+	}
 	// Confirmation is a local file handoff and is independent of refresh.
 	ticker := time.NewTicker(s.second / 4)
 	defer ticker.Stop()

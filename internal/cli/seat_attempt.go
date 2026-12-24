@@ -71,6 +71,9 @@ func (c *Client) seatAttempt(ctx context.Context, w writeCommand) (Reply, error)
 		return Reply{}, err
 	}
 	ref, key := w.Options["attempt"], ""
+	if w.dispatched != nil {
+		defer func() { *w.dispatched = run.attempt.Dispatch != nil }()
+	}
 	child := seatChild(cfg)
 	var planned *seatView // The seat as the start decision read it.
 	if ref == "" && w.Request.Operation == "seat.start" {

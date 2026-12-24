@@ -15,9 +15,11 @@
           "enum": [
             "ok",
             "usage_invalid",
+            "request_invalid",
             "credential_missing",
             "forbidden",
             "bus_unreachable",
+            "response_invalid",
             "busy"
           ]
         }

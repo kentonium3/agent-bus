@@ -289,6 +289,9 @@ owner-only launch material. Child config and argv carry no operator authority.
 | `agent-bus seat report` | `seat.report` | `--seat S --launch-id L --hold-epoch N [--dispatch D] [--process P]` |
 | `agent-bus seat pause` | `seat.pause` | `--seat S [--release]` |
 | `agent-bus seat status` | `seat.status` | `--seat S [--conversation C]` |
+| `agent-bus seat list` | `seat.status` (menu) | `[--all]` |
+| `agent-bus seat questions` | `seat.questions` | `--seat S [--conversation C]` |
+| `agent-bus seat attach` | none (local) | `--seat S` |
 | `agent-bus session stop` | `session.stop` | `--seat S [--launch L --epoch E]` |
 
 `GET /v1/seat/status?menu=true&project=P&role=R` is a pure operator-only
@@ -500,6 +503,42 @@ the same code and reason for a slot taken inside the window, where the view
 serves `session_retirement` with cause `rule`: the operator gets the server's
 reply and its own next step.
 
+**Amended 2026-12-24 (D126).** The operator leaves that unknown-history state
+with an explicit `agent-bus start --seat S --new`.
+
+- Only a command line that types both `--seat S` and `--new` takes this path.
+  The choice is captured at the CLI entry and consumed once. A seat picked
+  from the menu, an internal start and an attempt recovery never take it.
+- Before any write, the CLI checks in this order: that it runs on the seat's
+  machine (else `insecure_endpoint`); that the seat is not held (else
+  `operator_stopped` with `agent-bus seat pause --seat S --release`); and that
+  the launch prerequisites pass (else that prerequisite's own refusal).
+- It then sends `seat.configure` with `expected_conversation` and
+  `replace_unknown_history: true`, records a fresh conversation, enrols new
+  and reports `identity_resumed: false`.
+- The server treats `replace_unknown_history` as an exclusive branch: it never
+  falls through to ordinary fresh eligibility. Without `expected_conversation`
+  it is `request_invalid`. In the transaction that writes, it is accepted only
+  when all of these hold: the principal is the operator; the seat is vacant
+  and not held; the seat still records the expected conversation (else reason
+  `conversation_changed`); the seat's own session is retired with no recorded
+  cause; that session's agent base is not revoked; and no live session holds
+  the old conversation anywhere. Any other case is `state_conflict` with
+  reason `not_fresh_eligible` and the next step `agent-bus start --seat S`.
+  **Amended 2026-12-24 (post-merge, lead ruling
+  m-zluc70fj18j73mukenye0e2xsa).** A held seat is refused the same way,
+  `state_conflict` with reason `not_fresh_eligible`, with the next step
+  `agent-bus seat pause --seat S --release`. It is not `operator_stopped`:
+  the frozen schemas have no such code or reason for `seat.configure`.
+- **Amended 2026-12-24 (D126, post-merge review).** A saved
+  `seat.configure` attempt that carries `replace_unknown_history` is never
+  sent again from its record. `agent-bus seat configure --attempt A`, and
+  every other replay of that record, refuses `usage_invalid` with the next
+  step `agent-bus start --seat S --new`; `--discard` still removes it. Only
+  the typed start may send the replacement.
+- A plain `agent-bus start --seat S` is unchanged: it keeps the refusal above.
+- **Autostart must never use `--new` or set `replace_unknown_history`.**
+
 A resume launch attaches with `--launch-id`. When that launch is a reservation
 that is not redeemed, attach sends the launch-bound `session.join`, with the
 launch proof and the stored session bearer, before any other authenticated
@@ -573,17 +612,77 @@ approver and navigation. Attach opens a terminal and answers nothing. Seat
 mutations pin the launch and epoch. An operator action requires operator
 authority even when its command appeared in an agent's notification. A
 remote CLI read adds the local form rendered with its authenticated profile.
-WP10 reconciles choice formatting with #256 and adds #257's warning command.
+D126 reconciles the choice format with D107 (agent-bus#256, agent-bus#257):
+see the amendment below.
 
 `seat list` is operator-only. It reads the status menu. `--all` sets
 `all=true` and includes retired seats. Status and menu rows expose the phase,
 nullable bound session state, pending question count and reach. Vacant maps to
 requested, starting to launched and ready to enrolled. Paused, uncertain and
 retired keep their names. Phase is derived. Away belongs to the session.
+**Amended 2026-12-24 (D126, post-merge review).** A menu row without its
+`questions` or `reach` comes from a server before D126: `seat list` guesses
+nothing and answers `response_invalid`, which its response schema now lists.
+That server also refuses the `all` member that `--all` sends, so
+`seat list --all` answers its `request_invalid`, which the schema lists too.
+A profile with no operator credential gets `credential_missing` before any
+request is sent.
 Detached reach is `agent-bus seat attach --seat S` on the recorded machine.
 The wrapper uses the existing attach target. Live attended reach names the
 machine and its terminal, with a null command. Otherwise attended reach is
 the plain start command on that machine. Existing hosted reach is preserved.
+
+**Amended 2026-12-24 (D126).** Where this differs from the three paragraphs
+above, this text governs.
+
+- **Access.** The operator reads any seat. A session reads only the seat it
+  is bound to. Any other session is refused `forbidden` with capability
+  `session`. An unknown seat is `not_found`. `seat.questions` has the same
+  bearer mask as `seat.status`, and so the same authentication lockout.
+- **Ownership.** A question shows an intent only when the seat owns it. The
+  intent's launch is the seat's current reservation, or the intent is for the
+  agent of the seat's own session on the seat's recorded conversation. A
+  same-reference intent of a different agent is neither returned nor counted.
+- **Conditions.** `late_launch` needs a missed join deadline while the seat is
+  unbound. `session_lost` needs a bound session whose effective state is gone
+  or retired. Its `since` is that session's `lease_deadline`, or
+  `retirement.at` for a deliberate retirement while live. `uncertain` alone
+  yields no seat-condition question. When `late_launch` applies, it is the
+  only question.
+- **Vacant seat with unknown history.** A vacant seat whose own session is
+  retired with no recorded cause has one `session_lost` question. Its id is
+  `<seat>:<retired session id>` and its `since` is that session's
+  `updated_at`. It has one operator choice, `agent-bus start --seat S --new`.
+  Its prompt says that the recorded conversation is replaced and the old one
+  is not resumed.
+- **Choice format.** Choices use D107's menu format: `N. Label (approver)`,
+  then the command. An intent choice with approver `agent` is carried as
+  `seat`. A choice with no command (a join "Wait") is dropped, and the others
+  keep their numbers. agent-bus#257 is met by each choice's `command`. No
+  warning code is added.
+- **Remote reads.** A remote CLI adds `local` only to a server-only operator
+  choice (`project configure --approve-intent` or `--approve-workspace`). A
+  machine-bound choice (`start`, `session stop`, `seat attach`) and reach keep
+  only the seat-machine form, labelled with the seat's machine.
+- **`late_launch` cause.** The server says the cause is unknown. Only a CLI on
+  the seat's machine adds what its launch journal records: whether a terminal
+  target exists, and the dispatch outcome. It runs no probe and describes no
+  consent prompt.
+- **Count and reach.** `questions` and `reach` are on operator `seat.status`
+  and menu reads only. A session's status read, and configure and start
+  results, carry neither. `questions` is the length of that seat's questions
+  read. A failed scan is an error, never zero. Terminal reach is `seat attach`
+  when the seat has a reservation, is not vacant and its recorded process is
+  not absent. Otherwise it is the plain start command. Hosted reach is an
+  explicit `null`. **Amended 2026-12-24 (post-merge, lead ruling
+  m-zluc70fj18j73mukenye0e2xsa).** A retired seat's reach is also an explicit
+  `null`, since the server refuses a start of a retired seat `not_found`.
+- **`seat attach --seat S`.** It is thin. After it releases the launch journal
+  lock, it runs the existing launch child's interactive attach as an argv with
+  the terminal's own streams. It writes no input, creates no launch and adds no
+  authority. It refuses `unsupported` for a hosted or attended seat;
+  `state_conflict` off the seat's machine (naming that machine) or with no live
+  target; and `usage_invalid` with `--json`.
 
 There is no `seat restart` command. `agent-bus start --seat S` is the restart:
 see [Restart a stopped seat (D121)](#restart-a-stopped-seat-d121) for the

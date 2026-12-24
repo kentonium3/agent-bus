@@ -1429,6 +1429,9 @@ func TestWakeMenuMatchesRawJoinReply(t *testing.T) {
 				want = append(want, fmt.Sprintf("%v. %v (%v)", choice["number"], choice["label"], choice["approver"]))
 				if command, ok := choice["command"].(string); ok {
 					want = append(want, command)
+					if choice["approver"] == "operator" {
+						want = append(want, operatorRunsLine) // D126
+					}
 				}
 			}
 			for _, role := range reply.FullRoles {
