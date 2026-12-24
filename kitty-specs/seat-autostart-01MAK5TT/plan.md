@@ -15,27 +15,30 @@ Add `agent-bus autostart enable|disable|run` on Linux and macOS, against the fro
 **Testing**: `go test` owner tests per package; the contract runner with the frozen vectors (managed `seat_entry_check` cases and the black-box refusal vector, using the existing `contractclock` candidate for the 5-minute wait); CI-faithful gate runs at `nice -n 19` on Office4; native survival evidence on GitHub-hosted Linux and macOS runners (research R-4)
 **Target Platform**: Linux (systemd user manager with lingering) and macOS (launchd user agent). Windows refuses (agent-bus#254).
 **Project Type**: single Go module (`github.com/kentonium3/agent-bus`)
-**Performance Goals**: endpoint wait ≤ 5 min at 5 s intervals; with the bus up, reconcile ≤ 60 s for 10 seats on the stub provider (NFR-005)
+**Performance Goals**: endpoint wait ≤ 5 min at 5 s intervals; with the bus up and the consent prompt shown, reconcile ≤ 60 s for 10 seats on the stub provider; at most +30 s per seat with no prompt (NFR-005)
 **Constraints**: no store format change; client calls only (no controller store lock, run record or `WaitReady`); one start decision; controller unit outputs byte-for-byte unchanged; admin constants off agent surfaces; no live host install
-**Scale/Scope**: about 10 seats per machine; ~560 added non-test Go lines (see size ledger)
+**Scale/Scope**: about 10 seats per machine; ~630 added non-test Go lines (see size ledger)
 
 ## Engineering Alignment (decisions)
 
 Discovery and planning questions are minimised by the lead's instruction (request m-7kb7hldrky9e00x5h8t4tjy296: "work straight through … do not wait on me unless a ruling is really needed"). Decisions below are planner's calls from the frozen contracts, mission C's AD-6/AD-7, and the research in [research.md](research.md); the lead sees them in the plan report and may overrule.
 
-- **AD-1 Service kind.** `internal/service` gains a closed `Kind` (`controller` | `autostart`). `Unit` and `Record` carry it. A record with no `kind` is a controller (slice-6 `surfaces.md`), so every existing controller record, name, rendering and `SameCommand` result is unchanged and pinned by a byte-for-byte ratchet. The record reader accepts `kind`, `argv` and `environment` only when `kind` is `autostart`; a controller record with those members stays `record_corrupt`. Controller listing (`List`, `RegisteredBusRoots`, `Lookup`) skips autostart records, so `controller status` never misreads one.
+- **AD-1 Service kind.** `internal/service` gains a closed `Kind` (`controller` | `autostart`). `Unit` and `Record` carry it. A record with no `kind`, or `kind: "controller"`, is a controller (slice-6 `surfaces.md`, `service-unit.schema.json`), so every existing controller record, name, rendering and `SameCommand` result is unchanged and pinned by a byte-for-byte ratchet. `argv` and `environment` are accepted only when `kind` is `autostart`; a controller record carrying them stays `record_corrupt`. Controller listing (`List`, `RegisteredBusRoots`, `Lookup`) validates first and then skips autostart records, so `controller status` never misreads one and corrupt records are still reported.
 - **AD-2 Autostart unit.** Name `<prefix>autostart-<Sha12(profile)>`, where the profile is the pair of configuration and state homes; argv `[exe, "autostart", "run"]`; environment `XDG_CONFIG_HOME`, `XDG_STATE_HOME`; no `--root`.
   - systemd user unit: `Type=oneshot`, `RemainAfterExit=yes`, `KillMode=process`, `WantedBy=default.target`, `After=network-online.target`. `enable` refuses with `service_unavailable` and `{manager:"systemd", reason:"linger"}` when lingering is off, naming `loginctl enable-linger <user>` (`service.Linger`).
   - launchd user agent: `RunAtLoad=true`, `AbandonProcessGroup=true`, no `KeepAlive`.
   - `enable` is idempotent (`unchanged` when the same unit is registered). `disable` removes only the unit and its record; it never stops a seat. Windows: both refuse `unsupported`, naming #254, before touching any file.
 - **AD-3 Run.** `autostart run --json`:
   1. Load the operator profile; no credential → `credential_missing` (exit 2), `data.profile` and the frozen next step.
-  2. Poll the bus every 5 s for up to 5 min through the injectable clock (the existing `contractclock` candidate drives it in the black-box vector). Still unreachable → `bus_unreachable` (exit 3), `data: null`.
+  2. Poll the bus every 5 s for up to 5 min. Still unreachable → `bus_unreachable` (exit 3), `data: null`. The wait uses an injected sleeper; under the `contractclock` build tag the sleeper advances logical time instead of sleeping (R-7), so the black-box refusal vector finishes inside the runner's 90 s step limit while the production constants stay 5 s and 5 min.
   3. Read seats through `seat.status` menu mode with the operator credential, keep those with `machine` equal to this profile's machine, `autostart` true and state not retired.
-  4. For each seat, call the same path as `start --seat S` (the `planStart` → `seatWrite` chain after #376), with no `--new`/`--resume`, and map its outcome to `{seat, action, reason, identity_resumed}`. Reasons `resume_window_expired` and `session_removed_or_revoked` come from #376's `freshStart` and `refusedResume` outcomes. A seat's refusal is recorded and the loop continues.
-  5. Dispatch never waits for readiness. Exit 0 with the per-seat list.
-  - The pinned-stop-then-reread row uses #376's start-side stop (`release:"restart"`). With a live bound session and an absent process, no stop is sent (lead ruling m-rmfn07trkg87jtos3naq4np1sl); the seat is left with the operator question.
-- **AD-4 Consent (mission C AD-7).** After `Terminal.Start` in the tmux backend, call the existing `Terminal.Consent` (`internal/launcher/consent.go`) and write the journal's `consent` value (`confirmed` | `not_seen`). The attended backend is unchanged. `entry-consent` (slice-4) moves to `ci:true` if its expected result holds; the operator-facing `choice_required` remains only for `not_seen` with a live screen.
+  4. For each seat in turn, run the same `planStart` → `seatWrite` chain as `start --seat S` (no `--new`/`--resume`) with two autostart options carried through the chain, including the recursive `freshStart`:
+     - **dispatch only**: after a successful dispatch, return without `waitSeat` (manual start still waits);
+     - **no fresh start after removal or revocation**: when `seat.start` answers `disposition: "fresh"` and the seat's `session_retirement.cause` is not `rule` (deliberate removal, or a revoked base with a replacement), autostart records nothing and leaves the seat with `session_removed_or_revoked`. A `rule` retirement (past the 7-day window) still starts fresh with `resume_window_expired`. This follows the frozen row (`surfaces.md:623`); manual start keeps #376's behaviour. Sent to the lead for confirmation (C-007).
+  5. A small internal result keeps the first evidence reason across the stop and reread (so `completed_dispatch_absent` is reported with the action taken after the reread), the fresh cause and `identity_resumed`. It maps to `{seat, action, reason, identity_resumed}`. A seat's refusal is recorded and the loop continues. Exit 0 with the per-seat list.
+  - **Absent process on this boot.** #376's start-side stop is a restart release: a completed launch whose process reads absent is stopped even with an idle or working session, which is left `away` with its claims, then the seat is reread and resumed. Only a bound session whose state is not served stays `evidence_unknown` unless another boot proves the process gone (`start_decision.go:52-62`). This replaces the earlier "no stop with a live session" exception, which #376 superseded.
+  - **Questions.** The frozen rows name `session_lost` and `late_launch` questions; these, and `seat questions`, are not on `main` (deferred questions package). Autostart reports the reason per seat; the unit log is the operator's record. Sent to the lead with the item above.
+- **AD-4 Consent (mission C AD-7).** The tmux backend's caller is the launch child (`internal/cli/launch_child.go:118`). After `Terminal.Start` succeeds, the child calls the existing `Terminal.Consent` (`internal/launcher/consent.go`) and returns its outcome in a new `ChildResult` field. The journal decoder (`seat_evidence.go:93`) accepts `consent` (`confirmed` | `not_seen`) and the launcher writes it. A consent failure records `not_seen` and never fails a successful dispatch; the operator-facing `choice_required` stays only for `not_seen`. The attended backend is unchanged. Consent ends as soon as the screen is confirmed (a few seconds); with no prompt it is bounded at 30 s, which NFR-005 allows per seat, so seats are handled one at a time with no concurrency. `entry-consent` moves to `ci:true` and its driver verifies a real dispatch and the persisted journal value; the native tmux CI job runs it without skips (`ci.yml:496`). A test fails if Consent is never called after terminal dispatch.
 - **AD-5 Contracts and freeze row D125.** Flip `ci:false` → `true` on the three autostart vectors (and `entry-consent`), drop their "Expected red until WP08." notes and the ignored `next_step/command`, regenerate the slice-4b pins and freeze rows. D125 records exactly these edits; no schema or expected body changes. If a frozen expectation proves wrong against `main` in a way that changes operator behaviour, stop for a lead ruling (C-007).
 - **AD-6 Base.** #376 landed on `main` as b00198d5 (lead, m-scmfafhsfznytufslxnt9ruy8v); the mission branch merged it. All work builds on it.
 
@@ -98,8 +101,8 @@ kitty-specs/seat-autostart-01MAK5TT/
 internal/service/        # Kind, names, records, rendering, managers (autostart kind)
 internal/install/        # autostart service steps (new autostart*.go), kind-aware shared steps
 internal/cli/            # autostart.go (enable/disable/run), autostart_test.go
-internal/launcher/       # backend.go: Consent after terminal dispatch
-internal/cli/seat_attempt.go  # journal consent field
+internal/launcher/       # child.go: ChildResult consent field
+internal/cli/launch_child.go, seat_evidence.go  # Consent after terminal dispatch, journal consent field
 docs/design/slice-6-contracts/vectors/seat-entry.json, slice-4-contracts/vectors/seat-entry.json
 docs/design/slice-1-contracts/freeze.md (D125), internal/contracttest/gates/testdata/*
 .github/workflows/ci.yml  # native survival jobs (Linux lingering, macOS launchd)
@@ -112,10 +115,10 @@ docs/deployment.md       # rollout and retiring the host script
 |---|---|
 | Service kind, records, rendering | 180 |
 | Install steps, enable/disable CLI | 120 |
-| Run: wait, enumerate, map outcomes | 180 |
-| Consent wiring and journal field | 50 |
-| Contract driver hooks | 30 |
-| **Total** | **560** (allowance 672) |
+| Run: wait, enumerate, map outcomes, dispatch-only and removal options | 220 |
+| Consent wiring, child result and journal field | 70 |
+| Contract driver hooks, tagged sleeper | 40 |
+| **Total** | **630** (allowance 756) |
 
 Deletable host lines: the Python autostart script and keystroke helper, about 1,340 lines, outside this repository.
 
@@ -137,7 +140,7 @@ None.
 
 - **Purpose**: wait for the bus, enumerate this machine's autostart seats and apply the shared start decision once per seat.
 - **Relevant requirements**: FR-005, FR-006, FR-007, FR-008, FR-011, NFR-003, NFR-005
-- **Affected surfaces**: `internal/cli/autostart*.go`; read-only use of `start_decision.go`, `seat_attempt.go`
+- **Affected surfaces**: `internal/cli/autostart*.go`; options threaded through `internal/cli/start_decision.go` and `internal/cli/seat_attempt.go` (dispatch only, no fresh start after removal), manual start unchanged
 - **Sequencing/depends-on**: none (PR #376 is on `main`)
 - **Risks**: a second start implementation (C-002); a stop sent for a live session. One subcase per AD-6 row guards them.
 
@@ -145,7 +148,7 @@ None.
 
 - **Purpose**: confirm the dev-channels prompt for tmux-launched seats and record it.
 - **Relevant requirements**: FR-009
-- **Affected surfaces**: `internal/launcher/backend.go`, `internal/cli/seat_attempt.go`
+- **Affected surfaces**: `internal/cli/launch_child.go`, `internal/launcher/child.go` (`ChildResult`), `internal/cli/seat_evidence.go` (journal), `internal/launcher/consent_test.go` driver
 - **Sequencing/depends-on**: none (rebases with #376's edits to `seat_attempt.go`)
 - **Risks**: a stale or absent screen; covered by the existing consent tests and one test that fails if Consent is never called.
 
@@ -156,3 +159,16 @@ None.
 - **Affected surfaces**: vector files, `freeze.md`, gate testdata, `.github/workflows/ci.yml`, `docs/deployment.md`
 - **Sequencing/depends-on**: IC-01, IC-02, IC-03
 - **Risks**: a GitHub runner that cannot run a user manager; then the evidence is gathered on a scratch VM and recorded, never inferred from unit goldens.
+
+## Post-plan review (2026-12-24)
+
+Codex (`codex exec`, read-only, reasoning high) reviewed spec, plan, research, data model and quickstart against the frozen contracts and `main` b00198d5. Eight findings, all folded:
+
+1. Removed/revoked: #376 starts fresh on a confirmed removal; the frozen autostart row leaves. AD-3 option "no fresh start after removal or revocation"; sent to the lead (C-007).
+2. The live-session exception was superseded by #376's restart release; AD-3 rewritten.
+3. `seatAttempt` always waits for readiness; AD-3 "dispatch only" option.
+4. The stop-and-reread loses the reason; AD-3 internal result.
+5. Consent path is the launch child, `ChildResult` and the strict journal decoder; AD-4 rewritten, vector driver and native job named.
+6. Consent's 30 s bound against NFR-005; NFR-005 revised (per-seat allowance), no concurrency.
+7. The contract clock does not advance during a CLI step; AD-3 tagged sleeper.
+8. Explicit `kind: "controller"` is valid; AD-1 wording.

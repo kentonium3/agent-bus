@@ -38,8 +38,9 @@ Read-only survey of `main` (d72f2455, then b00198d5 with PR #376), 2026-12-24. F
 
 ## R-7 Endpoint wait in the black-box vector
 
-- Decision: drive the 5-minute wait through the existing contract clock (`internal/contracttest/clockwire`, `contractclock` build tag), so `entry-autostart-refusals` reaches `bus_unreachable` without real sleeps.
-- Alternatives: a test-only environment variable for the wait (rejected: an admin constant on a surface, C-006).
+- Decision: the wait takes an injected sleeper. Under the `contractclock` build tag it advances logical time by 5 s per poll instead of sleeping, so `entry-autostart-refusals` reaches `bus_unreachable` inside the runner's 90 s CLI step limit (`internal/contracttest/run/cli.go:167`).
+- Rationale (post-plan review, finding 7): the runner advances the contract clock only between steps (`run.go:503`), and `Wire.Now` only reads it (`clock.go:52`), so the existing clock cannot advance during one CLI step.
+- Alternatives: a test-only environment variable for the wait (rejected: an admin constant on a surface, C-006); a 5-minute vector (rejected: over the step limit).
 
 ## R-8 CI enablement and freeze rows
 

@@ -20,7 +20,7 @@ Invariant: a controller record with `argv` or `environment` is corrupt; listing 
 
 ## Launch journal (existing, local)
 
-`dispatch_end` (outstanding | completed), `target`, `pid`, `process_start`, `boot_id`, plus `consent` (`confirmed` | `not_seen`) written after terminal dispatch.
+`dispatch_end` (outstanding | completed), `target`, `pid`, `process_start`, `boot_id`, plus `consent` (`confirmed` | `not_seen`), returned by the launch child in `ChildResult` and accepted by the strict journal decoder.
 
 ## Autostart result (frozen `cli.autostart.run.response:1`)
 
@@ -35,10 +35,10 @@ stateDiagram-v2
   [*] --> vacant
   vacant --> new: never joined / past window (fresh conversation)
   vacant --> resume: resumable session
-  vacant --> leave_q: removed or revoked (session_lost)
+  vacant --> leave_q: deliberately removed or revoked (nothing recorded)
   [*] --> active: starting/ready/uncertain
   active --> leave: process alive
-  active --> stop: earlier boot, or absent with no live session
+  active --> stop: earlier boot, or completed and absent (restart release)
   stop --> vacant: reread seat
-  active --> leave_q: evidence unknown, or live session with absent process
+  active --> leave_q: evidence unknown, or unserved session state on this boot
 ```
