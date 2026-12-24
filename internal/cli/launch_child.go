@@ -64,22 +64,54 @@ func (a *launchAccount) check(terminal launcher.Terminal, input launcher.ChildIn
 	if input.Mode == "" {
 		return launcher.ChildResult{}
 	}
-	profile := launchProfile(terminal, store.tuple(), input.Title)
-	if checkProvisioningPath(filepath.Dir(profile.configDir), "config", true) != nil ||
-		profile.CheckProvisioningLocations() != nil {
-		return failure
-	}
-	child, err := profile.loadBearers()
-	if err != nil {
-		return failure
-	}
-	if err := checkLaunchProfile(child, store, input); err != nil {
+	if err := checkProfile(launchProfile(terminal, store.tuple(), input.Title), store, input); err != nil {
 		if refusal, ok := errors.AsType[*contract.Refusal](err); ok && refusal.Code == contract.CodeStateConflict {
 			return launcher.ChildResult{Failure: "continuity"}
 		}
 		return failure
 	}
 	return launcher.ChildResult{}
+}
+
+// checkProfile reads a launch profile and changes nothing.
+func checkProfile(profile *Local, store bearerStore, input launcher.ChildInput) error {
+	if err := checkProvisioningPath(filepath.Dir(profile.configDir), "config", true); err != nil {
+		return err
+	}
+	if err := profile.CheckProvisioningLocations(); err != nil {
+		return err
+	}
+	child, err := profile.loadBearers()
+	if err != nil {
+		return err
+	}
+	return checkLaunchProfile(child, store, input)
+}
+
+// attended checks the operator's base bearer and the seat's profile under the
+// operator's config directory. It runs before anything is reserved, and again
+// under the launch lock.
+func (a *launchAccount) attended(input launcher.ChildInput) (*Local, bearerStore, error) {
+	store, err := a.base(input)
+	if err != nil {
+		return nil, store, err
+	}
+	dir := launcher.TerminalProfileDir(filepath.Join(a.local.configDir, "attended"), store.Origin, store.Hat, input.Title)
+	profile := NewLocal(dir, dir)
+	return profile, store, checkProfile(profile, store, input)
+}
+
+// attendedLaunch gives an attended provider the seat's base-only profile
+// (SP-328). Its environment is the operator's with only the client directory
+// replaced, so every other tool resolves its config as in the operator's shell.
+func (a *launchAccount) attendedLaunch(input launcher.ChildInput) (launcher.Launch, error) {
+	profile, store, err := a.attended(input)
+	if err != nil {
+		return launcher.Launch{}, err
+	}
+	spec, err := a.provider(profile, store, input, a.config.ProviderProgram, map[string]string{platform.ClientDirVariable: profile.configDir})
+	spec.Environment = append(os.Environ(), platform.ClientDirVariable+"="+profile.configDir) // The last value wins.
+	return spec, err
 }
 
 func launchMaterial(local *Local, id string) string {
@@ -96,14 +128,7 @@ func (a *launchAccount) startProvider(ctx context.Context, terminal launcher.Ter
 		return err
 	}
 	local := launchProfile(terminal, store.tuple(), input.Title)
-	if err := a.initializeProfile(local, store, input); err != nil {
-		return err
-	}
-	config, err := writeLaunchMaterial(local, input)
-	if err != nil {
-		return err
-	}
-	spec, err := launcher.ProviderLaunch(input, provider, config)
+	spec, err := a.provider(local, store, input, provider, map[string]string{})
 	if err != nil {
 		return err
 	}
@@ -113,9 +138,22 @@ func (a *launchAccount) startProvider(ctx context.Context, terminal launcher.Ter
 	return err
 }
 
+// provider initializes the base-only profile, writes the launch material into
+// it and builds the provider's launch. Both backends use it.
+func (a *launchAccount) provider(local *Local, store bearerStore, input launcher.ChildInput, program string, env map[string]string) (launcher.Launch, error) {
+	if err := a.initializeProfile(local, store, input); err != nil {
+		return launcher.Launch{}, err
+	}
+	config, err := writeLaunchMaterial(local, input, env)
+	if err != nil {
+		return launcher.Launch{}, err
+	}
+	return launcher.ProviderLaunch(input, program, config)
+}
+
 // writeLaunchMaterial stores the launch proof and the private MCP config
-// under the profile's config directory. Both backends use it.
-func writeLaunchMaterial(local *Local, input launcher.ChildInput) (string, error) {
+// under the profile's config directory.
+func writeLaunchMaterial(local *Local, input launcher.ChildInput, env map[string]string) (string, error) {
 	dir := launchMaterial(local, input.ID)
 	if err := ensureDirectory(dir, "config"); err != nil {
 		return "", err
@@ -129,7 +167,7 @@ func writeLaunchMaterial(local *Local, input launcher.ChildInput) (string, error
 	}
 	config := filepath.Join(dir, "mcp.json")
 	raw := jsonValue(map[string]any{"mcpServers": map[string]any{"agent-bus": map[string]any{
-		"command": binary, "args": []string{"attach", "--launch-id", input.ID, "--conversation", input.Conversation}, "env": map[string]string{},
+		"command": binary, "args": []string{"attach", "--launch-id", input.ID, "--conversation", input.Conversation}, "env": env,
 	}}})
 	return config, platform.WriteAtomic(config, raw, 0600)
 }
