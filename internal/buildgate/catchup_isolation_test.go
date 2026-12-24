@@ -46,7 +46,7 @@ type catchUpItem struct {
 var catchUpItems = []catchUpItem{
 	{name: "route path", text: clockwire.CatchUpRoute},
 	{name: "ready marker", text: clockwire.CatchUpReady},
-	{name: "token file", text: clockwire.CatchUpToken},
+	{name: "token file", text: clockwire.CatchUpKeyFile},
 	{name: "token header", text: clockwire.CatchUpHeader},
 	{name: "delayed flush hook", file: "internal/storage/defersync_contractclock.go",
 		text: "internal/storage/defersync_contractclock.go", symbol: "internal/storage.(*Store).DeferSync"},
@@ -272,7 +272,7 @@ func checkCatchUpBehaviour(t *testing.T, bin string, tagged bool) {
 	for _, err := range []error{
 		platform.CreateOwnerOnlyDir(string(wire)),
 		wire.Mark(clockwire.Time, start),
-		platform.WriteAtomic(filepath.Join(string(wire), clockwire.CatchUpToken), []byte(isolationToken), 0600),
+		platform.WriteAtomic(filepath.Join(string(wire), clockwire.CatchUpKeyFile), []byte(isolationToken), 0600),
 	} {
 		if err != nil {
 			t.Fatal(err)

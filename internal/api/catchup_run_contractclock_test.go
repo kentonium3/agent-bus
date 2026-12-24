@@ -57,7 +57,7 @@ func startCatchUpController(t *testing.T, root string, at time.Time, edit func(*
 	c := &catchUpController{t: t, root: root, wire: clockwire.Wire(filepath.Join(t.TempDir(), "clock")), done: make(chan error, 1)}
 	must(platform.CreateOwnerOnlyDir(string(c.wire)))
 	must(c.wire.Mark(clockwire.Time, at))
-	must(platform.WriteAtomic(filepath.Join(string(c.wire), clockwire.CatchUpToken), []byte(catchUpToken), 0600))
+	must(platform.WriteAtomic(filepath.Join(string(c.wire), clockwire.CatchUpKeyFile), []byte(catchUpToken), 0600))
 	t.Setenv(clockwire.Env, string(c.wire))
 	t.Setenv(clockwire.ElapsedEnv, "")
 	configure, _, _ := clockwire.Candidate(nil, nil)

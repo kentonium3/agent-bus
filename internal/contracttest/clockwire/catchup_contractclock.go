@@ -150,7 +150,7 @@ func answerCatchUp(w http.ResponseWriter, status int, results []CatchUpResult, e
 
 // tokenMatches compares the sent token with the one in the owner-only directory.
 func (c *catchUpRoute) tokenMatches(sent []string) bool {
-	token, err := platform.ReadOwnerFile(filepath.Join(string(c.clock.Wire), CatchUpToken))
+	token, err := platform.ReadOwnerFile(filepath.Join(string(c.clock.Wire), CatchUpKeyFile))
 	return err == nil && len(token) >= CatchUpTokenSize && len(sent) == 1 &&
 		subtle.ConstantTimeCompare(token, []byte(sent[0])) == 1
 }

@@ -56,7 +56,7 @@ type catchFixture struct {
 func newCatchFixture(t *testing.T) *catchFixture {
 	t.Helper()
 	wire, start := testWire(t)
-	if err := platform.WriteAtomic(filepath.Join(string(wire), CatchUpToken), []byte(catchToken), 0600); err != nil {
+	if err := platform.WriteAtomic(filepath.Join(string(wire), CatchUpKeyFile), []byte(catchToken), 0600); err != nil {
 		t.Fatal(err)
 	}
 	f := &catchFixture{t: t, wire: wire, start: start, clock: newProcessClock(wire)}
@@ -236,13 +236,13 @@ func TestCatchUpNeedsTheToken(t *testing.T) {
 			if runtime.GOOS == "windows" {
 				f.t.Skip("Windows has no mode bits for others")
 			}
-			if err := os.Chmod(filepath.Join(string(f.wire), CatchUpToken), 0644); err != nil {
+			if err := os.Chmod(filepath.Join(string(f.wire), CatchUpKeyFile), 0644); err != nil {
 				f.t.Fatal(err)
 			}
 		}},
 		{"short token file", func(f *catchFixture, r *http.Request) {
 			r.Header.Set(CatchUpHeader, "short")
-			if err := platform.WriteAtomic(filepath.Join(string(f.wire), CatchUpToken), []byte("short"), 0600); err != nil {
+			if err := platform.WriteAtomic(filepath.Join(string(f.wire), CatchUpKeyFile), []byte("short"), 0600); err != nil {
 				f.t.Fatal(err)
 			}
 		}},

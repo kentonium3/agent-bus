@@ -10,9 +10,9 @@ const (
 	CatchUpRoute = "/_contract/catch-up"
 	// CatchUpHeader carries the content of the token file.
 	CatchUpHeader = "X-Agent-Bus-Contract-Catch-Up-Token"
-	// CatchUpToken is the token file. The runner writes it, owner-only, into
-	// the clock directory.
-	CatchUpToken = "agent-bus-contract-catchup-token"
+	// CatchUpKeyFile is the file with the token. The runner writes it,
+	// owner-only, into the clock directory.
+	CatchUpKeyFile = "agent-bus-contract-catchup-token"
 	// CatchUpReady is the marker of a controller that takes plans. It is
 	// written before the marker Controller. A runner removes both before a start.
 	CatchUpReady = "agent-bus-contract-catchup-ready"
