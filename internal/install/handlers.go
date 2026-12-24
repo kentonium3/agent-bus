@@ -15,6 +15,8 @@ const (
 
 func Handlers() cli.Handlers {
 	return cli.Handlers{
+		"autostart.enable":         autostartHandler(true),
+		"autostart.disable":        autostartHandler(false),
 		"launch.print":             launchPrint,
 		"seat.add":                 seatAdd,
 		"controller.start":         controllerStart,

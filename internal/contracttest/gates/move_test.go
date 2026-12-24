@@ -80,7 +80,6 @@ var parkedSliceFourVectors = strings.Fields(`
 	entry-credential
 	entry-list
 	entry-unready
-	entry-consent
 	entry-live-adoption
 	entry-adopt-attended
 	entry-attended-preflight

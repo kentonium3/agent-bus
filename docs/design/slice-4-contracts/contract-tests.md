@@ -655,7 +655,7 @@ records whether the redeemed new-mode seat bound after one controller restart.
 | `entry-credential` | Recover the operator command with an own-seat read. | WP10 |
 | `entry-list` | List phases, counts and reachable processes. | WP10 |
 | `entry-unready` | Alert once for the launch and cause. | WP09 |
-| `entry-consent` | Send keys only to the visible detached prompt. | WP07 |
+| `entry-consent` | Send keys only to the visible detached prompt. | WP07 (active in CI, D125) |
 | `entry-restart` | Restart a stopped seat on its recorded conversation, through the real membership service. D121 turns it on with the cases in [Seat restart (D121)](#seat-restart-d121). The resume of a rule-retired session whose slot was taken keeps `not_member` with reason `session_retired` (case `retired-resume-slot-taken`, D112). | seat-restart WP06 |
 | `entry-repo-unknown` | Refuse an unpublished repo before recording a seat. | WP06 |
 | `entry-foreign-directory` | Refuse an existing unmarked checkout. | WP06 |

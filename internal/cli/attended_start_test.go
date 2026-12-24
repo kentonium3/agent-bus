@@ -32,15 +32,16 @@ type seatBus struct {
 	starts, stops, reports []map[string]any
 	configures             []map[string]any
 	refuseStart            func(body map[string]any) []byte
-	loseStart              bool   // Reserve, then drop the reply to the first start.
-	dropStart              bool   // Drop the reply to the next start.
-	busyOther              bool   // Answer a start as busy with another starter's reservation.
-	replayStart            bool   // Answer the waiter's poll of a ready launch with its replayed receipt.
-	onAlive                func() // Runs when the bus learns the provider is alive.
-	onStop                 func() // Runs after a stop releases the seat.
-	onStatus               func() // Runs before each status read is answered.
-	checks                 int    // Check-only starts that found the seat vacant.
-	exec                   string // The candidate executable run in place of Main, if any.
+	loseStart              bool             // Reserve, then drop the reply to the first start.
+	dropStart              bool             // Drop the reply to the next start.
+	busyOther              bool             // Answer a start as busy with another starter's reservation.
+	replayStart            bool             // Answer the waiter's poll of a ready launch with its replayed receipt.
+	onAlive                func()           // Runs when the bus learns the provider is alive.
+	onStop                 func()           // Runs after a stop releases the seat.
+	onStatus               func()           // Runs before each status read is answered.
+	checks                 int              // Check-only starts that found the seat vacant.
+	menu                   []map[string]any // Other seats the operator's menu lists, before this one.
+	exec                   string           // The candidate executable run in place of Main, if any.
 	mu                     sync.Mutex
 	fixture                tlsFixture
 	stderr                 bytes.Buffer
@@ -72,6 +73,13 @@ func (bus *seatBus) serve(req *http.Request) (int, []byte) {
 	case "/v1/seat/status":
 		if bus.onStatus != nil {
 			bus.onStatus()
+		}
+		if req.URL.Query().Get("menu") == "true" {
+			var choices []map[string]any
+			for _, seat := range append(append([]map[string]any{}, bus.menu...), bus.view) {
+				choices = append(choices, map[string]any{"number": len(choices) + 1, "seat": seat})
+			}
+			return 200, wpOK("seat.status", map[string]any{"fallback": true, "choices": choices})
 		}
 		return 200, wpOK("seat.status", map[string]any{"seat": bus.view})
 	case "/v1/seat/start":

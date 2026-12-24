@@ -1,0 +1,50 @@
+{
+  "accept_commit": "24463f2de1c21c8df120131da35c0d96a0f6b0c6",
+  "acceptance_history": [
+    {
+      "accept_commit": "24463f2de1c21c8df120131da35c0d96a0f6b0c6",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-24T07:35:24.239106+00:00",
+      "accepted_by": "claude:claude-opus-5-5:orchestrator",
+      "accepted_from_commit": "7d26c87ad47a05207702fad6c85ac0cebd1a5b31",
+      "path_conventions_waived": {
+        "reason": "Go repository: code lives in cmd/ and internal/, tests beside it as _test.go; spec-kitty#2330 registry workaround"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-24T07:35:24.239106+00:00",
+  "accepted_by": "claude:claude-opus-5-5:orchestrator",
+  "accepted_from_commit": "7d26c87ad47a05207702fad6c85ac0cebd1a5b31",
+  "coordination_branch": "kitty/mission-seat-autostart-01MAK5TT",
+  "create_return_branch": "feat/seat-autostart",
+  "created_at": "2026-12-24T04:44:29.181057+00:00",
+  "flattened": false,
+  "friendly_name": "Seat autostart",
+  "mid8": "01MAK5TT",
+  "mission_base_sha": "d72f2455c922a3d3e722e5e78ea79a95273d20a6",
+  "mission_branch": "kitty/mission-seat-autostart-01MAK5TT",
+  "mission_id": "01MAK5TT2E0EH9XDR18S1G1BGT",
+  "mission_number": 32,
+  "mission_slug": "seat-autostart-01MAK5TT",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Today a host Python autostart script, its user unit and a keystroke helper bring seats back after a reboot, and the operator has to keep them alive by hand. This mission adds a one-shot autostart run and native user units on Linux and macOS, built on the shared start decision, so those host pieces can be retired. Windows stays a separate issue.",
+  "purpose_tldr": "After a reboot or login, the product itself starts or resumes each marked seat once, so no host script is needed.",
+  "slug": "seat-autostart-01MAK5TT",
+  "status_phase": "1",
+  "target_branch": "feat/seat-autostart",
+  "topology": "lanes_with_coord",
+  "topology_decision": {
+    "code_lane_count": 5,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 5
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-24T04:59:53.048093+00:00"
+}

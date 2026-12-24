@@ -12,7 +12,7 @@
         "D110",
         "C-14"
       ],
-      "ci": false,
+      "ci": true,
       "setup": "",
       "steps": [
         {
@@ -50,7 +50,7 @@
           }
         }
       ],
-      "note": "Run each named case through the public surface in an isolated fixture. WP08 owns the candidate check. Expected red until WP08."
+      "note": "Run each named case through the public surface in an isolated fixture. WP08 owns the candidate check."
     },
     {
       "id": "entry-autostart-run",
@@ -59,7 +59,7 @@
         "D110",
         "C-14"
       ],
-      "ci": false,
+      "ci": true,
       "setup": "",
       "steps": [
         {
@@ -127,13 +127,13 @@
           }
         }
       ],
-      "note": "Run each named case through the public surface in an isolated fixture. WP08 owns the candidate check. Expected red until WP08."
+      "note": "Run each named case through the public surface in an isolated fixture. WP08 owns the candidate check."
     },
     {
       "id": "entry-autostart-refusals",
       "title": "Refuse absent authority and an unreachable endpoint",
       "setup": "project",
-      "ci": false,
+      "ci": true,
       "cites": [
         "C-14",
         "D110"
@@ -179,7 +179,8 @@
               "exclusions": []
             },
             "ignore": [
-              "/next_step/command"
+              "/next_step/command",
+              "/data/profile"
             ]
           }
         },
@@ -228,7 +229,7 @@
           }
         }
       ],
-      "note": "Expected red until WP08. The first refusal's next_step command is ignored: autostart is deferred to kentonium3/agent-bus#225. Drop the ignore when `autostart run` lands."
+      "note": "The first refusal's data.profile and next_step command are ignored: the harness runs the operator under non-default configuration and state homes, so both name that profile. Under the default profile data.profile is null and the command is the one shown (D125)."
     }
   ]
 }

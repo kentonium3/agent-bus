@@ -13,6 +13,11 @@ import (
 	"github.com/kentonium3/agent-bus/internal/launcher"
 )
 
+// nativeConsentScreen is the fake provider's consent screen, copied: importing
+// fakeprovider here closes an import cycle through wake in a contractclock build.
+const nativeConsentScreen = "fake provider: loading development channels\n\n" +
+	"❯ 1. I am using this for local development\n  2. Exit\n"
+
 func TestNativeTerminalSmoke(t *testing.T) {
 	// Windows terminal launch is a separate follow-up.
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
@@ -91,6 +96,7 @@ esac
 [ "$HOME" = `+shell(dir)+` ] || exit 11
 [ "$XDG_CONFIG_HOME" = `+shell(profile)+` ] || exit 12
 [ "$XDG_STATE_HOME" = `+shell(profile)+` ] || exit 13
+printf '%s' `+shell(nativeConsentScreen)+`; read -r _; printf '\033[2J\033[H'
 printf '%s\n' "$PWD" "$@" > `+shell(output)+`
 exec /bin/sleep 60`)
 	if err := local.WriteConfig(cfg, ca); err != nil {
@@ -128,7 +134,10 @@ exec /bin/sleep 60`)
 	assertProcess("--probe", launcher.Absent)
 	for _, target := range []string{original, neighbor} {
 		input.ID, control.ID = target, target
-		if result := runLaunchChildFixture(t, "--dispatch", input); result.Failure != "" || result.Dispatch != "completed" {
+		// Risk: the production launch child starts the seat but leaves the
+		// provider blocked at its consent prompt (the stub reports only after Enter).
+		if result := runLaunchChildFixture(t, "--dispatch", input); result.Failure != "" || result.Dispatch != "completed" ||
+			result.Consent != launcher.ConsentConfirmed {
 			t.Fatalf("native dispatch = %+v", result)
 		}
 		mcp := filepath.Join(profile, "agent-bus", "launches", target, "mcp.json")
