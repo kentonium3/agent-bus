@@ -155,10 +155,42 @@ Refusals from the bus itself, such as an unknown project or role, are passed thr
 
 - `seat add` makes terminal seats only, so it does not run on Windows. It never makes an attended seat: an attended provider starts inside the operator's profile and can read the operator credential ([issue 328](../../../issues/328)). Don't use an attended seat for an agent you would not give that credential.
 - The seats root (`<home>/agent-bus-seats`) and the clone source (GitHub over HTTPS, default branch) are fixed. They are constants of the seat machine, not admin settings.
-- The first start of a provider that shows a channel consent screen waits for the operator: after the join deadline, start prints the command that attaches to the seat's terminal so the operator can answer it. Automatic confirmation is built (`internal/launcher`) but not switched on.
+- A terminal seat's channel consent screen is answered for it: after the dispatch, the launch child confirms the prompt it sees in the seat's own pane and records `confirmed` or `not_seen` in the launch journal (`internal/launcher`, `internal/cli`). When no prompt was seen and the seat does not join, start still prints, after the join deadline, the command that attaches to the seat's terminal.
 - On macOS, `session stop` cannot end a live attended provider; it reports the process as unknown and answers `could_not_check` (exit 3), and the operator closes the provider's terminal ([issue 276](../../../issues/276)).
 - Restart follows the bus: `agent-bus start --seat <seat>` asks the server how the seat comes back and does that. A seat whose provider died, or whose session is away or was retired by rule inside the resume window, resumes its conversation with the same session. A seat whose session the operator removed, or whose session was retired past the window, starts fresh: a new conversation on the same seat, a new session, and output saying the identity was not resumed. A seat whose agent credential is revoked is not started; the reply prints the recovery command. One case is not finished: when a session has ended and the bus has no record of why, start changes nothing and names `agent-bus seat questions --seat <seat>`, which is not built yet ([issue 361](../../../issues/361)).
-- Not built yet: starting seats at boot (autostart), alerts and a status page for seats that should be up, a seat list and operator questions, adopting an existing conversation into a seat (`--conversation`), and the provider-specific channel boundary. The seat record already has an `autostart` field; it is always off.
+- Not built yet: alerts and a status page for seats that should be up, a seat list and operator questions, adopting an existing conversation into a seat (`--conversation`), and the provider-specific channel boundary.
+
+### Starting seats at boot
+
+Autostart starts or resumes the marked terminal seats of one client profile on one machine: at boot on Linux, at login on macOS. It replaces a host script that types start commands into terminals (`internal/service`, `internal/install`, `internal/cli`).
+
+**Turn it on**, on the machine where the seats run:
+
+1. Mark each seat: `agent-bus seat configure --seat <seat> --project <p> --role <r> --machine <m> --backend terminal --provider <v> --autostart`. Only a terminal seat can be marked.
+2. On Linux, switch lingering on for the account once: `loginctl enable-linger <user>`. A user unit does not run at boot without it.
+3. Run `agent-bus autostart enable` in the profile that holds the operator credential. It registers one unit for that profile: a systemd user unit on Linux, a launchd user agent on macOS. The unit runs `<install root>/current/agent-bus autostart run` with the profile's `XDG_CONFIG_HOME` and `XDG_STATE_HOME`, so it follows every update and rollback. Enable starts nothing, and a second enable answers `unchanged`.
+4. Check it: run `agent-bus autostart run --json` by hand. Without `--json` it is the command the unit runs. Its `data.seats` lists each marked seat with the action taken (`new`, `resume` or `leave`) and the reason. A seat whose provider is running is left, so the command is safe to repeat. `agent-bus seat status --seat <seat>` shows each seat afterwards.
+
+**What a run does.** It waits for the bus for up to five minutes, trying every five seconds; if the bus is still down it answers `bus_unreachable` and has checked nothing. Then each marked seat on this machine takes the same decision as `agent-bus start --seat <seat>`: a conversation that never joined starts new, one that joined resumes, and a running provider is left. A seat is also left when it is held, when the run cannot tell whether its provider is running, and when its session was removed or its agent credential revoked. The run returns once the seats are dispatched; it does not wait for them to join.
+
+**Retire the host script.** When every seat the script used to start is marked, and one reboot or login has brought them up through the unit:
+
+1. disable and remove the script's own user unit or login item;
+2. delete the script and its keystroke helper, the program that typed the consent answer and the first prompt into each terminal;
+3. delete the per-seat lists they read.
+
+That is about 1,340 lines kept outside this repository. Don't leave both in place: the script does not know which seats the unit already started.
+
+**Turn it off.** `agent-bus autostart disable` removes the unit and its record. Running seats keep running.
+
+**Known limitations.**
+
+- Autostart is per profile. A machine-level uninstall and `install remove` do not disable it. Run `agent-bus autostart disable` first.
+- Each autostarted seat leaves one unsettled attempt file per boot under `<state>/agent-bus/attempts/`.
+- A seat that is refused appears in the answer as `leave`. The refusal's reason goes to the unit's log (stderr), not into the JSON.
+- On systemd, lingering must be on (`loginctl enable-linger <user>`). Enable refuses otherwise, with `service_unavailable` and that command.
+- Disable never stops a running seat. Use `agent-bus session stop` for that.
+- Windows has no autostart: enable and disable answer `unsupported`, and stderr names [issue 254](../../../issues/254).
 
 ### Windows
 
@@ -174,6 +206,7 @@ Windows is attended only: the operator starts the provider in the foreground fro
 | Terminal seats and `launch-child` | yes | yes | no |
 | `seat add` | yes | yes | no |
 | Hosted seats | yes | yes | no |
+| Seat autostart | systemd user unit, with lingering | launchd user agent | no |
 
 Sources: `internal/service`, `internal/launcher`, `internal/install`. The [target design](design/target-design.md#seams) planned the first slice for Linux only; the code has all three service adapters.
 
@@ -185,4 +218,4 @@ Read next: [roadmap](roadmap.md), where the project is going. For the install fi
 
 ---
 
-Describes main at 267fc8d9, with seat add, the start mode decision, attended seats and store format 6 added for the seat entry point mission, slice 1 ([issue 225](../../../issues/225)).
+Describes main at 267fc8d9, with seat add, the start mode decision, attended seats and store format 6 added for the seat entry point mission, slice 1 ([issue 225](../../../issues/225)), and seat autostart with detached consent added by the seat autostart mission.

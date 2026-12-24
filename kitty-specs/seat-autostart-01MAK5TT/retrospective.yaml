@@ -1,0 +1,161 @@
+schema_version: 1
+mission_id: 01MAK5TT2E0EH9XDR18S1G1BGT
+mission_slug: seat-autostart-01MAK5TT
+mission_number: 32
+friendly_name: Seat autostart
+mission_type: software-dev
+target_branch: feat/seat-autostart
+created_at: '2026-12-24T08:00:15.282112+00:00'
+created_by:
+  kind: runtime
+  id: spec-kitty-generator
+  display: Spec Kitty Generator
+provenance:
+  kind: runtime_post_completion
+  invoked_at: '2026-12-24T08:00:15.282112+00:00'
+  policy_resolved_from:
+    enabled: <default>
+    timing: <default>
+    failure_policy: <default>
+    write_record: <default>
+    generate_proposals: <default>
+    apply_proposals: <default>
+    permissions.write_record: <default>
+    permissions.inspect_mission_artifacts: <default>
+    permissions.propose_glossary_changes: <default>
+    permissions.propose_drg_changes: <default>
+    permissions.propose_doctrine_changes: <default>
+    permissions.apply_low_risk_changes: <default>
+    permissions.apply_structural_changes: <default>
+    precedence: <default>
+    generator: <default>
+policy_source:
+  enabled: <default>
+  timing: <default>
+  failure_policy: <default>
+  write_record: <default>
+  generate_proposals: <default>
+  apply_proposals: <default>
+  permissions.write_record: <default>
+  permissions.inspect_mission_artifacts: <default>
+  permissions.propose_glossary_changes: <default>
+  permissions.propose_drg_changes: <default>
+  permissions.propose_doctrine_changes: <default>
+  permissions.apply_low_risk_changes: <default>
+  permissions.apply_structural_changes: <default>
+  precedence: <default>
+  generator: <default>
+findings_status: has_findings
+helped:
+- id: h-001
+  category: implementation
+  summary: WP01 completed without rejection cycles
+  evidence_refs:
+  - e-010
+not_helpful:
+- id: n-007
+  category: doc
+  summary: analysis-report.md records 4 finding(s)
+  evidence_refs:
+  - e-017
+  details: The analysis-report.md artifact for this mission records 4 finding(s) in its structured frontmatter. Review
+    them to understand documented issues and decisions.
+- id: n-005
+  category: process
+  summary: WP04 had 2 lane bounce(s) before approval
+  evidence_refs:
+  - e-015
+  details: WP WP04 moved backward across workflow lanes 2 time(s) outside the documented reviewer-feedback flow.
+- id: n-006
+  category: process
+  summary: WP04 required 3 --force override(s) during workflow
+  evidence_refs:
+  - e-016
+  details: WP WP04 required 3 operator-driven --force lane transition(s). Force overrides typically indicate the runtime
+    guard failed or the operator routed around it; investigate the underlying cause.
+- id: n-001
+  category: review_loop
+  summary: WP02 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-011
+  details: WP WP02 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-002
+  category: review_loop
+  summary: WP03 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-012
+  details: WP WP03 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-003
+  category: review_loop
+  summary: WP04 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-013
+  details: WP WP04 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-004
+  category: review_loop
+  summary: WP05 required 2 rejection cycle(s) before approval
+  evidence_refs:
+  - e-014
+  details: WP WP05 was sent back to an earlier lane with documented review feedback 2 time(s).
+gaps: []
+proposals: []
+evidence_refs:
+- id: e-001
+  kind: file
+  path: kitty-specs/seat-autostart-01MAK5TT/meta.json
+- id: e-002
+  kind: file
+  path: kitty-specs/seat-autostart-01MAK5TT/spec.md
+- id: e-003
+  kind: file
+  path: kitty-specs/seat-autostart-01MAK5TT/plan.md
+- id: e-004
+  kind: file
+  path: kitty-specs/seat-autostart-01MAK5TT/tasks.md
+- id: e-005
+  kind: file
+  path: kitty-specs/seat-autostart-01MAK5TT/tasks/WP01-service-kind-autostart-unit.md
+- id: e-006
+  kind: file
+  path: kitty-specs/seat-autostart-01MAK5TT/tasks/WP02-autostart-enable-disable-cli.md
+- id: e-007
+  kind: file
+  path: kitty-specs/seat-autostart-01MAK5TT/tasks/WP03-autostart-run.md
+- id: e-008
+  kind: file
+  path: kitty-specs/seat-autostart-01MAK5TT/tasks/WP04-detached-consent.md
+- id: e-009
+  kind: file
+  path: kitty-specs/seat-autostart-01MAK5TT/tasks/WP05-contracts-ci-rollout.md
+- id: e-010
+  kind: file
+  path: kitty-specs/seat-autostart-01MAK5TT/status.events.jsonl
+- id: e-011
+  kind: event_range
+  path: kitty-specs/seat-autostart-01MAK5TT/status.events.jsonl
+  range: 01MAKFYHB6KGT0D7DWME4XQC0C
+- id: e-012
+  kind: event_range
+  path: kitty-specs/seat-autostart-01MAK5TT/status.events.jsonl
+  range: 01MAKG5GBQBQ7EGTGBXVYCM6HV
+- id: e-013
+  kind: event_range
+  path: kitty-specs/seat-autostart-01MAK5TT/status.events.jsonl
+  range: 01MAKFQRXT3JVF56FQKC0VB4A0
+- id: e-014
+  kind: event_range
+  path: kitty-specs/seat-autostart-01MAK5TT/status.events.jsonl
+  range: 01MAKGJH2F273DZJA2WJ4Y7ACJ..01MAKGYBFSG3KRAR1M3RPBH8ZB
+- id: e-015
+  kind: event_range
+  path: kitty-specs/seat-autostart-01MAK5TT/status.events.jsonl
+  range: 01MAK7ERHTZN1JENQN5BMB4D5A..01MAK7W0NQBYFCNXW24G304XZC
+- id: e-016
+  kind: event_range
+  path: kitty-specs/seat-autostart-01MAK5TT/status.events.jsonl
+  range: 01MAK7ERHTZN1JENQN5BMB4D5A..01MAK7W0NQBYFCNXW24G304XZC
+- id: e-017
+  kind: file
+  path: kitty-specs/seat-autostart-01MAK5TT/analysis-report.md
+generator_version: '1.0'
+provenance_history: []

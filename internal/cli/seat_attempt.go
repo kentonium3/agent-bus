@@ -271,6 +271,13 @@ func (c *Client) seatAttempt(ctx context.Context, w writeCommand) (Reply, error)
 	if err != nil || result.Code != "" {
 		return result, err
 	}
+	if w.auto != nil { // Autostart returns after the dispatch and never waits for readiness.
+		w.auto.dispatching = true
+		if d := run.attempt.Dispatch; d != nil && d.State == "dispatched" {
+			w.auto.started = intent.Mode
+		}
+		return Reply{Operation: w.Request.Operation, Code: contract.CodeOK}, nil
+	}
 	return run.waitSeat(ctx, w.Request.Root, child, reserved, intent.Seat, initial)
 }
 
@@ -520,7 +527,7 @@ func (run *writeRun) dispatchSeat(ctx context.Context, root string, child launch
 	}
 	journal.End = &dispatchEnd{dispatch, contract.FormatTime(c.clock.Now())}
 	if dispatch == "completed" {
-		journal.BootID = boot
+		journal.BootID, journal.Consent = boot, result.Consent
 	}
 	if err := platform.WriteAtomic(path, jsonValue(journal), 0600); err != nil {
 		return Reply{}, err

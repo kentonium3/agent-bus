@@ -1,8 +1,11 @@
 package launcher
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -107,10 +110,30 @@ esac`)
 	}
 }
 
-// Quickstart 7 and vector entry-consent, against a private tmux server.
-// Risk: the detector misses the real pane rendering, types into a pane that
-// shows no prompt or only a scrolled-off one, or reports confirmed while the
-// provider is still blocked.
+// shortPrivateDir is a private home whose terminal socket fits the Unix
+// socket path limit (104 bytes on macOS). The child puts the socket at
+// <home>/.ab-tmux/bus, and t.TempDir under the subtest names is too long
+// on macOS, where tmux then refuses the socket and the dispatch is abandoned.
+func shortPrivateDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "ab")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// Quickstart 7 and vector entry-consent: a real dispatch through the launch
+// child against a private tmux server. The result's consent is the value the
+// caller journals.
+// Risk: the launch child never runs the consent exchange after it starts the
+// terminal, or fails a started seat over it; the detector misses the real pane
+// rendering, types into a pane that shows no prompt or only a scrolled-off
+// one, or reports confirmed while the provider is still blocked.
 func TestConsentScreenHandshake(t *testing.T) {
 	needNativeShell(t)
 	tmux := os.Getenv("AGENT_BUS_NATIVE_TMUX")
@@ -124,6 +147,9 @@ func TestConsentScreenHandshake(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	interval := consentInterval
+	consentInterval = 250 * time.Millisecond
+	t.Cleanup(func() { consentInterval = interval })
 	for _, tc := range []struct {
 		name, mode string
 		want       Consent
@@ -135,60 +161,64 @@ func TestConsentScreenHandshake(t *testing.T) {
 		{"switched", "visible", ConsentConfirmed, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := testPrivateDir(t)
-			log, ready := filepath.Join(dir, "argv"), filepath.Join(dir, "ready")
+			home := shortPrivateDir(t)
+			t.Setenv("HOME", home)
+			log, ready := filepath.Join(home, "argv"), filepath.Join(home, "ready")
 			split := ""
 			if tc.name == "switched" {
-				flag := ShellCommand(filepath.Join(dir, "split"))
+				flag := ShellCommand(filepath.Join(home, "split"))
 				// Consent captures by pane ID; the fixture's own captures do not.
 				split = "\n[ \"$3\" != capture-pane ] || [ \"${6#%}\" = \"$6\" ] || [ -e " + flag + " ] || { : >" + flag + "; " + ShellCommand(tmux) +
 					" -S \"$2\" split-window -t =ab-" + consentTestID + ": cat; }"
 			}
-			program := testScript(t, filepath.Join(dir, "tmux"), "unset TMUX TMUX_PANE\nprintf '%s\\n' \"$*\" >>"+
+			program := testScript(t, filepath.Join(home, "tmux"), "unset TMUX TMUX_PANE\nprintf '%s\\n' \"$*\" >>"+
 				ShellCommand(log)+split+"\nexec "+ShellCommand(tmux)+` "$@"`)
-			terminal := Terminal{Program: program, Socket: filepath.Join(dir, "s"), Environment: TerminalEnvironment(dir, dir, dir)}
-			process, err := terminal.Start(t.Context(), Launch{ID: consentTestID, Program: self, Directory: dir, Title: "seat",
-				Args:        []string{"-test.run=^TestConsentFakeProvider$"},
-				Environment: []string{"AGENT_BUS_CONSENT_FAKE=" + tc.mode, "AGENT_BUS_CONSENT_READY=" + ready}})
+			// The child derives this same private terminal from the fixture home.
+			terminal, err := TerminalForAccount(program)
 			if err != nil {
 				t.Fatal(err)
 			}
+			process := Process{ID: consentTestID}
 			t.Cleanup(func() { _ = terminal.Stop(context.Background(), process) })
+			start := func(ctx context.Context, terminal Terminal, input ChildInput, _ string) error {
+				_, err := terminal.Start(ctx, Launch{ID: input.ID, Program: self, Directory: home, Title: input.Title,
+					Args:        []string{"-test.run=^TestConsentFakeProvider$"},
+					Environment: []string{"AGENT_BUS_CONSENT_FAKE=" + tc.mode, "AGENT_BUS_CONSENT_READY=" + ready}})
+				return err
+			}
+			raw, err := json.Marshal(ChildInput{ID: consentTestID, Seat: "seat", Title: "seat", Endpoint: terminal.endpoint()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var out bytes.Buffer
+			var result ChildResult
+			exit := ChildMain([]string{"--dispatch"}, bytes.NewReader(raw), &out, io.Discard,
+				func() (string, string, error) { return program, "", nil }, acceptLaunch, start, os.WriteFile)
+			if exit != 0 || json.Unmarshal(out.Bytes(), &result) != nil || result != (ChildResult{Dispatch: "completed", Consent: tc.want}) {
+				t.Fatalf("launch child exit %d, result %s; want a completed dispatch with consent %q", exit, out.Bytes(), tc.want)
+			}
+			if _, sends := consentSends(t, log); sends != tc.sends {
+				t.Fatalf("%d keys sent, want %d", sends, tc.sends)
+			}
 			capture := func(history ...string) string {
-				args := append([]string{"-S", terminal.Socket, "capture-pane", "-p", "-t", "=ab-" + consentTestID + ":"}, history...)
+				args := append([]string{"-S", terminal.Socket, "capture-pane", "-p", "-t", "=ab-" + consentTestID + ":0.0"}, history...)
 				out, err := terminal.command(t.Context(), args...).Output()
 				if err != nil {
 					t.Fatal(err)
 				}
 				return string(out)
 			}
-			isReady := func() bool { _, err := os.Stat(ready); return err == nil }
-			settled := func() bool {
-				switch visible := capture(); tc.mode {
-				case "visible":
-					return strings.Contains(visible, consentSelected)
-				case "scrollback":
-					return isReady() && !strings.Contains(visible, consentPrompt) && strings.Contains(capture("-S", "-"), consentSelected)
-				default:
-					return isReady() && strings.Contains(visible, "ready")
+			// The provider continues only once nothing blocks it.
+			for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+				if _, err := os.Stat(ready); err == nil {
+					break
 				}
-			}
-			for deadline := time.Now().Add(20 * time.Second); !settled(); time.Sleep(20 * time.Millisecond) {
 				if time.Now().After(deadline) {
-					t.Fatalf("fixture did not settle; pane:\n%s", capture())
+					t.Fatalf("provider did not continue; pane:\n%s", capture())
 				}
 			}
-			if tc.mode == "visible" && isReady() {
-				t.Fatal("provider ready before the confirmation")
-			}
-			got, err := terminal.consent(t.Context(), process, 20*time.Second, 50*time.Millisecond)
-			if _, sends := consentSends(t, log); got != tc.want || err != nil || sends != tc.sends {
-				t.Fatalf("consent = %q, %v with %d sends; want %q with %d", got, err, sends, tc.want, tc.sends)
-			}
-			for deadline := time.Now().Add(20 * time.Second); !isReady(); time.Sleep(20 * time.Millisecond) {
-				if time.Now().After(deadline) {
-					t.Fatal("provider did not consume the confirmation")
-				}
+			if tc.mode == "scrollback" && (strings.Contains(capture(), consentPrompt) || !strings.Contains(capture("-S", "-"), consentSelected)) {
+				t.Fatal("the fixture's prompt was not in the scrollback only")
 			}
 			if tc.name == "switched" {
 				active, err := terminal.command(t.Context(), "-S", terminal.Socket, "display-message", "-p", "-t",

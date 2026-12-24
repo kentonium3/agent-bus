@@ -291,6 +291,7 @@ func LocalHandlers(configure func() Handler, run func(context.Context, string) e
 		"controller.compact": compact,
 		"install.configure":  install,
 		"enroll.advance":     enrollAdvance,
+		"autostart.run":      autostartRun,
 		"status.line":        statusLine,
 		"seat.list":          seatList,
 	}

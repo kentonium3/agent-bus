@@ -1,0 +1,119 @@
+{
+  "mission_slug": "seat-autostart-01MAK5TT",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/install TestAutostartEnableDisable, TestAutostartEnableRefusals; internal/service TestAutostartUnitRendering; vector entry-autostart-unit (ci:true, D125); WP01/WP02 Opus reviews",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-24T07:34:54.119673+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/install TestAutostartEnableDisable (disable leaves seats, never stops); internal/service TestAutostartUnitRendering cycle; e2e TestAutostartNativeSurvival direct mode",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-24T07:34:56.295487+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/install TestAutostartWindowsRefusal; internal/service autostart_test.go windows case (#254 on stderr, D125)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-24T07:34:58.565085+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/service TestAutostartKindControllerRatchet (frozen units/systemd.service golden; pre-kind record bytes)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-24T07:35:00.998172+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/cli TestAutostartEndpointWait; TestAutostartReconcileTable/endpoint (late bus: one dispatch; never: 60 steps, exit 3)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-24T07:35:03.343784+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/cli TestAutostartReconcileTable (11 named rows + rule retirement with a replaced base, cbacdcb8); vector entry-autostart-run ci:true",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-24T07:35:05.602154+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/cli TestAutostartReconcileTable/refused seat does not stop the next",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-24T07:35:07.898930+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/cli TestAutostartRunCredentialMissingDefaultProfile (exit 2, profile null); vector entry-autostart-refusals ci:true (D125, contractclock candidate)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-24T07:35:10.237391+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/launcher TestConsentVisiblePaneOnly, TestConsentFakeProvider; internal/cli TestSeatStartReplayUsesSavedSeatForConsent; native TestConsentScreenHandshake (CI step fails on SKIP); vector entry-consent ci:true",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-24T07:35:12.419584+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "docs/design/slice-1-contracts/freeze.md D125; internal/contracttest/gates TestMoves, TestFreezeRows; local slice-6 gate 59 passed, 0 gaps, 0 failures (all-ci-local)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-24T07:35:14.468289+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Verify FR-011 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/cli TestAutostartReconcileTable/new (unmarked seat and another machine's marked seat untouched); existing seat configure autostart grammar",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-24T07:35:16.623397+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    }
+  ],
+  "negative_invariants": []
+}

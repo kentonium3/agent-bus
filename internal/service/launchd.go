@@ -66,7 +66,7 @@ func (m *launchd) Register(ctx context.Context, u Unit, content []byte) (string,
 		if err != nil {
 			return "", err
 		}
-		if !SameCommand(exe, args, u.Exe, u.BusRoot) {
+		if !u.sameCommand(exe, args) {
 			return "", errors.New("launchd command does not match unit")
 		}
 		if err := m.action(ctx, "bootout", m.domain+"/"+u.Name); err != nil {
