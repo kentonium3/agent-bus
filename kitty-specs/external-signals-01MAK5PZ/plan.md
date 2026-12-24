@@ -20,7 +20,7 @@ The logic is one new file in `internal/manager`, driven by the existing sweep. T
 **Target Platform**: Linux, macOS and Windows
 **Project Type**: single Go module (`cmd/`, `internal/`, tests beside the code)
 **Performance Goals**: an attached session gets its wake event within 5 seconds of the report or the end of the lead step (NFR-001)
-**Constraints**: at most 1 message per level per episode, except a materially earlier deadline; 0 lost and 0 duplicate messages across a restart
+**Constraints**: no level sent twice in a row, except a materially earlier deadline; 0 lost and 0 duplicate messages across a restart
 **Scale/Scope**: about 1,050 lines of Go, 1,700 of tests and 850 of contract JSON; one signal type; tested at 3 projects and 12 sessions
 
 ## Charter Check
@@ -69,7 +69,7 @@ internal/governance/                 # hands the policy to manager
 internal/membership/                 # lists live and away sessions
 internal/storage/migrate/            # one format step
 internal/cli/                        # four commands, bounded retry
-internal/wake/notify.go              # names the signal in the event
+internal/wake/                       # keeps the signal from the inbox read and names it
 internal/install/skills/agent-bus/   # what each level asks of you
 docs/operator/                       # setup guide
 docs/design/slice-1-contracts/       # schemas, vectors, freeze row D128
@@ -108,7 +108,7 @@ No charter violations.
 - **Affected surfaces**: `internal/identity`, `internal/api` (`op.go`, `pipeline.go`), `internal/cli` (issue and revoke)
 - **Sequencing/depends-on**: IC-02
 - **Risks**: the security core. Tests that must fail first:
-  1. refused on every other route, checked against the whole route table;
+  1. refused on every other route that needs a credential, checked against the whole route table (the two health routes are public);
   2. every other credential refused on emit;
   3. refused for a type it wasn't issued;
   4. refused from another address, before it can touch a lockout counter;
@@ -130,7 +130,7 @@ No charter violations.
 - **Relevant requirements**: FR-002 to FR-005, FR-008 to FR-016, FR-022, FR-023, NFR-002, NFR-003, SC-001 to SC-003
 - **Affected surfaces**: `internal/manager/signals.go`, `internal/core`, `internal/messaging`, `internal/membership`
 - **Sequencing/depends-on**: IC-02, IC-04
-- **Risks**: the largest piece. Every timed rule must write, or the sweep loops. Test with the injected clock, never by sleeping. Restart tests stop before and after each commit.
+- **Risks**: the largest piece. Every timed rule must write, or the sweep loops. One reconcile function serves reports, timers, lead arrival and start-up. Sequences that must have a test: power back during the lead step; start-up after the deadline; `urgent`, `notice` sent, `urgent` again; a lead replaced after expiry; `clear` after expiry. Test with the injected clock, never by sleeping. Restart tests stop before and after each commit.
 
 ### IC-06 — Emit and status commands
 
@@ -144,7 +144,7 @@ No charter violations.
 
 - **Purpose**: agents recognise a signal and know what it asks of them; the admin can set it up and test it.
 - **Relevant requirements**: FR-017, FR-024, FR-025, NFR-001, NFR-005
-- **Affected surfaces**: `internal/wake/notify.go`, `internal/install/skills/agent-bus/shared.md`, `docs/operator`
+- **Affected surfaces**: `internal/wake/poller.go` and `notify.go` (the inbox read drops alert details today), `internal/install/skills/agent-bus/shared.md`, `docs/operator`
 - **Sequencing/depends-on**: IC-05
 - **Risks**: the skill must not contain a setting or admin command name; the surface scan enforces it. The guide states the 10-minute requirement, the reissue after a restore, and the passthrough limit (R-04).
 
@@ -167,3 +167,6 @@ No charter violations.
 - A provider in a long tool call sees the event only when it next takes input.
 - Behind a passthrough on the controller's host, the same-host check can't tell local from remote.
 - Producer credentials must be reissued after a restore.
+- An acknowledgement that lands after the lead step ends but before the next sweep (at most 250 ms) still counts.
+- On Windows hosts with several addresses, the same-host check is untested on unusual address settings.
+- On macOS, no bus secret file is checked for extended access lists. This applies to the producer's file as to every other.

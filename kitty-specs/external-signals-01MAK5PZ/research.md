@@ -58,8 +58,25 @@ Read against `main` at d72f2455 on 2026-12-24. Everything here comes from readin
 
 ## R-10 Prompt wake
 
-- **Decision:** no change to polling. A commit releases waiting reads (`api/longpoll.go:39-62`), and PR #364 fixed the delay for busy seats. Only the event text changes, to name the type, level and deadline.
+- **Decision:** no change to polling. A commit releases waiting reads (`api/longpoll.go:39-62`), and PR #364 fixed the delay for busy seats. The listener must keep the signal from its inbox read, which drops alert details today (`wake/poller.go:188`), and name the type, level and deadline in the event.
 - **Measured for PR #364:** at most 7 ms on a scratch bus, for ordinary messages.
+
+## Post-plan review
+
+**2026-12-24, Codex gpt-6.1-sol, high effort, read-only:** sound with changes. The plan was written by Claude Opus 5.6. One round.
+
+| Finding | Outcome |
+|---|---|
+| Start-up can send an `urgent` whose deadline has passed | Fixed: nobody is newly told after the deadline. Not adopted: replacing a settling `clear` with `unknown`, which would discard the newer report |
+| The duplicate rule forbids a needed repeat after a lower level was sent | Fixed in the invariant and the plan |
+| A lead that arrives after expiry hears nothing | Fixed: `unknown` counts as an open episode |
+| `clear` after expiry was both immediate and settling | Fixed: it settles |
+| macOS secret files aren't checked for extended access lists | True, and it applies to every bus secret, so it is outside this mission. NFR-004 no longer claims more than the shared check does. Reported to the lead |
+| "Every other route" ignored the public health routes | Wording fixed |
+| The wake change is more than text | Wording fixed; the size estimate already allowed for it |
+| One reconcile function | Adopted |
+
+Found by the author while applying these: an `urgent` could reach seats at the end of the lead step while a `clear` was already settling. Settling now holds the lead step.
 
 ## Dependencies
 

@@ -98,9 +98,10 @@ Only the newest pending signal of each type is named.
 | `sig-policy-all` | Everyone at once |
 | `sig-settle` | A drop that reverses sends nothing; one that holds is sent |
 | `sig-clear-reaches-told` | Everyone told hears the clear, after a restart too |
-| `sig-expired-then-clear` | `unknown` once, then `clear` |
+| `sig-expired-then-clear` | `unknown` once, then `clear` after settling; a lead that arrived in between hears both |
+| `sig-clear-in-lead-step` | Power back during the lead step: the seats never hear `urgent` |
 | `sig-out-of-date` | A late report is refused |
-| `sig-producer-only-emits` | A producer is refused on every other route, and other credentials on emit |
+| `sig-producer-only-emits` | A producer is refused on every other route that needs a credential, and other credentials on emit |
 | `sig-type-refusals` | Type not issued, and type not configured |
 | `sig-lockout-class` | A producer lockout leaves agents and the operator alone |
 | `sig-revoked` | A revoked credential is refused and shown as not valid |

@@ -21,7 +21,7 @@ One record per type, so each change is one atomic write. The family is additive.
 | Field | Meaning |
 |---|---|
 | `type` | `power` |
-| `episode` | Goes up by one when `notice` or `urgent` is applied from `clear` or `unknown`. |
+| `episode` | Goes up by one when `notice` or `urgent` is applied from `clear` or `unknown`. An episode stays open through `unknown`, until `clear` is sent or a new one starts and takes over its `told[]`. |
 | `level` | The last level **sent**: `notice`, `urgent`, `clear` or `unknown`. |
 | `reported` | The newest level reported. Below `level` only while settling. |
 | `observed_at` | When the newest applied report was observed. |
@@ -49,9 +49,9 @@ In this order. The first rule that matches decides.
 1. Type not in the settings: `not_found`. Type not in the credential's capabilities: `forbidden`.
 2. Too old, too far ahead, or older than the newest applied: `state_conflict`, reason `out_of_date`. A stored `observed_at` later than the server's clock is ignored.
 3. `clear` with nothing open: `unchanged`, nothing sent.
-4. **Up** (`reported` is above `level`, or the level is `clear` or `unknown`): cancel settling and send at once.
+4. **Up** (`urgent` from `notice`, or `notice` or `urgent` from `clear` or `unknown`): cancel settling and send at once.
 5. **Same level:** cancel settling. Move the expiry if it moves by 60 s or more. If the deadline is at least 60 s earlier than `sent_deadline`, send again. Otherwise `unchanged`.
-6. **Down:** start settling, due 120 s from now. If already settling, raise `settling.level` to the reported level if that is higher, and keep `due_at`.
+6. **Down** (including `clear` from `unknown`): start settling, due 120 s from now. If already settling, raise `settling.level` to the reported level if that is higher, and keep `due_at`.
 
 ## Sending a level
 
@@ -79,12 +79,18 @@ Manager's existing sweep runs them. Each always writes, so none can loop. A rest
 | Rule | Due | Effect |
 |---|---|---|
 | `signal_settled` | `settling.due_at` | Send `settling.level`. If `reported` is lower still, start settling again. After `clear`, empty `projects[]`. |
-| `signal_lead_step` | `lead_step_ends` | Lead's delivery `acknowledged` and that lead live: `lead_directing`. Otherwise tell the seats: `seats_told`. |
+| `signal_lead_step` | `lead_step_ends`, but never while settling | Lead's delivery `acknowledged` and that lead live at that time: `lead_directing`. Otherwise tell the seats: `seats_told`. If the deadline has already passed by the current time, end the step and tell nobody. |
 | `signal_expired` | `expires_at` | Send `unknown` once. Keep `told[]`, so a later `clear` still reaches everyone. |
 
 At the same instant they run in that order, after every existing rule.
 
-**A lead arrives** (existing hook): if the level is `notice` or `urgent` and this session isn't in `told[]`, send it the current level. `waiting_lead` becomes `lead_told`. A running lead step keeps its end time and now watches the new lead's delivery.
+**Settling holds the lead step.** If the drop is sent, the step ends. If the level goes back up, the step resumes with its old end time, or at once if that has passed.
+
+**After downtime** the rules run in time order, as existing ones do. A `clear` that was settling when the controller stopped is therefore sent, not replaced by `unknown`. The deadline check above stops an old `urgent` from being sent first.
+
+**One function.** Reports, timed rules, lead arrival and start-up all go through one reconcile step that takes the current time, so these rules exist in one place.
+
+**A lead arrives** (existing hook): if the level is `notice`, `urgent` or `unknown` and this session isn't in `told[]`, send it the current level and add it. It then hears the end like everyone else. `waiting_lead` becomes `lead_told`. A running lead step keeps its end time and now watches the new lead's delivery.
 
 ```mermaid
 stateDiagram-v2
@@ -105,7 +111,7 @@ stateDiagram-v2
 ## Invariants
 
 1. Every session in `told[]` that hasn't left or retired receives the message that ends the episode.
-2. No session is sent the same level twice in an episode, except an `urgent` with a materially earlier deadline.
+2. No session is sent a level twice in a row, except an `urgent` with a materially earlier deadline. A level can be sent again after a lower one was sent.
 3. The record and its messages are written in one transaction.
 4. No other record changes: work, leases, stalls, waits and commitments are untouched.
 5. Producer text never reaches a message. The report carries only a type, a level, a number of seconds and a time.

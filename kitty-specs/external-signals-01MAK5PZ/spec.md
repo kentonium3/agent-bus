@@ -120,6 +120,9 @@ The admin asks for signal status and sees each open signal, what each project's 
 - **A worker joins during an episode:** the bus doesn't tell it. Known limit of this slice.
 - **Seats stopped by their lead rather than by the bus:** the lead's message about the end asks it to tell them.
 - **The host's clock moves backwards after a reboot:** a `clear` is still accepted.
+- **The power returns during the lead step:** while the `clear` is settling, seats that haven't been told aren't told `urgent`. If the level goes back up, the lead step carries on.
+- **The controller starts after the deadline has passed:** nobody is newly told to stop for a deadline that is over.
+- **The level drops, is sent, and rises again:** the higher level is sent again, because it is a new danger.
 - **A `clear` with nothing open:** accepted, and nobody is messaged.
 
 ## Decision for Kent
@@ -155,7 +158,7 @@ With 10 minutes' warning, the proposed default leaves seats about 8 minutes at w
 | FR-013 | Everyone told hears the end | As a told session, I want every later message of the episode, including the clear, unless I have left or retired. A lead whose seats weren't told by the bus is asked to pass it on. | High | Open | [build] | no |
 | FR-014 | Expiry | As a told session, I want to hear once that a signal expired and its state is unknown when the producer goes silent, and still hear a later clear. | High | Open | [build] | no |
 | FR-015 | Survives restarts | As a session, I want an episode and its timers to survive a controller restart, with anything that fell due meanwhile handled at start. | High | Open | [build] | no |
-| FR-016 | Arriving lead | As a lead who joins during an episode, I want to be told its current level. | Medium | Open | [build] | no |
+| FR-016 | Arriving lead | As a lead who joins during an episode, I want to be told its current level, or that its state is unknown, and to hear how it ends. | Medium | Open | [build] | no |
 | FR-017 | The wake says what it is | As an agent, I want the wake event for a signal to name the type, level and deadline, so that I can tell it from routine messages before reading my inbox. | High | Open | [build] | no |
 | FR-018 | Producer credential | As an admin, I want to issue, list and revoke a credential limited to named signal types, with no expiry, so that a hook can't silently stop working. | High | Open | [build] | no |
 | FR-019 | A producer can only signal | As the owner, I want a producer credential refused for every other operation and for types it wasn't issued, and every other credential refused for signalling. | High | Open | [build] | no |
@@ -174,7 +177,7 @@ With 10 minutes' warning, the proposed default leaves seats about 8 minutes at w
 | NFR-001 | Prompt | On a test bus with 3 projects and 12 sessions, 100% of attached sessions due a message get its wake event within 5 seconds of the report, or of the end of the lead step. | Performance | High | Open |
 | NFR-002 | Bounded | 20 changes between any two levels, each inside the settling time, send each session at most 1 message per level, plus 1 for the end. | Reliability | High | Open |
 | NFR-003 | No loss on a crash | Stopping the controller before or after any commit of an episode loses 0 messages and sends 0 duplicates after restart. | Reliability | High | Open |
-| NFR-004 | Credential secrecy | The producer's secret appears in 0 outputs, logs or errors, and its file is refused if any other account can read it, on Linux, macOS and Windows. | Security | High | Open |
+| NFR-004 | Credential secrecy | The producer's secret appears in 0 outputs, logs or errors, and its file passes the same owner-only check as every other bus secret on Linux, macOS and Windows. | Security | High | Open |
 | NFR-005 | Off everyday surfaces | 0 signal commands or signal setting names appear in the skill, the MCP tools or the default help. | Security | High | Open |
 | NFR-006 | Three platforms | The full test and vector suites pass on Linux, macOS and Windows in CI. | Compatibility | High | Open |
 
@@ -208,7 +211,7 @@ With 10 minutes' warning, the proposed default leaves seats about 8 minutes at w
 - **SC-002**: With any warning of 5 minutes or more, no seat is told with less than 4 minutes 50 seconds left because of the lead step. — [build] · no-op passable: no
 - **SC-003**: 100% of sessions told about an episode, and not since left or retired, hear how it ended. — [build] · no-op passable: no
 - **SC-004**: Changing from the proposed default to "everyone at once" takes 1 settings edit and 1 restart. — [build] · no-op passable: no
-- **SC-005**: A producer credential succeeds at exactly 1 operation out of all the bus offers. — [build] · no-op passable: no
+- **SC-005**: A producer credential succeeds at exactly 1 of the operations that need a credential. — [build] · no-op passable: no
 
 ## Assumptions
 
