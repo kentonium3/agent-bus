@@ -190,7 +190,9 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 	a := &run.attempt
 	p := pendingEntry{Attempt: a.Ref}
 	switch a.Operation {
-	case "identity.issue":
+	case "identity.issue", "signal.issue":
+		// A producer's secret waits as a registration secret does: it is
+		// promoted to the --secret-out file and never to the store.
 		p.Kind = "registration"
 		path, err := filepath.Abs(w.Options["secret-out"])
 		if err != nil || w.Options["secret-out"] == "" {
@@ -570,7 +572,7 @@ func (run *writeRun) promote(reply Reply, open string) error {
 		if a.Scope.Conversation != nil {
 			return l.clearEnrollRequest(*a.Scope.Conversation)
 		}
-	case "identity.issue":
+	case "identity.issue", "signal.issue":
 		st, err := l.loadBearers()
 		if err != nil {
 			return err

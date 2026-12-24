@@ -40,8 +40,9 @@ func Load(root, hat string) (*Settings, []Failure, error) {
 }
 
 // Encode is the one encoder of the file: sorted members, two-space indent
-// and a final newline, so equal values give equal bytes. All three groups are
-// always written. It does not validate; Parse does.
+// and a final newline, so equal values give equal bytes. The first three
+// groups are always written, and the signal group only when the file has it.
+// It does not validate; Parse does.
 func Encode(file File) []byte {
 	ints := func(set map[string]int) map[string]any {
 		out := map[string]any{}
@@ -64,10 +65,14 @@ func Encode(file File) []byte {
 	for id, entry := range file.ProgramFloors {
 		floors[id] = ints(entry)
 	}
-	out, err := json.MarshalIndent(map[string]any{
+	document := map[string]any{
 		"schema_version": SchemaVersion, "hat": file.Hat,
 		SourceDefaults: ints(file.Defaults), SourceProjects: projects, programFloors: floors,
-	}, "", "  ")
+	}
+	if file.SignalDelivery != nil {
+		document[SourceSignalDelivery] = encodeSignals(file.SignalDelivery)
+	}
+	out, err := json.MarshalIndent(document, "", "  ")
 	if err != nil {
 		panic(err) // Strings and integers always encode.
 	}

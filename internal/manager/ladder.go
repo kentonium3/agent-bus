@@ -123,6 +123,9 @@ func (s *Service) Due(tx *storage.Tx, upTo time.Time) ([]core.Due, error) {
 	if err == nil {
 		due, err = s.dueAbsences(tx, upTo, due)
 	}
+	if err == nil {
+		due, err = s.dueSignals(tx, upTo, due)
+	}
 	return due, err
 }
 
@@ -134,6 +137,8 @@ func (s *Service) Apply(tx *storage.Tx, due core.Due) error {
 		return s.applyAbsence(tx, due)
 	case core.RuleWaitExpired:
 		return s.applyWaitExpired(tx, due)
+	case core.RuleSignalSettled, core.RuleSignalLeadStep, core.RuleSignalExpired:
+		return s.applySignalRule(tx, due)
 	}
 	r, err := findCommitment(s.owned.In(tx), "", due.Subject)
 	if err != nil {

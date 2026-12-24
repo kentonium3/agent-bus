@@ -354,6 +354,8 @@ func TestRestorePublication(t *testing.T) {
 	}
 	files := map[string]string{
 		"issuance.json": record("issuance", "identity.issue", f.manifest.Origin),
+		// Risk: a producer issuance replayed after the restore mints a credential the restore never ended.
+		"producer.json": record("producer", "signal.issue", f.manifest.Origin),
 		"workone.json":  record("workone", "work.begin", f.manifest.Origin),
 		"foreign.json":  record("foreign", "identity.issue", "https://other.example.test"),
 		"invalid.json":  `{"attempt":"invalid","operation":"identity.issue"`,
@@ -426,10 +428,12 @@ func TestRestorePublication(t *testing.T) {
 		t.Fatal("new bearer was not published")
 	}
 	requireNoMaintenanceTemps(t, f.root)
-	if _, err := os.Lstat(filepath.Join(attempts, "issuance.json")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("restored bus's issuance attempt remains")
+	for _, name := range []string{"issuance.json", "producer.json"} {
+		if _, err := os.Lstat(filepath.Join(attempts, name)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("restored bus's issuance attempt remains: %s", name)
+		}
+		delete(files, name)
 	}
-	delete(files, "issuance.json")
 	for name, want := range files {
 		raw, err := os.ReadFile(filepath.Join(attempts, name))
 		maintenanceOK(t, err)

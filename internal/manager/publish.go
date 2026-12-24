@@ -98,7 +98,9 @@ func (s *Service) LeadArrived(tx *storage.Tx, project, sessionID string, at time
 	recipient := func(alertProject string) (string, bool, error) {
 		return sessionID, alertProject == project, nil
 	}
-	return errors.Join(s.publishWaiting(tx, []any{project}, at, recipient), s.endAbsence(tx, project))
+	// The lead is also caught up on an open signal episode.
+	_, _, _, err := s.applySignal(tx, signalPower, at, signalEvent{rule: signalArrived, project: project, session: sessionID})
+	return errors.Join(s.publishWaiting(tx, []any{project}, at, recipient), s.endAbsence(tx, project), err)
 }
 
 func (s *Service) PublishOpenAlerts(tx *storage.Tx, at time.Time) error {
