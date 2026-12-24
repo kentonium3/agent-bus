@@ -9,7 +9,7 @@ contract envelope.
 | Command | Additional options and behavior |
 |---|---|
 | `install plan` | `--source`, `--sha256`, optional `--root`. Reads the release, active record and scoped store to present numbered choices. |
-| `install apply` | `--source`, `--sha256`, optional `--root`, `--approve`, `--yes`. Uses the approved choice or resumes an identical open operation. |
+| `install apply` | `--source`, `--sha256`, optional `--root`, `--approve`, `--yes`. Uses the approved choice or resumes an identical open operation. Reports what its migration refused or moved aside ([Admin settings](#admin-settings-slice-1-d112)). |
 | `install status` | Reports current and previous releases. While an operation is open, exits 3 with `update_incomplete`, observed effects and the original resume command. |
 | `install verify` | Checks the pointer, record, manifest and binary and probes the recorded bus root when scoped. While an operation is open, returns `update_incomplete` with resume data. |
 | `install rollback` | `--approve`, `--yes`. Offers one numbered rollback choice and uses its digest for approval. The recorded release supplies the scope. |
@@ -626,3 +626,32 @@ M1 on Linux and M4 on macOS check survival after runner exit, unit stop and
 disable. Rerun leaves live providers alone. The native checks also cover boot
 or login and the Linux linger setting. The deterministic vectors cover unit
 contents and decisions. M3 separately observes real provider consent.
+
+## Admin settings (slice-1 D112)
+
+`controller start` validates the settings file before it stops, replaces or
+starts anything. It refuses `admin_settings_missing` or
+`admin_settings_invalid` with exit 2, and a running controller keeps running.
+Two checks come first: an unfinished restore (`state_conflict` with
+`pending: "restore"`), then a store below format 7 (`migration_required`
+with the migrate command). A repair command longer than 300
+characters is carried whole in `data.command`, with a null
+`next_step.command`. The schema requires that a pending restore carries its
+command in one of the two places; the vectors pin the exact text.
+
+`install apply` makes the same check of the settings file, with the same
+refusals, for each running controller it would stop whose store is at the
+target format. It refuses before it opens an operation, so nothing stops. It
+checks again just before the first stop, also when an interrupted apply is
+resumed, for every controller it has not stopped yet. That refusal leaves the
+operation open: repair the file and run the same apply again. A
+store below the target format is left out, because its migration writes the
+file. When apply runs the migration, its reply carries `superseded[]`, every
+settings file lying moved aside in the bus root, if there is one. When the
+migration refuses, the update goes back as before
+(`post_switch_check_failed`) and `data.migration` carries that refusal's
+`code`, `data` and `command`. The journal's `migrated` step, when part of the
+migration committed, and its `rolling_back` step keep it, so a resumed apply
+reports it too. One interruption loses it: after a part committed and before
+`migrated` is saved. A new `controller migrate` run then shows it again.
+See the slice-1 [surfaces](../slice-1-contracts/surfaces.md#admin-settings-d112).

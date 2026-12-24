@@ -15,12 +15,13 @@ const (
 
 func Handlers() cli.Handlers {
 	return cli.Handlers{
-		"launch.print":     launchPrint,
-		"seat.add":         seatAdd,
-		"controller.start": controllerStart,
-		"controller.stop":  controllerStop,
-		"install.plan":     planHandler,
-		"install.register": registerSuite,
+		"launch.print":             launchPrint,
+		"seat.add":                 seatAdd,
+		"controller.start":         controllerStart,
+		"controller.stop":          controllerStop,
+		"controller.settings.init": settingsInit,
+		"install.plan":             planHandler,
+		"install.register":         registerSuite,
 		"install.remove": func(ctx context.Context, opts map[string]string, in io.Reader) (contract.Result, error) {
 			approve, approvalSet := opts["approve"]
 			_, yes := opts["yes"]

@@ -1,0 +1,244 @@
+schema_version: 1
+mission_id: 01MADCDSJ659S1RY0ZVXPFYM3A
+mission_slug: admin-settings-01MADCDS
+mission_number:
+friendly_name: Admin settings file and admin role
+mission_type: software-dev
+target_branch: feat/admin-settings
+created_at: '2026-12-23T20:15:24.438443+00:00'
+created_by:
+  kind: runtime
+  id: spec-kitty-generator
+  display: Spec Kitty Generator
+provenance:
+  kind: runtime_post_completion
+  invoked_at: '2026-12-23T20:15:24.438443+00:00'
+  policy_resolved_from:
+    enabled: <default>
+    timing: <default>
+    failure_policy: <default>
+    write_record: <default>
+    generate_proposals: <default>
+    apply_proposals: <default>
+    permissions.write_record: <default>
+    permissions.inspect_mission_artifacts: <default>
+    permissions.propose_glossary_changes: <default>
+    permissions.propose_drg_changes: <default>
+    permissions.propose_doctrine_changes: <default>
+    permissions.apply_low_risk_changes: <default>
+    permissions.apply_structural_changes: <default>
+    precedence: <default>
+    generator: <default>
+policy_source:
+  enabled: <default>
+  timing: <default>
+  failure_policy: <default>
+  write_record: <default>
+  generate_proposals: <default>
+  apply_proposals: <default>
+  permissions.write_record: <default>
+  permissions.inspect_mission_artifacts: <default>
+  permissions.propose_glossary_changes: <default>
+  permissions.propose_drg_changes: <default>
+  permissions.propose_doctrine_changes: <default>
+  permissions.apply_low_risk_changes: <default>
+  permissions.apply_structural_changes: <default>
+  precedence: <default>
+  generator: <default>
+findings_status: has_findings
+helped:
+- id: h-001
+  category: implementation
+  summary: WP13 completed without rejection cycles
+  evidence_refs:
+  - e-018
+not_helpful:
+- id: n-013
+  category: doc
+  summary: analysis-report.md records 1 finding(s)
+  evidence_refs:
+  - e-031
+  details: The analysis-report.md artifact for this mission records 1 finding(s) in its structured frontmatter. Review
+    them to understand documented issues and decisions.
+- id: n-001
+  category: review_loop
+  summary: WP01 required 2 rejection cycle(s) before approval
+  evidence_refs:
+  - e-019
+  details: WP WP01 was sent back to an earlier lane with documented review feedback 2 time(s).
+- id: n-002
+  category: review_loop
+  summary: WP02 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-020
+  details: WP WP02 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-003
+  category: review_loop
+  summary: WP03 required 3 rejection cycle(s) before approval
+  evidence_refs:
+  - e-021
+  details: WP WP03 was sent back to an earlier lane with documented review feedback 3 time(s).
+- id: n-004
+  category: review_loop
+  summary: WP04 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-022
+  details: WP WP04 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-005
+  category: review_loop
+  summary: WP05 required 2 rejection cycle(s) before approval
+  evidence_refs:
+  - e-023
+  details: WP WP05 was sent back to an earlier lane with documented review feedback 2 time(s).
+- id: n-006
+  category: review_loop
+  summary: WP06 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-024
+  details: WP WP06 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-007
+  category: review_loop
+  summary: WP07 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-025
+  details: WP WP07 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-008
+  category: review_loop
+  summary: WP08 required 3 rejection cycle(s) before approval
+  evidence_refs:
+  - e-026
+  details: WP WP08 was sent back to an earlier lane with documented review feedback 3 time(s).
+- id: n-009
+  category: review_loop
+  summary: WP09 required 2 rejection cycle(s) before approval
+  evidence_refs:
+  - e-027
+  details: WP WP09 was sent back to an earlier lane with documented review feedback 2 time(s).
+- id: n-010
+  category: review_loop
+  summary: WP10 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-028
+  details: WP WP10 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-011
+  category: review_loop
+  summary: WP11 required 2 rejection cycle(s) before approval
+  evidence_refs:
+  - e-029
+  details: WP WP11 was sent back to an earlier lane with documented review feedback 2 time(s).
+- id: n-012
+  category: review_loop
+  summary: WP12 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-030
+  details: WP WP12 was sent back to an earlier lane with documented review feedback 1 time(s).
+gaps: []
+proposals: []
+evidence_refs:
+- id: e-001
+  kind: file
+  path: kitty-specs/admin-settings-01MADCDS/meta.json
+- id: e-002
+  kind: file
+  path: kitty-specs/admin-settings-01MADCDS/spec.md
+- id: e-003
+  kind: file
+  path: kitty-specs/admin-settings-01MADCDS/plan.md
+- id: e-004
+  kind: file
+  path: kitty-specs/admin-settings-01MADCDS/tasks.md
+- id: e-005
+  kind: file
+  path: kitty-specs/admin-settings-01MADCDS/tasks/WP01-settings-file-package.md
+- id: e-006
+  kind: file
+  path: kitty-specs/admin-settings-01MADCDS/tasks/WP02-surface-classes-and-help.md
+- id: e-007
+  kind: file
+  path: kitty-specs/admin-settings-01MADCDS/tasks/WP03-contracts-and-decision-row.md
+- id: e-008
+  kind: file
+  path: kitty-specs/admin-settings-01MADCDS/tasks/WP04-one-source-for-every-reader.md
+- id: e-009
+  kind: file
+  path: kitty-specs/admin-settings-01MADCDS/tasks/WP05-exports-floors-and-converter.md
+- id: e-010
+  kind: file
+  path: kitty-specs/admin-settings-01MADCDS/tasks/WP06-lease-guard-and-replays.md
+- id: e-011
+  kind: file
+  path: kitty-specs/admin-settings-01MADCDS/tasks/WP07-admission-and-role-ownership.md
+- id: e-012
+  kind: file
+  path: kitty-specs/admin-settings-01MADCDS/tasks/WP08-controller-commands-and-status.md
+- id: e-013
+  kind: file
+  path: kitty-specs/admin-settings-01MADCDS/tasks/WP09-store-migration.md
+- id: e-014
+  kind: file
+  path: kitty-specs/admin-settings-01MADCDS/tasks/WP10-snapshots-carry-settings.md
+- id: e-015
+  kind: file
+  path: kitty-specs/admin-settings-01MADCDS/tasks/WP11-restore-with-durable-record.md
+- id: e-016
+  kind: file
+  path: kitty-specs/admin-settings-01MADCDS/tasks/WP12-hosted-attach-timers-and-reread.md
+- id: e-017
+  kind: file
+  path: kitty-specs/admin-settings-01MADCDS/tasks/WP13-acceptance-docs-and-lean-audit.md
+- id: e-018
+  kind: file
+  path: kitty-specs/admin-settings-01MADCDS/status.events.jsonl
+- id: e-019
+  kind: event_range
+  path: kitty-specs/admin-settings-01MADCDS/status.events.jsonl
+  range: 01MADFPSVHWW2X55HVTZV1R7EW..01MADG77M0AG1M1VJR81W5T73B
+- id: e-020
+  kind: event_range
+  path: kitty-specs/admin-settings-01MADCDS/status.events.jsonl
+  range: 01MADHD9V9MB0VHBXVHZW27S18
+- id: e-021
+  kind: event_range
+  path: kitty-specs/admin-settings-01MADCDS/status.events.jsonl
+  range: 01MAED8WPZVZWQCDD3AP3FTX6A..01MAEHT73S3X53PKANC6CR0R7B
+- id: e-022
+  kind: event_range
+  path: kitty-specs/admin-settings-01MADCDS/status.events.jsonl
+  range: 01MAEMQ54G6F17QTCV6MSD4BHW
+- id: e-023
+  kind: event_range
+  path: kitty-specs/admin-settings-01MADCDS/status.events.jsonl
+  range: 01MAESEJSFWSQSD8SRE4DGYH1W..01MAETNYZ7N9XNVBGHF6RRQHRS
+- id: e-024
+  kind: event_range
+  path: kitty-specs/admin-settings-01MADCDS/status.events.jsonl
+  range: 01MAES6ZR1PZJHNSD0BYAWZXHK
+- id: e-025
+  kind: event_range
+  path: kitty-specs/admin-settings-01MADCDS/status.events.jsonl
+  range: 01MAGSS32D1XARF2BJATZGT11V
+- id: e-026
+  kind: event_range
+  path: kitty-specs/admin-settings-01MADCDS/status.events.jsonl
+  range: 01MAEVY99S3YYR6FQBD8MZ803T..01MAF0D1GP4MVK26J7Y39ETW1V
+- id: e-027
+  kind: event_range
+  path: kitty-specs/admin-settings-01MADCDS/status.events.jsonl
+  range: 01MAF5DJFQ24DRKH7KRQD96MCM..01MAF64ATW8DA2B3H4ZSCHPG73
+- id: e-028
+  kind: event_range
+  path: kitty-specs/admin-settings-01MADCDS/status.events.jsonl
+  range: 01MAF8WQYGJR7A4ZC18FASTM53
+- id: e-029
+  kind: event_range
+  path: kitty-specs/admin-settings-01MADCDS/status.events.jsonl
+  range: 01MAFEH24NCGWCCPJ7PEFTXX2P..01MAFMXX8FHM4Q08RE3SSSYQ5F
+- id: e-030
+  kind: event_range
+  path: kitty-specs/admin-settings-01MADCDS/status.events.jsonl
+  range: 01MAGZ5HF39X6YJB26002NYSD7
+- id: e-031
+  kind: file
+  path: kitty-specs/admin-settings-01MADCDS/analysis-report.md
+generator_version: '1.0'
+provenance_history: []

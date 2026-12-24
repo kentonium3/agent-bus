@@ -1,6 +1,9 @@
 package api
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http/httptest"
 	"os"
@@ -9,10 +12,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 	"github.com/kentonium3/agent-bus/internal/storage/migrate"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 const snapshotPath = "/v1/controller/snapshot"
@@ -196,5 +202,31 @@ func TestSnapshotBusyEnvelope(t *testing.T) {
 	checkControllerSchema(t, "op.controller.snapshot.response:1", w.Body.Bytes())
 	if got := w.Header().Get("Retry-After"); got != "1" {
 		t.Errorf("Retry-After = %q, want 1", got)
+	}
+}
+
+// Risk: a snapshot pairs the store with settings it never ran on. An edit of
+// the file that the controller has not loaded must not reach the snapshot.
+func TestSnapshotHoldsLoadedSettingsNotAnUnappliedEdit(t *testing.T) {
+	loaded := settingsWith(t, nil)
+	root := physicalTempDir(t)
+	store := storagetest.TempStore(t, Families(), nil)
+	_, auth := fixture(t)
+	app := wire(store, store.Owner("membership"), platform.SystemClock{}, testOrigin, "example", nil, root, Config{settings: loaded})
+	app.Authenticator, app.SessionGate = auth.Authenticator, auth.SessionGate
+	edited := settingsWith(t, func(file *adminsettings.File) { file.Defaults["join_intent_seconds"]++ }).Bytes()
+	if err := os.WriteFile(filepath.Join(root, adminsettings.FileName), edited, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	w := respond(testHandler(store, app), request("POST", snapshotPath, snapshotBody, exampleOperator))
+	taken := readSnapshot(t, w)
+	digest := sha256.Sum256(loaded.Bytes())
+	if got := taken.Manifest.AdminSettings; got.SHA256 != hex.EncodeToString(digest[:]) || got.Size != int64(len(loaded.Bytes())) {
+		t.Fatalf("manifest binds settings %+v, want the loaded bytes", got)
+	}
+	_, stored, err := migrate.ReadSnapshot(filepath.Join(root, "snapshots"), taken.Snapshot)
+	if err != nil || !bytes.Equal(stored, loaded.Bytes()) || bytes.Equal(stored, edited) {
+		t.Fatalf("snapshot settings are not the loaded bytes (error %v)", err)
 	}
 }

@@ -68,7 +68,8 @@ func registeredCounter(name string) bool {
 		contract.CodeApprovalStale, contract.CodePrerequisiteMissing, contract.CodeDisabled, contract.CodeUnsafeLocation,
 		contract.CodeRecordCorrupt, contract.CodeMigrationRequired, contract.CodeChoiceRequired,
 		contract.CodeLeaseNotHeld, contract.CodeOutcomeUnknown, contract.CodeBusUnreachable, contract.CodeResponseInvalid,
-		contract.CodeRedirectRefused, contract.CodeResponseTooLarge, contract.CodeCouldNotCheck, contract.CodeInternalError:
+		contract.CodeRedirectRefused, contract.CodeResponseTooLarge, contract.CodeCouldNotCheck, contract.CodeInternalError,
+		contract.CodeAdminSettingInExport, contract.CodeRoleOwnerAmbiguous:
 		return true
 	}
 	return false

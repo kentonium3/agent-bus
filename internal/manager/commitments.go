@@ -267,15 +267,72 @@ func (s *Service) checkOwner(c *op.Call, project string, request createRequest) 
 		return err
 	}
 	entry, found, err := s.deps.Policy.Role(c.Tx, project, request.OwnerRole)
-	switch {
-	case err != nil:
+	if err != nil {
 		return err
-	case !found:
-		return refuseMember("/owner_role", "unknown")
-	case entry.Limit != 1:
-		return refuseMember("/owner_role", "role_not_unique")
 	}
-	return nil
+	if !found {
+		return refuseMember("/owner_role", "unknown")
+	}
+	return s.oneOwner(c, project, request.OwnerRole, entry.Limit)
+}
+
+// oneOwner refuses a role-owned commitment whose owner would be ambiguous: the
+// role must allow one holder, by its limit before any hold for commitments it
+// already owns, and have at most one, counting holders and not reservations.
+// The refusal names each failed condition and never where a limit is set. Its
+// command is the seat form for a holder with a seat, the caller's own first.
+// It runs once the statement is filled in: an operator's names the project
+// and a session's its own conversation, which the caller has even when it is
+// no holder. A session whose conversation is not known gets no command.
+func (s *Service) oneOwner(c *op.Call, project, role string, limit int) error {
+	holders, err := s.deps.Members.RoleHolders(c.Tx, project, role, c.Now)
+	if err != nil {
+		return err
+	}
+	data := map[string]any{}
+	if limit > 1 {
+		data["limit_not_one"] = map[string]int{"limit": limit}
+	}
+	if len(holders) > 1 {
+		ids := make([]string, len(holders))
+		for i, holder := range holders {
+			ids[i] = holder.ID
+		}
+		data["occupancy_above_one"] = map[string][]string{"holders": ids}
+	}
+	if len(data) == 0 {
+		return nil
+	}
+	refusal := contract.Refuse(contract.CodeRoleOwnerAmbiguous).WithData(data)
+	seat := ""
+	for _, holder := range holders {
+		if holder.Seat != nil && (seat == "" || holder.ID == c.Principal.SessionID) {
+			seat = *holder.Seat
+		}
+	}
+	scope := " --project " + project
+	if c.Principal.Kind != op.Operator {
+		caller, _, err := s.deps.Members.Session(c.Tx, c.Principal.SessionID)
+		if err != nil {
+			return err
+		}
+		if scope = " --conversation " + caller.ConversationRef; caller.ConversationRef == "" {
+			seat = ""
+		}
+	}
+	if seat != "" {
+		// Ids and references need no shell quoting; the placeholder does (D111).
+		refusal = refusal.WithCommand("agent-bus commitment create" + scope + " --owner-seat " + seat + " --statement '<statement>'")
+	}
+	return refusal
+}
+
+// RoleOwnsCommitments reports whether the role owns an active commitment of
+// the project, a paused one included. Admission holds such a role at one
+// holder whatever its limit (FR-016).
+func (s *Service) RoleOwnsCommitments(tx *storage.Tx, project, role string) (bool, error) {
+	owned, err := activeCommitments(s.owned.In(tx), project, func(r commitmentRecord) bool { return r.Owner.Role == role })
+	return len(owned) != 0, err
 }
 
 func (s *Service) createCommitment(c *op.Call) (contract.Result, error) {

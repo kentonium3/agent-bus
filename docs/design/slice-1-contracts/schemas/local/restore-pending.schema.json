@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:local.restore-pending:1",
+  "title": "Record of a confirmed, unfinished restore <root>/restore.pending.json (owner-only), version 1",
+  "description": "Written once every backup and staged file is durable, and removed when the store, the settings and the operator bearer are all in place. While it exists the restore it names is the only command that may change the root. It holds digests and file names, never a credential.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "snapshot": {
+      "description": "The source the admin confirmed.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^store-f[0-9]+-g[0-9]+-[0-9a-f]{12}\\.db$"
+        },
+        "sha256": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+        },
+        "settings_sha256": {
+          "description": "Null for a snapshot from before store format 7, which carries no settings.",
+          "oneOf": [
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "sha256",
+        "settings_sha256"
+      ],
+      "additionalProperties": false
+    },
+    "original": {
+      "description": "The live files as they were when the restore was confirmed. Null states that the file was absent, and then there is no backup.",
+      "type": "object",
+      "properties": {
+        "store": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "sha256": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+                },
+                "backup": {
+                  "type": "string",
+                  "pattern": "^store\\.db\\.replaced-[0-9]+-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}\\.[0-9]{3}Z$"
+                }
+              },
+              "required": [
+                "sha256",
+                "backup"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "settings": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "sha256": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+                },
+                "backup": {
+                  "type": "string",
+                  "pattern": "^admin-settings\\.json\\.replaced-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}\\.[0-9]{3}Z$"
+                }
+              },
+              "required": [
+                "sha256",
+                "backup"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "store",
+        "settings"
+      ],
+      "additionalProperties": false
+    },
+    "stage": {
+      "description": "The owner-only directory in the root that holds the replacement store.db, admin-settings.json and operator.bearer, with the digest of each file.",
+      "type": "object",
+      "properties": {
+        "directory": {
+          "type": "string",
+          "pattern": "^restore\\.stage-[A-Z2-7]{26,64}$"
+        },
+        "store_sha256": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+        },
+        "settings_sha256": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+        },
+        "bearer_sha256": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+        }
+      },
+      "required": [
+        "directory",
+        "store_sha256",
+        "settings_sha256",
+        "bearer_sha256"
+      ],
+      "additionalProperties": false
+    },
+    "result": {
+      "description": "What the reset of the staged store did, so that a resumed restore reports it without resetting again.",
+      "type": "object",
+      "properties": {
+        "credentials_revoked": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "registration_keys_revoked": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessions_retired": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "work_stalled": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "alerts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "identity_epoch_fallback": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "credentials_revoked",
+        "registration_keys_revoked",
+        "sessions_retired",
+        "work_stalled",
+        "alerts",
+        "identity_epoch_fallback"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "snapshot",
+    "original",
+    "stage",
+    "result"
+  ],
+  "additionalProperties": false
+}

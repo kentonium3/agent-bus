@@ -270,6 +270,122 @@ func assertHostedReceiptClean(t *testing.T, receipt []byte, secrets ...string) {
 	}
 }
 
+// Risk (FR-020): the instructions change after a hosted launch is redeemed,
+// and the attach can neither read the replacement (its handle is spent) nor
+// learn a command from the refusal, so the seat never starts. The saved proof
+// reads the same pending intent again, and only that intent. The read is not
+// an admission: once the launch deadline has passed and the role has filled,
+// it still answers, and the acknowledgement is what is compared.
+func TestHostedRedeemedLaunchReadsChangedInstructionsAgain(t *testing.T) {
+	for _, filled := range []bool{false, true} {
+		s, store, base := joinStore(t)
+		enableMint(s)
+		s.deps.ClearReadiness = func(*storage.Tx, string) error { return nil }
+		seat := hostedSeatRecord("example-seat", "vacant", "")
+		seat.Role = "worker"
+		operator := op.Principal{Kind: op.Operator, CredentialID: exampleID('c', 1)}
+		mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error { return s.saveSeat(tx, seat) })
+		if _, err := callMembership(t, store, operator, exampleTime, admittedHostedStart(s), map[string]any{"schema_version": 1,
+			"seat": seat.ID, "mode": "new", "launch_proof_sha256": hostedPlaceholderDigest}); err != nil {
+			t.Fatal(err)
+		}
+		seat = readHostedSeat(t, s, store, seat.ID)
+		launch, join := seat.Reservation, s.joinOps()[0]
+		minted, _, err := callAttach(t, store, hostedSeatOperation(s, "seat.report"), operator, exampleTime, "mint", map[string]any{
+			"schema_version": 1, "seat": seat.ID, "launch_id": launch.ID, "hold_epoch": seat.HoldEpoch, "thread_id": "example-thread"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body := joinRequest("")
+		body["launch_id"], body["conversation_ref"], body["thread_id"], body["attach_handle"] = launch.ID, launch.Conversation, "example-thread", minted["attach_handle"]
+		live, _, err := callAttach(t, store, join, base, exampleTime, "redeem", body, nil)
+		var intent, again struct{ ID string }
+		if err != nil || json.Unmarshal([]byte(live["intent"]), &intent) != nil || live["launch_proof"] == "" {
+			t.Fatalf("redemption: %v", err)
+		}
+		status := "agent-bus seat status --seat " + seat.ID
+		changeJoinDigest(s)
+		refuseMembership(t, store, base, s.acknowledge, ackRequest(intent.ID), contract.CodeChoiceRequired, status, true)
+
+		at := exampleTime.Add(11 * time.Second)
+		if filled {
+			deadline, err := contract.ParseTime(launch.Deadline)
+			if err != nil {
+				t.Fatal(err)
+			}
+			at = deadline.Add(time.Second)
+			seedResumeSession(t, s, store, 5, base.AgentID, "worker", "example-other-conversation", "idle", "", at.Add(time.Hour))
+		}
+		read := joinRequest("")
+		read["launch_id"], read["conversation_ref"], read["launch_proof"], read["from_intent"] = launch.ID, launch.Conversation, live["launch_proof"], intent.ID
+		replacement, receipt, err := callAttach(t, store, join, base, at, "read-again", read, nil)
+		if err != nil || json.Unmarshal([]byte(replacement["intent"]), &again) != nil || again.ID != intent.ID ||
+			!strings.Contains(replacement["policy"], exampleOtherHash) || replacement["launch_proof"] != "" {
+			t.Fatalf("the read with the saved proof (role filled %t) = %v, %v; want the same intent with the replacement and no proof", filled, replacement, err)
+		}
+		assertHostedReceiptClean(t, receipt, live["launch_proof"])
+		ack := ackRequest(intent.ID)
+		ack["digest"] = exampleOtherHash
+		_, err = callMembership(t, store, base, at.Add(time.Second), s.acknowledge, ack)
+		if filled {
+			requireComparison(t, err, contract.CodeStateConflict, false, full(1, 1))
+			continue
+		}
+		if err != nil {
+			t.Fatalf("acknowledging the replacement: %v", err)
+		}
+	}
+}
+
+// Risk (review round 1, F1): a resume launch waits for approval, the operator
+// approves it, and the attach's second read is taken for the resume itself:
+// it binds the seat and replaces the session credential before the
+// replacement instructions are acknowledged. The read changes nothing.
+func TestHostedPendingResumeReadKeepsCredentialAndBinding(t *testing.T) {
+	s, store, base := joinStore(t)
+	refuseRotation(t, s)
+	session := seedResumeSession(t, s, store, 1, base.AgentID, "lead", exampleConversation, "gone", "", exampleTime)
+	seat := hostedSeatRecord("example-seat", "starting", "completed")
+	conversation, proof, pending := exampleConversation, strings.Repeat("A", 43), exampleID('j', 8)
+	seat.ConversationRef = &conversation
+	seat.Reservation.Conversation, seat.Reservation.Mode, seat.Reservation.Proof = conversation, "resume", attachDigest(proof)
+	launch := seat.Reservation.ID
+	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+		r := readSession(t, s, tx, session)
+		r.Seat = &seat.ID
+		if err := s.saveSession(tx, &r); err != nil {
+			return err
+		}
+		if err := s.saveSeat(tx, seat); err != nil {
+			return err
+		}
+		intent := intentRecord{RecordMeta: storage.RecordMeta{ID: exampleID('j', 7)}, State: intentJoined,
+			Principal: intentPrincipal{Agent: base.AgentID, Base: base.CredentialID}, ConversationRef: conversation,
+			Hat: s.deps.Hat, Origin: s.deps.Origin, Scope: &core.IntentScope{Project: exampleProject, Role: "lead"},
+			Choices: []intentChoice{}, Deadline: contract.FormatTime(exampleTime), LaunchID: &launch, BearerSHA256: exampleJoinHash, Session: &session}
+		if err := s.saveIntent(tx, &intent); err != nil {
+			return err
+		}
+		intent.ID, intent.State, intent.BearerSHA256 = pending, intentApproval, exampleOtherHash
+		intent.Deadline = contract.FormatTime(exampleTime.Add(time.Hour))
+		return s.saveIntent(tx, &intent)
+	})
+	enableApproval(t, s, store, pending)
+	body := continuityJoin(conversation)
+	body["launch_id"], body["launch_proof"], body["from_intent"] = launch, proof, pending
+	result, err := callMembership(t, store, continuityPrincipal(base, session), exampleTime.Add(5*time.Second), s.join, body)
+	if err != nil || result.Data.(joinData).Intent.ID != pending || result.Data.(joinData).Intent.State != intentAck || result.Data.(joinData).Session != nil {
+		t.Fatalf("the read of an approved pending resume = %#v, %v; want its pending intent and no session", result.Data, err)
+	}
+	mustView(t, store, func(tx *storage.Tx) error {
+		r, bound := readSession(t, s, tx, session), mustSeat(t, s, tx, seat.ID)
+		if r.State != "gone" || r.Incarnation != 1 || bound.BoundSession != nil {
+			t.Fatalf("the read changed the session (%s, incarnation %d) or bound the seat (%v)", r.State, r.Incarnation, bound.BoundSession)
+		}
+		return nil
+	})
+}
+
 func attachDigest(secret string) string {
 	hash := sha256.Sum256([]byte(secret))
 	return hex.EncodeToString(hash[:])
@@ -386,4 +502,13 @@ func verifyHostedAttachReadiness(t *testing.T, s *Service, store *storage.Store,
 		}
 		return s.ApplyLaunchReadiness(tx, session.SessionID, launch, at)
 	})
+}
+
+func mustSeat(t *testing.T, s *Service, tx *storage.Tx, id string) seatRecord {
+	t.Helper()
+	r, err := s.seat(tx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
 }

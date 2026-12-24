@@ -55,7 +55,7 @@
       "additionalProperties": false
     },
     "format_version": {
-      "const": 6
+      "const": 7
     },
     "identity_epoch": {
       "type": "integer",

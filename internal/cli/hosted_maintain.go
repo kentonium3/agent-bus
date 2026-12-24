@@ -102,7 +102,9 @@ func (c *Client) maintainHosted(ctx context.Context, root string, out, stderr io
 		}
 		candidates[intent.Seat][launch] = journal
 	}
-	next, exit := time.Hour, 0 // Seat-status failures also make --once fail; continuous mode keeps ticking.
+	// next stays zero until a renewal states a cadence: zero is never one,
+	// and the longest heartbeat, one hour, is.
+	next, exit := time.Duration(0), 0 // Seat-status failures also make --once fail; continuous mode keeps ticking.
 	for seat, launches := range candidates {
 		probe, cancel := context.WithTimeout(ctx, interval/2)
 		reply, view, err := seatStatus(probe, c, root, seat)
@@ -116,13 +118,13 @@ func (c *Client) maintainHosted(ctx context.Context, root string, out, stderr io
 		} else if view.Launch != nil && launches[view.Launch.ID].Hosted != nil {
 			decision, cadence := run.maintainLaunch(probe, root, view, launches[view.Launch.ID])
 			fmt.Fprintf(out, "seat=%s launch=%s decision=%s\n", seat, view.Launch.ID, decision)
-			if cadence > 0 {
-				next = min(next, cadence)
+			if cadence > 0 && (next == 0 || cadence < next) {
+				next = cadence
 			}
 		}
 		cancel()
 	}
-	if next == time.Hour {
+	if next == 0 {
 		return interval, exit
 	}
 	return next, exit

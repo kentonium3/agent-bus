@@ -83,14 +83,24 @@
                 ],
                 "migrations": [],
                 "sessions": {"idle": 3, "working": 0, "away": 0, "gone": 0, "left": 0, "retired": 0},
-                "stalled_pending": []
+                "stalled_pending": [],
+                "admin_settings": {"path": "/example/path/admin-settings.json", "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "schema_version": 1},
+                "admin_settings_unmatched": [],
+                "admin_settings_constrained": [],
+                "combination_warnings": [],
+                "short_lease": [],
+                "default_limit_roles": []
               },
               "next_step": null,
               "warnings": [],
               "exclusions": [],
               "scope": {"origin": "https://bus.example.test:8443"}
             },
+            "templates": {"/data/admin_settings/path": "{root}/admin-settings.json"},
             "ignore": [
+              "/data/admin_settings/sha256",
+              "/data/short_lease",
+              "/data/default_limit_roles",
               "/data/server",
               "/data/components",
               "/data/counters",
@@ -129,13 +139,14 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 2,
+                  "format_version": 7,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                   "taken_at": "2000-01-01T00:00:00.000Z",
                   "hat": "example-hat",
-                  "origin": "https://bus.example.test:8443"
+                  "origin": "https://bus.example.test:8443",
+                  "admin_settings": {"sha256": "0000000000000000000000000000000000000000000000000000000000000000", "size": 0}
                 }
               },
               "next_step": null,
@@ -147,7 +158,9 @@
               "/data/manifest/format_version": "snapshot.format_version",
               "/data/manifest/last_sequence": "snapshot.last_sequence",
               "/data/manifest/sha256": "snapshot.sha256",
-              "/data/manifest/taken_at": "snapshot.taken_at"
+              "/data/manifest/taken_at": "snapshot.taken_at",
+              "/data/manifest/admin_settings/sha256": "snapshot.settings_sha256",
+              "/data/manifest/admin_settings/size": "snapshot.settings_size"
             },
             "vars": {"/data/manifest/generation": "snapshot.generation"}
           }
@@ -158,13 +171,14 @@
             "args": {
               "snapshot": "snapshot",
               "expect_manifest": {
-                "format_version": 2,
+                "format_version": 7,
                 "generation": 1,
                 "last_sequence": 0,
                 "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                 "taken_at": "2000-01-01T00:00:00.000Z",
                 "hat": "example-hat",
-                "origin": "https://bus.example.test:8443"
+                "origin": "https://bus.example.test:8443",
+                "admin_settings": {"sha256": "0000000000000000000000000000000000000000000000000000000000000000", "size": 0}
               },
               "into": "inspected"
             }
@@ -174,7 +188,9 @@
             "/harness/args/expect_manifest/generation": "snapshot.generation",
             "/harness/args/expect_manifest/last_sequence": "snapshot.last_sequence",
             "/harness/args/expect_manifest/sha256": "snapshot.sha256",
-            "/harness/args/expect_manifest/taken_at": "snapshot.taken_at"
+            "/harness/args/expect_manifest/taken_at": "snapshot.taken_at",
+            "/harness/args/expect_manifest/admin_settings/sha256": "snapshot.settings_sha256",
+            "/harness/args/expect_manifest/admin_settings/size": "snapshot.settings_size"
           }
         },
         {
@@ -247,14 +263,24 @@
                 ],
                 "migrations": [],
                 "sessions": {"idle": 3, "working": 0, "away": 0, "gone": 0, "left": 0, "retired": 0},
-                "stalled_pending": []
+                "stalled_pending": [],
+                "admin_settings": {"path": "/example/path/admin-settings.json", "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "schema_version": 1},
+                "admin_settings_unmatched": [],
+                "admin_settings_constrained": [],
+                "combination_warnings": [],
+                "short_lease": [],
+                "default_limit_roles": []
               },
               "next_step": null,
               "warnings": [],
               "exclusions": [],
               "scope": {"origin": "https://bus.example.test:8443"}
             },
+            "templates": {"/data/admin_settings/path": "{root}/admin-settings.json"},
             "ignore": [
+              "/data/admin_settings/sha256",
+              "/data/short_lease",
+              "/data/default_limit_roles",
               "/data/server",
               "/data/components",
               "/data/counters",
@@ -303,13 +329,14 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 2,
+                  "format_version": 7,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                   "taken_at": "2000-01-01T00:00:00.000Z",
                   "hat": "example-hat",
-                  "origin": "https://bus.example.test:8443"
+                  "origin": "https://bus.example.test:8443",
+                  "admin_settings": {"sha256": "0000000000000000000000000000000000000000000000000000000000000000", "size": 0}
                 }
               },
               "next_step": null,
@@ -322,7 +349,9 @@
               "/data/manifest/generation": "snapshot.generation",
               "/data/manifest/last_sequence": "snapshot.last_sequence",
               "/data/manifest/sha256": "snapshot.sha256",
-              "/data/manifest/taken_at": "snapshot.taken_at"
+              "/data/manifest/taken_at": "snapshot.taken_at",
+              "/data/manifest/admin_settings/sha256": "snapshot.settings_sha256",
+              "/data/manifest/admin_settings/size": "snapshot.settings_size"
             }
           }
         },
@@ -348,13 +377,14 @@
               "data": {
                 "snapshot": "store-f1-g1-000000000000.db",
                 "manifest": {
-                  "format_version": 2,
+                  "format_version": 7,
                   "generation": 1,
                   "last_sequence": 0,
                   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                   "taken_at": "2000-01-01T00:00:00.000Z",
                   "hat": "example-hat",
-                  "origin": "https://bus.example.test:8443"
+                  "origin": "https://bus.example.test:8443",
+                  "admin_settings": {"sha256": "0000000000000000000000000000000000000000000000000000000000000000", "size": 0}
                 }
               },
               "next_step": null,
@@ -367,7 +397,9 @@
               "/data/manifest/generation": "snapshot.generation",
               "/data/manifest/last_sequence": "snapshot.last_sequence",
               "/data/manifest/sha256": "snapshot.sha256",
-              "/data/manifest/taken_at": "snapshot.taken_at"
+              "/data/manifest/taken_at": "snapshot.taken_at",
+              "/data/manifest/admin_settings/sha256": "snapshot.settings_sha256",
+              "/data/manifest/admin_settings/size": "snapshot.settings_size"
             }
           }
         },

@@ -27,7 +27,10 @@ import (
 
 const (
 	hostedBaseEnv = "AGENT_BUS_4C_BASE_BIN"
-	hostedRecord  = "root/hosted-feature.json"
+	// hostedBaseProject is the project fixture whose export states its
+	// timers, limits and capacities, as binaries before the settings file read it.
+	hostedBaseProject = "format4-project"
+	hostedRecord      = "root/hosted-feature.json"
 )
 
 func init() {
@@ -107,6 +110,15 @@ func handleHostedBaseSeed(ctx context.Context, x *executor, _ struct{}) error {
 	chain, err := FixtureChain(pkg, "team_cli")
 	if err != nil {
 		return errors.New("cannot load hosted base team's fixtures")
+	}
+	// The base binary reads the policy export as it was before the settings
+	// file, so it gets the project fixture written for a historical binary.
+	for i, fixture := range chain {
+		if fixture.Name == "project" {
+			if chain[i] = pkg.Fixtures[hostedBaseProject]; chain[i] == nil {
+				return errors.New("cannot load hosted base project fixture")
+			}
+		}
 	}
 	if !x.hostedState().base.CompareAndSwap(nil, &base) {
 		return errors.New("hosted base fixture already selected")

@@ -1,0 +1,55 @@
+{
+  "accept_commit": "326f485756813fe014a0a39114ecc5b7c9f4fc7c",
+  "acceptance_history": [
+    {
+      "accept_commit": "326f485756813fe014a0a39114ecc5b7c9f4fc7c",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-23T14:08:14.289226+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "fc5c7d555168b1dd280ae228123d1999852f82e6",
+      "path_conventions_waived": {
+        "reason": "Go repository (cmd/, internal/, colocated tests); open-kitty/spec-kitty#2330, registry workaround; same waiver as seat-entry-point-01MACZKV"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-23T14:08:14.289226+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "fc5c7d555168b1dd280ae228123d1999852f82e6",
+  "baseline_merge_commit": "3b671bc548f7e3465e7688c7aa42f0249f80dcd5",
+  "coordination_branch": "kitty/mission-admin-settings-01MADCDS",
+  "create_return_branch": "feat/admin-settings",
+  "created_at": "2026-12-21T22:44:16.095934+00:00",
+  "flattened": false,
+  "friendly_name": "Admin settings file and admin role",
+  "merged_at": "2026-12-23T16:43:07.339427+00:00",
+  "merged_commit": "b65674b1d2654fa1a735a24f8e7e2425bff38516",
+  "mid8": "01MADCDS",
+  "mission_base_sha": "921e81dd3aaa5ce3a839d062ae4c3178cf0e658c",
+  "mission_branch": "kitty/mission-admin-settings-01MADCDS",
+  "mission_id": "01MADCDSJ659S1RY0ZVXPFYM3A",
+  "mission_number": null,
+  "mission_slug": "admin-settings-01MADCDS",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "pr_merge_commit": "b65674b1d2654fa1a735a24f8e7e2425bff38516",
+  "pr_merge_evidence": "merge-commit-parent-attested",
+  "purpose_context": "agent-bus#252: timers, thresholds, program floors, role limits and role capacity move from the charter-sourced policy and program configure into an admin settings file that the controller validates and loads at start. One offline migration converts existing stores and exports, and admin commands stay off every everyday surface. A separate admin credential can follow later without reshaping commands or stores.",
+  "purpose_tldr": "Move bus tuning values out of agent-editable project policy into one admin-owned settings file",
+  "slug": "admin-settings-01MADCDS",
+  "status_phase": "1",
+  "target_branch": "feat/admin-settings",
+  "topology": "lanes_with_coord",
+  "topology_decision": {
+    "code_lane_count": 13,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 13
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-21T23:26:47.339901+00:00"
+}

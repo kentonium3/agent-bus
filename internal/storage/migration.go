@@ -48,6 +48,12 @@ func WithMigrationStore(root string, registrations any, shared bool, fn func(*Mi
 		return err
 	}
 	defer func() { err = errors.Join(err, m.closeEngine(), unlock()) }()
+	if !shared {
+		// Only an exclusive session can write. An unfinished restore owns the root.
+		if err := PendingRestore(dir.Name()); err != nil {
+			return err
+		}
+	}
 	if err := m.reopen(true); err != nil {
 		return err
 	}
@@ -184,10 +190,20 @@ func (s *Store) WithSnapshot(publish func(Meta, uint64, func(io.Writer) error) e
 	})
 }
 
-// MigrationBucket lends a product bucket only during a format step. Get and
-// Scan and Put can work with record shapes from different formats.
+// View runs a read-only transaction on the store at its present format. Like
+// a step, it can read every product bucket through MigrationBucket.
+func (m *MigrationStore) View(fn func(*Tx) error) error {
+	return m.store.View(func(tx *Tx) error {
+		tx.migration = true
+		return fn(tx)
+	})
+}
+
+// MigrationBucket lends a product bucket only during a format step or a
+// MigrationStore view. Get and Scan and Put can work with record shapes from
+// different formats.
 func (tx *Tx) MigrationBucket(owner string) (*Bucket, error) {
-	if !tx.migration || !tx.writable || owner == "storage" {
+	if !tx.migration || owner == "storage" {
 		return nil, errors.New("product buckets are available only during a migration step")
 	}
 	if _, known := tx.store.owners[owner]; !known {
@@ -234,6 +250,8 @@ type JournalRow struct {
 	StartedAt        string `json:"started_at"`
 	FinishedAt       string `json:"finished_at"`
 	Result           string `json:"result"`
+	// AdminSettingsSHA256 is the settings file published for this step (D112).
+	AdminSettingsSHA256 string `json:"admin_settings_sha256,omitempty"`
 }
 
 // MigrationRollbackError confirms that the step transaction rolled back.
@@ -252,6 +270,8 @@ type MigrationStepOptions struct {
 	Final        bool
 	BeforeCommit func() error
 	Commit       func(func() error) error // Optional engine commit override for tests.
+	// AdminSettingsSHA256 is recorded in the journal row with the step.
+	AdminSettingsSHA256 string
 }
 
 // Apply runs one step and writes its journal and format stamp atomically.
@@ -302,7 +322,7 @@ func (m *MigrationStore) Apply(from, to int, snapshot string, apply func(*Tx) er
 			ID: strconv.Itoa(from), From: from, To: to, Snapshot: snapshot,
 			GenerationBefore: meta.Generation, GenerationAfter: meta.Generation + 1,
 			StartedAt: contract.FormatTime(now), FinishedAt: contract.FormatTime(time.Now()),
-			Result: "applied",
+			Result: "applied", AdminSettingsSHA256: opts.AdminSettingsSHA256,
 		}
 		if err := journal.PutRecord("migrations", key, row); err != nil {
 			return err

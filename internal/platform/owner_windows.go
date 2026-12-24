@@ -64,6 +64,10 @@ func ownerSecurity() (*windows.SecurityAttributes, error) {
 	}, nil
 }
 
+// OwnedByCaller is always true here: the access repair on Windows grants
+// the calling account and has no separate owner step.
+func OwnedByCaller(string) bool { return true }
+
 // CreateOwnerOnly creates a new regular file with a protected owner-only DACL.
 func CreateOwnerOnly(path string) (*os.File, error) {
 	return createOwnerOnly(path, shareReplace)

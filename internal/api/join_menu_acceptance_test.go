@@ -38,7 +38,8 @@ const menuWaiting = "example-menu-waiting"
 
 func newJoinMenuFixture(t *testing.T) joinMenuFixture {
 	f := joinMenuFixture{attachAcceptance: newAttachAcceptance(t), holder: "example-menu-holder"}
-	f.publishRole(1, 1, false)
+	f.useLimit(1)
+	f.publishRole(1, false)
 	return f
 }
 

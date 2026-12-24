@@ -12,6 +12,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/service"
@@ -37,7 +38,7 @@ type rollbackChoice struct {
 
 func rollbackChoices(root, digest string) []rollbackChoice {
 	args := rollbackArgs(root, digest)
-	return []rollbackChoice{{1, digest, operatorApprover, shellCommand("agent-bus", args, runtime.GOOS == "windows")}}
+	return []rollbackChoice{{1, digest, operatorApprover, cli.ShellCommand("agent-bus", args, runtime.GOOS == "windows")}}
 }
 
 func (p rollbackPlan) digest(root string) (string, error) {
@@ -208,6 +209,15 @@ func (u *applySession) beginRequestedRollback(ctx context.Context, options map[s
 	if !u.verifyPrevious(ctx, *record.Previous) {
 		return plan, nil, contract.Refuse(contract.CodePreviousReleaseIncomplete)
 	}
+	// A refusal that is already certain comes before the journal and the
+	// stop: a stopped controller may not start again, as with a faulty
+	// settings file. An unanswered probe leaves the check to the locked store.
+	if plan.Controller != nil {
+		if format, generation, _, _, err := probeRootStamp(ctx, u.busRoot); err == nil &&
+			storeWrittenSince(format, generation, pre, origin.Migration) {
+			return plan, nil, rollbackForwardFix()
+		}
+	}
 
 	raw, err := json.Marshal(plan)
 	if err != nil {
@@ -230,6 +240,15 @@ func (u *applySession) beginRequestedRollback(ctx context.Context, options map[s
 		return plan, nil, err
 	}
 	return plan, pre, nil
+}
+
+// storeWrittenSince reports whether the format and generation a running
+// controller states are ones prepareRollbackStore refuses under the lock.
+func storeWrittenSince(format int, generation uint64, pre *storeStamp, proof *recordedMigration) bool {
+	if proof == nil {
+		return pre == nil || format != pre.Format || generation < pre.Generation
+	}
+	return !proof.canRestore() || generation != *proof.GenerationAfter || format <= proof.PreStamp.Format
 }
 
 func (u *applySession) planRollbackController(ctx context.Context) error {
