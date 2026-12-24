@@ -143,7 +143,8 @@
       "notes": [
         "- 2026-12-24T07:43:58Z – claude – shell_pid=3668142 – WP04 edit outside owned_files: internal/buildgate/gates_test.go, two size-cap rows by the measured amount: identity 979 -> 1118 (measured 970 -> 1118, +148) and api 2485 -> 2536 (+51, exact). Existing tests changed in counts and closed lists only: routes_test.go (65 -> 67 routes, rows for signal.issue and signal.revoke) and identity/lockout_test.go (4 -> 5 lockout classes).",
         "Implemented by Claude Fable 5.2; 40 packages ok; 51 slice-1 vectors passed; seven security tests each seen to fail",
-        "Security review approved, no findings. Reviewer Claude Opus 5.6; implementer Claude Fable 5.2; 2026-12-24. 19 of 19 mutations caught. Carried to WP09: the guide says a credential issued after the snapshot is unknown after a restore, and five tries lock the producer class for up to 15 minutes."
+        "Security review approved, no findings. Reviewer Claude Opus 5.6; implementer Claude Fable 5.2; 2026-12-24. 19 of 19 mutations caught. Carried to WP09: the guide says a credential issued after the snapshot is unknown after a restore, and five tries lock the producer class for up to 15 minutes.",
+        "Lane b incorporated; only the size rows resolved."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
