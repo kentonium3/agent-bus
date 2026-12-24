@@ -1,5 +1,17 @@
 {
   "rows": {
+    "#252": {
+      "evidence_ref": "dependency only: provides store format 7, already on main; not fixed by this mission",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#338": {
       "evidence_ref": "mission seat-adoption-01MAHM91 builds #338; closed at consolidate",
       "fr": null,
