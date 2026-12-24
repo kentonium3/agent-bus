@@ -70,7 +70,9 @@ level. This is what each one does, with and without a live lead in a project:
   the deadline is close. With 5 minutes or less to the deadline, it tells
   everyone at once.
 - A lead acknowledges to say "I am directing my seats". After that the bus
-  doesn't tell that project's seats. The lead does.
+  doesn't tell that project's seats. The lead does. If another lead takes
+  over during the warning, they must acknowledge it too, or the bus tells the
+  seats.
 - `clear` has no policy. Everyone who was told hears that it is over.
 
 Finish a warning with `clear` before you turn `power` off or change a
