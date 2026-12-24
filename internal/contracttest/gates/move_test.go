@@ -33,6 +33,7 @@ var sliceFourVectors = map[string]string{
 		entry-repo-unknown
 		entry-foreign-directory
 		entry-live-adoption
+		entry-adopt-attended
 		entry-live-new
 		entry-attended-preflight
 		entry-question-access
@@ -68,9 +69,10 @@ var sliceFourVectors = map[string]string{
 	"wake-wait.json":  "wake-status-ack-saving", // D113: the saving state needs the relay request barrier, which only this slice's vector schema allows.
 }
 
+// D121 turns entry-restart and entry-mode on. Its attended adoption case is
+// parked as entry-adopt-attended until agent-bus#338.
 var parkedSliceFourVectors = strings.Fields(`
 	entry-attended
-	entry-mode
 	entry-pins
 	entry-provision
 	entry-profile
@@ -79,8 +81,8 @@ var parkedSliceFourVectors = strings.Fields(`
 	entry-list
 	entry-unready
 	entry-consent
-	entry-restart
 	entry-live-adoption
+	entry-adopt-attended
 	entry-attended-preflight
 	entry-question-access
 	entry-question-busy

@@ -1,11 +1,14 @@
 package membership
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -15,27 +18,32 @@ import (
 
 var errSeatContinuity = errors.New("saved seat continuity is invalid")
 
+// resumeSeat asks the resume decision (D109, D121) about the seat's own
+// session, in any state, after its due transitions. A refusal of the decision
+// is returned as it is, with the session it judged.
 func (s *Service) resumeSeat(c *op.Call, r seatRecord) (sessionRecord, intentRecord, error) {
 	if r.ConversationRef == nil || r.Workspace == nil {
 		return sessionRecord{}, intentRecord{}, errSeatContinuity
 	}
-	sessions, err := s.sessions(c.Tx, func(session sessionRecord) bool {
-		return session.State == "gone" && session.ConversationRef == *r.ConversationRef &&
-			session.Project == r.Project && session.Role == r.Role && session.Seat != nil && *session.Seat == r.ID
-	})
+	session, found, err := s.seatOwnSession(c.Tx, r)
+	if err != nil || !found {
+		return sessionRecord{}, intentRecord{}, cmp.Or(err, errSeatContinuity)
+	}
+	if c.Tx.Writable() {
+		_, err = s.advance(c.Tx, &session, c.Now)
+	} else {
+		_, err = s.effective(c.Tx, &session, c.Now)
+	}
 	if err != nil {
 		return sessionRecord{}, intentRecord{}, err
 	}
-	if len(sessions) != 1 {
-		return sessionRecord{}, intentRecord{}, errSeatContinuity
+	if session.live() {
+		return session, intentRecord{}, errSeatContinuity
 	}
-	session := sessions[0]
-	deadline, err := retirementDeadline(&session)
-	if err != nil {
+	if refusal, err := s.resumeDecision(c.Tx, session, c.Now); err != nil {
 		return sessionRecord{}, intentRecord{}, err
-	}
-	if !deadline.After(c.Now) {
-		return sessionRecord{}, intentRecord{}, errSeatContinuity
+	} else if refusal != nil {
+		return session, intentRecord{}, refusal
 	}
 	intents, err := s.conversationIntents(c.Tx, session.Agent, session.ConversationRef)
 	if err != nil {
@@ -59,9 +67,95 @@ func (s *Service) resumeSeat(c *op.Call, r seatRecord) (sessionRecord, intentRec
 		}
 	}
 	if joined.ID == "" {
-		return sessionRecord{}, intentRecord{}, errSeatContinuity
+		return session, intentRecord{}, errSeatContinuity
 	}
 	return session, joined, nil
+}
+
+// seatOwnSession is the one session bound to this seat on its recorded
+// conversation, whatever its state.
+func (s *Service) seatOwnSession(tx *storage.Tx, r seatRecord) (sessionRecord, bool, error) {
+	sessions, err := s.sessions(tx, func(session sessionRecord) bool {
+		return r.ConversationRef != nil && session.ConversationRef == *r.ConversationRef &&
+			session.Project == r.Project && session.Role == r.Role && session.Seat != nil && *session.Seat == r.ID
+	})
+	if err != nil || len(sessions) != 1 {
+		return sessionRecord{}, false, err
+	}
+	return sessions[0], true, nil
+}
+
+// The operator's credential recovery step; identity register follows it.
+const identityIssueCommand = "agent-bus identity issue --max-registrations 1 --expires-in-seconds 3600 --secret-out <FILE>"
+
+// restartSeat is seat.start's resume (D121). A session that can never resume
+// is refused with a disposition, fresh or recover, and its command. Any other
+// refusal of the resume decision passes through: one inside the window is
+// never turned into fresh.
+func (s *Service) restartSeat(c *op.Call, r seatRecord) (sessionRecord, intentRecord, error) {
+	session, joined, err := s.resumeSeat(c, r)
+	if session.ID == "" || session.live() {
+		return session, joined, err
+	}
+	replacements, recovery, ferr := s.freshEligible(c.Tx, r, session, c.Now)
+	fresh := replacements != nil
+	switch {
+	case ferr != nil:
+		return session, joined, ferr
+	case recovery:
+		refusal := contract.Refuse(contract.CodeUnauthenticated).WithData(map[string]any{"disposition": "recover"}).WithCommand(identityIssueCommand)
+		refusal.Header.Set("WWW-Authenticate", "Bearer")
+		return session, joined, refusal.Committing()
+	case fresh:
+		data := map[string]any{"disposition": "fresh"}
+		if session.State == "retired" {
+			data["reason"] = "session_retired"
+		}
+		// A revoked base: the client starts fresh only when the launch
+		// account holds one of these agents.
+		if len(replacements) != 0 {
+			data["replacement_agents"] = replacements
+		}
+		return session, joined, contract.Refuse(contract.CodeNotMember).WithData(data).WithCommand("agent-bus start --seat " + r.ID).Committing()
+	}
+	return session, joined, err
+}
+
+// freshEligible reports whether the session can never resume, so its seat
+// starts fresh (D121): it was removed, it is past its resume window, or its
+// agent's base is revoked and an unrevoked agent is registered for the seat's
+// machine and provider. fresh is then non-nil, and for a revoked base it
+// lists those agents in id order. A revoked base that nothing replaces is
+// recovery.
+func (s *Service) freshEligible(tx *storage.Tx, seat seatRecord, session sessionRecord, now time.Time) (fresh []string, recovery bool, err error) {
+	revoked, err := s.deps.Credentials.BaseRevoked(tx, session.Agent)
+	if err != nil {
+		return nil, false, err
+	}
+	if revoked {
+		err = s.owned.In(tx).Scan("agents", nil, func(_ []any, raw []byte) error {
+			var agent agentRecord
+			if err := json.Unmarshal(raw, &agent); err != nil || agent.Machine != seat.Machine || agent.Provider != seat.Provider {
+				return err
+			}
+			revoked, err := s.deps.Credentials.BaseRevoked(tx, agent.ID)
+			if !revoked {
+				fresh = append(fresh, agent.ID)
+			}
+			return err
+		})
+		slices.Sort(fresh)
+		return fresh, fresh == nil, err
+	}
+	// Fresh needs evidence: a retirement with no record is unknown history.
+	if session.State != "retired" || session.Retirement == nil {
+		return nil, false, nil
+	}
+	open, err := resumeWindowOpen(session, now)
+	if err != nil || open {
+		return nil, false, err
+	}
+	return []string{}, false, nil
 }
 
 func (s *Service) seatPrincipal(tx *storage.Tx, seat seatRecord, agentID, base string) error {
@@ -135,9 +229,15 @@ func (s *Service) joinLaunch(c *op.Call, body joinBody) (contract.Result, error)
 	}
 	var gone sessionRecord
 	if launch.Mode == "resume" {
-		gone, _, err = s.resumeSeat(c, r)
-		if errors.Is(err, errSeatContinuity) || err == nil &&
-			(c.Principal.Kind != op.Session || c.Principal.SessionID != gone.ID || c.Principal.AgentID != gone.Agent) {
+		// Only the seat's own session learns how its resume is decided.
+		own, _, err := s.seatOwnSession(c.Tx, r)
+		if err != nil {
+			return contract.Result{}, err
+		}
+		if c.Principal.Kind != op.Session || c.Principal.SessionID != own.ID || c.Principal.AgentID != own.Agent {
+			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+		}
+		if gone, _, err = s.resumeSeat(c, r); errors.Is(err, errSeatContinuity) {
 			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 		}
 		if err != nil {
@@ -194,7 +294,7 @@ func (s *Service) joinLaunch(c *op.Call, body joinBody) (contract.Result, error)
 	return s.newJoin(c, body, intents)
 }
 
-// A gone session, or one retired by rule that can still resume, may reconnect
+// An away or gone session, or one retired by rule that can still resume, may reconnect
 // through ordinary continuity to its existing launch. The join has already
 // applied the resume decision, so a retired caller here is resumable. Refuse
 // proof reuse and identify only that authenticated binding.
@@ -203,7 +303,7 @@ func (s *Service) launchReconnectHint(c *op.Call, body joinBody, hash string, re
 	if err != nil {
 		return err
 	}
-	if found && (session.State == "gone" || session.State == "retired") && session.Seat != nil && session.ConversationRef == body.ConversationRef {
+	if found && !session.live() && session.State != "left" && session.Seat != nil && session.ConversationRef == body.ConversationRef {
 		_, launch, err := s.boundLaunch(c.Tx, session)
 		if err != nil {
 			return err
