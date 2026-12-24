@@ -757,6 +757,29 @@ func TestApplyRefusesBrokenSettingsBeforeTheStop(t *testing.T) {
 		maintenanceOK(t, adminsettings.Create(f.bus, []byte(`{"schema_version":1,"hat":"example","defaults":{"session_lease_seconds":0}}`)))
 		refused(t, m, options, f.bus, contract.CodeAdminSettingsInvalid, "check")
 	})
+	// A store between the settings format and the target already runs on the
+	// file, and no step of its migration writes one.
+	t.Run("one bus below the target format", func(t *testing.T) {
+		if migrate.SettingsFormat == storage.CurrentFormat {
+			t.Skip("no format between the settings format and the current one")
+		}
+		m, f, _, _ := newServiceApply(t, migrate.SettingsFormat, service.Active, "systemd")
+		// The fixture stamps a current store down with no identity epoch, which
+		// this format requires: the real steps run on it.
+		f.releaseStore()
+		editApplyStoreMeta(t, f.bus, func(meta *storage.Meta) { meta.IdentityEpoch = 1 })
+		f.holdStore(t)
+		options, _ := rollbackApplyOptions(t, f.root, f.bus, "1.0.0", storage.CurrentFormat)
+		refused(t, m, options, f.bus, contract.CodeAdminSettingsMissing, "init")
+		maintenanceOK(t, adminsettings.Create(f.bus, []byte(`{"schema_version":1,"hat":"example","defaults":{"session_lease_seconds":0}}`)))
+		refused(t, m, options, f.bus, contract.CodeAdminSettingsInvalid, "check")
+		maintenanceOK(t, os.Remove(adminsettings.Path(f.bus)))
+		settingstest.Write(t, f.bus, adminsettings.File{})
+		applyFixture(t, options, contract.CodeOK)
+		if !slices.Contains(m.mutations, "stop") || !slices.Contains(m.mutations, "start") {
+			t.Fatalf("the update with a valid file did not restart the controller: %v", m.mutations)
+		}
+	})
 	t.Run("every bus", func(t *testing.T) {
 		root, m, fixtures := machineFixtures(t, "systemd")
 		machineStatusFixture(t, fixtures[0], "test-suite-one-operator")

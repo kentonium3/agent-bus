@@ -53,7 +53,8 @@ func applyFormat7(tx *storage.Tx) error {
 			return err
 		}
 	}
-	return nil
+	// Only a final step is validated by migrate; the signals format follows this one.
+	return tx.ValidateMigrationTarget(format7)
 }
 
 func convertFamily(bucket *storage.Bucket, name string, apply func(*contract.Object) error) error {

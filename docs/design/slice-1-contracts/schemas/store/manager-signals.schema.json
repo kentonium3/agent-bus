@@ -1,0 +1,249 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:store.manager.signals:1",
+  "title": "Stored record manager/signals, format version 1",
+  "description": "One signal type's record, keyed by [type]; id is the type. level is the last level sent and reported the newest level reported. projects is ordered by project and emptied when clear is sent. Additive.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "id": {
+      "enum": [
+        "power"
+      ]
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "generation": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "created_at": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    },
+    "updated_at": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    },
+    "last_change": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "enum": [
+            "command",
+            "rule"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.]{0,63}$"
+        },
+        "actor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "by",
+        "name",
+        "actor"
+      ],
+      "additionalProperties": false
+    },
+    "type": {
+      "enum": [
+        "power"
+      ]
+    },
+    "episode": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "level": {
+      "enum": [
+        "notice",
+        "urgent",
+        "clear",
+        "unknown"
+      ]
+    },
+    "reported": {
+      "enum": [
+        "notice",
+        "urgent",
+        "clear"
+      ]
+    },
+    "observed_at": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    },
+    "raised_at": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    },
+    "deadline": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        }
+      ]
+    },
+    "sent_deadline": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        }
+      ]
+    },
+    "short_warning": {
+      "type": "boolean"
+    },
+    "expires_at": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        }
+      ]
+    },
+    "settling": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "level": {
+              "enum": [
+                "notice",
+                "clear"
+              ]
+            },
+            "due_at": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+            }
+          },
+          "required": [
+            "level",
+            "due_at"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "projects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+          },
+          "stage": {
+            "enum": [
+              "waiting_lead",
+              "lead_told",
+              "lead_directing",
+              "seats_told"
+            ]
+          },
+          "lead_step_ends": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+              }
+            ]
+          },
+          "lead": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "session": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+                  },
+                  "delivery": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+                  }
+                },
+                "required": [
+                  "session",
+                  "delivery"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "told": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "session": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+                },
+                "delivery": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+                }
+              },
+              "required": [
+                "session",
+                "delivery"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "project",
+          "stage",
+          "lead_step_ends",
+          "lead",
+          "told"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "revision",
+    "generation",
+    "created_at",
+    "updated_at",
+    "last_change",
+    "type",
+    "episode",
+    "level",
+    "reported",
+    "observed_at",
+    "raised_at",
+    "deadline",
+    "sent_deadline",
+    "short_warning",
+    "expires_at",
+    "settling",
+    "projects"
+  ],
+  "additionalProperties": false
+}

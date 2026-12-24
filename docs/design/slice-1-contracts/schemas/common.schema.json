@@ -2064,7 +2064,11 @@
                 "unfinished_join",
                 "terminal_required",
                 "conversation_changed",
-                "not_fresh_eligible"
+                "not_fresh_eligible",
+                "not_local",
+                "type_not_issued",
+                "type_not_configured",
+                "out_of_date"
               ]
             },
             "disposition": {
@@ -2163,7 +2167,8 @@
                 "session",
                 "base",
                 "lead",
-                "owner"
+                "owner",
+                "producer"
               ]
             },
             "minimum": {
@@ -3601,6 +3606,296 @@
         }
       },
       "minProperties": 1,
+      "additionalProperties": false
+    },
+    "signal_view": {
+      "description": "One signal type as signal.emit answers it. level is the last level sent and reported the newest level reported; they differ only while a lower level settles. A type never reported is clear at episode 0.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "enum": [
+            "power"
+          ]
+        },
+        "level": {
+          "enum": [
+            "notice",
+            "urgent",
+            "clear",
+            "unknown"
+          ]
+        },
+        "reported": {
+          "enum": [
+            "notice",
+            "urgent",
+            "clear"
+          ]
+        },
+        "episode": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "deadline": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+            }
+          ]
+        },
+        "expires_at": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+            }
+          ]
+        },
+        "settling": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "level": {
+                  "enum": [
+                    "notice",
+                    "clear"
+                  ]
+                },
+                "due_at": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+                }
+              },
+              "required": [
+                "level",
+                "due_at"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "level",
+        "reported",
+        "episode",
+        "deadline",
+        "expires_at",
+        "settling"
+      ],
+      "additionalProperties": false
+    },
+    "alert_signal": {
+      "description": "The signal object of an external_signal alert. deadline is present only at urgent, expires_at only at notice and urgent, and acknowledge_by only on the message to a lead whose lead step is running.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "enum": [
+            "power"
+          ]
+        },
+        "level": {
+          "enum": [
+            "notice",
+            "urgent",
+            "clear",
+            "unknown"
+          ]
+        },
+        "raised_at": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        },
+        "deadline": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        },
+        "expires_at": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        },
+        "acknowledge_by": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        }
+      },
+      "required": [
+        "type",
+        "level",
+        "raised_at"
+      ],
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "level": {
+            "const": "urgent"
+          }
+        },
+        "required": [
+          "level"
+        ]
+      },
+      "then": {
+        "required": [
+          "deadline",
+          "expires_at"
+        ]
+      },
+      "else": {
+        "properties": {
+          "deadline": false,
+          "acknowledge_by": false
+        },
+        "if": {
+          "properties": {
+            "level": {
+              "const": "notice"
+            }
+          },
+          "required": [
+            "level"
+          ]
+        },
+        "then": {
+          "required": [
+            "expires_at"
+          ]
+        },
+        "else": {
+          "properties": {
+            "expires_at": false
+          }
+        }
+      }
+    },
+    "signal_project": {
+      "description": "One project's progress through a signal episode as signal.status shows it. lead_step_ends is null unless the lead step is running. lead is the session and delivery last sent to the lead. told lists each session told in this episode with its latest delivery, ordered by role then session id.",
+      "type": "object",
+      "properties": {
+        "project": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "stage": {
+          "enum": [
+            "waiting_lead",
+            "lead_told",
+            "lead_directing",
+            "seats_told"
+          ]
+        },
+        "lead_step_ends": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+            }
+          ]
+        },
+        "lead": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "session": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+                },
+                "delivery": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+                }
+              },
+              "required": [
+                "session",
+                "delivery"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "told": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "session": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+              },
+              "delivery": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+              },
+              "acknowledged": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "session",
+              "delivery",
+              "acknowledged"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "project",
+        "stage",
+        "lead_step_ends",
+        "lead",
+        "told"
+      ],
+      "additionalProperties": false
+    },
+    "signal_producer": {
+      "description": "A producer credential without its secret or hash. reason is null while valid, revoked after signal.revoke, and restored when a restore ended it.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/bearer_id"
+        },
+        "name": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "types": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "power"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "issued_at": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        },
+        "valid": {
+          "type": "boolean"
+        },
+        "reason": {
+          "enum": [
+            null,
+            "revoked",
+            "restored"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "types",
+        "issued_at",
+        "valid",
+        "reason"
+      ],
       "additionalProperties": false
     }
   }

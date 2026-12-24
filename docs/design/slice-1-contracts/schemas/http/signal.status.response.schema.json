@@ -1,0 +1,254 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.signal.status.response:1",
+  "title": "signal.status result envelope, version 1",
+  "description": "As operator, read each signal record in type order, each producer credential ordered by issue time then id, and each signal type that is on with its effective policy. lead_step_seconds is null unless deliver is leads_then_seats.",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "signal.status"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "request_invalid",
+            "request_too_large",
+            "method_not_allowed",
+            "unauthenticated",
+            "forbidden",
+            "busy",
+            "internal_error"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "signals": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "power"
+                      ]
+                    },
+                    "episode": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "level": {
+                      "enum": [
+                        "notice",
+                        "urgent",
+                        "clear",
+                        "unknown"
+                      ]
+                    },
+                    "reported": {
+                      "enum": [
+                        "notice",
+                        "urgent",
+                        "clear"
+                      ]
+                    },
+                    "observed_at": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+                    },
+                    "raised_at": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+                    },
+                    "deadline": {
+                      "oneOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+                        }
+                      ]
+                    },
+                    "sent_deadline": {
+                      "oneOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+                        }
+                      ]
+                    },
+                    "short_warning": {
+                      "type": "boolean"
+                    },
+                    "expires_at": {
+                      "oneOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+                        }
+                      ]
+                    },
+                    "settling": {
+                      "oneOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "level": {
+                              "enum": [
+                                "notice",
+                                "clear"
+                              ]
+                            },
+                            "due_at": {
+                              "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+                            }
+                          },
+                          "required": [
+                            "level",
+                            "due_at"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    "projects": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "urn:agent-bus:contract:common:1#/$defs/signal_project"
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "episode",
+                    "level",
+                    "reported",
+                    "observed_at",
+                    "raised_at",
+                    "deadline",
+                    "sent_deadline",
+                    "short_warning",
+                    "expires_at",
+                    "settling",
+                    "projects"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "producers": {
+                "type": "array",
+                "items": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/signal_producer"
+                }
+              },
+              "types": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "power"
+                      ]
+                    },
+                    "notice": {
+                      "type": "object",
+                      "properties": {
+                        "deliver": {
+                          "enum": [
+                            "leads",
+                            "all"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "deliver"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "urgent": {
+                      "type": "object",
+                      "properties": {
+                        "deliver": {
+                          "enum": [
+                            "leads",
+                            "all",
+                            "leads_then_seats"
+                          ]
+                        },
+                        "lead_step_seconds": {
+                          "oneOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "integer",
+                              "minimum": 30,
+                              "maximum": 300
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "deliver",
+                        "lead_step_seconds"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "notice",
+                    "urgent"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "signals",
+              "producers",
+              "types"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "scope"
+        ]
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    }
+  ]
+}

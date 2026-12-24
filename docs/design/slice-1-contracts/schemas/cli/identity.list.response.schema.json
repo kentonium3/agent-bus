@@ -68,7 +68,8 @@
                       "enum": [
                         "base",
                         "session",
-                        "operator"
+                        "operator",
+                        "producer"
                       ]
                     },
                     "subject": {

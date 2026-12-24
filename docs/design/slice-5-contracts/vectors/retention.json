@@ -452,6 +452,10 @@
                     "read": "controller.status"
                   },
                   {
+                    "name": "manager/signals", "owner": "manager", "kind": "record", "records": 0,
+                    "read": "signal.status"
+                  },
+                  {
                     "name": "manager/waits", "owner": "manager", "kind": "record", "records": 0,
                     "read": "wait.list"
                   },
@@ -1031,6 +1035,10 @@
                     "read": "controller.status"
                   },
                   {
+                    "name": "manager/signals", "owner": "manager", "kind": "record", "records": 0,
+                    "read": "signal.status"
+                  },
+                  {
                     "name": "manager/waits", "owner": "manager", "kind": "record", "records": 0,
                     "read": "wait.list"
                   },
@@ -1486,6 +1494,10 @@
                   {
                     "name": "manager/operator_steps", "owner": "manager", "kind": "record", "records": 0,
                     "read": "controller.status"
+                  },
+                  {
+                    "name": "manager/signals", "owner": "manager", "kind": "record", "records": 0,
+                    "read": "signal.status"
                   },
                   {
                     "name": "manager/waits", "owner": "manager", "kind": "record", "records": 0,
@@ -2554,6 +2566,10 @@
                   {
                     "name": "manager/operator_steps", "owner": "manager", "kind": "record", "records": 0,
                     "read": "controller.status"
+                  },
+                  {
+                    "name": "manager/signals", "owner": "manager", "kind": "record", "records": 0,
+                    "read": "signal.status"
                   },
                   {
                     "name": "manager/waits", "owner": "manager", "kind": "record", "records": 0,

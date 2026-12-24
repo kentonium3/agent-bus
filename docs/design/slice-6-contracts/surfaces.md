@@ -640,13 +640,14 @@ characters is carried whole in `data.command`, with a null
 command in one of the two places; the vectors pin the exact text.
 
 `install apply` makes the same check of the settings file, with the same
-refusals, for each running controller it would stop whose store is at the
-target format. It refuses before it opens an operation, so nothing stops. It
+refusals, for each running controller it would stop whose store is at format
+7 or later. It refuses before it opens an operation, so nothing stops. It
 checks again just before the first stop, also when an interrupted apply is
 resumed, for every controller it has not stopped yet. That refusal leaves the
 operation open: repair the file and run the same apply again. A
-store below the target format is left out, because its migration writes the
-file. When apply runs the migration, its reply carries `superseded[]`, every
+store below format 7 is left out, because its migration writes the file. A
+store at format 7 or later already runs on the file, also when it is below the
+target format: no later step of the migration writes one. When apply runs the migration, its reply carries `superseded[]`, every
 settings file lying moved aside in the bus root, if there is one. When the
 migration refuses, the update goes back as before
 (`post_switch_check_failed`) and `data.migration` carries that refusal's
