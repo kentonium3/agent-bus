@@ -4,7 +4,7 @@ Run everything on a scratch root. Never use the live controller.
 
 1. **Set up.** Configure a scratch root. Add `"signal_delivery": {"power": {}}` to its settings and start the controller. Create three projects: A with a lead and a worker, B with a lead and a worker, C with a worker only. Attach all five sessions.
 2. **Issue.** `signal issue --name ups --type power --secret-out F`. Check that `signal status` shows the producer as valid.
-3. **Harmless test.** `signal emit --type power --level clear --credential-file F` answers `unchanged`, and nobody is messaged. This is also the hook's routine health check.
+3. **Harmless test.** `signal emit --type power --level clear --credential-file F` answers `unchanged`, and nobody is messaged. This is also a one-off setup check, never a scheduled one (corrected 2026-12-24: a scheduled `clear` during a real outage would tell everyone the power is back).
 4. **Raise.** `signal emit --type power --level urgent --deadline-seconds 600 --credential-file F`.
    - Both leads and C's worker get a wake event that names `power urgent` and the deadline.
    - Acknowledge as A's lead only.
