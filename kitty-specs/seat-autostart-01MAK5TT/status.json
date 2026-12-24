@@ -52,7 +52,7 @@
     },
     "WP02": {
       "actor": "claude",
-      "agent": "claude:claude-opus-5-5:reviewer-renata",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -66,6 +66,7 @@
         "Review passed (Claude Opus 5.5, reviewer-renata, 2026-12-24; implementer Fable 5.2). Range b4ed1213..21899ed7; 143 vs 144 non-test lines. Deviations accepted: #254 named on stderr (envelope message frozen); install_root role mapped to root; unsafe_location when current/agent-bus is absent; handlers.go +2, commands_test.go +2, gates_test.go exact budgets. Note for WP05: the Windows vector check reads #254 from stderr. Known limitations (rare): credential_missing rerun omits --install-root; mismatched --install-root between enable and disable leaves the unit; unsafe_location carries no install-first remedy; install remove keeps the autostart unit (per profile); busy/unrepresentable/corrupt record give codes outside the enum; disable on a missing root creates an empty dir and lock."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/seat-autostart-01MAK5TT/tasks/WP02-autostart-enable-disable-cli/review-cycle-2.md",
         "reference": "review-cycle://seat-autostart-01MAK5TT/WP02-autostart-enable-disable-cli/review-cycle-2.md",
@@ -73,12 +74,12 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 1124925,
-      "shell_pid_created_at": "1798090387.68",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T005": "done",
-        "T006": "done",
-        "T007": "done"
+        "T005": "planned",
+        "T006": "planned",
+        "T007": "planned"
       }
     },
     "WP03": {
