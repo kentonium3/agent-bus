@@ -66,6 +66,9 @@
       "last_event_id": "01MAKCT04WYG57Q2FGZJ4EP5AS",
       "last_transition_at": "2026-12-24T06:46:22.621006+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Implemented by Claude Fable 5.2. go test ./... 40 packages ok; slice-5 vector gate 81 passed"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 1971677,
