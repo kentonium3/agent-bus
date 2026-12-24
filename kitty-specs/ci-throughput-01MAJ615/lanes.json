@@ -1,0 +1,133 @@
+{
+  "version": 1,
+  "mission_slug": "ci-throughput-01MAJ615",
+  "mission_id": "01MAJ615ZTGMR7WMJKR1SDDDAF",
+  "mission_branch": "kitty/mission-ci-throughput-01MAJ615",
+  "target_branch": "feat/ci-throughput",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "internal/buildgate/vectorgate/main.go",
+        "internal/buildgate/vectorgate/shard.go",
+        "internal/buildgate/vectorgate/shard_result.go",
+        "internal/buildgate/vectorgate/shard_test.go",
+        "internal/buildgate/vectorgate/weights.json"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "internal/buildgate/civerify/main.go",
+        "internal/buildgate/civerify/shards.go",
+        "internal/buildgate/civerify/shards_test.go",
+        "internal/buildgate/slice1policy/exclusions.go",
+        "internal/buildgate/vectorgate/slice1_exclusions_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell",
+        "artifact-rendering"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "internal/buildgate/ciselect/changes.go",
+        "internal/buildgate/ciselect/classify.go",
+        "internal/buildgate/ciselect/main.go",
+        "internal/buildgate/ciselect/roots.go",
+        "internal/buildgate/ciselect/selector_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04",
+        "WP05"
+      ],
+      "write_scope": [
+        ".github/workflows/ci.yml",
+        ".github/workflows/slice1-shard.yml",
+        "internal/buildgate/ci_selection_workflow_test.go",
+        "internal/buildgate/ci_workflow_test.go",
+        "internal/buildgate/ciroots.json",
+        "internal/buildgate/gates_test.go",
+        "internal/buildgate/vectorgate/README.md"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "tests"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b",
+        "lane-c"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-planning",
+      "wp_ids": [
+        "WP06"
+      ],
+      "write_scope": [
+        "kitty-specs/ci-throughput-01MAJ615/acceptance.md"
+      ],
+      "predicted_surfaces": [
+        "planning"
+      ],
+      "depends_on_lanes": [
+        "lane-d"
+      ],
+      "parallel_group": 2
+    }
+  ],
+  "computed_at": "2026-12-24T01:00:35.502198+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [
+    "WP06"
+  ],
+  "planning_commit_sha": "b086c2c3e6ffbba0d46dffadf6f109a5934a7dc3",
+  "collapse_report": {
+    "events": [
+      {
+        "wp_a": "WP04",
+        "wp_b": "WP05",
+        "rule": "write_scope_overlap",
+        "evidence": "overlapping globs: '.github/workflows/ci.yml' vs '.github/workflows/ci.yml', 'internal/buildgate/gates_test.go' vs 'internal/buildgate/gates_test.go'; WP05 depends on WP04"
+      }
+    ],
+    "total_merges": 1,
+    "independent_wps_collapsed": 0,
+    "by_rule": {
+      "write_scope_overlap": 1
+    }
+  }
+}
