@@ -1,7 +1,7 @@
 {
-  "event_count": 2,
-  "last_event_id": "01MAJS0QVT2ETN64SFW7TX8002",
-  "materialized_at": "2026-12-24T01:00:31.994359+00:00",
+  "event_count": 3,
+  "last_event_id": "01MAJS0RKE85H47QBB27MKS028",
+  "materialized_at": "2026-12-24T01:00:32.750829+00:00",
   "mission_number": "",
   "mission_slug": "ci-throughput-01MAJ615",
   "mission_type": "software-dev",
@@ -15,7 +15,7 @@
     "for_review": 0,
     "in_progress": 0,
     "in_review": 0,
-    "planned": 2
+    "planned": 3
   },
   "work_packages": {
     "WP01": {
@@ -31,6 +31,13 @@
       "lane": "planned",
       "last_event_id": "01MAJS0QVT2ETN64SFW7TX8002",
       "last_transition_at": "2026-12-24T01:00:31.994359+00:00"
+    },
+    "WP03": {
+      "actor": "finalize-tasks",
+      "force_count": 0,
+      "lane": "planned",
+      "last_event_id": "01MAJS0RKE85H47QBB27MKS028",
+      "last_transition_at": "2026-12-24T01:00:32.750829+00:00"
     }
   }
 }
