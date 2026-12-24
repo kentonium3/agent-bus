@@ -212,7 +212,8 @@ func TestStartSeatModeDecision(t *testing.T) {
 		exit, stdout := bus.run("start", "--seat", "desk", "--json")
 		if exit == 0 || len(bus.starts) != 1 || len(bus.configures) != 0 || len(*dispatched) != 0 || bus.view["conversation_ref"] != "recorded-conversation" ||
 			!strings.Contains(stdout, `"code":"unauthenticated"`) || !strings.Contains(stdout, `"disposition":"recover"`) ||
-			!strings.Contains(stdout, `agent-bus identity issue --max-registrations 1`) || !strings.Contains(bus.stderr.String(), "identity register") {
+			!strings.Contains(stdout, `agent-bus identity issue --max-registrations 1`) ||
+			!strings.Contains(bus.stderr.String(), "agent-bus identity register --registration-secret-file <FILE> --provider claude_code --model <MODEL>") || !strings.Contains(bus.stderr.String(), "the profile it launches from (this account on ") {
 			t.Fatalf("exit %d, starts %v, configures %v, output %s, stderr %s", exit, bus.starts, bus.configures, stdout, bus.stderr.String())
 		}
 	})

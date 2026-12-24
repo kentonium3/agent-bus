@@ -303,7 +303,6 @@ func (c *Client) checkReplacement(ctx context.Context, w writeCommand, view seat
 	if err != nil {
 		return err
 	}
-	account := "this account"
 	if view.Backend == "attended" {
 		// The provider runs as the invoking user, on this profile's base.
 		if store.Base != nil && slices.Contains(agents, store.Base.Agent) {
@@ -317,14 +316,29 @@ func (c *Client) checkReplacement(ctx context.Context, w writeCommand, view seat
 		if !errors.Is(err, errLaunchIdentity) {
 			return err // nil, or a prerequisite to fix before anything is replaced
 		}
-		if cfg.LaunchAccount != nil {
+	}
+	profile, register := registerIn(view, cfg)
+	fmt.Fprintf(w.Stderr, "agent-bus: seat %s's agent credential is revoked, and %s holds none of the agents registered in its place, so nothing was started and the seat keeps its conversation. The operator runs \"%s\"; then run the command below in that profile, with the secret file and a model, and start the seat again.\n",
+		view.ID, profile, identityIssue)
+	return contract.Refuse(contract.CodeUnauthenticated).WithData(map[string]any{"disposition": "recover"}).WithCommand(register)
+}
+
+// registerIn names the profile a seat launches from and the registration to
+// run in it. Both recover answers give it: the server's own, and the launch
+// account check above. A seat that could not be read has no machine.
+func registerIn(view seatView, cfg Config) (profile, command string) {
+	switch account := "this account"; {
+	case view.Machine == "":
+		profile = "the profile it launches from"
+	case view.Backend == "hosted":
+		profile = "the profile it launches from (its hosted environment for " + view.Machine + ")"
+	default:
+		if view.Backend != "attended" && cfg.LaunchAccount != nil {
 			account = "account " + *cfg.LaunchAccount
 		}
+		profile = "the profile it launches from (" + account + " on " + view.Machine + ")"
 	}
-	fmt.Fprintf(w.Stderr, "agent-bus: seat %s's agent credential is revoked, and the profile it launches from (%s on %s) holds none of the agents registered in its place, so nothing was started and the seat keeps its conversation. The operator runs \"%s\"; then run the command below in that profile, with the secret file and a model, and start the seat again.\n",
-		view.ID, account, view.Machine, identityIssue)
-	return contract.Refuse(contract.CodeUnauthenticated).WithData(map[string]any{"disposition": "recover"}).
-		WithCommand("agent-bus identity register --registration-secret-file <FILE> --provider " + view.Provider + " --model <MODEL>")
+	return profile, "agent-bus identity register --registration-secret-file <FILE> --provider " + view.Provider + " --model <MODEL>"
 }
 
 const identityIssue = "agent-bus identity issue --max-registrations 1 --expires-in-seconds 3600 --secret-out <FILE>"
@@ -364,7 +378,13 @@ func (c *Client) refusedResume(ctx context.Context, w writeCommand, reply Reply)
 	}
 	_ = json.Unmarshal(reply.Data, &refused)
 	if refused.Disposition == "recover" {
-		fmt.Fprintf(w.Stderr, "agent-bus: seat %s's agent credential is revoked, so nothing was started. The operator runs the command below; then run \"agent-bus identity register\" on the seat's machine and start the seat again.\n", seat)
+		_, view, err := seatStatus(ctx, c, w.Request.Root, seat)
+		cfg, cfgErr := c.local.ReadConfig()
+		if err != nil || cfgErr != nil {
+			view = seatView{Provider: "<PROVIDER>"} // The command is still named in full.
+		}
+		profile, register := registerIn(view, cfg)
+		fmt.Fprintf(w.Stderr, "agent-bus: seat %s's agent credential is revoked, so nothing was started. The operator runs the command below; then run \"%s\" in %s, with the secret file and a model, and start the seat again.\n", seat, register, profile)
 		return reply, nil
 	}
 	if refused.Disposition != "fresh" && !sessionRetired(reply.Code, reply.Data) {

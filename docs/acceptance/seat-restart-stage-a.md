@@ -244,6 +244,27 @@ place of this mission's `slotFree`.
   as main's retry contract requires (slice-4 `surfaces.md`: the local
   attempt stores the original method, path, body and key). This branch adds
   only a digest (security review, P4).
+- The fresh-path full-role refusal carries `limit`, `occupancy` and
+  `source`, as agent-bus#252 FR-015 requires. It is a P4 exception and not a
+  credential (security review, re-review).
+- On attended or same-profile use, the parent CLI decodes its own
+  `bearers.json` during the replacement check, which is the normal client
+  credential load. No bearer is printed, logged, journalled or sent; only
+  agent ids are compared (re-review, N2).
+- N1: a vacant terminal seat whose launch account has no base answers
+  `prerequisite_missing` for `launch_account` (the preflight at
+  `internal/cli/seat_attempt.go:363-372`), not `recover`. The conversation
+  survives, and the refusal names the missing piece (lead ruling
+  m-mpw8f25ft2s0dn68eh3ik1opqb).
+- N3: a manual `seat configure --attempt` replay of an uncertain fresh-start
+  configure does not recheck the launch account. If the launch profile
+  changed between attempts, the conversation can still be replaced. This
+  touches the review bar's overwrite clause, and it is accepted because it
+  needs an uncertain configure, a launch-profile change between attempts and
+  a manual replay together. It also ends where things stood before PM1: the
+  old conversation was already unresumable with its base revoked, no
+  transcript is lost, and re-registering then starting recovers (lead ruling
+  m-mpw8f25ft2s0dn68eh3ik1opqb).
 
 ## Residual
 
