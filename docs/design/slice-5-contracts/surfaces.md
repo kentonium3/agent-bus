@@ -435,7 +435,7 @@ retired, all open work is stalled (alerts kept for the next lead), and a fresh o
    reassignment creates a new effect key. Nothing is offered again by itself.
 8. Each agent discards its pre-restore attempts (`--discard`); a replayed one creates no work.
 
-Restore discards the operator's retained `identity.issue` attempts on the machine where it runs, for the same OS user. On any other operator machine, or if restore ran as a different OS user, delete the retained issuance attempts by hand before using the CLI there.
+Restore discards the operator's retained `identity.issue` and `signal.issue` attempts on the machine where it runs, for the same OS user. On any other operator machine, or if restore ran as a different OS user, delete the retained issuance attempts by hand before using the CLI there.
 
 If the restore reported the live store unreadable, delete retained session candidates (pending joins) and issuance attempts by hand on every operator and agent machine, and in any other CLI state directory, before rejoining.
 When restore reports `identity_epoch_fallback: true`, the new epoch can equal

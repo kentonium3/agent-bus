@@ -90,6 +90,11 @@ that account is `<hook-user>`.
    The secret is written to the file `<F>`. The bus keeps only its hash, so
    the file is the only copy. The name is a label for you.
 
+   The folder of `<F>` must already exist. A file that is already at `<F>` is
+   replaced, and the credential it held stays valid until you revoke it. If
+   the answer is `outcome_unknown`, the credential may exist with no file:
+   run the `--attempt` command that the answer prints, and it writes the file.
+
 2. Give the secret file to the hook's account. It must be owned by that
    account, with access for the owner only. The command refuses any other
    file.
@@ -108,7 +113,8 @@ that account is `<hook-user>`.
    [Failures](admin-settings.md#failures).
 
 3. Put the bus's CA file where `<hook-user>` can read it. This is the trust
-   root that every client of this bus uses. It isn't a secret.
+   root that every client of this bus uses. It isn't a secret. The command
+   reads it from this path on every run, so leave it there.
 
 4. As `<hook-user>`, write the client configuration:
 
@@ -117,8 +123,15 @@ that account is `<hook-user>`.
      --hat <hat> --machine <machine> --trust-root-file <CA>
    ```
 
-   The account needs nothing else. It holds no operator credential and no
-   agent credential.
+   `install configure` needs `--hat` and `--machine`: use the bus's hat and
+   any name for this host. After that, a report needs three things only: this
+   client configuration, the CA file and the credential file. The account
+   holds no operator credential and no agent credential.
+
+   A service account often has no home folder. Then set `HOME` for it, or
+   both `XDG_CONFIG_HOME` and `XDG_STATE_HOME`, for this command and for the
+   hook. The configuration folder must be the account's own, with access for
+   the owner only.
 
 The hook must run on the controller's own host. The bus refuses a report from
 any other machine, even with a valid credential.
@@ -162,8 +175,17 @@ Three more things to know:
   doesn't produce a run of messages, and a `clear` reaches the agents 2
   minutes after the hook reports it.
 - If the bus can't be reached, the command retries every 2 seconds for up to
-  60 seconds.
+  60 seconds. Give the hook more than 60 seconds in the UPS software's own
+  time limit for scripts, or the software stops the command before it ends.
 - Repeating the current level is harmless. The bus messages nobody.
+
+The hook can act on the exit code:
+
+| Exit code | Meaning |
+|---|---|
+| 0 | The bus accepted the report. |
+| 2 | The bus or the command refused it. The answer names the reason (step 5). Trying again doesn't help until that is fixed. |
+| 3 | The bus couldn't be reached, or no usable answer came back. The report may still have been applied. Report the current level again later. |
 
 ## 5. Test it
 
@@ -176,6 +198,12 @@ agent-bus signal emit --type power --level clear --credential-file <F>
 
 When no warning is open, the answer is `unchanged` and nobody is messaged. It
 proves the account, the credential, the CA file and the route.
+
+Every answer has an `effect`. `sent` means that agents were messaged.
+`settling` means that a lower level is waiting its 2 minutes. `none` means
+that nobody was messaged. On a first `notice` or `urgent`, `none` is worth a
+look: no session was there to tell, or the policy is `leads` and the project
+has no live lead.
 
 **Never schedule a fixed `clear`.** If it runs during a real outage, the bus
 tells everyone that mains power is back. A hook that reports only changes
@@ -203,8 +231,10 @@ Then, as the admin, read the status:
 agent-bus signal status
 ```
 
-It shows each type that is on with its policy, each credential and whether it
-is valid, and each signal with who was told and who acknowledged.
+It shows each type that is on with its policy, and each credential and
+whether it is valid. For each signal it shows each project's stage, how many
+sessions were told and which of them haven't acknowledged. Add `--json` for
+the full list of sessions.
 
 Only a real `notice` or `urgent` shows that agents are told. They will act on
 it, so try that on a test bus, or agree on a time with the people who use this
@@ -214,12 +244,16 @@ If a report is refused, the reason says what to fix:
 
 | Answer | Reason | What to fix |
 |---|---|---|
+| `credential_missing` | none | The likeliest setup error. The command found no client configuration, or it can't use the credential file. Check that `HOME` is the hook account's. Give `--credential-file` as an absolute path. Check that the file is a regular file, not a link, that it is owned by the hook account with mode 600, and that it wasn't saved with Windows line ends. |
+| `insecure_endpoint` | none | The command couldn't verify the bus. Check that the CA file is still at the path given to `install configure`, that the hook account can read it, and that it is this bus's CA. |
+| `unsafe_location` | role `config` | The account has no home folder set, or its configuration folder isn't owner-only. See step 3. |
 | `forbidden` | `not_local` | The report didn't come from the controller's host. Run the hook there. |
 | `forbidden` | `type_not_issued` | The credential wasn't issued for this type. Issue one with `--type power`. |
 | `not_found` | `type_not_configured` | The type isn't on. Do step 2, and restart the controller. |
 | `state_conflict` | `out_of_date` | The report is older than one the bus already has, more than 120 seconds old, or more than 60 seconds ahead. Check the clock of the host. A late copy of an old report is refused this way too, and that is correct. |
 | `unauthenticated` | none | The bus doesn't accept the credential. It was revoked, the store was restored after it was issued, or the file holds something else. Issue a new one (step 6). |
-| `busy` | none | Too many wrong credentials came from this host, and the bus has stopped listening to producers for up to 15 minutes. Fix the credential and wait. Agents and the admin aren't affected. |
+| `busy` | none | Five wrong credentials came from this host, and the bus has stopped listening to producers for up to 15 minutes. A correct credential is refused too until then. Fix the credential and wait. Agents and the admin aren't affected. |
+| `bus_unreachable` | none | Exit code 3. The controller isn't running, or the address in the client configuration is wrong. |
 
 ## 6. Replace a credential
 
@@ -236,11 +270,21 @@ From then on the old secret is refused as `unauthenticated`, and the status
 shows it as not valid with the reason `revoked`.
 
 **Reissue after every restore.** Restoring the store from a snapshot ends
-every producer credential, including one issued before the snapshot was
-taken. The status shows the reason `restored`, and the hook is answered
-`unauthenticated`. Nothing else tells you: the hook fails quietly until the
-power does. So make this the last step of every restore: issue, install,
-test.
+every producer credential, and the hook is answered `unauthenticated`.
+
+| The credential was issued | After the restore |
+|---|---|
+| before the snapshot | The status lists it as not valid, with the reason `restored`. |
+| after the snapshot | The restored store doesn't know it. The status doesn't list it. |
+
+Nothing else tells you: the hook fails quietly until the power does. Five
+reports with an ended credential also lock producers out for up to 15
+minutes (`busy`). So do a restore in this order:
+
+1. Stop the hook, or its schedule.
+2. Restore.
+3. Issue a new credential, install it and run the test (steps 3 and 5).
+4. Start the hook again.
 
 ## 7. Limits
 
