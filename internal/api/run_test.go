@@ -633,6 +633,31 @@ func TestRunRequiresAValidSettingsFile(t *testing.T) {
 	}
 }
 
+// Risk: a store file that was cut short kills the controller inside the
+// engine, so the service restarts it without end and the admin is told
+// nothing (agent-bus#322). Run refuses it as a corrupt store, leaves the file
+// alone and points at the restore command's help: the snapshot to restore is
+// the admin's choice.
+func TestRunRefusesAStoreCutShort(t *testing.T) {
+	root, _ := controllerFixture(t, nil)
+	path := filepath.Join(root, "store.db")
+	// Past the two metadata pages, where the engine itself does not refuse.
+	size := int64(3 * os.Getpagesize())
+	if err := os.Truncate(path, size); err != nil {
+		t.Fatal(err)
+	}
+	stopped, cancel := context.WithCancel(context.Background())
+	cancel()
+	var refusal *contract.Refusal
+	if err := Run(stopped, Config{Root: root}); !errors.As(err, &refusal) || refusal.Code != contract.CodeRecordCorrupt ||
+		refusal.Command != "agent-bus controller restore --help" || !reflect.DeepEqual(refusal.Data, map[string]any{"role": "store"}) {
+		t.Fatalf("run on a cut store = %v (%+v), want record_corrupt for the store with the restore help", err, refusal)
+	}
+	if info, err := os.Stat(path); err != nil || info.Size() != size {
+		t.Errorf("the cut store is now %d bytes: %v", info.Size(), err)
+	}
+}
+
 // Risk: a long root puts a member the run's response schema does not have
 // into its migration refusal. The long command is left out whole.
 func TestRunLeavesOutAMigrateCommandItCannotCarry(t *testing.T) {

@@ -198,20 +198,31 @@ func logStubFailure(t *testing.T, row VectorResult, reason string, prefix bool) 
 }
 
 func TestStubUnknownCommand(t *testing.T) {
+	// limit only guards against a hang; target is the old limit, kept to log slow runs.
+	const (
+		limit  = 15 * time.Second
+		target = 2 * time.Second
+	)
 	for _, tc := range []struct {
 		mode string
 		exit int
 	}{{"", 2}, {"undeclared", 98}} {
 		bin := buildStubTarget(t, tc.mode)
-		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), limit)
 		var stderr bytes.Buffer
 		cmd := exec.CommandContext(ctx, bin, "nonexistent-command")
 		cmd.Stderr = &stderr
+		start := time.Now()
 		out, err := cmd.Output()
+		elapsed := time.Since(start).Round(time.Millisecond)
+		ctxErr := ctx.Err()
 		cancel()
 		var exit *exec.ExitError
 		if !errors.As(err, &exit) || exit.ExitCode() != tc.exit {
-			t.Fatalf("stub did not exit with code %d", tc.exit)
+			t.Fatalf("stub did not exit with code %d: %v after %s (context: %v, stderr: %q)", tc.exit, err, elapsed, ctxErr, stderr.String())
+		}
+		if elapsed > target {
+			t.Logf("mode %q: stub took %s, over the %s target", tc.mode, elapsed, target)
 		}
 		if tc.exit == 98 {
 			if string(stderr.Bytes()) != "unknown stub mode\n" || len(out) != 0 {

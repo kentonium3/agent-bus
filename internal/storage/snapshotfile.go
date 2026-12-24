@@ -116,6 +116,7 @@ func openPinned(path string, openFile databaseOpener, readOnly bool) (*Bolt, str
 		if err != nil {
 			return nil, err
 		}
+		hash.Reset() // A writable open opens the file twice.
 		if _, err := io.Copy(hash, io.NewSectionReader(f, 0, math.MaxInt64)); err != nil {
 			return nil, errors.Join(err, f.Close())
 		}

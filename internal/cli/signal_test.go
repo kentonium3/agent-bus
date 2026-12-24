@@ -178,12 +178,22 @@ func TestSignalIssueRefusedAndLostAnswer(t *testing.T) {
 // Risk: --secret-out names a file in the client's own folders and the new
 // secret replaces the admin's credentials.
 func TestSignalIssueRefusesClientFolder(t *testing.T) {
-	requests := 0
-	f := wpFake(t, func(*http.Request) (int, []byte) { requests++; return 0, nil })
-	before := wpClientFiles(t, f.local)
-	exit, raw, _ := wpMain(t, "", append(slices.Clone(sigIssue), f.local.bearerFile())...)
-	if exit != 2 || sigCode(t, string(raw)) != contract.CodeUnsafeLocation || requests != 0 || !maps.Equal(before, wpClientFiles(t, f.local)) {
-		t.Fatalf("exit %d, %d requests: a secret file inside the client folder was not refused cleanly", exit, requests)
+	for name, path := range map[string]func(*Local) string{
+		"client folder": func(l *Local) string { return l.bearerFile() },
+		"seat profile": func(*Local) string {
+			return wpPlant(t, filepath.Join(wpHome(t), ".ab-tmux", "agent-x", "agent-bus", "bearers.json"))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			requests := 0
+			f := wpFake(t, func(*http.Request) (int, []byte) { requests++; return 0, nil })
+			out := path(f.local)
+			before := wpClientFiles(t, f.local)
+			exit, raw, _ := wpRun(t, "", append(slices.Clone(sigIssue), out)...)
+			if exit != 2 || sigCode(t, string(raw)) != contract.CodeUnsafeLocation || requests != 0 || !maps.Equal(before, wpClientFiles(t, f.local)) {
+				t.Fatalf("exit %d, %d requests: a secret file inside a client folder was not refused cleanly", exit, requests)
+			}
+		})
 	}
 }
 

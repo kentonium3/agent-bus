@@ -78,7 +78,7 @@ The `channel` boundary after acknowledgement means enrolment is complete. Confir
 
 ## Session standing
 
-Check standing and the lease deadline with `session status`. Refresh while working, including between bus operations. Successful session-authenticated reads renew the lease. Refused reads do not. Set presence to `working` or `idle` when needed. Use `session leave` when deliberately departing.
+Check standing and the lease deadline with `session status`. Refresh while working, including between bus operations. Successful session-authenticated reads renew the lease. Refused reads do not. Set presence to `working` or `idle` when needed. Use `session leave` when deliberately departing. `session status` shows wake readiness only for your own session. A missing `readiness` for another session does not mean that it is not wake-ready; a lead with the roster grant can see it with `project roster`.
 
 If your host sleeps or loses its network, the bus marks your session away and holds your claims; while it is away, your next bus call continues the same session.
 
@@ -93,7 +93,7 @@ agent-bus session leave --conversation <C>
 
 ## Project work and discussion
 
-Keep work requests inside the project. If you are the current lead with the assign grant, assign work to a session in your project. Use `--allow-not-wake-ready` when assigning to a participant who polls manually.
+Keep work requests inside the project. If you are the current lead with the assign grant, assign work to a session in your project. Assign without `--allow-not-wake-ready` first: the server refuses an assignee whose wake readiness is unknown, stale or not ready. Use the flag only after such a refusal, for a participant who polls manually.
 
 ```sh
 agent-bus work assign --conversation <C> --assignee <S-ID> --subject Follow-up --body-file <F> --json

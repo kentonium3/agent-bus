@@ -135,7 +135,11 @@ func writeJSON(path string, value any) error {
 
 func readBearerStore(dir string) (bearerStore, bool, error) {
 	var store bearerStore
-	raw, err := os.ReadFile(filepath.Join(dir, "bearers.json"))
+	var raw []byte
+	err := retryBriefly(func() (err error) {
+		raw, err = os.ReadFile(filepath.Join(dir, "bearers.json"))
+		return err
+	})
 	if errors.Is(err, os.ErrNotExist) {
 		return store, false, nil
 	}
@@ -172,5 +176,5 @@ func updateBearerStore(dir string, fn func(*bearerStore) error) error {
 	if err != nil || (exists && string(before) == string(after)) {
 		return err
 	}
-	return writeAtomic(filepath.Join(dir, "bearers.json"), after)
+	return retryBriefly(func() error { return writeAtomic(filepath.Join(dir, "bearers.json"), after) })
 }

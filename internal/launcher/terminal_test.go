@@ -21,7 +21,11 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == "launch-child" {
 		programs := func() (string, string, error) {
 			var fixture struct{ Terminal, Provider string }
-			raw, err := os.ReadFile(filepath.Join(os.Getenv("HOME"), "launch-programs.json"))
+			profile := os.Getenv("HOME")
+			if selected, ok := os.LookupEnv("AGENT_BUS_CLIENT_DIR"); ok { // Stands in for the client's profile selection.
+				profile = selected
+			}
+			raw, err := os.ReadFile(filepath.Join(profile, "launch-programs.json"))
 			if err == nil {
 				err = json.Unmarshal(raw, &fixture)
 			}
@@ -385,3 +389,26 @@ esac`)
 // The disposable default server is seeded with the same session name as the
 // production child launch. The wrapper confines even a mistaken implicit
 // socket selection to the temporary directory.
+
+// Risk guarded (#328 review): a same-account launch child must read the
+// profile its invoker was selected by, not the XDG or HOME one. An account
+// switch must not carry the invoker's selection into the launch account.
+func TestChildInvokeForwardsClientDir(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("the launch child runs on Linux and macOS")
+	}
+	home, selected := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home) // No launch programs here: a child reading it reports launch_account.
+	if err := os.WriteFile(filepath.Join(selected, "launch-programs.json"), []byte(`{"Terminal":"","Provider":""}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("AGENT_BUS_CLIENT_DIR", selected)
+	input := ChildInput{ID: "l-0123456789abcdefghijklmnop", Seat: "build", Workspace: home}
+	if result := (Child{}).Invoke(context.Background(), "--check", input); result.Program == "launch_account" {
+		t.Errorf("the same-account child did not read the selected profile: %+v", result)
+	}
+	switched := Child{Account: "worker", SwitchProgram: testScript(t, filepath.Join(home, "switch"), "shift 4\nexec \"$@\"")}
+	if result := switched.Invoke(context.Background(), "--check", input); result.Program != "launch_account" {
+		t.Errorf("the account switch carried the selection: %+v", result)
+	}
+}

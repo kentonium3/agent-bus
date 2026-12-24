@@ -44,6 +44,14 @@ func TestTaskSchedulerStates(t *testing.T) {
 	}
 }
 
+// mockedCmdletLimit replaces the 60 s product limit in the test below, which
+// checks how exit codes are translated and claims nothing about how long
+// PowerShell takes. Each call starts a new powershell.exe, and one is suspected
+// of passing 60 s on a loaded runner (#383). Three minutes still ends a hung
+// call as a failure of this test, inside go test's package limit. The product's
+// 60 s cap is checked by schedulerCall.
+const mockedCmdletLimit = 3 * time.Minute
+
 func TestTaskSchedulerLookupTranslatesMockedCmdletErrors(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("requires Windows PowerShell to execute the mocked cmdlets")
@@ -59,6 +67,9 @@ function Get-ScheduledTask {
 }
 function Unregister-ScheduledTask { exit 99 }
 `
+	// Appended to the two result failures below, so a recurrence shows which
+	// call was slow and what it returned (#383).
+	const calls = ": active state=%v err=%v took=%s; remove err=%v took=%s; XML copy present=%t"
 	for _, tc := range []struct {
 		id      string
 		missing bool
@@ -78,21 +89,32 @@ function Unregister-ScheduledTask { exit 99 }
 				return runTaskPowerShell(ctx, program, append(args[:3:3], mock+args[3]),
 					append(env, "AGENT_BUS_TEST_LOOKUP_ERROR="+tc.id))
 			})
+			scheduler, ok := m.(*taskScheduler)
+			if !ok {
+				t.Fatal("windows manager is not the task scheduler")
+			}
+			scheduler.timeout = mockedCmdletLimit
 			ctx := context.Background()
 			u := managerUnit(t)
 			file := taskXMLPath(u)
 			if err := os.Mkdir(filepath.Dir(file), 0700); err != nil || os.WriteFile(file, []byte("fixture"), 0600) != nil {
 				t.Fatal("could not write XML copy fixture")
 			}
+			start := time.Now()
 			status, activeErr := m.Active(ctx, u.Name)
+			activeTook := time.Since(start)
+			start = time.Now()
 			removeErr := m.Remove(ctx, u.Name, file)
+			removeTook := time.Since(start)
 			_, statErr := os.Stat(file)
 			if tc.missing {
 				if status.State != Absent || activeErr != nil || removeErr != nil || !errors.Is(statErr, os.ErrNotExist) {
-					t.Fatal("missing task did not report absent and remove the XML copy")
+					t.Fatalf("missing task did not report absent and remove the XML copy"+calls,
+						status.State, activeErr, activeTook, removeErr, removeTook, statErr == nil)
 				}
 			} else if status.State != Unknown || activeErr == nil || removeErr == nil || statErr != nil {
-				t.Fatal("lookup failure did not propagate and preserve the XML copy")
+				t.Fatalf("lookup failure did not propagate and preserve the XML copy"+calls,
+					status.State, activeErr, activeTook, removeErr, removeTook, statErr == nil)
 			} else if tc.id == "HRESULT 0x80070005" &&
 				(activeErr.Error() != "powershell.exe exit 1 (access_denied)" ||
 					removeErr.Error() != "powershell.exe exit 1 (access_denied)") {
