@@ -1,0 +1,179 @@
+{
+  "schema_version": 1,
+  "suite": "install-agents",
+  "title": "install configure --agents: the provider skills, the registration state and the alias offer (D133)",
+  "surface": "cli",
+  "setup": "root",
+  "vectors": [
+    {
+      "id": "cl-install-agents",
+      "title": "install configure --agents writes both provider skills once and reports unchanged on a repeat",
+      "cites": [
+        "CS-STATUS3",
+        "join-from-session-01MAMWND FR-002",
+        "join-from-session-01MAMWND FR-003",
+        "join-from-session-01MAMWND FR-010"
+      ],
+      "steps": [
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "configure",
+              "--origin",
+              "https://bus.example.test:8443",
+              "--hat",
+              "example-hat",
+              "--machine",
+              "example-machine-operator",
+              "--trust-root-file",
+              "/example/path",
+              "--operator-bearer-file",
+              "/example/path",
+              "--connect",
+              "localhost:1",
+              "--agents",
+              "claude,codex",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/10": "trust_root_file",
+            "/cli/argv/12": "operator_bearer_file",
+            "/cli/argv/14": "relay.connect"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "config_file": "/example/path",
+                "origin": "https://bus.example.test:8443",
+                "hat": "example-hat",
+                "machine": "example-machine-operator",
+                "executable": "/example/path",
+                "registration": "missing",
+                "registration_command": "agent-bus identity register --registration-secret-file <FILE> --provider claude_code --model <MODEL>",
+                "claude_config_dir": "/example/path",
+                "skills": [
+                  {
+                    "provider": "claude",
+                    "file": "/example/path",
+                    "result": "created"
+                  },
+                  {
+                    "provider": "codex",
+                    "file": "/example/path",
+                    "result": "created"
+                  }
+                ],
+                "alias": {
+                  "state": "offered",
+                  "line": "alias claude=example"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/config_file",
+              "/data/executable",
+              "/data/claude_config_dir",
+              "/data/skills/0/file",
+              "/data/skills/1/file",
+              "/data/alias"
+            ]
+          },
+          "note": "Risk: the --agents output drifts from the schema (D133). Both skills are created under the actor's scratch home, claude before codex. The operator profile has no base credential and no registration secret is passed, so registration is missing with the identity register command. Every path and the alias member differ by platform (no alias on Windows) and are ignored; the schema still checks their shape."
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "configure",
+              "--origin",
+              "https://bus.example.test:8443",
+              "--hat",
+              "example-hat",
+              "--machine",
+              "example-machine-operator",
+              "--trust-root-file",
+              "/example/path",
+              "--operator-bearer-file",
+              "/example/path",
+              "--connect",
+              "localhost:1",
+              "--agents",
+              "claude,codex",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/10": "trust_root_file",
+            "/cli/argv/12": "operator_bearer_file",
+            "/cli/argv/14": "relay.connect"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.configure",
+              "status": "ok",
+              "code": "unchanged",
+              "message": "Already in the requested state; nothing changed.",
+              "data": {
+                "config_file": "/example/path",
+                "origin": "https://bus.example.test:8443",
+                "hat": "example-hat",
+                "machine": "example-machine-operator",
+                "executable": "/example/path",
+                "registration": "missing",
+                "registration_command": "agent-bus identity register --registration-secret-file <FILE> --provider claude_code --model <MODEL>",
+                "claude_config_dir": "/example/path",
+                "skills": [
+                  {
+                    "provider": "claude",
+                    "file": "/example/path",
+                    "result": "unchanged"
+                  },
+                  {
+                    "provider": "codex",
+                    "file": "/example/path",
+                    "result": "unchanged"
+                  }
+                ],
+                "alias": {
+                  "state": "offered",
+                  "line": "alias claude=example"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/config_file",
+              "/data/executable",
+              "/data/claude_config_dir",
+              "/data/skills/0/file",
+              "/data/skills/1/file",
+              "/data/alias"
+            ]
+          },
+          "note": "Risk: a second run rewrites or backs up a skill it wrote itself (D133). The same command changes nothing: code unchanged, and both skills report unchanged."
+        }
+      ]
+    }
+  ]
+}
