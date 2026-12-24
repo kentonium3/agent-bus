@@ -94,10 +94,18 @@ that account is `<hook-user>`.
    account, with access for the owner only. The command refuses any other
    file.
 
+   On Linux and macOS, run both commands as root. After the first one the
+   file is no longer yours, so only root or the new owner can run the second.
+
    ```sh
    chown <hook-user> <F>
    chmod 600 <F>
    ```
+
+   On Windows, make `<hook-user>` the owner and remove every other
+   account's access, as for the bus's other secret files. The settings guide
+   describes the two `icacls` commands under
+   [Failures](admin-settings.md#failures).
 
 3. Put the bus's CA file where `<hook-user>` can read it. This is the trust
    root that every client of this bus uses. It isn't a secret.
@@ -155,20 +163,39 @@ Three more things to know:
   minutes after the hook reports it.
 - If the bus can't be reached, the command retries every 2 seconds for up to
   60 seconds.
-- Repeating a report is harmless. The bus answers `unchanged`.
+- Repeating the current level is harmless. The bus messages nobody.
 
 ## 5. Test it
 
-As `<hook-user>`, on the controller's host:
+First check that mains power is on and that no warning is open. Then run
+this once by hand, as `<hook-user>`, on the controller's host:
 
 ```sh
 agent-bus signal emit --type power --level clear --credential-file <F>
 ```
 
-When no warning is open, the answer is `unchanged` and nobody is messaged. So
-this is safe to run every day, and it proves the account, the credential, the
-CA file and the route. Have the hook's scheduler run it daily and alert you
-when it fails.
+When no warning is open, the answer is `unchanged` and nobody is messaged. It
+proves the account, the credential, the CA file and the route.
+
+**Never schedule a fixed `clear`.** If it runs during a real outage, the bus
+tells everyone that mains power is back. A hook that reports only changes
+never corrects that.
+
+A scheduled check is still worth having, because a broken hook is silent
+until the power fails. Build it the way the report at boot works:
+
+1. Ask the UPS for the real state.
+2. Report that level: `clear` on mains power, `notice` on battery, `urgent`
+   when the shutdown is close.
+3. Alert yourself when the command fails.
+
+An `urgent` needs the seconds that are left now, not the 600 of the first
+report. Work them out from the UPS each time and pass them as
+`--deadline-seconds`.
+
+Repeating the level that is already current is harmless. The bus answers
+`unchanged`, or records a later expiry, and messages nobody. An `urgent` is
+sent again only when its deadline has moved at least 60 seconds earlier.
 
 Then, as the admin, read the status:
 
