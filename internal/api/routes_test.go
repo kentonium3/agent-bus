@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
@@ -12,8 +13,8 @@ func TestTransportTable(t *testing.T) {
 	store := storagetest.TempStore(t, Families(), nil)
 	app := wire(store, store.Owner("membership"), platform.SystemClock{}, testOrigin, "example", nil, t.TempDir(), Config{settings: settingsWith(t, nil)})
 	table := routes(append(healthOps(), app.Ops...))
-	if len(table) != 65 {
-		t.Errorf("registered %d routes, want 65", len(table))
+	if len(table) != 67 {
+		t.Errorf("registered %d routes, want 67", len(table))
 	}
 	for _, row := range []struct {
 		name, method, path string
@@ -77,6 +78,8 @@ func TestTransportTable(t *testing.T) {
 		{"project.roster", "GET", "/v1/project/roster", 200},
 		{"identity.renew", "POST", "/v1/identity/renew", 200},
 		{"identity.list", "GET", "/v1/identity/list", 200},
+		{"signal.issue", "POST", "/v1/signal/issue", 201},
+		{"signal.revoke", "POST", "/v1/signal/revoke", 200},
 		{"governance.inspect", "GET", "/v1/governance/inspect", 200},
 		{"governance.status", "GET", "/v1/governance/status", 200},
 		{"program.configure", "POST", "/v1/program/configure", 200},
@@ -97,6 +100,43 @@ func TestTransportTable(t *testing.T) {
 	if len(table) != 0 {
 		t.Fatal("a registered route does not match the Transport table")
 	}
+}
+
+// Risk: a route added later takes a producer credential together with another
+// kind, which would put it in another lockout class, or takes one from another
+// host. Every registered route is read, so the emit route is covered when it
+// arrives. The producer tests cover the refusals themselves.
+func TestProducerRoutesAreExclusiveAndLocal(t *testing.T) {
+	store := storagetest.TempStore(t, Families(), nil)
+	app := wire(store, store.Owner("membership"), platform.SystemClock{}, testOrigin, "example", nil, t.TempDir(), Config{settings: settingsWith(t, nil)})
+	for _, operation := range append(healthOps(), app.Ops...) {
+		if err := checkProducerRoute(operation); err != nil {
+			t.Error(err)
+		}
+	}
+	emit := testOp("test.producer", "POST", op.Producer)
+	emit.LocalOnly = true
+	if err := checkProducerRoute(emit); err != nil {
+		t.Error(err)
+	}
+	for name, mutate := range map[string]func(*op.Op){
+		"not local":     func(o *op.Op) { o.LocalOnly = false },
+		"with operator": func(o *op.Op) { o.Bearers |= op.Operator },
+		"with session":  func(o *op.Op) { o.Bearers |= op.Session },
+	} {
+		candidate := emit
+		mutate(&candidate)
+		if checkProducerRoute(candidate) == nil {
+			t.Errorf("%s: a faulty producer route was accepted", name)
+		}
+	}
+}
+
+func checkProducerRoute(operation op.Op) error {
+	if operation.Bearers&op.Producer != 0 && (operation.Bearers != op.Producer || !operation.LocalOnly) {
+		return fmt.Errorf("%s takes a producer credential but is not producer-only and local-only", operation.Name)
+	}
+	return nil
 }
 
 func TestInvalidRouteDescriptors(t *testing.T) {
