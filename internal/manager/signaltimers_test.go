@@ -587,3 +587,83 @@ func TestSignalLeadArrivalThroughTheHook(t *testing.T) {
 		t.Fatalf("stage %s, read %v", r.Projects[0].Stage, deps.asked)
 	}
 }
+
+// Risk (FR-010, FR-016, WP06 review): the stage or the lead on record
+// outlives the session it describes. Lead 20 acknowledged and left; lead 29
+// has acknowledged nothing, so an earlier deadline must not treat the project
+// as directed and leave the seats unheard.
+func TestSignalDirectionEndsWithTheLeadThatGaveIt(t *testing.T) {
+	directed := func(t *testing.T) *signalRig {
+		g := newSignalRig(t, oneProject())
+		g.report(core.SignalUrgent, 2000)
+		g.world.projects[0].acked = true
+		g.wait(120)
+		if g.rule(core.RuleSignalLeadStep, 120); g.project("example").Stage != stageLeadDirecting {
+			t.Fatalf("lead 20 is not directing: %+v", g.r.Projects)
+		}
+		g.wait(80)
+		return g
+	}
+	replace := func(g *signalRig) { // lead 20 has left and lead 29 is the live lead
+		g.world.projects[0] = signalMembers{project: "example", lead: sid(29), sessions: []string{sid(23), sid(26), sid(29)}}
+	}
+	t.Run("300 s or less left: the seats are told at once", func(t *testing.T) {
+		g := directed(t)
+		replace(g)
+		if g.arrive(sid(29)) != 1 || g.project("example").Stage != stageLeadTold {
+			t.Fatalf("after lead 29 arrived: %+v", g.r.Projects)
+		}
+		g.wait(100)
+		if g.report(core.SignalUrgent, 300) != 2 || g.project("example").Stage != stageSeatsTold {
+			t.Fatalf("the earlier deadline: %+v", g.r.Projects)
+		}
+		// Both seats hear the earlier deadline at once, and lead 29 hears it
+		// with nothing to acknowledge. Lead 20 has left and hears nothing more.
+		g.heardBy(map[string]string{sid(20): "urgent+ack", sid(29): "urgent urgent", sid(23): "urgent", sid(26): "urgent"})
+	})
+	t.Run("more left: the new lead gets a lead step, and its silence tells the seats", func(t *testing.T) {
+		g := directed(t)
+		replace(g)
+		g.arrive(sid(29))
+		g.wait(100)
+		if p := g.project("example"); g.report(core.SignalUrgent, 1000) != 1 || g.project("example").Stage != stageLeadTold ||
+			orNull(g.project("example").LeadStepEnds) != at(420) || p.Lead.Session != sid(29) {
+			t.Fatalf("the earlier deadline: %+v", g.r.Projects)
+		}
+		// Lead 29 alone hears it, with a time to acknowledge by. Neither seat hears yet.
+		g.heardBy(map[string]string{sid(20): "urgent+ack", sid(29): "urgent urgent+ack", sid(23): "", sid(26): ""})
+		g.world.projects[0].acked = false
+		g.wait(120)
+		if g.rule(core.RuleSignalLeadStep, 420) != 1 || g.project("example").Stage != stageSeatsTold {
+			t.Fatalf("the end of lead 29's step: %+v", g.r.Projects)
+		}
+		// Lead 29 stayed silent: both seats hear. Lead 29 is not sent it again.
+		g.heardBy(map[string]string{sid(20): "urgent+ack", sid(29): "urgent urgent+ack", sid(23): "urgent", sid(26): "urgent"})
+	})
+	t.Run("the directing lead itself comes back: it keeps directing", func(t *testing.T) {
+		g := directed(t)
+		if g.arrive(sid(20)) != 0 || g.project("example").Stage != stageLeadDirecting {
+			t.Fatalf("after lead 20 came back: %+v", g.r.Projects)
+		}
+		g.wait(100)
+		g.report(core.SignalUrgent, 1000)
+		// Lead 20 hears the earlier deadline with nothing to acknowledge and
+		// still directs. Neither seat hears.
+		if g.project("example").Stage != stageLeadDirecting {
+			t.Fatalf("stage %s", g.project("example").Stage)
+		}
+		g.heardBy(map[string]string{sid(20): "urgent+ack urgent", sid(23): "", sid(26): ""})
+	})
+	t.Run("another lead is live with no arrival recorded: it is not taken for the directing one", func(t *testing.T) {
+		g := directed(t)
+		replace(g)
+		g.wait(100)
+		g.report(core.SignalUrgent, 1000)
+		// Lead 29 hears as a lead with a step to acknowledge. Neither seat
+		// hears yet, and lead 20, who left, hears nothing more.
+		if p := g.project("example"); p.Stage != stageLeadTold || orNull(p.LeadStepEnds) != at(420) {
+			t.Fatalf("the earlier deadline: %+v", p)
+		}
+		g.heardBy(map[string]string{sid(20): "urgent+ack", sid(29): "urgent+ack", sid(23): "", sid(26): ""})
+	})
+}

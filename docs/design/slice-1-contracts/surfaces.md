@@ -2613,8 +2613,11 @@ being sent first.
 **A lead arrives.** On a current lead's mint or continuity rejoin, when the
 level is `notice`, `urgent` or `unknown` and the session has not been told
 in this episode, the same transaction sends it the current level and adds
-it to the told sessions. `waiting_lead` becomes `lead_told`. A running lead
-step keeps its end time and then reads the new lead's delivery.
+it to the told sessions. `waiting_lead` or `lead_directing` becomes
+`lead_told`: a new lead has acknowledged nothing, so it does not inherit the
+old lead's direction. This also holds between an `urgent`'s deadline and its
+expiry: the new lead is sent the `urgent`. A running lead step keeps its end
+time and then reads the new lead's delivery.
 
 **Lockout.** `signal.emit` is the only route of the `producer` class, so
 failed producer logins never lock out agents or the operator, and theirs

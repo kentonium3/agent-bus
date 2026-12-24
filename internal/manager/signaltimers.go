@@ -51,8 +51,9 @@ func (r *signalRecord) endLeadSteps(now, at time.Time, world signalWorld) []sign
 
 // leadArrived tells a lead that arrives during an episode the current level,
 // once: it joins those told, so it hears the end as they do. waiting_lead
-// becomes lead_told, and a running lead step keeps its end time and from now
-// on reads this lead's delivery.
+// and lead_directing become lead_told: a new lead has acknowledged nothing,
+// so it does not inherit the old lead's direction. A running lead step keeps
+// its end time and from now on reads this lead's delivery.
 func (r *signalRecord) leadArrived(event signalEvent) []signalSend {
 	i, found := r.project(event.project)
 	if r.Level == core.SignalClear || found && r.Projects[i].told(event.session) {
@@ -62,7 +63,7 @@ func (r *signalRecord) leadArrived(event signalEvent) []signalSend {
 		r.Projects = slices.Insert(r.Projects, i, signalProject{Project: event.project, Stage: stageWaitingLead, Told: []signalTold{}})
 	}
 	p, out := &r.Projects[i], signalSend{project: event.project, lead: event.session}
-	if p.Stage == stageWaitingLead {
+	if p.Stage != stageSeatsTold {
 		p.Stage = stageLeadTold
 	}
 	if out.passOn = r.Level == core.SignalUnknown && p.Stage != stageSeatsTold; p.LeadStepEnds != nil {
@@ -99,9 +100,7 @@ func (s *Service) dueSignals(tx *storage.Tx, upTo time.Time, due []core.Due) ([]
 			if at == nil || signalTime(*at).After(upTo) {
 				return
 			}
-			if entry := (core.Due{Deadline: signalTime(*at), Rule: rule, Subject: r.Type, Owner: "manager"}); !slices.Contains(due, entry) {
-				due = append(due, entry)
-			}
+			due = append(due, core.Due{Deadline: signalTime(*at), Rule: rule, Subject: r.Type, Owner: "manager"})
 		}
 		if add(core.RuleSignalExpired, r.ExpiresAt); r.Settling != nil {
 			add(core.RuleSignalSettled, &r.Settling.DueAt)
