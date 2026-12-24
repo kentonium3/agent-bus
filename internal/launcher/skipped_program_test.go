@@ -24,6 +24,7 @@ func TestCheckNamesSkippedTerminalProgram(t *testing.T) {
 		{name: "link into a group-writable directory", bin: 0755, cellar: 0775, nameable: true},
 		{name: "world-writable directory", bin: 0777},
 		{name: "link into a world-writable directory", bin: 0755, cellar: 0777},
+		{name: "link into a sticky world-writable directory", bin: 0775, cellar: 0777 | os.ModeSticky},
 		{name: "sticky world-writable directory", bin: 0777 | os.ModeSticky},
 		{name: "link through a world-writable directory", bin: 0755, cellar: 0775, hop: true},
 	} {
