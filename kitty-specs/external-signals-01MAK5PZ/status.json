@@ -57,7 +57,7 @@
     },
     "WP02": {
       "actor": "claude",
-      "agent": "claude::reviewer-renata:reviewer",
+      "agent": "claude::reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 3,
@@ -74,7 +74,8 @@
         "Round 1 fixes in b02ec0dd by Claude Fable 5.2",
         "Approved in round 2. Reviewer Claude Opus 5.6 both rounds; implementer Claude Fable 5.2; 2026-12-24. The three new install tests fail with the fix removed.",
         "Lane c incorporated; only the size rows in gates_test.go resolved (78f32441). No other change since the last approval.",
-        "gofmt fixed on the governance row (1c6abf96); nothing else changed since the reviewed merge."
+        "gofmt fixed on the governance row (1c6abf96); nothing else changed since the reviewed merge.",
+        "Reviewer Claude Fable 5.2, implementer of the merge Claude Opus 5.6, 2026-12-24. Scope: the incorporation merge only. Approved: the code at 1c6abf96 is identical outside kitty-specs to the merge result the reviewer checked (every size row, no other file changed, gofmt, build, vet, buildgate tests)."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
