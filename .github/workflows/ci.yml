@@ -386,6 +386,22 @@ jobs:
           ref: 8a5cd96cbad2478d309cbda7bc40f8cc616a75a1
           path: format3-source
           persist-credentials: false
+      # entry-consent drives the real consent exchange through tmux, and the
+      # hosted driver counts its skip as a failure; macOS runners have no tmux.
+      - name: Provision tmux for the consent vector
+        id: tmux
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v tmux >/dev/null; then
+            if [ "$RUNNER_OS" = macOS ]; then
+              brew list --versions homebrew/core/tmux || brew install homebrew/core/tmux
+              printf '%s\n' "$(brew --prefix tmux)/bin" >> "$GITHUB_PATH"
+            else
+              sudo apt-get update
+              sudo apt-get install -y tmux
+            fi
+          fi
       - name: Build agent-bus
         id: candidate
         run: go build -mod=readonly -tags contractclock -o "$RUNNER_TEMP/agent-bus" ./cmd/agent-bus
