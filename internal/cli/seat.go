@@ -178,6 +178,8 @@ func checkStart(ctx context.Context, local *Local, child launcher.Child, input l
 		return result.Endpoint, nil
 	case "continuity":
 		return "", contract.Refuse(contract.CodeStateConflict)
+	case "identity":
+		return "", errLaunchIdentity
 	case "signin":
 		return "", startChoices(input.Seat, choice("Operator signs the provider in as the launch account, in a terminal, then retries the start", child.SignInCommand()), seatChoice{2, "Wait", nil, "agent"})
 	case "workspace":

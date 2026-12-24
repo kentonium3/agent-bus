@@ -3,8 +3,10 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"time"
 
@@ -37,8 +39,8 @@ type startDecision struct {
 
 // decideStart is the one start-mode decision for manual start and autostart.
 // It reads the seat view and the local evidence for the current launch, and
-// nothing else. The seat view cannot say why a session retired, so a retired
-// session is resumed too, and refusedResume settles a resume it cannot take.
+// nothing else. Whether a session can resume is the server's to say, so a
+// retired session is resumed too, and refusedResume follows the answer.
 func decideStart(view seatView, dispatch string, process launcher.Observation, rebooted bool) startDecision {
 	switch {
 	case view.Hold:
@@ -48,13 +50,13 @@ func decideStart(view seatView, dispatch string, process launcher.Observation, r
 		case process == launcher.Alive:
 			return startDecision{startLeave, "process_alive"}
 		case process == launcher.Absent && dispatch == "completed":
-			// A probe can read absent while the provider runs (a tmux socket
-			// file can vanish), and the stop would end even a current lease. So
-			// a bound session that is live is left alone unless another boot
-			// proves the provider gone. So is one whose state an older server
-			// does not serve. A served state that is not live (away, or gone
-			// once the lease has lapsed) is released by the stop below.
-			if !rebooted && view.Bound != "" && (view.Session == "" || view.Session == "idle" || view.Session == "working") {
+			// The stop below is a restart release (D121): it leaves a live
+			// bound session away, with its claims, so an idle or working one
+			// is released too. A probe can read absent while the provider
+			// runs (KL-1, accepted). A bound session whose state an older
+			// server does not serve is left alone unless another boot proves
+			// the provider gone.
+			if !rebooted && view.Bound != "" && view.Session == "" {
 				return startDecision{startLeave, "evidence_unknown"}
 			}
 			return startDecision{startStop, "completed_dispatch_absent"}
@@ -256,22 +258,15 @@ func alreadyRunning(view seatView, child launcher.Child, journal launchJournal) 
 		Data: jsonValue(map[string]any{"outcome": "already_running", "machine": view.Machine, "reach": reach})}
 }
 
-// freshStart is the one effect for a session past its resume window (lead
-// ruling, 2026-12-21): record a fresh conversation on the same seat, start
-// new, and say the old identity could not resume. Only refusedResume calls it.
-func (c *Client) freshStart(ctx context.Context, w writeCommand, decided retirementView) (Reply, error) {
-	status, view, err := seatStatus(ctx, c, w.Request.Root, w.Options["seat"])
-	if err != nil || status.Code != contract.CodeOK {
-		return seatReplyFor(status, "seat.start"), err
-	}
-	// The replacement is fenced on what was decided: a conversation or a
-	// retirement that changed since is the operator's to read again.
-	if now := seatRetirement(status); now != decided {
-		return Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus start --seat " + view.ID)
-	}
+// freshStart is the one effect of the server's fresh disposition (D121):
+// record a new conversation on the same seat, start new, and say the old
+// identity could not resume. Only refusedResume calls it. The replacement
+// names the conversation it was decided on, and the server refuses it, in the
+// transaction that writes, if the seat has moved on or can still resume.
+func (c *Client) freshStart(ctx context.Context, w writeCommand, view seatView, expected string) (Reply, error) {
 	// Omitted members keep their stored values, so only the conversation changes.
 	body := map[string]any{"schema_version": 1, "seat": view.ID, "project": view.Project, "role": view.Role, "machine": view.Machine,
-		"backend": view.Backend, "provider": view.Provider, "conversation_ref": contract.NewConversationRef()}
+		"backend": view.Backend, "provider": view.Provider, "conversation_ref": contract.NewConversationRef(), "expected_conversation": expected}
 	configure := writeCommand{Request: Request{Operation: "seat.configure", Root: w.Request.Root, Body: jsonValue(body)}, Options: map[string]string{}, Stderr: w.Stderr}
 	if reply, err := c.executeWrite(ctx, configure); err != nil || reply.Code != contract.CodeOK {
 		return seatReplyFor(reply, "seat.start"), err
@@ -288,12 +283,68 @@ func (c *Client) freshStart(ctx context.Context, w writeCommand, decided retirem
 	return reply, err
 }
 
-// resumeWindow is the resume window (D109): seven days from a rule
-// retirement, inclusive. It is an admin setting that no view serves yet, so
-// this is its default (kentonium3/agent-bus#337, excused in the window gate).
-const resumeWindow = 7 * 24 * time.Hour
+var errLaunchIdentity = errors.New("the launch account holds no replacement agent")
 
-// retirementView is the part of the seat view a fresh start is decided on.
+// checkReplacement guards a fresh start after a revoked base (D121): the
+// server names the agents registered in its place, and the seat's
+// conversation is replaced only when the launch account's base is one of
+// them. Otherwise the provider could not enrol, and the next start would no
+// longer offer recovery. Only agent ids are compared. A hosted seat's launch
+// account is not readable here and is not checked.
+func (c *Client) checkReplacement(ctx context.Context, w writeCommand, view seatView, agents []string) error {
+	if len(agents) == 0 || view.Backend == "hosted" {
+		return nil
+	}
+	cfg, err := c.local.ReadConfig()
+	if err != nil {
+		return err
+	}
+	store, err := c.local.loadBearers()
+	if err != nil {
+		return err
+	}
+	if view.Backend == "attended" {
+		// The provider runs as the invoking user, on this profile's base.
+		if store.Base != nil && slices.Contains(agents, store.Base.Agent) {
+			return nil
+		}
+	} else {
+		tuple := store.tuple()
+		_, err := checkStart(ctx, c.local, seatChild(cfg), launcher.ChildInput{Seat: view.ID, Machine: view.Machine, Workspace: view.Workspace, Mode: "new",
+			Origin: tuple.Origin, Hat: tuple.Hat, TrustRootSHA256: tuple.TrustRootSHA256,
+			Title: launcher.SeatTitle(view.Project, view.Role, view.Machine, view.ID), Agents: agents})
+		if !errors.Is(err, errLaunchIdentity) {
+			return err // nil, or a prerequisite to fix before anything is replaced
+		}
+	}
+	profile, register := registerIn(view, cfg)
+	fmt.Fprintf(w.Stderr, "agent-bus: seat %s's agent credential is revoked, and %s holds none of the agents registered in its place, so nothing was started and the seat keeps its conversation. The operator runs \"%s\"; then run the command below in that profile, with the secret file and a model, and start the seat again.\n",
+		view.ID, profile, identityIssue)
+	return contract.Refuse(contract.CodeUnauthenticated).WithData(map[string]any{"disposition": "recover"}).WithCommand(register)
+}
+
+// registerIn names the profile a seat launches from and the registration to
+// run in it. Both recover answers give it: the server's own, and the launch
+// account check above. A seat that could not be read has no machine.
+func registerIn(view seatView, cfg Config) (profile, command string) {
+	switch account := "this account"; {
+	case view.Machine == "":
+		profile = "the profile it launches from"
+	case view.Backend == "hosted":
+		profile = "the profile it launches from (its hosted environment for " + view.Machine + ")"
+	default:
+		if view.Backend != "attended" && cfg.LaunchAccount != nil {
+			account = "account " + *cfg.LaunchAccount
+		}
+		profile = "the profile it launches from (" + account + " on " + view.Machine + ")"
+	}
+	return profile, "agent-bus identity register --registration-secret-file <FILE> --provider " + view.Provider + " --model <MODEL>"
+}
+
+const identityIssue = "agent-bus identity issue --max-registrations 1 --expires-in-seconds 3600 --secret-out <FILE>"
+
+// retirementView is the part of the seat view a resume is decided on. It is
+// saved with the attempt, so a retry is settled against the same conversation.
 type retirementView struct{ Conversation, Cause, At string }
 
 func seatRetirement(status Reply) retirementView {
@@ -312,37 +363,47 @@ func seatRetirement(status Reply) retirementView {
 	return retirementView{*data.Seat.Conversation, data.Seat.Retirement.Cause, data.Seat.Retirement.At}
 }
 
-// resumeStartsFresh is the one decision point for replacing a conversation
-// whose session cannot resume. B's refusal is the same for a deliberate
-// removal, for a session past its window and for one inside it whose resume
-// is refused, and a removed session must never be re-enrolled. The seat
-// view's session_retirement tells them apart: only a rule retirement past the
-// window starts fresh. A deliberate one, a retired session with no retirement
-// served, or one still inside its window does not.
-func resumeStartsFresh(r retirementView, now time.Time) bool {
-	at, err := contract.ParseTime(r.At)
-	return r.Cause == "rule" && err == nil && now.After(at.Add(resumeWindow))
-}
-
-// refusedResume settles a decided resume that the session cannot take. Inside
-// the window B's own refusal and next step reach the operator. A removal is
-// never undone: its next step adds a seat under a new name. Only the attempted
-// conversation is settled here: a seat that has moved on, or whose retirement
-// is no longer the one decided on, or that cannot be read, is read again.
+// refusedResume settles a decided resume that seat.start refused. The server
+// decides (D121) and its disposition is followed: nothing about a window is
+// computed here. Recover is the operator's credential recovery. Fresh replaces
+// the attempted conversation, and only that one: a seat that has moved on, or
+// that cannot be read, is read again. With no disposition B's own refusal and
+// next step reach the operator, except for a retired session of unknown
+// history, which is never re-enrolled on a guess.
 func (c *Client) refusedResume(ctx context.Context, w writeCommand, reply Reply) (Reply, error) {
-	var attempted retirementView
-	if json.Unmarshal([]byte(w.Options[decidedOption]), &attempted) != nil { // A recovered attempt saved no identity.
-		return Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus start --seat " + w.Options["seat"])
+	seat := w.Options["seat"]
+	var refused struct {
+		Disposition string
+		Agents      []string `json:"replacement_agents"`
 	}
-	status, view, err := seatStatus(ctx, c, w.Request.Root, w.Options["seat"])
-	switch decided := seatRetirement(status); {
-	case err != nil || decided.Conversation != attempted.Conversation || attempted.At != "" && decided != attempted:
-		return Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus start --seat " + w.Options["seat"])
-	case resumeStartsFresh(decided, time.Now()):
-		return c.freshStart(ctx, w, decided)
-	case decided.Cause == "rule":
+	_ = json.Unmarshal(reply.Data, &refused)
+	if refused.Disposition == "recover" {
+		_, view, err := seatStatus(ctx, c, w.Request.Root, seat)
+		cfg, cfgErr := c.local.ReadConfig()
+		if err != nil || cfgErr != nil {
+			view = seatView{Provider: "<PROVIDER>"} // The command is still named in full.
+		}
+		profile, register := registerIn(view, cfg)
+		fmt.Fprintf(w.Stderr, "agent-bus: seat %s's agent credential is revoked, so nothing was started. The operator runs the command below; then run \"%s\" in %s, with the secret file and a model, and start the seat again.\n", seat, register, profile)
 		return reply, nil
 	}
-	fmt.Fprintf(w.Stderr, "agent-bus: seat %s's session has ended and does not resume. Add a seat under a new name with the command below.\n", view.ID)
-	return Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus seat add --project " + view.Project + " --role " + view.Role + " --seat <new-seat>")
+	if refused.Disposition != "fresh" && !sessionRetired(reply.Code, reply.Data) {
+		return reply, nil
+	}
+	var attempted retirementView
+	_ = json.Unmarshal([]byte(w.Options[decidedOption]), &attempted) // A recovered attempt saved no identity.
+	status, view, err := seatStatus(ctx, c, w.Request.Root, seat)
+	switch now := seatRetirement(status); {
+	case err != nil || attempted.Conversation == "" || now.Conversation != attempted.Conversation:
+		return Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus start --seat " + seat)
+	case refused.Disposition == "fresh":
+		if err := c.checkReplacement(ctx, w, view, refused.Agents); err != nil {
+			return Reply{}, err
+		}
+		return c.freshStart(ctx, w, view, attempted.Conversation)
+	case view.State == "vacant" && view.Session == "retired" && now.Cause == "":
+		fmt.Fprintf(w.Stderr, "agent-bus: seat %s's session has ended and the bus does not say why, so it is not resumed or replaced. Read the seat's open questions with the command below.\n", seat)
+		return Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus seat questions --seat " + seat)
+	}
+	return reply, nil
 }

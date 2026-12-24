@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -54,10 +55,10 @@ func (run *writeRun) startChildInput(view seatView, mode string) launcher.ChildI
 }
 
 // seatWrite runs a start or stop. A resume that the decision chose and that
-// the session cannot take is settled in one place (refusedResume).
+// the server refuses is settled in one place (refusedResume).
 func (c *Client) seatWrite(ctx context.Context, w writeCommand) (Reply, error) {
 	reply, err := c.seatAttempt(ctx, w)
-	if _, decided := w.Options[decidedOption]; err == nil && decided && w.Options["resume"] != "" && sessionRetired(reply.Code, reply.Data) {
+	if _, decided := w.Options[decidedOption]; err == nil && decided && w.Options["resume"] != "" && reply.Status == "refused" {
 		return c.refusedResume(ctx, w, reply)
 	}
 	return reply, err
@@ -310,7 +311,9 @@ func (run *writeRun) prepareSeatWrite(ctx context.Context, w writeCommand, child
 			}
 			body["bound_session"] = jsonValue(expected)
 			if w.Options[absentOption] != "" {
-				dispatch, process = "completed", launcher.Absent
+				// Only start's own stop is a restart release (D121): the server
+				// leaves a live bound session away. It ends no provider.
+				dispatch, process, body["release"] = "completed", launcher.Absent, jsonValue("restart")
 			}
 		}
 		addSeatEvidence(body, view, dispatch, process)
@@ -359,6 +362,10 @@ func (run *writeRun) prepareSeatWrite(ctx context.Context, w writeCommand, child
 		}
 	} else if view.State == "vacant" && !view.Hold && view.Workspace != "" {
 		target.Endpoint, err = checkStart(ctx, c.local, child, run.startChildInput(view, mode))
+		// Only a decided resume follows a disposition; an explicit one keeps its refusal.
+		if refusal, refused := errors.AsType[*contract.Refusal](err); refused && refusal.Code == contract.CodeStateConflict && mode == "resume" && run.attempt.Local.Decided != nil {
+			return run.askDisposition(ctx, body, err)
+		}
 		if err != nil {
 			return Reply{}, err
 		}
@@ -395,6 +402,25 @@ func (run *writeRun) prepareSeatWrite(ctx context.Context, w writeCommand, child
 			"outcome": probe, "observed_at": contract.FormatTime(c.clock.Now())})
 	}
 	return Reply{}, run.recordIntent(body)
+}
+
+// askDisposition runs when the launch profile cannot resume, which is also
+// what a re-registered base looks like (D121, AD-7). The server answers
+// first, by a check-only start: it reserves no launch and records no local
+// attempt. A refusal of the resume is the reply, and refusedResume settles it.
+// The local refusal stands only when the server would resume: it then offers
+// the start itself as a choice, or its answer is not known.
+func (run *writeRun) askDisposition(ctx context.Context, body map[string]json.RawMessage, local error) (Reply, error) {
+	body["mode"], body["launch_proof_sha256"] = jsonValue("resume"), jsonValue(hostedStartDigest)
+	run.attempt.Intent, run.checkOnly = attemptIntent{post, run.cmd.route, jsonValue(body)}, true
+	reply, _ := run.transmitWithHook(ctx, run.bearer, nil)
+	var offered struct{ Choices []struct{ Command string } }
+	_ = json.Unmarshal(reply.Data, &offered)
+	proceeds := slices.ContainsFunc(offered.Choices, func(c struct{ Command string }) bool { return strings.HasPrefix(c.Command, "agent-bus start --seat ") })
+	if reply.Status != "refused" || reply.Code == contract.CodeChoiceRequired && proceeds {
+		return Reply{}, local
+	}
+	return reply, nil
 }
 
 func ownedReservation(reply Reply) (seatLaunch, bool) {

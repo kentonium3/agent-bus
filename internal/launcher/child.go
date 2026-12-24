@@ -26,6 +26,9 @@ type Child struct {
 type ChildInput struct {
 	ID, Seat, Conversation, Title, Workspace, Machine, Mode, Proof string
 	Origin, Hat, TrustRootSHA256, Endpoint                         string
+	// Agents, when set, are the only agents the launch account's base may
+	// be for (D121): a check of any other fails with "identity".
+	Agents []string `json:",omitempty"`
 }
 
 // SeatTitle names a terminal seat and identifies its persistent profile.
