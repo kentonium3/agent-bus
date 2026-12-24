@@ -43,7 +43,7 @@
     },
     "WP03": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": "claude::reviewer-renata",
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 0,
@@ -54,7 +54,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-24T05:14:28Z – claude – shell_pid=192575 – WP03: changed what an existing test asserts, approved by the project lead (bus message m-53qo5982w951lb5aq9r27gnft0, 2026-12-24). internal/adminsettings/settings_test.go, TestTimersAreTheExpiryMembers: the pinned Names() list grows from 17 to 19 by signal_delivery and lead_step_seconds; the existing 17 are unchanged. Reason (NFR-005, T014): no signal setting name may appear in the skill, the MCP tools or default help, and the everyday-surface scan reads Names(). `deliver` is left out on purpose: it is an ordinary word and the scan matches whole words. Edits outside owned_files: internal/core/signal_policy.go (new: core.SignalPolicy and the three deliver values, the type governance hands to manager), internal/install/restore_signal_test.go (new: the group survives snapshot and restore), internal/buildgate/gates_test.go (caps: contract +15, adminsettings +184, governance +12, each measured).",
-        "Implemented by Claude Fable 5.2; go test ./... 40 packages ok; surface scan passes"
+        "Implemented by Claude Fable 5.2; go test ./... 40 packages ok; surface scan passes",
+        "Approved, no findings meeting the review bar. Reviewer Claude Opus 5.6; implementer Claude Fable 5.2; 2026-12-24. Carried to WP08: the guide should say what each policy does when a project has no live lead."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
