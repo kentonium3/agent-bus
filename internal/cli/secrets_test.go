@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -194,8 +195,27 @@ func wpIssued() []byte {
 	}})
 }
 
+// wpHome sets an empty home folder on every platform and returns it.
+func wpHome(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	return home
+}
+
+// wpPlant writes an owner-only credential store at path.
+func wpPlant(t *testing.T, path string) string {
+	t.Helper()
+	if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0700), os.WriteFile(path, []byte(`{"planted":true}`), 0600)); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
 // Risk: --secret-out names a path inside the client's config or state folder,
-// and the new secret replaces the credentials or records that are kept there.
+// the default profile's folders or the account's seat profiles (D132), and
+// the new secret replaces the credentials or records that are kept there.
 func TestIssueRefusesClientFolders(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -253,6 +273,46 @@ func TestIssueRefusesClientFolders(t *testing.T) {
 			t.Setenv("XDG_STATE_HOME", link)
 			return filepath.Join(parent, "agent-bus", "registration")
 		}},
+		// Risk (agent-bus#284): a seat's launch profile keeps its own bearer
+		// store under the account's private terminal folder.
+		{name: "seat profile bearer store", path: func(t *testing.T, _ *Local, _ string) string {
+			return wpPlant(t, filepath.Join(wpHome(t), ".ab-tmux", "agent-x", "agent-bus", "bearers.json"))
+		}},
+		{name: "new file under a terminal folder that doesn't exist yet", path: func(t *testing.T, _ *Local, _ string) string {
+			return filepath.Join(wpHome(t), ".ab-tmux", "agent-x", "agent-bus", "registration")
+		}},
+		// Risk: this profile's folders follow XDG_*, which the fixture points
+		// elsewhere, and the default profile's folders go unprotected.
+		{name: "default profile bearer store", path: func(t *testing.T, _ *Local, _ string) string {
+			return wpPlant(t, filepath.Join(wpHome(t), ".config", "agent-bus", "bearers.json"))
+		}},
+		// Risk: the client takes its default folders from HOME, the operating
+		// system reports another home folder, and only that one is protected.
+		{name: "default profile under a HOME that isn't the reported home", path: func(t *testing.T, _ *Local, outside string) string {
+			previous := userHomeDir
+			userHomeDir = func() (string, error) { return filepath.Join(outside, "reported"), nil }
+			t.Cleanup(func() { userHomeDir = previous })
+			return wpPlant(t, filepath.Join(wpHome(t), ".config", "agent-bus", "bearers.json"))
+		}},
+		// Risk: HOME is redirected, every home lookup follows it, and the
+		// account's real seat profiles and default profile go unprotected.
+		{name: "seat profile under the account's home, with HOME elsewhere", path: func(t *testing.T, _ *Local, outside string) string {
+			previous := accountHomeDir
+			accountHomeDir = func() (string, error) { return filepath.Join(outside, "account"), nil }
+			t.Cleanup(func() { accountHomeDir = previous })
+			return wpPlant(t, filepath.Join(outside, "account", ".ab-tmux", "agent-x", "agent-bus", "bearers.json"))
+		}},
+		// Risk: the output names a protected folder itself, a file takes the
+		// folder's name and the client can't create the folder later.
+		{name: "terminal folder itself", path: func(t *testing.T, _ *Local, _ string) string {
+			return filepath.Join(wpHome(t), ".ab-tmux")
+		}},
+		{name: "terminal folder itself, with a trailing separator", path: func(t *testing.T, _ *Local, _ string) string {
+			return filepath.Join(wpHome(t), ".ab-tmux") + string(filepath.Separator)
+		}},
+		{name: "new file in the default state folder", path: func(t *testing.T, _ *Local, _ string) string {
+			return filepath.Join(wpHome(t), ".local", "state", "agent-bus", "registration")
+		}},
 		// The folder above a client folder stays allowed, as the hosted layout uses it.
 		{name: "outside path", allowed: true, path: func(_ *testing.T, l *Local, _ string) string {
 			return filepath.Join(filepath.Dir(l.configDir), "registration")
@@ -271,8 +331,10 @@ func TestIssueRefusesClientFolders(t *testing.T) {
 			})
 			outside := t.TempDir()
 			path := tc.path(t, f.local, outside)
-			sent, files := requests, wpClientFiles(t, f.local, outside)
-			exit, raw, _ := wpMain(t, "", append(wpIssueArgs, path)...)
+			home := os.Getenv("HOME")
+			planted, _ := os.ReadFile(path)
+			sent, files := requests, wpClientFiles(t, f.local, outside, home)
+			exit, raw, _ := wpRun(t, "", append(wpIssueArgs, path)...)
 			if tc.allowed {
 				data, err := platform.ReadOwnerFile(path)
 				if exit != 0 || requests != sent+1 || err != nil || sha256Hex(bytes.TrimSuffix(data, []byte("\n"))) != hash {
@@ -284,29 +346,65 @@ func TestIssueRefusesClientFolders(t *testing.T) {
 			if exit != 2 || requests != sent {
 				t.Fatalf("a path in a client folder returned exit %d after %d requests", exit, requests-sent)
 			}
-			wpIssueReply(t, raw, path, "Use a file outside the client's config and state folders, such as one in your home folder.")
-			if !maps.Equal(files, wpClientFiles(t, f.local, outside)) {
+			wpIssueReply(t, raw, filepath.Clean(path), "Use a file outside the client's config and state folders and its seat profiles, such as one in your home folder.")
+			if !maps.Equal(files, wpClientFiles(t, f.local, outside, home)) {
 				t.Error("the refusal created or changed a file")
 			}
+			if after, _ := os.ReadFile(path); sha256Hex(after) != sha256Hex(planted) {
+				t.Error("the refusal changed the named file")
+			}
 		})
+	}
+}
+
+// Risk: the home folder can't be found, the default profile and the seat
+// profiles can't be located, and the output is accepted unchecked (D132).
+func TestIssueRefusesUnknownHome(t *testing.T) {
+	if runtime.GOOS == "windows" || runtime.GOOS == "plan9" {
+		t.Skip("the home folder comes from another variable here")
+	}
+	var requests int
+	wpFake(t, func(*http.Request) (int, []byte) { requests++; return 0, nil })
+	path := filepath.Join(t.TempDir(), "registration")
+	t.Setenv("HOME", "")
+	exit, raw, _ := wpRun(t, "", append(wpIssueArgs, path)...)
+	reply := wpIssueReply(t, raw, path)
+	if _, err := os.Lstat(path); exit != 2 || requests != 0 || reply.Code != "unsafe_location" ||
+		reply.Data.Role != "output_file" || reply.Data.Reason != "" || !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("an unknown home folder returned exit %d after %d requests", exit, requests)
 	}
 }
 
 // Risk: the folder of --secret-out becomes a link into a client folder after
 // the attempt is recorded, and the save or the recovery follows the link.
 func TestIssueRecoveryRefusesClientFolder(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		target func(t *testing.T, l *Local, home string) string
+	}{
+		{"client config folder", func(_ *testing.T, l *Local, _ string) string { return l.configDir }},
+		{"terminal folder", func(t *testing.T, _ *Local, home string) string {
+			return filepath.Dir(wpPlant(t, filepath.Join(home, ".ab-tmux", "bearers.json")))
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) { wpIssueRecoveryRefused(t, tc.target) })
+	}
+}
+
+func wpIssueRecoveryRefused(t *testing.T, linkTarget func(t *testing.T, l *Local, home string) string) {
 	dir := filepath.Join(t.TempDir(), "out")
 	var requests int
-	var local *Local
+	var target string
 	f := wpFake(t, func(*http.Request) (int, []byte) {
 		requests++
-		if err := errors.Join(os.Remove(dir), os.Symlink(local.configDir, dir)); err != nil {
+		if err := errors.Join(os.Remove(dir), os.Symlink(target, dir)); err != nil {
 			t.Error(err)
 		}
 		return 201, wpIssued()
 	})
-	local = f.local
-	if err := os.Symlink(local.configDir, filepath.Join(t.TempDir(), "probe")); err != nil {
+	local := f.local
+	target = linkTarget(t, local, wpHome(t))
+	if err := os.Symlink(target, filepath.Join(t.TempDir(), "probe")); err != nil {
 		t.Skip("this account can't create a symbolic link")
 	}
 	if err := os.Mkdir(dir, 0700); err != nil {
@@ -314,7 +412,7 @@ func TestIssueRecoveryRefusesClientFolder(t *testing.T) {
 	}
 	path := filepath.Join(dir, "registration")
 	// The bus accepts the issuance, and the check before the save refuses.
-	exit, raw, _ := wpMain(t, "", append(wpIssueArgs, path)...)
+	exit, raw, _ := wpRun(t, "", append(wpIssueArgs, path)...)
 	if exit != 3 || !bytes.Contains(raw, []byte(`"code":"outcome_unknown"`)) {
 		t.Fatalf("the first run returned exit %d, want outcome_unknown with the attempt kept", exit)
 	}
@@ -329,24 +427,24 @@ func TestIssueRecoveryRefusesClientFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	exit, raw, stderr := wpMain(t, "", "identity", "issue", "--attempt", a.Ref)
+	exit, raw, stderr := wpRun(t, "", "identity", "issue", "--attempt", a.Ref)
 	if exit != 2 || requests != 1 {
 		t.Fatalf("the recovery returned exit %d after %d requests", exit, requests-1)
 	}
 	reply := wpIssueReply(t, raw, path, "Repair the folder link, then run this attempt again.",
-		"Discard this attempt, then issue a new secret to a file outside the client's config and state folders.")
+		"Discard this attempt, then issue a new secret to a file outside the client's config and state folders and its seat profiles.")
 	if command := "agent-bus identity issue --attempt " + a.Ref; reply.Attempt != a.Ref ||
 		reply.NextStep.Command == nil || *reply.NextStep.Command != command {
 		t.Error("the refusal doesn't carry the attempt and its command")
 	}
 	wpAssertRedacted(t, raw, stderr, secret, sha256Hex([]byte(secret)))
 	kept, err := os.ReadFile(local.attemptFile(a.Ref))
-	if _, statErr := os.Lstat(filepath.Join(local.configDir, "registration")); err != nil || !bytes.Equal(record, kept) ||
+	if _, statErr := os.Lstat(filepath.Join(target, "registration")); err != nil || !bytes.Equal(record, kept) ||
 		!errors.Is(statErr, os.ErrNotExist) {
-		t.Fatal("the refusal changed the attempt or wrote into the config folder")
+		t.Fatal("the refusal changed the attempt or wrote into the protected folder")
 	}
 
-	exit, _, _ = wpMain(t, "", "identity", "issue", "--attempt", a.Ref, "--discard")
+	exit, _, _ = wpRun(t, "", "identity", "issue", "--attempt", a.Ref, "--discard")
 	if _, err := os.Lstat(local.attemptFile(a.Ref)); exit != 0 || !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the discard returned exit %d", exit)
 	}
