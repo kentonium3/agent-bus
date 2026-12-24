@@ -129,6 +129,9 @@
       "last_event_id": "01MAJWRG114Q8RARZFYGWA6KN5",
       "last_transition_at": "2026-12-24T02:05:56.129105+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Ready for review: CI wiring in db2d8614; 6ed1171f pins the reducer scripts, vector gate commands and verify lines, and rejects defaults, local and container actions"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 2644116,
