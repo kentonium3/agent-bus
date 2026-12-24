@@ -293,6 +293,13 @@ func (p *pullRequest) open(files map[string]string) {
 }
 
 func checkPreflight(t *testing.T, step *yamlNode) {
+	// Only main is permitted. A hosted probe may permit its own base branch instead: no pull
+	// request to main and no push passes with that change.
+	_, after, _ := strings.Cut(step.get("run").str(), "\npermitted_base=")
+	permitted, _, _ := strings.Cut(after, "\n")
+	if permitted != "main" && (permitted == "" || permitted != os.Getenv("GITHUB_BASE_REF")) {
+		t.Errorf("the permitted base is %q, want main", permitted)
+	}
 	protected := []string{".github/workflows/ci.yml", ".github/workflows/new.yml", "internal/buildgate/ciselect/main.go", "internal/buildgate/ciroots.json",
 		"internal/buildgate/gates_test.go", "internal/buildgate/new_test.go", "internal/buildgate/civerify/main.go", "internal/buildgate/slice1policy/exclusions.go",
 		"internal/buildgate/vectorgate/weights.json", "go.mod", "go.sum", "go.work", "go.work.sum", "tools/go.mod"}
@@ -311,6 +318,7 @@ func checkPreflight(t *testing.T, step *yamlNode) {
 
 	const allowed = "selector=allowed\n"
 	const protects, wrongMerge = "a protected file changes", "the checkout is not the merge"
+	otherBase := "the base is not " + permitted
 	edit := map[string]string{prose: "two\n"}
 	type test struct {
 		name   string
@@ -327,10 +335,10 @@ func checkPreflight(t *testing.T, step *yamlNode) {
 		{"schedule", edit, func(e map[string]string) { e["GITHUB_EVENT_NAME"] = "schedule" }, "not a pull request"},
 		{"manual run", edit, func(e map[string]string) { e["GITHUB_EVENT_NAME"] = "workflow_dispatch" }, "not a pull request"},
 		{"other target event", edit, func(e map[string]string) { e["GITHUB_EVENT_NAME"] = "pull_request_target" }, "not a pull request"},
-		{"other base", edit, func(e map[string]string) { e["base.ref"] = "feat/x" }, "the base is not main"},
-		{"base in another case", edit, func(e map[string]string) { e["base.ref"] = "Main" }, "the base is not main"},
-		{"base that starts with main", edit, func(e map[string]string) { e["base.ref"] = "main2" }, "the base is not main"},
-		{"no base", edit, func(e map[string]string) { e["base.ref"], e["base.sha"], e["head.sha"] = "", "", "" }, "the base is not main"},
+		{"other base", edit, func(e map[string]string) { e["base.ref"] = "feat/x" }, otherBase},
+		{"base in another case", edit, func(e map[string]string) { e["base.ref"] = strings.ToUpper(permitted) }, otherBase},
+		{"longer base", edit, func(e map[string]string) { e["base.ref"] = permitted + "2" }, otherBase},
+		{"no base", edit, func(e map[string]string) { e["base.ref"], e["base.sha"], e["head.sha"] = "", "", "" }, otherBase},
 		{"older base", edit, func(e map[string]string) { e["base.sha"] = p.start }, wrongMerge},
 		{"other head", edit, func(e map[string]string) { e["head.sha"] = p.start }, wrongMerge},
 		{"swapped parents", edit, func(e map[string]string) { e["base.sha"], e["head.sha"] = p.head, p.base }, wrongMerge},
@@ -378,7 +386,7 @@ func checkPreflight(t *testing.T, step *yamlNode) {
 		t.Run(tc.name, func(t *testing.T) {
 			p.t, p.base = t, mainTip
 			p.open(tc.files)
-			event := map[string]string{"GITHUB_EVENT_NAME": "pull_request", "GITHUB_SHA": p.merge, "base.ref": "main", "base.sha": p.base, "head.sha": p.head}
+			event := map[string]string{"GITHUB_EVENT_NAME": "pull_request", "GITHUB_SHA": p.merge, "base.ref": permitted, "base.sha": p.base, "head.sha": p.head}
 			if tc.change != nil {
 				tc.change(event)
 			}
@@ -390,7 +398,7 @@ func checkPreflight(t *testing.T, step *yamlNode) {
 		p.open(edit)
 		clone := filepath.Join(t.TempDir(), "clone")
 		p.git("clone", "-q", "--depth=2", "file://"+p.dir, clone)
-		event := map[string]string{"GITHUB_EVENT_NAME": "pull_request", "GITHUB_SHA": p.merge, "base.ref": "main", "base.sha": p.base, "head.sha": p.head}
+		event := map[string]string{"GITHUB_EVENT_NAME": "pull_request", "GITHUB_SHA": p.merge, "base.ref": permitted, "base.sha": p.base, "head.sha": p.head}
 		checkPreflightRun(t, step, clone, event, "the history is not complete")
 	})
 }
