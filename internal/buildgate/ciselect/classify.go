@@ -54,6 +54,11 @@ func reduce(r repository, base, head, merge string) (map[string]bool, string, er
 			if err != nil {
 				return nil, "", err
 			}
+			if item.new.path != "" && item.status != "M" {
+				if err := c.new.checkPortable(item.new.path); err != nil {
+					return nil, "", err
+				}
+			}
 			for _, side := range item.sides() {
 				changed[side.path] = kind
 				sides = append(sides, side)
@@ -68,6 +73,9 @@ func reduce(r repository, base, head, merge string) (map[string]bool, string, er
 		if err := checkContent(side.path, data[side.id]); err != nil {
 			return nil, "", err
 		}
+	}
+	if err := checkTestHeaders(r, comparisons, changed); err != nil {
+		return nil, "", err
 	}
 	tested := comparisons[1].new
 	if err := checkEmbedded(r, tested, changed); err != nil {

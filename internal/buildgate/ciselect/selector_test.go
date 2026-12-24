@@ -319,7 +319,7 @@ func touch(paths ...string) edit {
 		for _, path := range paths {
 			f := tr[path]
 			if f.mode == "" {
-				f.mode = "100644"
+				f = file{"100644", "package " + filepath.Base(filepath.Dir(path)) + "\n\n// This file is new: " + path + "\n"}
 			}
 			f.data += "// touched\n"
 			tr[path] = f
@@ -352,7 +352,7 @@ func TestSelectorReplay(t *testing.T) {
 		{"326 service and wake tests", touch("internal/service/service_test.go", "internal/wake/wake_test.go"), []string{"test", "slice4a"}},
 		{"300 wake helpers", touch("internal/wake/fakes_test.go", "internal/wake/wake_test.go"), []string{"test", "slice4a"}},
 		{"336 mission records", edits(write(mission+"retrospective-human.md", "# Retrospective\n"),
-			write(mission+"retrospective.yaml", "a: 1\n"), write(mission+"status.events.jsonl", "{}\n")), noFamilies},
+			write(mission+"retrospective.yaml", "a: 1\n"), write(mission+"status.events.jsonl", `{"event":"done"}`+"\n")), noFamilies},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -436,7 +436,7 @@ func TestSelectorChangeBoundary(t *testing.T) {
 		{name: "test only in the merge", change: touch("docs/guide.md"), onlyInMerge: touch("internal/api/api_test.go"), want: []string{"test", "slice4"}},
 		{name: "change lost in the merge", change: touch("docs/guide.md"), onlyInMerge: write("docs/guide.md", newTree()["docs/guide.md"].data), reason: "empty", want: full},
 		{name: "empty pull request", reason: "empty", want: full},
-		{name: "space and newline in prose name", change: write(record+"a b\nc.md", "x\n"), want: noFamilies},
+		{name: "space and newline in prose name", change: write(record+"a b\nc.md", "x\n"), reason: "on every system", want: full},
 		{name: "newline hides a script", change: write(record+"a.md\nb.sh", "x\n"), reason: `a.md\nb.sh"`, want: full},
 		{name: "contract moved into prose", change: move(contract, "docs/moved.md"), reason: contract, want: full},
 		{name: "prose moved into contract", change: move("docs/guide.md", "docs/design/slice-1-contracts/guide.md"), reason: "slice-1-contracts/guide.md", want: full},
@@ -444,6 +444,7 @@ func TestSelectorChangeBoundary(t *testing.T) {
 		{name: "prose moved between missions", change: move(record+"spec.md", "kitty-specs/other-02/spec.md"), reason: "moves", want: full},
 		{name: "prose moved from docs to a mission", change: move("docs/guide.md", record+"guide.md"), reason: "moves", want: full},
 		{name: "deleted referenced document", change: remove("docs/guide.md"), reason: "deleted", want: full},
+		{name: "copied unchanged prose", change: write("docs/copy.md", newTree()["docs/guide.md"].data), reason: "status", want: full},
 		{name: "copied prose", change: edits(write("docs/copy.md", newTree()["docs/guide.md"].data), touch("docs/guide.md")), reason: "status", want: full},
 		{name: "test renamed in its package", change: move("internal/api/api_test.go", "internal/api/renamed_test.go"), want: []string{"test", "slice4"}},
 		{name: "test moved between packages", change: move("internal/api/api_test.go", "internal/wake/moved_test.go"), reason: "moves", want: full},
@@ -551,6 +552,58 @@ func TestSelectorChangeBoundary(t *testing.T) {
 	})
 }
 
+// Windows and macOS must be able to check out a merge although their rows are omitted.
+func TestSelectorPortablePaths(t *testing.T) {
+	const deep = "docs/a/b/c/d/e/f/g/h/i/j/k/l/m/n/"
+	long := func(length int) string { return deep + strings.Repeat("x", length-len(deep)-3) + ".md" }
+	var cases []selectorCase
+	for _, name := range []string{"docs/how-to?.md", "docs/a:b.md", "docs/a b.md", "docs/ a.md", "docs/a~1.md", "docs/d\u00e9j\u00e0.md", "docs/a@1.md",
+		"docs/a./b.md", "docs/a /b.md", "docs/aux.md", "docs/NUL.x.md", "docs/com1/a.md", "docs/Lpt9.md", long(201),
+		"docs/Guide.md", "docs/Manual/other.md", "docs/Guide.MD/x.md", "internal/api/API_test.go", "internal/api/a+b_test.go"} {
+		cases = append(cases, selectorCase{name: "added " + name[:min(len(name), 40)], change: write(name, "Text of "+name+"\n"), reason: "on every system", want: full})
+	}
+	cases = append(cases, []selectorCase{
+		{name: "renamed to a device", change: move("docs/guide.md", "docs/con.md"), reason: "on every system", want: full},
+		{name: "renamed test", change: move("internal/api/api_test.go", "internal/api/a b_test.go"), reason: "on every system", want: full},
+		{name: "clash only in the merge", change: write("docs/Main.md", "x\n"), onlyInMerge: write("docs/main.md", "y\n"), reason: "on every system", want: full},
+		{name: "case-only rename", change: move("docs/guide.md", "docs/Guide.md"), want: noFamilies},
+		{name: "device name inside a longer name", change: write("docs/console.aux.md", "x\n"), want: noFamilies},
+		{name: "longest path", change: write(long(200), "x\n"), want: noFamilies},
+		{name: "edit of an old name", before: write("docs/a b.md", "one\n"), change: write("docs/a b.md", "two\n"), want: noFamilies},
+	}...)
+	runCases(t, cases)
+}
+
+// An omitted family builds with tags that no test row uses, and a build reads the header of
+// every test file. So a file must look the same to every build.
+func TestSelectorTestFileHeaders(t *testing.T) {
+	const name, plain = "internal/api/extra_test.go", "package api\n\nfunc extra() {}\n"
+	const tagged, oldStyle = "//go:build special\n\n" + plain, "// +build special\n\n" + plain
+	api := []string{"test", "slice4"}
+	runCases(t, []selectorCase{
+		{name: "constraint added", change: write(name, tagged), reason: "build constraint", want: full},
+		{name: "old constraint added", change: write(name, oldStyle), reason: "build constraint", want: full},
+		{name: "constraint after other comments", change: write(name, "// Text.\n\n/* More. */\n"+tagged), reason: "build constraint", want: full},
+		{name: "constraint kept", before: write(name, tagged), change: write(name, tagged+"// more\n"), reason: "build constraint", want: full},
+		{name: "constraint removed", before: write(name, tagged), change: write(name, plain), reason: "build constraint", want: full},
+		{name: "constrained file deleted", before: write(name, tagged), change: remove(name), reason: "build constraint", want: full},
+		{name: "constrained file renamed", before: write(name, tagged), change: move(name, "internal/api/other_test.go"), reason: "build constraint", want: full},
+		{name: "constraint only in the merge", change: write(name, plain), onlyInMerge: write(name, tagged), reason: "build constraint", want: full},
+		{name: "system in the name", change: write("internal/api/x_windows_test.go", plain), reason: "on some systems", want: full},
+		{name: "architecture in the name", change: write("internal/api/x_arm64_test.go", plain), reason: "on some systems", want: full},
+		{name: "architecture that only macOS lacks", change: write("internal/api/x_amd64_test.go", plain), reason: "on some systems", want: full},
+		{name: "system in the old name", before: write("internal/api/x_linux_test.go", plain), change: move("internal/api/x_linux_test.go", name), reason: "on some systems", want: full},
+		{name: "system as the whole name", change: write("internal/api/windows_test.go", plain), want: api},
+		{name: "constraint in a string", change: write(name, "package api\n\nconst text = `\n//go:build special\n`\n"), want: api},
+		{name: "not Go", change: write(name, "package api\n\nfunc { // This body has no name.\n"), reason: "parse", want: full},
+		{name: "empty file", change: write(name, ""), reason: "parse", want: full},
+		{name: "other package", change: write(name, "package apis\n"), reason: "more than one package", want: full},
+		{name: "other external package", change: write(name, "package apis_test\n"), reason: "more than one package", want: full},
+		{name: "other package in the old version", before: write(name, "package apis\n"), change: write(name, plain), reason: "more than one package", want: full},
+		{name: "beside an unreadable file", before: write("internal/api/bad.go", "not Go\n"), change: write(name, plain), reason: "bad.go", want: full},
+	})
+}
+
 func TestSelectorPrecedence(t *testing.T) {
 	const record = "kitty-specs/demo-01/contracts/"
 	cases := []selectorCase{
@@ -561,7 +614,7 @@ func TestSelectorPrecedence(t *testing.T) {
 		{name: "production outside the release binary", change: touch("internal/storage/storagetest/storagetest.go"), reason: "storagetest.go", want: full},
 		{name: "other root Markdown", change: write("CHANGES.md", "x\n"), reason: "CHANGES.md", want: full},
 		{name: "nested README", change: write("internal/api/README.md", "x\n"), reason: "README.md", want: full},
-		{name: "docs data", change: write("docs/labels.json", "{}\n"), reason: "labels.json", want: full},
+		{name: "docs data", change: write("docs/labels.json", `{"label":1}`+"\n"), reason: "labels.json", want: full},
 		{name: "docs script", change: write("docs/tool.sh", "x\n"), reason: "tool.sh", want: full},
 		{name: "directory name prefix", change: write("docs-old/a.md", "x\n"), reason: "docs-old", want: full},
 		{name: "unknown path", change: write("unknown", "x\n"), reason: "unknown", want: full},
@@ -587,13 +640,13 @@ func TestSelectorPrecedence(t *testing.T) {
 		{name: "unreadable embedder", before: write("internal/api/embed.go", "not Go\n"+embedDirective+"x\n"), change: touch("docs/guide.md"), reason: "embed.go", want: full},
 		{name: "bad embed pattern", before: write("internal/api/embed.go", "package api\n\n"+embedDirective+"\"x\nvar f string\n"), change: touch("docs/guide.md"), reason: "embed.go", want: full},
 		{name: "malformed embed glob", before: write("docs/embed.go", "package docs\n\n"+embedDirective+"[x\nvar f string\n"), change: touch("docs/guide.md"), reason: "docs/embed.go", want: full},
-		{name: "shebang added", change: write(record+"run.txt", "#!/bin/sh\n"), reason: "shebang", want: full},
+		{name: "shebang added", change: write(record+"run.txt", "#!/bin/sh\necho the mission is done\n"), reason: "shebang", want: full},
 		{name: "shebang removed", before: write(record+"run.txt", "#!/bin/sh\necho\n"), change: write(record+"run.txt", "echo\n"), reason: "shebang", want: full},
 		{name: "mission script", change: write(record+"run.sh", "x\n"), reason: "run.sh", want: full},
 		{name: "mission Python", change: write(record+"run.py", "x\n"), reason: "run.py", want: full},
 		{name: "mission Go test", change: write(record+"a_test.go", "package a\n"), reason: "a_test.go", want: full},
 		{name: "mission suffix in another case", change: write(record+"A.MD", "x\n"), reason: "A.MD", want: full},
-		{name: "ignored test file", change: write("internal/api/_x_test.go", "package api\n"), reason: "_x_test.go", want: full},
+		{name: "ignored test file", change: write("internal/api/_x_test.go", "package api\n\n// Go ignores this file.\n"), reason: "_x_test.go", want: full},
 		{name: "ignored package", before: write("internal/_old/a_test.go", "package old\n"), change: touch("internal/_old/a_test.go"), reason: "_old", want: full},
 		{name: "nested module", before: edits(write("internal/nested/go.mod", "module nested\n"), write("internal/nested/a_test.go", "package nested\n")),
 			change: touch("internal/nested/a_test.go"), reason: "package", want: full},

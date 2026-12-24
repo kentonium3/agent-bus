@@ -50,6 +50,21 @@ type comparison struct {
 	changes  []change
 }
 
+// sides returns the old or the new side of every change that has one.
+func (c comparison) sides(after bool) []object {
+	var sides []object
+	for _, item := range c.changes {
+		side := item.old
+		if after {
+			side = item.new
+		}
+		if side.path != "" {
+			sides = append(sides, side)
+		}
+	}
+	return sides
+}
+
 // compare returns the pull request's own changes and the changes that its tested
 // merge makes to the event's base commit.
 func (r repository) compare(base, head, merge string) ([]comparison, error) {
@@ -101,7 +116,7 @@ func (r repository) compare(base, head, merge string) ([]comparison, error) {
 
 func (r repository) diff(from, to string) ([]change, error) {
 	// Every option that a user's configuration could change is set here.
-	output, err := r.git("", "diff-tree", "-r", "-z", "--raw", "--no-abbrev", "-M50%", "-C50%", "-l0", "--no-relative",
+	output, err := r.git("", "diff-tree", "-r", "-z", "--raw", "--no-abbrev", "-M50%", "-C50%", "--find-copies-harder", "-l0", "--no-relative",
 		"--no-ext-diff", "--no-textconv", "--ignore-submodules=none", from, to)
 	if err != nil {
 		return nil, err
@@ -147,10 +162,12 @@ func (r repository) diff(from, to string) ([]change, error) {
 }
 
 // snapshot lists one commit's files and the directories that hold a Go package of
-// the root module.
+// the root module. spellings maps each file and directory in lower case to its
+// name, or to "" if two names differ only in case.
 type snapshot struct {
-	files    map[string]object
-	packages map[string]bool
+	files     map[string]object
+	packages  map[string]bool
+	spellings map[string]string
 }
 
 func (r repository) snapshot(commit string) (*snapshot, error) {
@@ -158,7 +175,7 @@ func (r repository) snapshot(commit string) (*snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &snapshot{map[string]object{}, map[string]bool{}}
+	out := &snapshot{map[string]object{}, map[string]bool{}, map[string]string{}}
 	var modules []string
 	for entry := range strings.SplitSeq(strings.TrimSuffix(output, "\x00"), "\x00") {
 		info, name, ok := strings.Cut(entry, "\t")
@@ -167,6 +184,13 @@ func (r repository) snapshot(commit string) (*snapshot, error) {
 			return nil, errors.New("git ls-tree returned an unknown record")
 		}
 		out.files[name] = object{name, meta[0], meta[2]}
+		for dir := name; dir != "."; dir = path.Dir(dir) {
+			folded, spelling := strings.ToLower(dir), dir
+			if known, ok := out.spellings[folded]; ok && known != dir {
+				spelling = ""
+			}
+			out.spellings[folded] = spelling
+		}
 		if path.Base(name) == "go.mod" && path.Dir(name) != "." {
 			modules = append(modules, path.Dir(name))
 		}
