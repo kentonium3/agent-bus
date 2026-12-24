@@ -240,7 +240,7 @@
     },
     "WP07": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": "claude::reviewer-renata",
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 0,
@@ -252,7 +252,8 @@
       "notes": [
         "- 2026-12-24T10:43:50Z – claude – shell_pid=2415341 – Edits outside owned_files: internal/install/restore_test.go (TestRestorePublication gains one retained signal.issue attempt and checks that restore removes it, as it does the identity.issue one; no existing assertion changed) and internal/buildgate/gates_test.go (cli cap 11411 -> 11611, measured +200 exact: 168 signal.go, 32 in the command table, grammar, help, shapes and the shared issue path).",
         "Implemented by Claude Fable 5.2; 40 packages ok; walked through on a scratch controller",
-        "- 2026-12-24T10:51:17Z – claude – shell_pid=2838588 – Lead ruling m-bb3mfncezgrnongl1e11gwhye9 (2026-12-24): TestEveryCommandHasOneSurfaceClass may exclude the producer credential from session-callable commands (FR-018 to FR-020, R-08). Commit 7e16ecb0."
+        "- 2026-12-24T10:51:17Z – claude – shell_pid=2838588 – Lead ruling m-bb3mfncezgrnongl1e11gwhye9 (2026-12-24): TestEveryCommandHasOneSurfaceClass may exclude the producer credential from session-callable commands (FR-018 to FR-020, R-08). Commit 7e16ecb0.",
+        "Approved, no findings. Reviewer Claude Opus 5.6; implementer Claude Fable 5.2; 2026-12-24. No secret leak found. Eight guide differences carried to WP09."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
