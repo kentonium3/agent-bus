@@ -58,10 +58,10 @@
       "criterion_id": "FR-006",
       "description": "Verify FR-006 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "internal/cli TestAutostartReconcileTable (11 named rows + rule retirement with a replaced base, cbacdcb8); vector entry-autostart-run ci:true",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-24T07:35:05.602154+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
