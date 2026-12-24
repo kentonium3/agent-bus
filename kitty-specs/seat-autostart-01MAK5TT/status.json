@@ -1,7 +1,7 @@
 {
-  "event_count": 34,
-  "last_event_id": "01MAKF1HWGJZDGSQJBD3MRECK2",
-  "materialized_at": "2026-12-24T07:25:27.312501+00:00",
+  "event_count": 35,
+  "last_event_id": "01MAKF372Z1CDM26653XYKEH7W",
+  "materialized_at": "2026-12-24T07:26:21.791937+00:00",
   "mission_number": "",
   "mission_slug": "seat-autostart-01MAK5TT",
   "mission_type": "software-dev",
@@ -12,9 +12,9 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 1,
+    "for_review": 0,
     "in_progress": 0,
-    "in_review": 0,
+    "in_review": 1,
     "planned": 0
   },
   "work_packages": {
@@ -152,22 +152,22 @@
     },
     "WP05": {
       "actor": "claude",
-      "agent": "claude:claude-fable-5-2:implementer-ivan",
+      "agent": "claude:claude-opus-5-5:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "for_review",
-      "last_event_id": "01MAKF1HWGJZDGSQJBD3MRECK2",
-      "last_transition_at": "2026-12-24T07:25:27.312501+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAKF372Z1CDM26653XYKEH7W",
+      "last_transition_at": "2026-12-24T07:26:21.791937+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Ready for review"
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 2059294,
-      "shell_pid_created_at": "1798092388.5",
+      "role": "reviewer",
+      "shell_pid": 3766149,
+      "shell_pid_created_at": "1798097179.33",
       "subtasks": {
         "T016": "done",
         "T017": "done",
