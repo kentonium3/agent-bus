@@ -39,6 +39,7 @@ type Call struct {
 	Tx                  *storage.Tx
 	Now                 time.Time // sampled after acquiring the write transaction
 	Principal           Principal
+	Subject             *Principal                // set only for SessionSubject operations, after both credentials authenticate
 	Body                json.RawMessage           // validated
 	Query               map[string]string         // built after contract.DecodeQuery validates the raw query in wire order
 	RenewalTime         func() (time.Time, error) // set by the HTTP pipeline for writes
@@ -108,6 +109,9 @@ type Op struct {
 	OK         int
 	Shape      *contract.Shape
 	WriteQuery *contract.Shape
+	// SessionSubject: the request proves a session's current bearer in
+	// contract.SessionAuthorizationHeader.
+	SessionSubject bool
 	// Obsolete reads the parsed body before Shape and refuses members that
 	// have left the request, all in one refusal.
 	Obsolete func(body any) *contract.Refusal

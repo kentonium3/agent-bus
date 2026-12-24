@@ -443,6 +443,54 @@
           }
         }
       }
+    },
+    {
+      "description": "The adoption guard (D122). While the seat's adoption mark has credential source and the marked session is not live, a start, check-only or not, is refused could_not_check with this reason and the command agent-bus start --seat S --provider-exited. It is decided after the fresh and recover decision, so a departed marked session never reaches it, and it adds no disposition value. No other code carries the reason on this operation.",
+      "if": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "reason": {
+                "const": "provider_exit_unconfirmed"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "then": {
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "const": "could_not_check"
+          },
+          "data": {
+            "properties": {
+              "disposition": false
+            }
+          },
+          "next_step": {
+            "type": "object",
+            "required": [
+              "command"
+            ],
+            "properties": {
+              "command": {
+                "type": "string",
+                "pattern": "^agent-bus start --seat [a-z][a-z0-9-]{0,47} --provider-exited$"
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }

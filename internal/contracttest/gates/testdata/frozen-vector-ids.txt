@@ -766,3 +766,13 @@ svc-start-settings-missing
 attach-reconnect-current-binding
 attach-resume-launch-first
 entry-adopt-attended
+# D122 seat adoption
+adopt-client
+adopt-format
+adopt-recovery-start
+adopt-restart
+adopt-seat-add
+adopt-secret-scan
+adopt-server
+adopt-session-credential
+adopt-wire-codes

@@ -23,6 +23,7 @@ type requestInput struct {
 	getBody                  bool
 	checkOnly                bool
 	authorization, retryKeys []string
+	sessionAuthorization     []string // every value, so two are refused; never logged or stored
 }
 
 func readInput(r *http.Request) (requestInput, error) {
@@ -32,6 +33,8 @@ func readInput(r *http.Request) (requestInput, error) {
 		checkOnly:     r.Header.Get(contract.SeatStartCheckOnlyHeader) == "true",
 		authorization: r.Header.Values("Authorization"),
 		retryKeys:     r.Header.Values("Idempotency-Key"),
+
+		sessionAuthorization: r.Header.Values(contract.SessionAuthorizationHeader),
 	}
 	if len(r.RequestURI) > targetLimit {
 		return input, tooLarge(targetLimit)
