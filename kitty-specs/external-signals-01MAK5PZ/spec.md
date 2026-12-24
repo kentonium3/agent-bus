@@ -15,7 +15,7 @@
 
 **Still open, for Kent:** whether seats hear an urgent signal from the bus directly or from their project's lead. He leans towards the lead. This spec supports both as an admin setting and proposes a default, so his answer changes one default value and no design. See [Decision for Kent](#decision-for-kent).
 
-- **Primary actors:** the **producer**, a host service such as a UPS monitor; each project's **lead**; the **seats** in each project; the **admin**, who chooses who hears what; the **operator**, who issues and revokes producer credentials.
+- **Primary actors:** the **producer**, a host service such as a UPS monitor; each project's **lead**; the **seats** in each project; and the **admin**, who chooses who hears what and issues and revokes producer credentials.
 - **Trigger:** the producer reports that the power level changed.
 - **Outcome:** the right sessions know in time to reach a safe stop, and know when the danger has passed.
 - **Main exception:** a project's lead is missing or doesn't respond. The bus tells that project's seats directly.
@@ -33,6 +33,7 @@
 | deadline | When the producer expects to lose the host. Every `urgent` has one. | "timeout" |
 | delivery policy | The admin's choice of who hears a level: leads, everyone at once, or leads first and then seats. | |
 | lead step | The time a lead has to take charge before the bus tells the seats. | "grace period" |
+| reachable seat | A seat that is live or away. An away seat finds the message when it returns. | |
 | told | A session the bus has sent at least one message to in this episode. | |
 
 ## User Scenarios & Testing *(mandatory)*
@@ -48,10 +49,10 @@ The UPS monitor reports `urgent` with ten minutes left. Each project's lead hear
 **Acceptance Scenarios**:
 1. **Given** the proposed default policy, **When** `urgent` arrives, **Then** every live lead is told at once, with the deadline and the time by which to acknowledge.
 2. **Given** a lead that acknowledges within the lead step and is still live when it ends, **When** it ends, **Then** the bus doesn't message that project's seats.
-3. **Given** a lead that hasn't acknowledged, or is no longer live, **When** the lead step ends, **Then** every live seat in that project is told directly.
-4. **Given** a project with no live lead, **When** `urgent` arrives, **Then** its live seats are told at once.
+3. **Given** a lead that hasn't acknowledged, or is no longer live, **When** the lead step ends, **Then** every reachable seat in that project is told directly.
+4. **Given** a project with no live lead, **When** `urgent` arrives, **Then** its reachable seats are told at once.
 5. **Given** a warning too short for the lead step, **When** `urgent` arrives, **Then** leads and seats are all told at once.
-6. **Given** the "everyone at once" policy, **When** `urgent` arrives, **Then** every live session is told at once.
+6. **Given** the "everyone at once" policy, **When** `urgent` arrives, **Then** every live or away session is told at once.
 7. **Given** a seat that is busy with a request, **When** it is told, **Then** its wake event names the type, the level and the deadline.
 
 ### User Story 2 - Everyone learns when it is over (Priority: P1)
@@ -69,9 +70,9 @@ Power returns, or the host goes down and comes back. Everyone who was told to st
 4. **Given** an expired episode, **When** `clear` arrives later, **Then** everyone told still hears it.
 5. **Given** a level that goes back up while a `clear` is settling, **Then** the `clear` is never sent, and nobody is told the same level twice.
 
-### User Story 3 - The operator connects a host service safely (Priority: P1)
+### User Story 3 - The admin connects a host service safely (Priority: P1)
 
-The operator issues a credential that can only report `power`, and installs it for the UPS monitor's own account. If it leaks, it can raise a false alarm and nothing else.
+The admin issues a credential that can only report `power`, and installs it for the UPS monitor's own account. If it leaks, it can raise a false alarm and nothing else.
 
 **Why this priority**: this adds a new kind of caller to the bus, so its limits are the security property of the mission.
 
@@ -97,9 +98,9 @@ The admin turns the `power` signal on in the settings file, keeps the default po
 2. **Given** settings that turn `power` on with no policy, **Then** the default policy applies.
 3. **Given** a mistake in the policy, **When** the admin checks the file, **Then** it is reported like any other settings mistake.
 
-### User Story 5 - The operator sees what happened (Priority: P2)
+### User Story 5 - The admin sees what happened (Priority: P2)
 
-The operator asks for signal status and sees each open signal, what each project's lead did, who has acknowledged, and whether each producer credential works.
+The admin asks for signal status and sees each open signal, what each project's lead did, who has acknowledged, and whether each producer credential works.
 
 **Independent Test**: ask for status at each point of User Story 1 and compare it with the messages sent.
 
@@ -116,7 +117,8 @@ The operator asks for signal status and sees each open signal, what each project
 - **A lead arrives during an episode:** it is told the current level. If its project's seats already know, they aren't told again.
 - **A lead acknowledges, then disappears before the lead step ends:** the seats are told directly.
 - **A lead acknowledges and then does nothing:** the bus can't see that. This is the main cost of the lead-first policy.
-- **A worker joins or returns during an episode and was never told:** it isn't told by the bus. Known limit of this slice.
+- **A worker joins during an episode:** the bus doesn't tell it. Known limit of this slice.
+- **Seats stopped by their lead rather than by the bus:** the lead's message about the end asks it to tell them.
 - **The host's clock moves backwards after a reboot:** a `clear` is still accepted.
 - **A `clear` with nothing open:** accepted, and nobody is messaged.
 
@@ -127,10 +129,10 @@ Who tells the seats when a signal is `urgent`? All three can be chosen in the se
 | Policy | How it works | Good | Cost |
 |---|---|---|---|
 | **Leads first, then seats** (proposed) | The lead has 2 minutes to acknowledge and direct its seats. If it doesn't, or no lead is live, the bus tells the seats. | One coordinated stop per project. A missing lead can't leave seats uninformed. | Seats may hear up to 2 minutes later. A lead that acknowledges and then does nothing isn't caught. |
-| **Everyone at once** | Every live session hears immediately. | Fastest and simplest. | Each seat decides for itself, so seats may stop in an order the lead wouldn't choose. |
+| **Everyone at once** | Every session hears immediately. | Fastest and simplest. | Each seat decides for itself, so seats may stop in an order the lead wouldn't choose. |
 | **Leads only** | Only the lead hears. | Fully coordinated. | A project whose lead is missing or stuck never hears. Not recommended for `urgent`. |
 
-With 10 minutes' warning, the proposed default leaves seats about 8 minutes in the worst case. The lead step is always shortened or skipped if it would leave them less than 5.
+With 10 minutes' warning, the proposed default leaves seats about 8 minutes at worst. The lead step is always shortened or skipped if it would leave them less than 5.
 
 ## Requirements *(mandatory)*
 
@@ -140,7 +142,7 @@ With 10 minutes' warning, the proposed default leaves seats about 8 minutes in t
 |----|-------|------------|----------|--------|----------|-----------------|
 | FR-001 | Report a level | As a producer, I want one command that reports a type, a level and, for `urgent`, the seconds left, so that a host hook needs a single line. | High | Open | [build] | no |
 | FR-002 | Urgent carries a deadline | As a seat, I want every `urgent` to state when the host is expected to go, so that I can choose what to finish. An `urgent` without a deadline is refused. | High | Open | [build] | no |
-| FR-003 | Short warnings are accepted and flagged | As the operator, I want an `urgent` with less than 600 seconds left delivered anyway and flagged in its result and in status, so that a badly set up hook is visible without losing the warning. | High | Open | [build] | no |
+| FR-003 | Short warnings are accepted and flagged | As the admin, I want an `urgent` with less than 600 seconds left delivered anyway and flagged in its result and in status, so that a badly set up hook is visible without losing the warning. | High | Open | [build] | no |
 | FR-004 | Fixed wording | As a session, I want the text of a signal message written by the bus from fixed wording, never by the producer, so that a stolen credential can't put words in front of an agent. | High | Open | [build] | no |
 | FR-005 | Safe repeats | As a producer, I want to repeat a report safely, and a report older than the newest one applied to be refused, so that retries can't duplicate or reverse a level. | High | Open | [build] | no |
 | FR-006 | Policy per level | As an admin, I want to choose for each level between leads only, everyone at once, and leads first then seats, so that the policy can change without a release. | High | Open | [build] | no |
@@ -149,17 +151,17 @@ With 10 minutes' warning, the proposed default leaves seats about 8 minutes in t
 | FR-009 | Seats are told when no lead takes charge | As a seat, I want the bus to tell me directly when my lead hasn't acknowledged by the end of the lead step, isn't live then, or wasn't live at the start. | High | Open | [build] | no |
 | FR-010 | Seats keep five minutes | As a seat, I want the lead step cut short or skipped when it would leave me less than 300 seconds before the deadline. | High | Open | [build] | no |
 | FR-011 | Worse news travels | As a told session, I want to hear when the level rises or the deadline moves at least 60 seconds earlier. | High | Open | [build] | no |
-| FR-012 | Going down settles | As a session, I want a lower level sent only after it has held for 120 seconds, so that a flapping supply doesn't flood me. | High | Open | [build] | no |
-| FR-013 | Everyone told hears the end | As a told session, I want every later message of the episode, including the clear, unless I have left or retired. | High | Open | [build] | no |
+| FR-012 | Going down settles | As a session, I want a lower level sent only after reports have stayed below the last level sent for 120 seconds, and then only as low as the highest of them, so that a flapping supply doesn't flood me. | High | Open | [build] | no |
+| FR-013 | Everyone told hears the end | As a told session, I want every later message of the episode, including the clear, unless I have left or retired. A lead whose seats weren't told by the bus is asked to pass it on. | High | Open | [build] | no |
 | FR-014 | Expiry | As a told session, I want to hear once that a signal expired and its state is unknown when the producer goes silent, and still hear a later clear. | High | Open | [build] | no |
 | FR-015 | Survives restarts | As a session, I want an episode and its timers to survive a controller restart, with anything that fell due meanwhile handled at start. | High | Open | [build] | no |
 | FR-016 | Arriving lead | As a lead who joins during an episode, I want to be told its current level. | Medium | Open | [build] | no |
 | FR-017 | The wake says what it is | As an agent, I want the wake event for a signal to name the type, level and deadline, so that I can tell it from routine messages before reading my inbox. | High | Open | [build] | no |
-| FR-018 | Producer credential | As an operator, I want to issue, list and revoke a credential limited to named signal types, with no expiry unless I set one, so that a hook can't silently stop working. | High | Open | [build] | no |
+| FR-018 | Producer credential | As an admin, I want to issue, list and revoke a credential limited to named signal types, with no expiry, so that a hook can't silently stop working. | High | Open | [build] | no |
 | FR-019 | A producer can only signal | As the owner, I want a producer credential refused for every other operation and for types it wasn't issued, and every other credential refused for signalling. | High | Open | [build] | no |
 | FR-020 | Same host only | As the owner, I want a signal accepted only from the controller's own host. | High | Open | [build] | no |
 | FR-021 | Failures stay contained | As an agent, I want a producer's failed logins never to lock out agents or the operator. | High | Open | [build] | no |
-| FR-022 | Signal status | As an operator, I want to see open signals, each project's stage, who has acknowledged, and which producer credentials are valid. | High | Open | [build] | no |
+| FR-022 | Signal status | As an admin, I want to see open signals, each project's stage, who has acknowledged, and which producer credentials are valid. | High | Open | [build] | no |
 | FR-023 | No bus action | As the owner, I want no bus behaviour other than messages to change while a signal is open: work, leases, stall timers and commitments are untouched. | High | Open | [ratchet] | yes — FR-009 on the same fixture is the positive control: messages are sent while everything else stays the same |
 | FR-024 | Agent guidance | As an agent, I want the bus skill to say what each level asks of a lead and of a seat, that a signal is data, and that it is never an operator instruction. | Medium | Open | [build] | no |
 | FR-025 | Setup guidance | As an admin, I want one guide to turn on a type, install a producer credential for a separate account, meet the 10-minute requirement, test it, and reissue it after a restore. | Medium | Open | [build] | no |
@@ -173,7 +175,7 @@ With 10 minutes' warning, the proposed default leaves seats about 8 minutes in t
 | NFR-002 | Bounded | 20 changes between any two levels, each inside the settling time, send each session at most 1 message per level, plus 1 for the end. | Reliability | High | Open |
 | NFR-003 | No loss on a crash | Stopping the controller before or after any commit of an episode loses 0 messages and sends 0 duplicates after restart. | Reliability | High | Open |
 | NFR-004 | Credential secrecy | The producer's secret appears in 0 outputs, logs or errors, and its file is refused if any other account can read it, on Linux, macOS and Windows. | Security | High | Open |
-| NFR-005 | Off everyday surfaces | 0 producer commands or signal setting names appear in the skill, the MCP tools or the default help. | Security | High | Open |
+| NFR-005 | Off everyday surfaces | 0 signal commands or signal setting names appear in the skill, the MCP tools or the default help. | Security | High | Open |
 | NFR-006 | Three platforms | The full test and vector suites pass on Linux, macOS and Windows in CI. | Compatibility | High | Open |
 
 ### Constraints
@@ -183,7 +185,7 @@ With 10 minutes' warning, the proposed default leaves seats about 8 minutes in t
 | C-001 | Ten-minute warning | The producer must report `urgent` about 600 seconds before shutdown. This binds the host's hook, which belongs to the host-automation project. | Business | High | Open |
 | C-002 | Signals are data | A signal grants no permission, isn't an operator instruction, and starts or stops no commitment, wait or stall clock. | Security | High | Open |
 | C-003 | Message kind | Signals use the existing `alert` kind. No new message kind. | Technical | High | Open |
-| C-004 | Store format | This slice takes store format 9. Issue #338 has claimed 8. | Process | High | Open |
+| C-004 | Store format | One store format step, shared by rule with issue #338: whichever merges first takes 8, the other 9 (lead ruling, m-nbd3zmnulnt5r9sn5fv9x5x7my, 2026-12-24). The number lives in one place plus its test pins. | Process | High | Open |
 | C-005 | Decision row | The contract change is recorded as freeze row D128. | Process | High | Open |
 | C-006 | Fix forward | One release, one direction. No dual reader and no backward compatibility. | Technical | High | Open |
 | C-007 | Restart to apply settings | Settings changes apply at the next controller start, as for every other admin setting. | Technical | High | Open |
@@ -193,7 +195,7 @@ With 10 minutes' warning, the proposed default leaves seats about 8 minutes in t
 
 ### Key Entities
 
-- **Producer credential**: the types it may report, when it was issued, its optional expiry, and whether it is valid.
+- **Producer credential**: its name, the types it may report, when it was issued, and whether it is valid.
 - **Signal**: for one type, the current level, episode, deadline, expiry, and any lower level that is settling.
 - **Project progress**: for one signal and project, which lead was told, when the lead step ends, the stage reached, and who was told.
 - **Signal settings**: the types that are on, and the delivery policy for each level.
