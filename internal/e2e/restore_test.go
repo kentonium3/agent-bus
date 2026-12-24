@@ -216,8 +216,15 @@ func (r *rehearsal) issue(t *testing.T, uses int) string {
 
 func (r *rehearsal) join(t *testing.T, key, role, ref string) rehearsalSession {
 	t.Helper()
+	return r.joinProject(t, key, project, "example-"+role, role, ref, r.roleDigests[role])
+}
+
+// joinProject joins one session to any project of the bus, from its own
+// scratch home, with the digest of the role as that project published it.
+func (r *rehearsal) joinProject(t *testing.T, key, project, machine, role, ref, digest string) rehearsalSession {
+	t.Helper()
 	a := actor{r.operator.bin, t.TempDir()}
-	r.install(t, a, "example-"+role, r.listen, "")
+	r.install(t, a, machine, r.listen, "")
 	runOK(t, a, "register "+role, registrationArgs(key)...)
 	var joined struct{ Intent struct{ ID, State string } }
 	decodeData(t, runOK(t, a, "join "+role, "session", "join", "--project", project, "--role", role,
@@ -227,7 +234,7 @@ func (r *rehearsal) join(t *testing.T, key, role, ref string) rehearsalSession {
 	}
 	var acknowledged struct{ Session struct{ ID, State string } }
 	decodeData(t, runOK(t, a, "acknowledge "+role, "governance", "acknowledge", "--conversation", ref,
-		"--intent", joined.Intent.ID, "--digest", r.roleDigests[role]), &acknowledged)
+		"--intent", joined.Intent.ID, "--digest", digest), &acknowledged)
 	if acknowledged.Session.ID == "" || acknowledged.Session.State != "idle" {
 		t.Fatalf("acknowledgement did not create an idle %s session", role)
 	}
