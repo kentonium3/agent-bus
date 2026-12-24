@@ -1,7 +1,7 @@
 {
   "rows": {
     "#338": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "mission seat-adoption-01MAHM91 builds #338; closed at consolidate",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -9,7 +9,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "verdict": "in-mission",
       "wp": null
     }
   },
