@@ -656,7 +656,7 @@ func timeless(text string) string { return peekedTime.ReplaceAllString(text, "<a
 func (n *namer) peek(record familyRecord) (key, value string, unnamed []string) {
 	n.peeking, n.unnamed = true, nil
 	defer func() { n.peeking, n.unnamed = false, nil }()
-	parts, _ := json.Marshal(n.key(record))
+	parts, _ := encodeLines([]any{n.key(record)}) // Keeps < as it is, for timeless.
 	return string(parts), n.text(string(record.raw)), n.unnamed
 }
 

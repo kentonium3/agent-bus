@@ -11,6 +11,7 @@ import (
 	"go/parser"
 	"go/token"
 	"maps"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -850,6 +851,22 @@ func TestTimeDecidesBeforeATie(t *testing.T) {
 			if !strings.HasPrefix(first, "<time:9") && !strings.HasPrefix(first, "<time:8") {
 				t.Errorf("%s: first record is at %s", prefix, first)
 			}
+		}
+	}
+}
+
+// A deadline has its time in the key. A shift of some milliseconds must not
+// exchange the names of two records that something else tells apart.
+func TestTimeInAKeyDoesNotOrderTheStore(t *testing.T) {
+	deadline := func(after time.Duration, rule, id string) familyRecord {
+		key := []any{uint64(time.Now().Add(time.Minute + after).UnixMilli()), rule, id}
+		return familyRecord{family: "messaging/deadlines", generation: math.MaxUint64, storedRecord: storedRecord{key: key, raw: []byte(`{}`)}}
+	}
+	first, second := "d-0000000000000000000000000a", "d-zzzzzzzzzzzzzzzzzzzzzzzzzz"
+	for _, shift := range []time.Duration{-time.Second, time.Second} {
+		list, _ := recordedStore(t, deadline(0, "rule_a", first), deadline(shift, "rule_b", second))
+		if at(list, 0, "key", 1) != "rule_a" || at(list, 0, "key", 2) != "<delivery:1>" {
+			t.Errorf("shift %v: records = %v", shift, list)
 		}
 	}
 }
