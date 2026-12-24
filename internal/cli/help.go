@@ -26,6 +26,10 @@ func printHelp(w io.Writer, c command) int {
 				fmt.Fprintln(&help, " ", entry.path())
 			}
 		}
+		if c.class != admin {
+			// `agent-bus claude --help` is the provider's own help, so the list carries the bus's line.
+			fmt.Fprintf(&help, "\nclaude: %s\n", commandDescriptions["claude"])
+		}
 	} else {
 		fmt.Fprintf(&help, "Usage: agent-bus %s [options]\n\n", c.path())
 		if c.operation == "controller.configure" {
