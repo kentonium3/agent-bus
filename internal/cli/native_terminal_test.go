@@ -10,9 +10,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kentonium3/agent-bus/internal/contracttest/fakeprovider"
 	"github.com/kentonium3/agent-bus/internal/launcher"
 )
+
+// nativeConsentScreen is the fake provider's consent screen, copied: importing
+// fakeprovider here closes an import cycle through wake in a contractclock build.
+const nativeConsentScreen = "fake provider: loading development channels\n\n" +
+	"❯ 1. I am using this for local development\n  2. Exit\n"
 
 func TestNativeTerminalSmoke(t *testing.T) {
 	// Windows terminal launch is a separate follow-up.
@@ -92,7 +96,7 @@ esac
 [ "$HOME" = `+shell(dir)+` ] || exit 11
 [ "$XDG_CONFIG_HOME" = `+shell(profile)+` ] || exit 12
 [ "$XDG_STATE_HOME" = `+shell(profile)+` ] || exit 13
-printf '%s' `+shell(fakeprovider.ConsentScreen)+`; read -r _; printf '\033[2J\033[H'
+printf '%s' `+shell(nativeConsentScreen)+`; read -r _; printf '\033[2J\033[H'
 printf '%s\n' "$PWD" "$@" > `+shell(output)+`
 exec /bin/sleep 60`)
 	if err := local.WriteConfig(cfg, ca); err != nil {

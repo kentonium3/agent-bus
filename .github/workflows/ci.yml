@@ -495,12 +495,108 @@ jobs:
           test -x "$AGENT_BUS_NATIVE_TMUX"
           go test -count=1 -timeout=1m -v -run '^TestNativeTerminalSmoke$' ./internal/cli 2>&1 | tee "$RUNNER_TEMP/slice4-native-tmux.txt"
           grep -E '^--- PASS: TestNativeTerminalSmoke \(' "$RUNNER_TEMP/slice4-native-tmux.txt"
+      - name: Real tmux consent handshake (the entry-consent driver, no skips)
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/slice4-native-consent.txt"
+          go test -count=1 -timeout=3m -v -run '^TestConsentScreenHandshake$' ./internal/launcher 2>&1 | tee "$log"
+          grep -E '^--- PASS: TestConsentScreenHandshake \(' "$log"
+          for name in visible none scrollback; do
+            grep -E "^ +--- PASS: TestConsentScreenHandshake/$name \(" "$log"
+          done
+          if grep -F -- '--- SKIP' "$log"; then
+            echo 'the consent driver skipped a case' >&2
+            exit 1
+          fi
       - name: Upload native smoke outcome
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: slice4-native-tmux-${{ matrix.os }}
-          path: ${{ runner.temp }}/slice4-native-tmux.txt
+          path: |
+            ${{ runner.temp }}/slice4-native-tmux.txt
+            ${{ runner.temp }}/slice4-native-consent.txt
+          if-no-files-found: error
+
+  native-autostart:
+    name: Autostart native survival (${{ matrix.os }})
+    env:
+      AGENT_BUS_SERVICE_SMOKE: "1"
+    strategy:
+      fail-fast: false
+      matrix:
+        # Autostart on Windows is refused (agent-bus#254).
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Provision native tmux
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            sudo apt-get update
+            sudo apt-get install -y tmux
+            tmux_bin=/usr/bin/tmux
+          else
+            brew list --versions homebrew/core/tmux || brew install homebrew/core/tmux
+            tmux_bin="$(brew --prefix tmux)/bin/tmux"
+          fi
+          test -x "$tmux_bin"
+          "$tmux_bin" -V
+          printf 'AGENT_BUS_NATIVE_TMUX=%s\n' "$tmux_bin" >> "$GITHUB_ENV"
+      - name: Prepare the user service manager (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo loginctl enable-linger "$USER" >/dev/null 2>&1 || { echo 'could not enable CI linger' >&2; exit 1; }
+          uid=$(id -u)
+          printf 'XDG_RUNTIME_DIR=/run/user/%s\n' "$uid" >> "$GITHUB_ENV"
+          for i in $(seq 1 20); do
+            if XDG_RUNTIME_DIR="/run/user/$uid" systemctl --user show-environment >/dev/null 2>&1; then ok=1; break; fi
+            sleep 0.5
+          done
+          test "${ok:-0}" = 1 || { echo 'user manager did not start' >&2; exit 1; }
+      # NFR-001 to NFR-003: the real unit launches two marked seats on a stub provider
+      # and leaves an unmarked one. The seats outlive the unit's stop and disable, and a
+      # second run leaves them. Linux restarts the user manager; macOS loads the agent.
+      - name: Seats survive the unit, its stop and disable
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/autostart-survival.txt"
+          go test -count=1 -timeout=12m -v -run '^TestAutostartNativeSurvival$' ./internal/e2e 2>&1 | tee "$log"
+          if [[ "$RUNNER_OS" == macOS ]] && grep -Fq 'capability_absent: gui_domain (TestAutostartNativeSurvival)' "$log"; then
+            echo '::warning::No launchd GUI domain on this runner. The macOS survival evidence is missing (NFR-002).'
+            exit 0
+          fi
+          grep -E '^--- PASS: TestAutostartNativeSurvival \(' "$log"
+          for when in 'after the service manager ran the unit' 'after the unit was stopped' 'after autostart was disabled' 'after a second run'; do
+            grep -F "observed $when:" "$log"
+          done
+      - name: Show the unit's log after a failure (Linux)
+        if: failure() && runner.os == 'Linux'
+        shell: bash
+        run: journalctl --user --no-pager -n 100 || true
+      - name: Autostart survival summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            printf '### Autostart native survival (%s)\n\n%s\n' "$RUNNER_OS" '```'
+            grep -E 'observed |capability_absent|^--- ' "$RUNNER_TEMP/autostart-survival.txt" || echo 'No observation was recorded.'
+            printf '%s\n' '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the survival outcome
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: autostart-survival-${{ matrix.os }}
+          path: ${{ runner.temp }}/autostart-survival.txt
           if-no-files-found: error
 
   vectors-slice5:
@@ -598,6 +694,12 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then EXE=.exe; fi
           printf 'EXE=%s\n' "$EXE" >> "$GITHUB_ENV"
           go build -o "$RUNNER_TEMP/agent-bus$EXE" ./cmd/agent-bus
+      # D125: entry-autostart-refusals waits five minutes for a stopped bus. The tagged
+      # candidate counts that wait in logical time, so the step ends inside its limit.
+      # The smoke, audit and rehearsal steps keep the untagged build.
+      - name: Build the vector gate's candidate with the contract clock
+        shell: bash
+        run: go build -tags contractclock -o "$RUNNER_TEMP/agent-bus-clock$EXE" ./cmd/agent-bus
       - name: Build pinned format-2 agent-bus
         working-directory: format2-source
         shell: bash
@@ -625,7 +727,7 @@ jobs:
           extra=()
           if [[ "$RUNNER_OS" == macOS ]]; then extra+=(--allow-capability=service-manager); fi
           log="$RUNNER_TEMP/vectorgate-slice6.txt"
-          go run ./internal/buildgate/vectorgate --bin "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" \
+          go run ./internal/buildgate/vectorgate --bin "$RUNNER_TEMP/agent-bus-clock$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" \
             --select all-ci --require-zero-gaps --require-opt-in "${extra[@]}" docs/design/slice-6-contracts | tee "$log"
           if [[ "$RUNNER_OS" != macOS ]] && grep -Fq 'capability_absent' "$log"; then
             echo 'service manager capability gap on a required runner' >&2

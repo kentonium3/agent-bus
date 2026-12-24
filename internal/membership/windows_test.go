@@ -21,6 +21,9 @@ func TestAwayWindowsStayConstants(t *testing.T) {
 			t.Fatal(err)
 		}
 		for n, line := range strings.Split(string(raw), "\n") {
+			// The frozen autostart.run reason (slice-6 surfaces.md) is an
+			// outcome the CLI reports, not a window it names or reads.
+			line = strings.ReplaceAll(line, `"resume_window_expired"`, "")
 			if found := named.FindString(line); found != "" {
 				t.Errorf("%s:%d names %q; the away windows are code constants", path, n+1, found)
 			}

@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	json "encoding/json/v2"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -220,6 +222,21 @@ func TestAutostartUnitRendering(t *testing.T) {
 	t.Run("windows", func(t *testing.T) {
 		root := serviceRoot(t)
 		assertAutostartUnsupported(t, root)
+		// The frozen refusal message is catalogue text with no member for the
+		// issue, so the vector reads agent-bus#254 from the candidate's stderr
+		// (D125). Only a candidate on Windows refuses; elsewhere it would act.
+		if candidate := os.Getenv("AGENT_BUS_SEAT_CANDIDATE"); candidate != "" && runtime.GOOS == "windows" {
+			for _, verb := range []string{"enable", "disable"} {
+				var stdout, stderr bytes.Buffer
+				cmd := exec.Command(candidate, "autostart", verb, "--json", "--install-root", filepath.Join(root, "absent"))
+				cmd.Env = append(os.Environ(), "XDG_CONFIG_HOME="+filepath.Join(root, "absent-config"), "XDG_STATE_HOME="+filepath.Join(root, "absent-state"))
+				cmd.Stdout, cmd.Stderr = &stdout, &stderr
+				exit, _ := errors.AsType[*exec.ExitError](cmd.Run())
+				if exit == nil || exit.ExitCode() != 2 || !strings.Contains(stdout.String(), `"code":"unsupported"`) || !strings.Contains(stderr.String(), "agent-bus#254") {
+					t.Fatalf("autostart %s: stdout %s, stderr %s; want unsupported, exit 2 and agent-bus#254 on stderr", verb, &stdout, &stderr)
+				}
+			}
+		}
 		if entries, err := os.ReadDir(root); err != nil || len(entries) != 0 {
 			t.Fatal("the Windows refusal created a file")
 		}

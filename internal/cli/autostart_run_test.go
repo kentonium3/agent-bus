@@ -280,3 +280,19 @@ func testAutostartEndpointWait(t *testing.T) {
 		}
 	}
 }
+
+// Risk guarded (D125): the entry-autostart-refusals vector runs under
+// non-default homes and so ignores data.profile and the next command. Under
+// the default profile the frozen refusal must still carry a null profile and
+// the bare command, or an operator would be sent to a profile that isn't theirs.
+func TestAutostartRunCredentialMissingDefaultProfile(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("XDG_STATE_HOME", "")
+	var out bytes.Buffer
+	exit := MainWithHandlers([]string{"autostart", "run", "--json"}, nil, &out, &out, Handlers{"autostart.run": autostartRun})
+	if exit != 2 || !strings.Contains(out.String(), `"code":"credential_missing"`) || !strings.Contains(out.String(), `"data":{"profile":null}`) ||
+		!strings.Contains(out.String(), `"command":"agent-bus autostart run"`) {
+		t.Fatalf("exit %d: %s", exit, &out)
+	}
+}
