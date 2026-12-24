@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Successful slice-1 shard result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "sha", "run_id", "attempt", "goos", "slot", "count", "passed", "excluded"],
+  "properties": {
+    "version": {"const": 1},
+    "sha": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "run_id": {"type": "string", "pattern": "^[1-9][0-9]*$"},
+    "attempt": {"type": "integer", "minimum": 1},
+    "goos": {"enum": ["linux", "darwin", "windows"]},
+    "slot": {"type": "integer", "minimum": 1},
+    "count": {"type": "integer", "minimum": 1},
+    "passed": {"$ref": "#/$defs/ids"},
+    "excluded": {"$ref": "#/$defs/ids"}
+  },
+  "$defs": {
+    "ids": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^[a-z0-9-]+$"}
+    }
+  }
+}
