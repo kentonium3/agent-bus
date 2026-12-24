@@ -360,6 +360,11 @@ func (run *writeRun) prepareSeatWrite(ctx context.Context, w writeCommand, child
 		if view.Workspace != "" && !launcher.CheckWorkspace(view.Workspace) {
 			return Reply{}, contract.Refuse(contract.CodeUnsafeLocation).WithData(map[string]string{"role": "workspace", "path": view.Workspace})
 		}
+		input := run.startChildInput(view, mode)
+		input.Conversation = view.Conversation
+		if _, _, err := (&launchAccount{c.local, cfg}).attended(input); err != nil { // Refused here, before anything is reserved.
+			return Reply{}, err
+		}
 	} else if view.State == "vacant" && !view.Hold && view.Workspace != "" {
 		target.Endpoint, err = checkStart(ctx, child, run.startChildInput(view, mode))
 		// Only a decided resume follows a disposition; an explicit one keeps its refusal.
@@ -563,10 +568,7 @@ func (run *writeRun) attendSeat(ctx context.Context, w writeCommand, seat string
 	var spec launcher.Launch
 	cfg, err := c.local.ReadConfig()
 	if err == nil {
-		var config string
-		if config, err = writeLaunchMaterial(c.local, input); err == nil {
-			spec, err = launcher.ProviderLaunch(input, cfg.ProviderProgram, config)
-		}
+		spec, err = (&launchAccount{c.local, cfg}).attendedLaunch(input)
 	}
 	unlock()
 	var provider *launcher.Foreground

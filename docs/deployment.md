@@ -82,7 +82,7 @@ The client keeps these files:
 | `<home>/.config/agent-bus/bearers.json` | The credential store: the operator, base and session credentials, plus any credential still in flight. | `install configure` when given `--operator-bearer-file`; otherwise the client, when it prepares its first credential-creating request, such as `identity register` or `session join`; the pending credential is saved before the request is sent (`internal/cli`) |
 | `<home>/.local/state/agent-bus/attempts/` | One record per write attempt, so an uncertain write can be recovered with `--attempt`. | The client, on each write |
 
-`XDG_CONFIG_HOME` and `XDG_STATE_HOME` replace `<home>/.config` and `<home>/.local/state` when set (`internal/platform`). The credential store is written owner-only.
+`XDG_CONFIG_HOME` and `XDG_STATE_HOME` replace `<home>/.config` and `<home>/.local/state` when set (`internal/platform`). When `AGENT_BUS_CLIENT_DIR` is set to an absolute path, that one folder holds both the configuration and the state instead; an attended `start --seat` sets it for the provider, so the provider uses the seat's own profile, which holds no operator credential, while every other tool keeps the operator's folders. The credential store is written owner-only.
 
 ### Transport and trust
 
