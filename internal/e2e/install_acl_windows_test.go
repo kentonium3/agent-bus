@@ -320,7 +320,7 @@ func auditWindowsStop(t *testing.T, a *smokeAllocation) {
 			a.control(t, "start", contract.CodeOK)
 			a.requireReady(t)
 		}
-		err := sampleWindowsStop(t, a, attempt == 1) // TEMP #189 forced miss on attempt 1 only
+		err := sampleWindowsStop(t, a)
 		if err == nil {
 			t.Log("ACL graceful stop: bus/controller.stop")
 			return
@@ -340,14 +340,11 @@ func auditWindowsStop(t *testing.T, a *smokeAllocation) {
 // Windows leaves those rights out of its sharing checks, so the sampler can
 // neither block the publishing rename or the controller's claim nor be
 // refused because of them. That makes it safe to sample with no pause.
-func sampleWindowsStop(t *testing.T, a *smokeAllocation, forceMiss bool) error {
+func sampleWindowsStop(t *testing.T, a *smokeAllocation) error {
 	t.Helper()
 	stop := filepath.Join(a.root, "controller.stop")
 	done, checked := make(chan struct{}), make(chan error, 1)
 	go func() {
-		if forceMiss { // TEMP #189 forced miss: look only after the stop has finished
-			<-done
-		}
 		for {
 			err := platform.CheckOwnerOnly(stop)
 			if !os.IsNotExist(err) {
