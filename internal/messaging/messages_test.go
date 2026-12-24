@@ -674,3 +674,162 @@ func TestPublishSequenceAllocationsDoNotScaleWithHistory(t *testing.T) {
 		t.Fatalf("publish allocated %.0f objects with one message and %.0f with %d", before, after, history)
 	}
 }
+
+// signalBodies reads the fixed wording from the Messages table of the
+// external signals section in the slice-1 surfaces contract.
+func signalBodies(t *testing.T) (bodies map[string]string, passOn string) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "design", "slice-1-contracts", "surfaces.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, found := strings.Cut(string(raw), "## External signals (D128)")
+	_, section, table := strings.Cut(section, "| Message | Body |")
+	bodies = make(map[string]string)
+	for _, line := range strings.Split(section, "\n")[2:] { // after the header and its rule
+		cells := strings.Split(line, " | ")
+		if len(cells) != 2 {
+			break
+		}
+		bodies[strings.TrimPrefix(cells[0], "| ")] = strings.Trim(cells[1], "`| ")
+	}
+	_, after, sentence := strings.Cut(strings.Join(strings.Fields(section), " "), "ends with one more sentence after a space: `")
+	passOn, _, _ = strings.Cut(after, "`")
+	if !found || !table || len(bodies) != 5 || !sentence || passOn == "" {
+		t.Fatalf("the contract's wording table was not found: %d rows, sentence %q", len(bodies), passOn)
+	}
+	return bodies, passOn
+}
+
+// Risk (FR-004, C-006): a signal message says something the contract's table
+// does not, a lead is told to direct seats without its lead step, the end of
+// an episode does not tell a lead to pass it on, or a recipient is left out
+// of `to` and never woken.
+func TestPublishSignalWording(t *testing.T) {
+	f := newMessagingTest(t)
+	bodies, passOn := signalBodies(t)
+	const raised, deadline, expires, acknowledge = "2026-01-02T03:04:05.000Z", "2026-01-02T03:14:05.000Z", "2026-01-02T03:29:05.000Z", "2026-01-02T03:06:05.000Z"
+	urgent := strings.NewReplacer("<deadline>", deadline, "<acknowledge_by>", acknowledge)
+	if len(passOn) < 10 || strings.Contains(bodies["`urgent`, to everyone else"], "<acknowledge_by>") {
+		t.Fatalf("contract wording = %q, %v", passOn, bodies)
+	}
+	for _, tc := range []struct {
+		name   string
+		signal core.AlertSignal
+		passOn bool
+		body   string
+	}{
+		{"notice", core.AlertSignal{Level: core.SignalNotice, ExpiresAt: expires}, false, bodies["`notice`"]},
+		{"urgent in a lead step", core.AlertSignal{Level: core.SignalUrgent, Deadline: deadline, ExpiresAt: expires, AcknowledgeBy: acknowledge}, false,
+			urgent.Replace(bodies["`urgent`, to a lead with a lead step"])},
+		{"urgent", core.AlertSignal{Level: core.SignalUrgent, Deadline: deadline, ExpiresAt: expires}, false, urgent.Replace(bodies["`urgent`, to everyone else"])},
+		{"clear", core.AlertSignal{Level: core.SignalClear}, false, bodies["`clear`"]},
+		{"unknown", core.AlertSignal{Level: core.SignalUnknown}, false, bodies["`unknown`"]},
+		{"clear to pass on", core.AlertSignal{Level: core.SignalClear}, true, bodies["`clear`"] + " " + passOn},
+		{"unknown to pass on", core.AlertSignal{Level: core.SignalUnknown}, true, bodies["`unknown`"] + " " + passOn},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.signal.Type, tc.signal.RaisedAt = "power", raised
+			event := core.AlertEvent{Rule: core.RuleExternalSignal, Episode: 3, Signal: &tc.signal}
+			f.update(func(tx *storage.Tx) error {
+				change := tx.CurrentChange()
+				published, err := f.service.PublishSignal(tx, exampleProject, []string{leadID}, event, tc.passOn)
+				if err != nil {
+					return err
+				}
+				message, ok, err := f.service.loadMessageByID(tx, published.ID)
+				if err != nil || !ok || tc.body == "" || message.Body != tc.body || message.Subject == nil || *message.Subject != "Power signal: "+tc.signal.Level ||
+					message.Kind != "alert" || message.Sender != (core.MessageSender{Kind: "system", Component: "manager"}) ||
+					!reflect.DeepEqual(message.Alert, &event) || message.Conversation != exampleProject || !slices.Equal(message.To, []string{leadID}) {
+					t.Fatalf("signal message = %+v, %v\nwant body %q", message, err, tc.body)
+				}
+				// The caller's operation or rule is the change: the record and its
+				// messages are one write (invariant 3).
+				if got := message.LastChange; got.By != change.By || got.Name != change.Name || got.Actor == nil || *got.Actor != *change.Actor || tx.CurrentChange() != change {
+					t.Fatalf("change = %+v, want the caller's %+v", got, change)
+				}
+				return nil
+			})
+		})
+	}
+}
+
+// Risk: one of several recipients gets no delivery, `to` is not in role then
+// session-id order, or a repeat is silently dropped although preventing
+// repeats is the caller's job.
+func TestPublishSignalToSeveralSessions(t *testing.T) {
+	f := newMessagingTest(t)
+	analystID := exampleID('s', 9)
+	f.sessions[analystID] = core.SessionView{ID: analystID, Project: exampleProject, Role: "analyst", State: "idle"}
+	event := core.AlertEvent{Rule: core.RuleExternalSignal, Episode: 1, Signal: &core.AlertSignal{Type: "power", Level: core.SignalClear, RaisedAt: "2026-01-02T03:04:05.000Z"}}
+	want := []string{analystID, workerID, otherID}
+	var first, second core.Published
+	f.update(func(tx *storage.Tx) (err error) {
+		if first, err = f.service.PublishSignal(tx, exampleProject, []string{otherID, analystID, workerID, otherID}, event, false); err != nil {
+			return err
+		}
+		second, err = f.service.PublishSignal(tx, exampleProject, []string{otherID, analystID, workerID, otherID}, event, false)
+		return err
+	})
+	if first.ID == second.ID || second.Sequence != first.Sequence+1 {
+		t.Fatalf("a second identical call published %+v after %+v", second, first)
+	}
+	f.view(func(tx *storage.Tx) error {
+		for _, published := range []core.Published{first, second} {
+			message, ok, err := f.service.loadMessageByID(tx, published.ID)
+			if err != nil || !ok || !slices.Equal(message.To, want) || !slices.Equal(message.Recipients, want) || len(published.Deliveries) != len(want) {
+				t.Fatalf("message = %+v, deliveries %+v, %v; want to %v", message, published.Deliveries, err, want)
+			}
+			for i, ref := range published.Deliveries {
+				d, ok, err := f.service.loadDelivery(tx, ref.ID)
+				inbox, _, inboxErr := f.service.owned.In(tx).Get("inbox", []any{want[i], message.Sequence, ref.ID})
+				if err != nil || !ok || ref.Recipient != want[i] || d.Recipient != want[i] || d.Consumption != "pending" || ref.MessageID != published.ID || inboxErr != nil || inbox == nil {
+					t.Fatalf("delivery %d = %+v, ref %+v, inbox %s, %v, %v", i, d, ref, inbox, err, inboxErr)
+				}
+			}
+		}
+		return nil
+	})
+}
+
+// Risk: text or a shape the contract does not define reaches a conversation
+// through the signal path: another rule, an unknown level, a level with the
+// wrong times, or a recipient that is no session.
+func TestPublishSignalRefusals(t *testing.T) {
+	f := newMessagingTest(t)
+	const at = "2026-01-02T03:04:05.000Z"
+	request := exampleID('m', 1)
+	signal := func(level string, change func(*core.AlertSignal)) core.AlertEvent {
+		s := &core.AlertSignal{Type: "power", Level: level, RaisedAt: at}
+		if change != nil {
+			change(s)
+		}
+		return core.AlertEvent{Rule: core.RuleExternalSignal, Episode: 1, Signal: s}
+	}
+	for name, tc := range map[string]struct {
+		event      core.AlertEvent
+		recipients []string
+	}{
+		"another rule":              {core.AlertEvent{Rule: core.RuleLeadAbsent, Episode: 1, Project: exampleProject, Signal: signal(core.SignalClear, nil).Signal}, []string{leadID}},
+		"no signal":                 {core.AlertEvent{Rule: core.RuleExternalSignal, Episode: 1}, []string{leadID}},
+		"unknown level":             {signal("warning", nil), []string{leadID}},
+		"urgent with no deadline":   {signal(core.SignalUrgent, func(s *core.AlertSignal) { s.ExpiresAt = at }), []string{leadID}},
+		"notice with a lead step":   {signal(core.SignalNotice, func(s *core.AlertSignal) { s.ExpiresAt, s.AcknowledgeBy = at, at }), []string{leadID}},
+		"clear with an expiry":      {signal(core.SignalClear, func(s *core.AlertSignal) { s.ExpiresAt = at }), []string{leadID}},
+		"another type":              {signal(core.SignalClear, func(s *core.AlertSignal) { s.Type = "network" }), []string{leadID}},
+		"a request":                 {func() core.AlertEvent { e := signal(core.SignalClear, nil); e.Request = &request; return e }(), []string{leadID}},
+		"a project":                 {func() core.AlertEvent { e := signal(core.SignalClear, nil); e.Project = exampleProject; return e }(), []string{leadID}},
+		"no recipient":              {signal(core.SignalClear, nil), nil},
+		"a recipient not a session": {signal(core.SignalClear, nil), []string{leadID, exampleID('s', 77)}},
+	} {
+		generation := f.generation()
+		err := f.store.Update(func(tx *storage.Tx) error {
+			stamp(tx)
+			_, err := f.service.PublishSignal(tx, exampleProject, tc.recipients, tc.event, false)
+			return err
+		})
+		if err == nil || f.generation() != generation {
+			t.Errorf("%s: err = %v, generation moved = %t", name, err, f.generation() != generation)
+		}
+	}
+}
