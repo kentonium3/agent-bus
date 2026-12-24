@@ -1,6 +1,8 @@
 {
+  "accept_commit": "24463f2de1c21c8df120131da35c0d96a0f6b0c6",
   "acceptance_history": [
     {
+      "accept_commit": "24463f2de1c21c8df120131da35c0d96a0f6b0c6",
       "acceptance_mode": "pr",
       "accepted_at": "2026-12-24T07:35:24.239106+00:00",
       "accepted_by": "claude:claude-opus-5-5:orchestrator",
