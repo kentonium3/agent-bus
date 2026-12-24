@@ -73,7 +73,8 @@
         "Re-record implementer identity per the claim warning (no code change)",
         "Ready for review (implementer Fable 5.2)",
         "registry workaround #7712 step 1",
-        "registry workaround #7712 step 2"
+        "registry workaround #7712 step 2",
+        "registry workaround #7712 step 3: Ready for review (implementer Fable 5.2)"
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": null,
