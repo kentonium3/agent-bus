@@ -281,6 +281,29 @@ func testAutostartEndpointWait(t *testing.T) {
 	}
 }
 
+// Risk guarded (FR-005, NFR-005; post-merge review finding 1): the limit
+// bounds each call, not only the steps between calls. An endpoint that
+// accepts and then stalls must not hold the run past five minutes: the call
+// made with the window spent ends at once, as bus_unreachable.
+func TestAutostartEndpointStallIsBounded(t *testing.T) {
+	bus, _ := autostartBus(t)
+	steps, dial := 0, readDial
+	autostartSleep = func(_ context.Context, d time.Duration) time.Duration { steps++; return d }
+	readDial = func(ctx context.Context, _ target) (net.Conn, error) {
+		if steps < 60 {
+			return nil, errors.New("connection refused")
+		}
+		<-ctx.Done() // a stalled endpoint answers nothing
+		return nil, ctx.Err()
+	}
+	t.Cleanup(func() { readDial = dial })
+	began := time.Now()
+	exit, _, stdout := bus.autostart()
+	if elapsed := time.Since(began); exit != 3 || steps != 60 || elapsed > 5*time.Second || !strings.Contains(stdout, `"code":"bus_unreachable"`) {
+		t.Fatalf("exit %d, steps %d, elapsed %s, output %s", exit, steps, elapsed, stdout)
+	}
+}
+
 // Risk guarded (D125): the entry-autostart-refusals vector runs under
 // non-default homes and so ignores data.profile and the next command. Under
 // the default profile the frozen refusal must still carry a null profile and

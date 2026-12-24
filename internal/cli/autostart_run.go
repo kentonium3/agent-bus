@@ -65,10 +65,18 @@ func autostartRun(ctx context.Context, _ map[string]string, _ io.Reader) (contra
 // on this machine. The wait ends after the limit with bus_unreachable.
 func (c *Client) autostartSeats(ctx context.Context, machine string) ([]string, error) {
 	began, skipped := c.clock.Now(), time.Duration(0)
+	left := func() time.Duration { return autostartLimit - c.clock.Now().Sub(began) - skipped }
 	for {
-		reply, err := c.Call(ctx, Request{Operation: "seat.status", Query: map[string]string{"menu": "true"}})
+		// The limit bounds each call too, so a stalled endpoint cannot hold the
+		// wait past it; a call cut off by the limit counts as unreachable.
+		callCtx, cancel := context.WithTimeout(ctx, max(left(), 0))
+		reply, err := c.Call(callCtx, Request{Operation: "seat.status", Query: map[string]string{"menu": "true"}})
+		if callCtx.Err() != nil && ctx.Err() == nil {
+			err = contract.Refuse(contract.CodeBusUnreachable)
+		}
+		cancel()
 		if refusal, refused := errors.AsType[*contract.Refusal](err); refused && refusal.Code == contract.CodeBusUnreachable &&
-			c.clock.Now().Sub(began)+skipped < autostartLimit && ctx.Err() == nil {
+			left() > 0 && ctx.Err() == nil {
 			skipped += autostartSleep(ctx, autostartInterval)
 			continue
 		}
