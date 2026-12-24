@@ -58,6 +58,12 @@ func (a *launchAccount) base(input launcher.ChildInput) (bearerStore, error) {
 func (a *launchAccount) check(terminal launcher.Terminal, input launcher.ChildInput) launcher.ChildResult {
 	failure := launcher.ChildResult{Failure: "prerequisite", Program: "launch_account"}
 	store, err := a.base(input)
+	// Only the agent id is compared; the bearer is never read out.
+	if len(input.Agents) != 0 && (store.Base == nil || !slices.Contains(input.Agents, store.Base.Agent)) {
+		if refusal, ok := errors.AsType[*contract.Refusal](err); err == nil || ok && refusal.Code == contract.CodeCredentialMissing {
+			return launcher.ChildResult{Failure: "identity"}
+		}
+	}
 	if err != nil {
 		return failure
 	}

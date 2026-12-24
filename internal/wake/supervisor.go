@@ -101,6 +101,8 @@ func (s *supervisor) run(ctx context.Context) terminal {
 	var nonce string
 	liveCtx := ctx
 	needsBind := state.Session == ""
+	var launchFirst bool // the launch-bound join precedes the first refresh
+	var refused terminal // that join's refusal, after the fallback to a refresh
 	useCurrentChallenge := needsBind
 	if needsBind {
 		session, reply, policy, nonce = s.join(cli.WithLaunch(ctx, s.launch), state)
@@ -135,12 +137,21 @@ func (s *supervisor) run(ctx context.Context) terminal {
 				return terminal{code: codeOf(cli.Reply{}, err)}
 			}
 		}
-		if reply.Code == "" || reply.Code == contract.CodeOK {
+		// A launch id with a stored session may name a new reservation. A
+		// refresh would resume an away session in place and skip the binding,
+		// and no stored record tells the two apart, so the launch-bound join
+		// goes first, once (AD-5). A recovered rotation already was that join.
+		if launchFirst = reply.Code == "" && s.launch != "" && ctx.Err() == nil; launchFirst {
+			reply.Code = contract.CodeSessionExpired
+		} else if reply.Code == "" || reply.Code == contract.CodeOK {
 			reply = s.retry(liveCtx, s.cachedHeartbeat(), s.refreshWrite())
 		}
 	}
 	for ctx.Err() == nil {
 		if reply.Code == contract.CodeSessionExpired {
+			if refused.code != "" {
+				return refused // The launch was offered once; it is not offered again.
+			}
 			joinCtx := cli.WithLaunch(liveCtx, s.launch)
 			if session.Seat != nil {
 				joinCtx = cli.WithSeatedReconnect(joinCtx)
@@ -152,7 +163,16 @@ func (s *supervisor) run(ctx context.Context) terminal {
 			if s.reconnectHint(next) {
 				joinCtx = cli.WithSeatedReconnect(liveCtx)
 				next = s.retry(joinCtx, s.cachedHeartbeat(), rejoin)
+			} else if launchFirst && liveJoinRefusal(next) {
+				// The bus refuses a live session's join before any change, so the
+				// stored credential is still current: reconnect as an attach with
+				// no launch id does. Any other refusal ends attach below, with no
+				// refresh, which would bring an away session back unbound.
+				launchFirst, refused = false, stopped(next, nil)
+				reply = s.retry(liveCtx, s.cachedHeartbeat(), s.refreshWrite())
+				continue
 			}
+			launchFirst = false
 			original := session.ID
 			if original == "" {
 				original = state.Session
@@ -218,6 +238,7 @@ func (s *supervisor) run(ctx context.Context) terminal {
 		} else if s.launch != "" {
 			return terminal{code: contract.CodeStateConflict}
 		}
+		refused = terminal{}
 		// Recovery after this binding uses ordinary continuity.
 		s.launch = ""
 
@@ -230,6 +251,13 @@ func (s *supervisor) run(ctx context.Context) terminal {
 		reply = cli.Reply{Code: end.code}
 	}
 	return terminal{}
+}
+
+// liveJoinRefusal reports the pipeline's refusal of a join from a session
+// that is still live: forbidden with capability base.
+func liveJoinRefusal(reply cli.Reply) bool {
+	var data struct{ Capability string }
+	return reply.Code == contract.CodeForbidden && json.Unmarshal(reply.Data, &data) == nil && data.Capability == "base"
 }
 
 func (s *supervisor) reconnectHint(reply cli.Reply) bool {

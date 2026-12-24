@@ -45,12 +45,12 @@ func (s *Service) resumeDecision(tx *storage.Tx, r sessionRecord, now time.Time)
 	if err != nil || !retired {
 		return held, err
 	}
-	if held == nil && r.Retirement != nil && r.Retirement.Cause == "rule" {
-		at, err := contract.ParseTime(r.Retirement.At)
+	if held == nil {
+		open, err := resumeWindowOpen(r, now)
 		if err != nil {
 			return nil, err
 		}
-		if !now.After(at.Add(ResumeWindow)) {
+		if open {
 			// Only the launch that resumes this session is its own. Its
 			// seat's reservation for another conversation holds its slot.
 			exclude := ""
@@ -75,6 +75,16 @@ func (s *Service) resumeDecision(tx *storage.Tx, r sessionRecord, now time.Time)
 	}
 	return contract.Refuse(contract.CodeNotMember).WithData(data).
 		WithCommand(core.EnrolCommand(r.ConversationRef, r.Project, r.Role)).Committing(), nil
+}
+
+// resumeWindowOpen is the one reading of the resume window: retired by rule,
+// and now no later than retirement.at + ResumeWindow.
+func resumeWindowOpen(r sessionRecord, now time.Time) (bool, error) {
+	if r.Retirement == nil || r.Retirement.Cause != "rule" {
+		return false, nil
+	}
+	at, err := contract.ParseTime(r.Retirement.At)
+	return err == nil && !now.After(at.Add(ResumeWindow)), err
 }
 
 // conversationHeld is the one holder rule (D109). Another session of the agent
