@@ -133,7 +133,8 @@
         "registry workaround #7712 step 2",
         "registry workaround #7712 step 3: Ready for review (implementer Fable 5.2)",
         "Review passed (Claude Opus 5.5, reviewer-renata, 2026-12-24; implementer Fable 5.2). Genuine round-2 verdict APPROVE on range 707339ef..a8f556f3 (round 1 rejected only for the uncommitted size-budget edit, fixed in a8f556f3). Re-claimed via the registry workaround for open-kitty/spec-kitty#7712; no code change since the review. Files outside owned_files, accepted: internal/cli/seat_attempt.go (one line copying the child's consent into the journal), internal/cli/seat_evidence_test.go, internal/cli/native_terminal_test.go (stub shows the prompt so the smoke stays inside CI's 1m timeout), internal/buildgate/gates_test.go (measured budgets). Known limitations (rare): consent's 30 s bound shares Child.Invoke's 45 s limit, leaving about 15 s for the start; scrollback test timing.",
-        "Round 3, merge-only: lane-a incorporated into lane-d for consolidation (a2cf6401); budgets resolved by measurement; no WP04 code change"
+        "Round 3, merge-only: lane-a incorporated into lane-d for consolidation (a2cf6401); budgets resolved by measurement; no WP04 code change",
+        "Round 3, merge-only (lead ruling m-o1cvg9daqw9yoiwj7gzaj9zcfc): Claude Sonnet 5.5 reviewer-renata, 2026-12-24, approves merge a2cf6401 (lane-a into lane-d, by Opus 5.5). Only gates_test.go hand-resolved (service 2400; launcher 1244, cli 11415 unchanged); TestSizeGate exact; launcher/cli diff vs a8f556f3 empty; service, launcher, cli, buildgate ok. Consent code unchanged from the round-2 Opus approval (implementer Fable 5.2). Stale-lane route: open-kitty/spec-kitty#7880 registry row, #8480 recurrence."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
