@@ -232,7 +232,7 @@ func TestExclusiveThroughSnapshotAndReopen(t *testing.T) {
 
 func TestRegistryValidation(t *testing.T) {
 	must(t, Validate())
-	if steps := Steps(); len(steps) != 6 || steps[5].From != 6 || steps[5].To != 7 || steps[5].Name != "format-7" || steps[4].From != 5 || steps[4].To != 6 || steps[4].Name != "format-6" || steps[0].From != 1 || steps[0].To != 2 || steps[0].Name != "format-2" ||
+	if steps := Steps(); len(steps) != storage.CurrentFormat-1 || steps[5].From != 6 || steps[5].To != 7 || steps[5].Name != "format-7" || steps[4].From != 5 || steps[4].To != 6 || steps[4].Name != "format-6" || steps[0].From != 1 || steps[0].To != 2 || steps[0].Name != "format-2" ||
 		steps[1].From != 2 || steps[1].To != 3 || steps[1].Name != "format-3" ||
 		steps[2].From != 3 || steps[2].To != 4 || steps[2].Name != "format-4" ||
 		steps[3].From != 4 || steps[3].To != 5 || steps[3].Name != "format-5" {

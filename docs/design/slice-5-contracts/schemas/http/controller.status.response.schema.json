@@ -709,6 +709,7 @@
             "wait.clear",
             "wait.list",
             "event.report",
+            "seat.adopt",
             "seat.configure",
             "seat.pause",
             "seat.questions",

@@ -92,6 +92,7 @@
         "wait.clear",
         "wait.list",
         "event.report",
+        "seat.adopt",
         "seat.configure",
         "seat.pause",
         "seat.questions",
@@ -152,7 +153,8 @@
         "admin_settings_missing",
         "admin_settings_invalid",
         "admin_setting_in_export",
-        "role_owner_ambiguous"
+        "role_owner_ambiguous",
+        "workspace_mismatch"
       ]
     },
     "rule": {

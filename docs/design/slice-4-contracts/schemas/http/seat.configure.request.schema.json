@@ -61,6 +61,10 @@
     "expected_conversation": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref",
       "description": "The conversation a fresh start was decided on (D121). When present, the configure is refused with state_conflict, reason conversation_changed, unless the seat still records this conversation, and with reason not_fresh_eligible unless that conversation's session is still fresh-eligible. Both are checked in the transaction that writes."
+    },
+    "if_conversation": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref",
+      "description": "The conversation a resumed seat add recorded in its checkpoint (D122). When present, the configure is refused with state_conflict, reason conversation_changed, unless the seat's conversation is null or equal to it, checked in the transaction that writes. It is never sent with expected_conversation: a request with both is request_invalid."
     }
   },
   "required": [
@@ -73,6 +77,12 @@
     "provider"
   ],
   "additionalProperties": false,
+  "not": {
+    "required": [
+      "if_conversation",
+      "expected_conversation"
+    ]
+  },
   "allOf": [
     {
       "if": {

@@ -36,8 +36,11 @@ var (
 	format6 = widen(format5, format6Changes(format5))
 	// Format 7 (step7.go, D112) takes the admin settings out of policies, roles
 	// and programs. A later format changes format7 in the same way.
-	format7        = widen(format6, format7Changes(format6))
-	frozenFamilies = [...][]storage.Family{nil, format1, format2, format3, format4, format5, format6, format7}
+	format7 = widen(format6, format7Changes(format6))
+	// Format 8 (step8.go, D122) adds the seat's optional pending_adoption. A
+	// later format widens format8 in the same way.
+	format8        = widen(format7, format8Changes(format7))
+	frozenFamilies = [...][]storage.Family{nil, format1, format2, format3, format4, format5, format6, format7, format8}
 )
 
 func familyShape(families []storage.Family, name string) *contract.Shape {
@@ -482,6 +485,14 @@ func format6Changes(source []storage.Family) map[string]*contract.Shape {
 		return scoped(o)
 	}
 	return map[string]*contract.Shape{"membership/seats": seat, "governance/policies": change(policies, req("policy", repos)), "governance/approvals": grant}
+}
+
+// format8Changes derives the format-8 seat from the format-7 one (D122): a seat
+// may name the session it adopts at its first launch. The mark holds
+// identifiers only, never a credential or its digest.
+func format8Changes(source []storage.Family) map[string]*contract.Shape {
+	return map[string]*contract.Shape{"membership/seats": change(familyShape(source, "membership/seats"), opt("pending_adoption",
+		nullable(object(req("session", session), req("credential", enum("source", "seat")), req("recorded_at", timestamp)))))}
 }
 
 // format7Changes derives the format-7 shapes from the format-6 ones (D112). A

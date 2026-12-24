@@ -47,8 +47,13 @@ var seatConfigureShape = func() *contract.Shape {
 		contract.Member{Name: "autostart", Shape: boolShape}, contract.Member{Name: "role_approval", Shape: boolShape},
 		contract.Member{Name: "operator_profile", Shape: nullable(object(contract.RequiredMember("config_home", seatNativePath), contract.RequiredMember("state_home", seatNativePath)))},
 		contract.Member{Name: "conversation_ref", Shape: nullable(seatConversationShape)},
-		contract.Member{Name: "expected_conversation", Shape: seatConversationShape})
+		contract.Member{Name: "expected_conversation", Shape: seatConversationShape},
+		contract.Member{Name: "if_conversation", Shape: seatConversationShape})
 	shape.Check = func(o *contract.Object) *contract.Refusal {
+		// A resumed add's fence and a fresh start's fence never travel together (D122).
+		if o.Has("if_conversation") && o.Has("expected_conversation") {
+			return invalidSeatField("/if_conversation", "not_allowed")
+		}
 		backend, _ := o.Get("backend")
 		if autostart, _ := o.Get("autostart"); autostart == true && backend != "terminal" {
 			return invalidSeatField("/autostart", "not_allowed")
@@ -87,8 +92,10 @@ func (s *Service) seatOps() []op.Op {
 	stop.Replay = s.replaySeatResult
 	start := post("seat.start", seatStartShape, s.startSeat)
 	start.Scope, start.Replay = seatStartScope, s.replaySeatResult
+	adopt := post("seat.adopt", seatAdoptShape, s.adoptSeat)
+	adopt.SessionSubject, adopt.Replay = true, s.replayAdoption
 	ops := []op.Op{
-		post("seat.configure", seatConfigureShape, s.configureSeat),
+		post("seat.configure", seatConfigureShape, s.configureSeat), adopt,
 		post("seat.pause", versioned(seatMember, contract.Member{Name: "release", Shape: boolShape}), s.pauseSeat),
 		report, renew, stop, start,
 		{Name: "seat.status", Method: "GET", Bearers: op.Operator | op.Session, OK: 200, PureRead: true, Shape: seatQuery, Handle: s.seatStatus},
@@ -137,9 +144,17 @@ type seatView struct {
 	Launch    *seatLaunchView     `json:"reservation"`
 	Bound     *string             `json:"bound_session"`
 	Readiness *core.ReadinessView `json:"readiness"`
+	// The pending adoption mark (D122), without its recorded time. A seat with
+	// none omits it: the frozen replies of an unmarked seat do not change.
+	Adoption *seatAdoptionMark `json:"adoption,omitempty"`
 	// Set by status, the menu and an entry configure. A launch result keeps
 	// the earlier response and leaves it nil.
 	*seatEntry
+}
+
+type seatAdoptionMark struct {
+	Session    string `json:"session"`
+	Credential string `json:"credential"`
 }
 
 // seatEntry is the seat entry members of a seat view (C-2). Phase and the
@@ -266,6 +281,9 @@ func (s *Service) seatView(c *op.Call, r seatRecord) seatView {
 	if r.Reservation != nil {
 		v.Launch = &r.Reservation.seatLaunchView
 	}
+	if mark := r.PendingAdoption; mark != nil {
+		v.Adoption = &seatAdoptionMark{Session: mark.Session, Credential: mark.Credential}
+	}
 	return v
 }
 
@@ -283,6 +301,7 @@ func (s *Service) configureSeat(c *op.Call) (contract.Result, error) {
 		OperatorProfile given[*operatorProfile] `json:"operator_profile"`
 		Conversation    given[*string]          `json:"conversation_ref"`
 		Expected        *string                 `json:"expected_conversation"`
+		IfConversation  *string                 `json:"if_conversation"`
 	}
 	if err := json.Unmarshal(c.Body, &body); err != nil {
 		return contract.Result{}, err
@@ -305,6 +324,15 @@ func (s *Service) configureSeat(c *op.Call) (contract.Result, error) {
 		if err := s.freshFence(c, r, body.Seat, *body.Expected); err != nil {
 			return contract.Result{}, err
 		}
+	}
+	status := "agent-bus seat status --seat " + body.Seat
+	if body.IfConversation != nil && r.ConversationRef != nil && *r.ConversationRef != *body.IfConversation {
+		return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithData(map[string]any{"reason": "conversation_changed"}).WithCommand(status)
+	}
+	// A pending adoption pins the seat while its session has not departed (D122).
+	pinned, err := s.adoptionPinned(c, r)
+	if err != nil {
+		return contract.Result{}, err
 	}
 	// Machine, backend and provider are fixed. Omitted members keep their values.
 	next := r
@@ -342,17 +370,27 @@ func (s *Service) configureSeat(c *op.Call) (contract.Result, error) {
 		next.RoleApproval = &seatApproval{By: c.Principal.CredentialID, At: contract.FormatTime(c.Now)}
 	}
 	entry := body.Autostart != nil || body.RoleApproval != nil || body.OperatorProfile.Set || body.Conversation.Set
+	moved := r.Project != next.Project || r.Role != next.Role || !reflect.DeepEqual(r.ConversationRef, next.ConversationRef)
+	if !pinned && (moved || body.Expected != nil) {
+		// The marked session has departed: its mark goes with what it pinned.
+		next.PendingAdoption = nil
+	}
 	switch {
 	case body.Remove && (r.State != "vacant" || r.Project != body.Project || r.Role != body.Role):
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+	case body.Remove && pinned && r.PendingAdoption.Credential == "seat":
+		// The seat's launch profile holds the session's only usable credential.
+		return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus start --seat " + r.ID)
 	case body.Remove:
 		next = r
-		next.State = "retired"
+		next.State, next.PendingAdoption = "retired", nil
 	case r.ID != "" && reflect.DeepEqual(r, next):
 		return s.configureResult(c, r, contract.CodeUnchanged, entry)
 	case r.State != "vacant" && r.ID != "":
 		// Only a vacant seat changes. A bound conversation is never replaced.
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+	case pinned && moved:
+		return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithCommand(status)
 	case next.ConversationRef != nil && (r.ConversationRef == nil || *r.ConversationRef != *next.ConversationRef || r.Project != next.Project || r.Role != next.Role):
 		if err := s.conversationUnowned(c.Tx, next.ID, *next.ConversationRef); err != nil {
 			return contract.Result{}, err

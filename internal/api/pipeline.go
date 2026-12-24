@@ -3,6 +3,7 @@ package api
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"regexp"
@@ -249,15 +250,24 @@ var bearerSyntax = regexp.MustCompile(`^[A-Za-z0-9._~+/-]+=*$`)
 
 func (h *handler) authorize(operation op.Op, call *op.Call, input requestInput, renewRead, writable bool, kind membership.Admission, lockoutWrite, admissionWrite *func(*storage.Tx) error) error {
 	service := h.app.Identity
-	key := identity.LockoutKey(input.peer, operation.Bearers)
-	updateLockout := func(update func(*storage.Tx, string) error) error {
+	// A session subject is a second credential with its own failure counter.
+	keys := []string{identity.LockoutKey(input.peer, operation.Bearers)}
+	if operation.SessionSubject {
+		keys = append(keys, identity.LockoutKey(input.peer, op.Session))
+	}
+	updateLockout := func(key string, update func(*storage.Tx, string) error) error {
 		if writable {
 			if err := update(call.Tx, key); err != nil {
 				return err
 			}
 		}
-		change := call.Tx.CurrentChange()
+		change, earlier := call.Tx.CurrentChange(), *lockoutWrite
 		*lockoutWrite = func(tx *storage.Tx) error {
+			if earlier != nil {
+				if err := earlier(tx); err != nil {
+					return err
+				}
+			}
 			tx.SetNow(h.clock.Now())
 			tx.Change(change)
 			return update(tx, key)
@@ -265,38 +275,36 @@ func (h *handler) authorize(operation op.Op, call *op.Call, input requestInput, 
 		return nil
 	}
 	if service != nil {
-		if err := service.CheckLockout(call.Tx, key); err != nil {
+		for _, key := range keys {
+			if err := service.CheckLockout(call.Tx, key); err != nil {
+				return err
+			}
+		}
+	}
+	// countFailure counts an unknown presentation against one counter.
+	countFailure := func(key string, actor op.Principal, err error) error {
+		refusal, ok := errors.AsType[*contract.Refusal](err)
+		if service == nil || !ok || refusal.Code != contract.CodeUnauthenticated || errors.Is(err, identity.ErrKnownCredential) {
 			return err
 		}
-	}
-	var p op.Principal
-	err := error(contract.Refuse(contract.CodeUnauthenticated))
-	if len(input.authorization) == 1 {
-		scheme, secret, _ := strings.Cut(input.authorization[0], " ")
-		secret = strings.TrimLeft(secret, " ")
-		if strings.EqualFold(scheme, "Bearer") && bearerSyntax.MatchString(secret) {
-			p, err = h.app.Authenticator.Lookup(call.Tx, operation.Bearers, secret)
-		}
-	}
-	if err == nil && operation.Bearers == op.Registration && p.Kind != op.Registration {
-		err = contract.Refuse(contract.CodeUnauthenticated)
-	}
-	if err != nil {
-		if refusal, ok := errors.AsType[*contract.Refusal](err); service != nil && ok &&
-			refusal.Code == contract.CodeUnauthenticated && !errors.Is(err, identity.ErrKnownCredential) {
-			call.Tx.Change(commandChange(operation.Name, op.Principal{}))
-			if writable {
-				if err := service.RecordAuthFailure(call.Tx, key); err != nil {
-					return err
-				}
-				return refusal.Committing()
-			}
-			if err := updateLockout(service.RecordAuthFailure); err != nil {
+		call.Tx.Change(commandChange(operation.Name, actor))
+		if writable {
+			if err := service.RecordAuthFailure(call.Tx, key); err != nil {
 				return err
 			}
 			return refusal.Committing()
 		}
-		return err
+		if err := updateLockout(key, service.RecordAuthFailure); err != nil {
+			return err
+		}
+		return refusal.Committing()
+	}
+	p, err := h.lookupBearer(call, operation.Bearers, input.authorization)
+	if err == nil && operation.Bearers == op.Registration && p.Kind != op.Registration {
+		err = contract.Refuse(contract.CodeUnauthenticated)
+	}
+	if err != nil {
+		return countFailure(keys[0], op.Principal{}, err)
 	}
 	change := commandChange(operation.Name, p)
 	call.Tx.Change(change)
@@ -304,12 +312,16 @@ func (h *handler) authorize(operation op.Op, call *op.Call, input requestInput, 
 		if service == nil {
 			return nil
 		}
-		hasFailures, err := service.HasAuthFailures(call.Tx, key)
-		if err != nil {
-			return err
-		}
-		if hasFailures {
-			return updateLockout(service.ClearAuthFailures)
+		for _, key := range keys {
+			hasFailures, err := service.HasAuthFailures(call.Tx, key)
+			if err != nil {
+				return err
+			}
+			if hasFailures {
+				if err := updateLockout(key, service.ClearAuthFailures); err != nil {
+					return err
+				}
+			}
 		}
 		return nil
 	}
@@ -337,6 +349,22 @@ func (h *handler) authorize(operation op.Op, call *op.Call, input requestInput, 
 		return wrongKind()
 	}
 	call.Principal = p
+	if operation.SessionSubject {
+		// The subject is looked up and never passed to the session gate, which
+		// would return an away session in place. It is checked against the body
+		// here, before any saved receipt can be served. The header's value goes
+		// to the lookup and nowhere else.
+		subject, err := h.lookupBearer(call, op.Session, input.sessionAuthorization)
+		if err != nil {
+			return countFailure(keys[1], p, err)
+		}
+		var body struct{ Agent, Session string }
+		_ = json.Unmarshal(call.Body, &body)
+		if subject.Kind != op.Session || subject.AgentID != body.Agent || subject.SessionID != body.Session {
+			return contract.Refuse(contract.CodeUnauthenticated)
+		}
+		call.Subject = &subject
+	}
 	if !join || p.Kind != op.Session {
 		if err := clearFailures(); err != nil {
 			return err
@@ -399,6 +427,18 @@ func (h *handler) authorize(operation op.Op, call *op.Call, input requestInput, 
 		err = h.renewRead(call)
 	}
 	return err
+}
+
+// lookupBearer resolves the one Bearer credential among a header's values.
+func (h *handler) lookupBearer(call *op.Call, route op.BearerKind, values []string) (op.Principal, error) {
+	if len(values) == 1 {
+		scheme, secret, _ := strings.Cut(values[0], " ")
+		secret = strings.TrimLeft(secret, " ")
+		if strings.EqualFold(scheme, "Bearer") && bearerSyntax.MatchString(secret) {
+			return h.app.Authenticator.Lookup(call.Tx, route, secret)
+		}
+	}
+	return op.Principal{}, contract.Refuse(contract.CodeUnauthenticated)
 }
 
 // sessionRetired reports the tagged refusal of a session that cannot resume
