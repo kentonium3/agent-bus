@@ -40,6 +40,9 @@ type AdoptRequest struct {
 	WorkspaceRef                       string
 	ProviderExited                     bool   // The operator declared the provider's exit in this run.
 	RetryKey                           string // retry_keys[0] at seat add, [1] at start.
+	// Recovery by start and by --attempt, of an attempt that is already recorded.
+	ReconcileOnly bool // Finish the recorded attempt; never begin one.
+	Discard       bool // Give the attempt up. The caller has read that its move did not commit.
 }
 
 // AdoptOutcome is the adoption's result with no bearer in it. It is saved as
@@ -109,6 +112,13 @@ func (c *Client) Adopt(ctx context.Context, req AdoptRequest, cp *AdoptCheckpoin
 		return none, Reply{}, err
 	}
 	defer unlock()
+	if req.Discard {
+		run.attempt.Ref = ref
+		if err := h.dropCandidate(); err != nil {
+			return none, Reply{}, err
+		}
+		return none, Reply{}, h.close()
+	}
 	a, err := c.local.readAttempt(ref)
 	recorded := err == nil
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -157,9 +167,11 @@ func (c *Client) Adopt(ctx context.Context, req AdoptRequest, cp *AdoptCheckpoin
 			return h.finish(Reply{})
 		}
 		// A definite refusal dropped the candidate; only its record is left.
-		if err := h.close(); err != nil {
+		if err := h.close(); err != nil || req.ReconcileOnly {
 			return none, Reply{}, err
 		}
+	} else if req.ReconcileOnly {
+		return none, Reply{}, nil
 	} else if candidate == nil && cp.Outcome != nil && (cp.Outcome.Credential == "moved" || !req.ProviderExited) {
 		// The attempt settled, and its saved outcome answers this request.
 		return *cp.Outcome, Reply{}, nil

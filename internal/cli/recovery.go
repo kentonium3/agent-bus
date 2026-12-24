@@ -92,6 +92,11 @@ func (c *Client) replayThen(
 	if err != nil {
 		return Reply{}, err
 	}
+	if a.Operation == adoptOp {
+		// The seat flow takes the seat's provision lock before this one (D122).
+		unlock()
+		return c.recoverAdoption(ctx, a, discard)
+	}
 	if discard || marked {
 		if !marked {
 			if reply, err := c.unfinishedJoin(a); reply.Code != "" || err != nil {
@@ -105,9 +110,7 @@ func (c *Client) replayThen(
 			// The clean-up is finished. Answer as for an unknown attempt.
 			return Reply{}, usage(expected)
 		}
-		return resultReply(a.Operation, contract.Result{Code: contract.CodeOK, Data: map[string]any{
-			"attempt": ref, "effects": []map[string]string{{"kind": "attempt", "target": ref, "result": "applied"}},
-		}}), nil
+		return discardedReply(a), nil
 	}
 
 	// A hosted seat replay uses the same receipt and launch fences as start.
@@ -203,6 +206,13 @@ func (c *Client) replayThen(
 		}
 	}
 	return run.finish(reply, sent, true)
+}
+
+// discardedReply answers an attempt that was given up and is gone.
+func discardedReply(a attemptRecord) Reply {
+	return resultReply(a.Operation, contract.Result{Code: contract.CodeOK, Data: map[string]any{
+		"attempt": a.Ref, "effects": []map[string]string{{"kind": "attempt", "target": a.Ref, "result": "applied"}},
+	}})
 }
 
 // unfinishedJoin refuses the discard of an unfinished acknowledgement of a

@@ -496,7 +496,7 @@
           }
         }
       ],
-      "note": "Expected red until WP08. Driver: internal/cli TestAdoptRecoveryAndStart."
+      "note": "Driver: internal/cli TestAdoptRecoveryAndStart."
     },
     {
       "id": "adopt-seat-add",

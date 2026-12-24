@@ -106,7 +106,7 @@ func TestCommandTable(t *testing.T) {
 		"seat.pause seat release",
 		"seat.report seat launch-id hold-epoch dispatch process",
 		"seat.status seat conversation",
-		"seat.start seat project role new resume launch epoch",
+		"seat.start seat project role new resume provider-exited launch epoch",
 		"session.stop seat launch epoch",
 		"seat.add project role seat repo workspace conversation provider-exited",
 	}

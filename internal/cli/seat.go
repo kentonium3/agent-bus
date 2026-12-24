@@ -21,7 +21,7 @@ var seatCommands = []command{
 	define("seat.pause", post, operatorBearer, 200, true, "seat:SEAT [release]", ""),
 	define("seat.report", post, operatorBearer, 200, true, "seat:SEAT launch-id:L hold-epoch:N [dispatch:D] [process:P]", ""),
 	define("seat.status", get, sessionOrOperatorBearer, 200, false, "seat:SEAT [conversation:C]", ""),
-	define("seat.start", post, operatorBearer, 200, true, "[seat:SEAT] [project:P] [role:R] [new] [resume] [launch:L] [epoch:N]", "new resume"),
+	define("seat.start", post, operatorBearer, 200, true, "[seat:SEAT] [project:P] [role:R] [new] [resume] [provider-exited] [launch:L] [epoch:N]", "new resume"),
 	define("session.stop", post, operatorBearer, 200, true, "seat:SEAT [launch:L] [epoch:N]", ""),
 }
 
