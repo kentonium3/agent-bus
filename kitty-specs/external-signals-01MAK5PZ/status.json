@@ -20,7 +20,7 @@
   "work_packages": {
     "WP01": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": "claude::reviewer-renata",
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 1,
@@ -32,7 +32,8 @@
       "notes": [
         "Implemented by Claude Fable 5.2. Validator clean on 5 slices; 9 Go tests red until WP02 registers manager/signals; 14 new vectors red until WP02 to WP06",
         "Changes requested by Claude Opus 5.6",
-        "Round 1 fixes in daec20f8 by Claude Fable 5.2"
+        "Round 1 fixes in daec20f8 by Claude Fable 5.2",
+        "Approved in round 2. Reviewer Claude Opus 5.6 both rounds; implementer Claude Fable 5.2; 2026-12-24. Nine Go tests stay red until WP02 registers manager/signals."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
