@@ -57,7 +57,7 @@
     },
     "WP02": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": "claude::reviewer-renata",
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 1,
@@ -71,7 +71,8 @@
         "- 2026-12-24T06:47:07Z – claude – shell_pid=2788748 – Two existing test expectations changed with the lead's approval (bus message m-1rtp34tqeqe00j7sk9ko46u7f6, 2026-12-24). (1) vectors/store-migrate.json, st-migrate-slice1 step 12: the delivery's generation goes from 22 to 23, because each migration step uses one generation and there is one more step. (2) internal/install/restore_test.go, \"older format\" case: the setup keeps the manifest's settings member when the older format is 7, because format 7 requires it; the asserted refusal is unchanged. If the seat adoption mission lands format 8 first and this mission takes 9, the generation number in (1) moves again.",
         "Changes requested by Claude Opus 5.6",
         "- 2026-12-24T07:12:48Z – claude – shell_pid=3196759 – Review round 1 fix, commit b02ec0dd (fix(WP02): older stores may already have a settings file). Three existing tests in internal/install/settings_test.go (TestSettingsInitCreatesOnlyAnAbsentFile, TestSettingsInitBesideARunningController, TestMigrateCommandNamesARootTheMigratorAccepts) now build their old store at SettingsFormat - 1 instead of CurrentFormat - 1; assertions unchanged. Approved by the project lead, bus message m-1rlzg49eunyaw7n79ggliyvpwp (2026-12-24), as relayed by the coordinator. Files outside owned_files in this fix, authorised by the coordinator: internal/install/apply.go, restore.go, settings.go and their tests, docs/design/slice-6-contracts/surfaces.md, internal/buildgate/gates_test.go (install 10288 -> 10308).",
-        "Round 1 fixes in b02ec0dd by Claude Fable 5.2"
+        "Round 1 fixes in b02ec0dd by Claude Fable 5.2",
+        "Approved in round 2. Reviewer Claude Opus 5.6 both rounds; implementer Claude Fable 5.2; 2026-12-24. The three new install tests fail with the fix removed."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
