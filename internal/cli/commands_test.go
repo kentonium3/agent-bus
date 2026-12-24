@@ -115,6 +115,9 @@ func TestCommandTable(t *testing.T) {
 		"seat.questions seat conversation",
 		"seat.list all",
 		"seat.attach seat",
+		"autostart.enable install-root",  // Risk: enable grows a profile or root option and stops following the environment's profile.
+		"autostart.disable install-root", // Risk: as for enable.
+		"autostart.run",                  // Risk: run grows an option, and the unit's fixed argv no longer selects the whole pass.
 		"seat.add project role seat repo workspace",
 	}
 	if len(rows) != len(commands) {

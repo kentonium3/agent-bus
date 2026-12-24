@@ -24,12 +24,11 @@ const (
 	consentKey      = "Enter"
 	// One detection poll a second, thirty at most, and one deadline for the
 	// whole exchange, tmux commands included.
-	consentPolls    = 30
-	consentInterval = time.Second
-	consentBound    = consentPolls * consentInterval
+	consentPolls = 30
 )
 
 var (
+	consentInterval       = time.Second // The driver shortens it.
 	errConsentUnconfirmed = errors.New("consent screen did not clear after confirmation")
 	errConsentPane        = errors.New("cannot identify the provider pane")
 	consentPane           = regexp.MustCompile(`^%[0-9]+$`)
@@ -38,9 +37,9 @@ var (
 // Consent confirms the provider's dev-channels prompt for a detached seat. It
 // reads only the visible screen of the pane the launch started, sends the key
 // at most once, and reports confirmed only after the prompt has gone. An
-// error means there is no outcome to journal.
+// error means no outcome was observed; the launch child journals not_seen.
 func (t Terminal) Consent(ctx context.Context, process Process) (Consent, error) {
-	return t.consent(ctx, process, consentBound, consentInterval)
+	return t.consent(ctx, process, consentPolls*consentInterval, consentInterval)
 }
 
 func (t Terminal) consent(parent context.Context, process Process, bound, interval time.Duration) (Consent, error) {

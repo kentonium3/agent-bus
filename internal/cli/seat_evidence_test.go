@@ -389,11 +389,13 @@ func testSeatDispatchJournal(t *testing.T, dispatch string) {
 	}
 }
 
+// Risk (consent rows): the launch child's consent outcome is not journaled, or
+// the operator is still asked to answer a prompt the launcher already confirmed.
 func TestSeatStartReplayUsesSavedSeatForConsent(t *testing.T) {
-	for _, corrupt := range []bool{false, true} {
-		name := "valid proof"
-		if corrupt {
-			name = "corrupt proof"
+	for _, name := range []string{"valid proof", "corrupt proof", "consent confirmed"} {
+		corrupt, consent := name == "corrupt proof", launcher.ConsentNotSeen
+		if name == "consent confirmed" {
+			consent = launcher.ConsentConfirmed
 		}
 		t.Run(name, func(t *testing.T) {
 			const seat = "saved-seat"
@@ -434,7 +436,7 @@ func TestSeatStartReplayUsesSavedSeatForConsent(t *testing.T) {
 					if input.Seat != seat || input.ID != evidenceLaunch || input.Endpoint != endpoint {
 						t.Fatalf("dispatch of %s fence did not use intended seat and endpoint", input.ID)
 					}
-					return launcher.ChildResult{Dispatch: "completed"}
+					return launcher.ChildResult{Dispatch: "completed", Consent: consent}
 				}
 				return launcher.ChildResult{Endpoint: endpoint, Process: launcher.Alive}
 			}
@@ -458,8 +460,20 @@ func TestSeatStartReplayUsesSavedSeatForConsent(t *testing.T) {
 			}
 			start.Options = map[string]string{"attempt": ref}
 			reads = 0
-			_, err = client.seatWrite(ctx, start)
+			waited, err := client.seatWrite(ctx, start)
 			refusal, ok := errors.AsType[*contract.Refusal](err)
+			if !corrupt {
+				path, pathErr := client.local.stateFile("launches", evidenceLaunch, ".journal", false)
+				if journal, readErr := readDispatchJournal(path, evidenceLaunch); pathErr != nil || readErr != nil || journal.Consent != consent {
+					t.Fatalf("journal consent = %q, %v, want %q", journal.Consent, readErr, consent)
+				}
+			}
+			if consent == launcher.ConsentConfirmed {
+				if err != nil || waited.Code != contract.CodeBusy || dispatches != 1 {
+					t.Fatalf("confirmed consent still asked the operator: %s, %v, dispatches = %d", waited.Code, err, dispatches)
+				}
+				return
+			}
 			if corrupt {
 				if !ok || refusal.Code != contract.CodeRecordCorrupt || reads != 0 || dispatches != 0 {
 					t.Fatalf("corrupt proof = %v, reads = %d, dispatches = %d", err, reads, dispatches)
@@ -533,6 +547,17 @@ func TestDispatchJournalTargetShapes(t *testing.T) {
 		}
 		if _, err := readDispatchJournal(path, evidenceLaunch); (err == nil) != tc.ok {
 			t.Errorf("%s: read returned %v, want accepted = %v", name, err, tc.ok)
+		}
+	}
+	// Risk: a consent value outside the frozen pair reads as evidence. The rows
+	// above have no consent member, so journals from before it stay readable.
+	for consent, ok := range map[string]bool{"confirmed": true, "not_seen": true, "other": false} {
+		raw := `{"schema_version":1,"launch_id":"` + evidenceLaunch + `","attempt":"` + evidenceAttempt + `","hold_epoch":2,"dispatch_end":null,"consent":"` + consent + `"}`
+		if err := platform.WriteAtomic(path, []byte(raw), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if journal, err := readDispatchJournal(path, evidenceLaunch); (err == nil) != ok || ok && string(journal.Consent) != consent {
+			t.Errorf("consent %q: read returned %q, %v, want accepted = %v", consent, journal.Consent, err, ok)
 		}
 	}
 }
