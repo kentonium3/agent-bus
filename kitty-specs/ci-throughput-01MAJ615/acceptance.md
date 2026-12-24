@@ -13,6 +13,8 @@ The merge gate and every probe control are now proven. The scheduled and manual 
 
 The delivered code is `f9d9cb0789d0a3c39ddced8ada5b4705cc4ac50e`. Its merge base with main is `b086c2c3`. The sharding alone has since landed on main (PR 389, merge `ee6fb7bc`, 2026-12-24 05:42:49Z), without selection. The final candidate must include that main, so it will differ from every tested revision below.
 
+**Candidate, 2026-12-24:** the mission was consolidated as `4b4caeec` with code identical to `f9d9cb07`. `5045d2a9` merges main `c7bd0e6f`; `daf91a9a` adds test cases only. The merge keeps the selection and takes the review fixes of PR 389 (`303b8edc..e46ff8d3`): `bash` required for pinned scripts, the size and one-line checks of the publisher, the stricter weight list, and the format-2 evidence after an early failure. Active slice-1 vectors are now 422.
+
 A "proven" row below is proven for the revision and fixture it names. It does not stand in for the final PR run.
 
 ## Runs
@@ -151,11 +153,11 @@ Fourth real full run on the sharded gate: landing (PR 389, sharding only, 422 ve
 | macOS 2 | 05:18:39-05:41:52 | 1393 | 1172 |
 | **Windows maximum** | | **1750** | |
 
-Its wait for `select` was 227 s, nearly all of it `select` waiting for a runner. Run creation to last job end: 47.0 min.
+Its wait for `select` was 227 s: GitHub created the `select` job 165 s after the run, and it then waited 60 s for a runner. Run creation to last job end: 47.0 min.
 
 Four more full runs did real work on all nine shards. Their Windows maxima were: narrowplus (attempt 1) 1851 s, moved 1948 s, docdel (attempt 2) 1751 s, broken 1797 s.
 
-The longest Windows shard over all eight full runs took 1948 s (32.5 min), against the limit of 40 min. The unsharded median was 87.0 min. The account allows 5 macOS jobs at once, so with several runs in flight macOS queueing decides the total time (measured in `runner-queue/README.md`). None of these is the final PR's run, so its timings are pending.
+The longest Windows shard over all eight full runs took 1948 s (32.5 min), against the limit of 40 min. The unsharded median was 87.0 min. The account allows 5 macOS jobs at once, so with several runs in flight macOS queueing decides the total time (measured over the 45 CI runs of 2026-12-24, 00:00 to 07:00Z: macOS jobs waited 7.6 min at the median and 65 at most, Windows and Ubuntu jobs under 0.3 at the median). None of these is the final PR's run, so its timings are pending.
 
 ## Offline checks
 
