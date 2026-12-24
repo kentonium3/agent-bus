@@ -40,6 +40,18 @@ func (s *Service) FlooredExpiry(tx *storage.Tx, project string) (core.Expiry, er
 	return s.deps.Settings.Effective(project, programs).Expiry, err
 }
 
+// SignalPolicy returns who hears level of signalType, and whether the admin
+// turned the type on. It reads the settings value alone. The policy is zero
+// when the type is off, and for a level that has none, as clear.
+func (s *Service) SignalPolicy(signalType, level string) (core.SignalPolicy, bool) {
+	policy, on := s.deps.Settings.SignalPolicy(signalType, level)
+	out := core.SignalPolicy{Deliver: policy.Deliver.Value}
+	if policy.LeadStepSeconds != nil {
+		out.LeadStepSeconds = policy.LeadStepSeconds.Value
+	}
+	return out, on
+}
+
 // requiredTimers are the members core.Expiry always encodes.
 var requiredTimers = func() (required map[string]int) {
 	raw, _ := json.Marshal(core.Expiry{})
