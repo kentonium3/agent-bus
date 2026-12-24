@@ -117,6 +117,23 @@ esac`)
 // terminal, or fails a started seat over it; the detector misses the real pane
 // rendering, types into a pane that shows no prompt or only a scrolled-off
 // one, or reports confirmed while the provider is still blocked.
+// shortPrivateDir is a private home whose terminal socket fits the Unix
+// socket path limit (104 bytes on macOS). The child puts the socket at
+// <home>/.ab-tmux/bus, and t.TempDir under the subtest names is too long
+// on macOS, where tmux then refuses the socket and the dispatch is abandoned.
+func shortPrivateDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "ab")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 func TestConsentScreenHandshake(t *testing.T) {
 	needNativeShell(t)
 	tmux := os.Getenv("AGENT_BUS_NATIVE_TMUX")
@@ -144,7 +161,7 @@ func TestConsentScreenHandshake(t *testing.T) {
 		{"switched", "visible", ConsentConfirmed, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			home := testPrivateDir(t)
+			home := shortPrivateDir(t)
 			t.Setenv("HOME", home)
 			log, ready := filepath.Join(home, "argv"), filepath.Join(home, "ready")
 			split := ""

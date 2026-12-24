@@ -116,8 +116,11 @@ func TestAutostartNativeSurvival(t *testing.T) {
 	bin, moduleRoot := buildBinarySuffixed(t)
 	s := &survival{rehearsal: setupRehearsal(t, bin, moduleRoot, 4, 4), workspaces: map[string]string{}}
 	home := s.operator.home
-	// The unit keeps the account's own home; only the direct run has a scratch one.
-	seatHome := home
+	// The unit keeps the account's own home; only the direct run has a scratch
+	// one. That scratch home is short: the seat's terminal socket lives at
+	// <home>/.ab-tmux/bus, and a home under the test's temp folder passes the
+	// Unix socket path limit on macOS, where every seat is then left.
+	seatHome := shortHome(t)
 	if native {
 		var err error
 		if seatHome, err = os.UserHomeDir(); err != nil {
@@ -237,4 +240,18 @@ exec /bin/sleep 900`)
 	s.run(t, contract.CodeOK, "autostart", "disable", "--install-root", install)
 	s.requireOne(t, "after autostart was disabled")
 	rerun("after a second run", "leave")
+}
+
+// shortHome is a private, resolved home short enough for a terminal socket.
+func shortHome(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "ab")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	if dir, err = filepath.EvalSymlinks(dir); err != nil || os.Chmod(dir, 0700) != nil {
+		t.Fatal("no short home")
+	}
+	return dir
 }
