@@ -154,8 +154,8 @@ func TestShardVerifier(t *testing.T) {
 		{"missing slot", "linux", func(c *capture) { c.workers = slices.Delete(c.workers, 1, 2) }, "slot 2: no record"},
 		{"extra slot", "linux", func(c *capture) {
 			c.workers = append(c.workers, map[string]any{"slot": 4, "result": "success", "manifest": ""})
-		}, "slot 4"},
-		{"duplicate slot", "linux", func(c *capture) { c.workers = append(c.workers, c.workers[0]) }, "slot 1: duplicate"},
+		}, "slot 4: outside 1..3"},
+		{"duplicate slot", "linux", func(c *capture) { c.workers = append(c.workers, c.workers[0]) }, "slot 1: duplicate record"},
 		{"slot zero", "linux", entry(0, "slot", 0), "slot 0"},
 		{"slot not an integer", "linux", entry(0, "slot", "1"), "slot"},
 		{"null slot", "linux", entry(0, "slot", nil), "slot"},

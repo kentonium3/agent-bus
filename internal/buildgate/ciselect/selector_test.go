@@ -432,6 +432,7 @@ func TestSelectorChangeBoundary(t *testing.T) {
 		// Every fixture's target tip differs from local main by a production edit.
 		{name: "target tip is not local main", change: touch("docs/guide.md"), want: noFamilies},
 		{name: "trigger only in the merge", change: touch("docs/guide.md"), onlyInMerge: touch("internal/api/api.go"), reason: `"internal/api/api.go"`, want: full},
+		{name: "trigger that the base already has", change: edits(touch("docs/guide.md"), write("internal/api/upstream.go", "package api\n")), reason: `"internal/api/upstream.go"`, want: full},
 		{name: "test only in the merge", change: touch("docs/guide.md"), onlyInMerge: touch("internal/api/api_test.go"), want: []string{"test", "slice4"}},
 		{name: "change lost in the merge", change: touch("docs/guide.md"), onlyInMerge: write("docs/guide.md", newTree()["docs/guide.md"].data), reason: "empty", want: full},
 		{name: "empty pull request", reason: "empty", want: full},
@@ -531,6 +532,11 @@ func TestSelectorChangeBoundary(t *testing.T) {
 			t.Fatal(err)
 		}
 		check(t, r, blob, full...)
+	})
+	t.Run("replace ref", func(t *testing.T) {
+		r := pull(t, nil, write("docs/guide.md", "#!/bin/sh\n"), nil)
+		git(t, r.dir, "", "replace", r.merge+":docs/guide.md", r.merge+":README.md")
+		check(t, r, "shebang", full...)
 	})
 	t.Run("Git configuration", func(t *testing.T) {
 		r := pull(t, nil, edits(touch("docs/guide.md"), move("internal/api/api_test.go", "internal/wake/moved_test.go")), nil)
