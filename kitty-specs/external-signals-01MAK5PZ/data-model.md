@@ -96,7 +96,7 @@ At the same instant they run in that order, after every existing rule.
 
 **One function.** Reports, timed rules, lead arrival and start-up all go through one reconcile step that takes the current time, so these rules exist in one place.
 
-**A lead arrives** (existing hook): if the level is `notice`, `urgent` or `unknown` and this session isn't in `told[]`, send it the current level and add it. It then hears the end like everyone else. `waiting_lead` becomes `lead_told`. A running lead step keeps its end time and now watches the new lead's delivery.
+**A lead arrives** (existing hook): if the level is `notice`, `urgent` or `unknown` and this session isn't in `told[]`, send it the current level and add it. It then hears the end like everyone else. `waiting_lead` or `lead_directing` becomes `lead_told`: a new lead hasn't acknowledged anything, so it doesn't inherit the old lead's direction (corrected 2026-12-24, WP06 review). This also holds between an `urgent`'s deadline and its expiry: the new lead is sent the `urgent`. A running lead step keeps its end time and now watches the new lead's delivery.
 
 ```mermaid
 stateDiagram-v2
