@@ -1,6 +1,7 @@
 package launcher
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -16,15 +17,21 @@ func TestCheckNamesSkippedTerminalProgram(t *testing.T) {
 		name     string
 		bin      os.FileMode // $HOME/bin
 		cellar   os.FileMode // nonzero: bin holds a link into this directory
+		hop      bool        // the link goes through a link in a world-writable directory
 		nameable bool
 	}{
 		{name: "group-writable directory", bin: 0775, nameable: true},
 		{name: "link into a group-writable directory", bin: 0755, cellar: 0775, nameable: true},
 		{name: "world-writable directory", bin: 0777},
 		{name: "link into a world-writable directory", bin: 0755, cellar: 0777},
+		{name: "sticky world-writable directory", bin: 0777 | os.ModeSticky},
+		{name: "link through a world-writable directory", bin: 0755, cellar: 0775, hop: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			home := testPrivateDir(t)
+			home, err := filepath.EvalSymlinks(testPrivateDir(t)) // macOS keeps temporary files behind a link.
+			if err != nil {
+				t.Fatal(err)
+			}
 			t.Setenv("HOME", home)
 			marker := filepath.Join(home, "ran")
 			bin, dir := filepath.Join(home, "bin"), filepath.Join(home, "bin")
@@ -38,6 +45,13 @@ func TestCheckNamesSkippedTerminalProgram(t *testing.T) {
 			}
 			program := testScript(t, filepath.Join(dir, name), ": >"+marker+"; printf 'tmux 3.7c\\n'")
 			if tc.cellar != 0 {
+				if tc.hop {
+					shared := filepath.Join(home, "shared")
+					if err := errors.Join(os.Mkdir(shared, 0755), os.Symlink(dir, filepath.Join(shared, "current")), os.Chmod(shared, 0777)); err != nil {
+						t.Fatal(err)
+					}
+					program = filepath.Join(shared, "current", name)
+				}
 				if err := os.Symlink(program, filepath.Join(bin, name)); err != nil {
 					t.Fatal(err)
 				}

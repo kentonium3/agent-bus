@@ -215,10 +215,19 @@ func SkippedProgram(program, home string) (path string, groupWriteOnly bool) {
 		if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
 			continue
 		}
+		// A configured path is followed again at every run, so it may hold one
+		// link at most, the entry itself: a hop in between is not checked.
 		link, err := os.Lstat(path)
-		target, targetErr := filepath.EvalSymlinks(path)
+		target := path
+		if to, linkErr := os.Readlink(path); linkErr == nil {
+			if target = to; !filepath.IsAbs(to) {
+				target = filepath.Join(dir, to)
+			}
+		}
 		directory, directoryErr := filepath.EvalSymlinks(dir)
-		return path, err == nil && targetErr == nil && directoryErr == nil && launchOwner(link) && launchParents(directory, 0002) &&
+		final, finalErr := filepath.EvalSymlinks(path)
+		return path, err == nil && directoryErr == nil && finalErr == nil && directory == dir && final == target && launchOwner(link) &&
+			launchParents(filepath.Dir(dir), 0002) && launchEntry(dir, true, false, 0002) &&
 			launchParents(filepath.Dir(target), 0002) && launchEntry(target, false, false, 0002)
 	}
 	return "", false
