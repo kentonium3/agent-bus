@@ -2825,6 +2825,9 @@ D113). A malformed attach wait file is `record_corrupt` with `data.role`
 `attach`. `install configure` creates a missing wake-config parent
 with owner-only access. `install configure` defaults `provider_program` to
 `claude`. A bare program name is looked up on `PATH` when used.
+`AGENT_BUS_CLIENT_DIR`, when set to an absolute path, is the one directory
+for both the config and the state files; a relative value is
+`unsafe_location` with `data.role` `config`.
 The remembered enrolment request (D107,
 `$XDG_STATE_HOME/agent-bus/enroll-request/<C>.json`,
 `urn:agent-bus:contract:local.enroll-request:1`) is an owner-only state file
