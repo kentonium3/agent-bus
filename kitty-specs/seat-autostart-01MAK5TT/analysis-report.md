@@ -4,7 +4,7 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: seat-autostart-01MAK5TT
 mission_id: 01MAK5TT2E0EH9XDR18S1G1BGT
-generated_at: '2026-12-24T04:59:34.324753+00:00'
+generated_at: '2026-12-24T07:38:04.775739+00:00'
 analyzer_agent: unknown
 input_artifacts:
   spec.md:
@@ -12,7 +12,7 @@ input_artifacts:
     sha256: 124facdb5d42e44eee83b1013f0078acac38ad54e9f342d77151b1a6c441d602
   plan.md:
     path: .worktrees/seat-autostart-01MAK5TT-coord/kitty-specs/seat-autostart-01MAK5TT/plan.md
-    sha256: 18483205b2f81e95f9d70bfa2802acec77613ff7a64dbb240553919cbc002fa6
+    sha256: f3f705347e4d48aacd19cad15319baed8742c7eccb093d283600ed1cfd9d55e4
   tasks.md:
     path: .worktrees/seat-autostart-01MAK5TT-coord/kitty-specs/seat-autostart-01MAK5TT/tasks.md
     sha256: 08aceeb524c4144eb3c4cae453d9ebfe0022b8bfd7420125425fbbd0b70bf2e1
@@ -21,10 +21,10 @@ input_artifacts:
     sha256: 3a47b6a5c540ca69c8052e6ace7d07666a3f5042e8eeda78794cb91f8ed75e79
 verdict: ready
 issue_counts:
-  medium: 1
-  high: 0
-  critical: 0
   low: 3
+  high: 0
+  medium: 1
+  critical: 0
   info: 0
 findings:
 - id: E1
@@ -44,6 +44,9 @@ findings:
   category: inconsistency
   summary: spec Key Entities lists action 'fresh', while the frozen result enum has leave|new|resume with reason resume_window_expired.
 ---
+
+> **Re-analysis 2026-12-24.** The only input change since the first analysis is one dated sub-bullet under plan.md AD-5, which records lead ruling m-ux88ssooe0zm0akwasxc5gn5ny (the refusals vector keeps `next_step/command` ignored and also ignores `data/profile`; contractclock candidate). It agrees with spec FR-008/FR-010 and with D125, so it adds no findings. spec.md, tasks.md and the charter are unchanged. All four findings carry over unchanged.
+
 
 ## Specification Analysis Report
 
