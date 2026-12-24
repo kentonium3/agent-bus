@@ -31,6 +31,16 @@
       "additionalProperties": {
         "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/floors"
       }
+    },
+    "signal_delivery": {
+      "description": "Who hears each level of each signal type. A type is on when it has an entry. A level the entry does not name takes the built-in policy: notice leads, urgent leads_then_seats with a 120 second lead step.",
+      "type": "object",
+      "properties": {
+        "power": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/signal_type"
+        }
+      },
+      "additionalProperties": false
     }
   },
   "required": [
@@ -180,6 +190,63 @@
         },
         "lead_absent_seconds": {
           "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/long_timer"
+        }
+      },
+      "additionalProperties": false
+    },
+    "signal_type": {
+      "type": "object",
+      "properties": {
+        "notice": {
+          "type": "object",
+          "properties": {
+            "deliver": {
+              "enum": [
+                "leads",
+                "all"
+              ]
+            }
+          },
+          "required": [
+            "deliver"
+          ],
+          "additionalProperties": false
+        },
+        "urgent": {
+          "type": "object",
+          "properties": {
+            "deliver": {
+              "enum": [
+                "leads",
+                "all",
+                "leads_then_seats"
+              ]
+            },
+            "lead_step_seconds": {
+              "type": "integer",
+              "minimum": 30,
+              "maximum": 300
+            }
+          },
+          "required": [
+            "deliver"
+          ],
+          "additionalProperties": false,
+          "if": {
+            "properties": {
+              "deliver": {
+                "const": "leads_then_seats"
+              }
+            },
+            "required": [
+              "deliver"
+            ]
+          },
+          "else": {
+            "properties": {
+              "lead_step_seconds": false
+            }
+          }
         }
       },
       "additionalProperties": false

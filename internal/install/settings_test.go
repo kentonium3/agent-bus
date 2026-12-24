@@ -20,6 +20,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/identity"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/migrate"
 )
 
 const settingsHat = "example-hat"
@@ -152,10 +153,10 @@ func TestSettingsInitCreatesOnlyAnAbsentFile(t *testing.T) {
 	requireUnchanged(t, path, before)
 
 	maintenanceOK(t, os.Remove(path))
-	editApplyStoreMeta(t, root, func(meta *storage.Meta) { meta.FormatVersion = storage.CurrentFormat - 1 })
+	editApplyStoreMeta(t, root, func(meta *storage.Meta) { meta.FormatVersion = migrate.SettingsFormat - 1 })
 	_, refusal = settingsReply(t, "controller.settings.init", nil, root)
 	if refusal == nil || refusal.Code != contract.CodeMigrationRequired || refusal.Command != "agent-bus controller migrate --root "+root ||
-		!reflect.DeepEqual(refusal.Data, map[string]any{"from_version": storage.CurrentFormat - 1}) {
+		!reflect.DeepEqual(refusal.Data, map[string]any{"from_version": migrate.SettingsFormat - 1}) {
 		t.Fatalf("init beside an old store = %+v", refusal)
 	}
 	requireMissing(t, path)
@@ -181,6 +182,34 @@ func TestSettingsInitCreatesOnlyAnAbsentFile(t *testing.T) {
 	requireOwners(t, path)
 }
 
+// Risk: the repair of a lost settings file goes in a circle. A store at the
+// settings format or later, but below this binary's, already runs on the
+// file: controller migrate names settings init, so init must write the file
+// there and not send the admin back to the migration.
+func TestSettingsInitRepairsAStoreTheMigrationWillNotWriteFor(t *testing.T) {
+	if migrate.SettingsFormat == storage.CurrentFormat {
+		t.Skip("no format between the settings format and the current one")
+	}
+	root := maintenanceRoot(t, migrate.Families(), settingsHat, testOrigin)
+	path := adminsettings.Path(root)
+	maintenanceOK(t, os.Remove(path))
+	editApplyStoreMeta(t, root, func(meta *storage.Meta) { meta.FormatVersion = migrate.SettingsFormat })
+
+	_, err := migrate.Migrate(root, storage.CurrentFormat, filepath.Join(root, "snapshots"))
+	refusal := assertReleaseRefusal(t, err, contract.CodeAdminSettingsMissing)
+	if refusal.Command != "agent-bus controller settings init --root "+root {
+		t.Fatalf("migrate without the file names %q", refusal.Command)
+	}
+	if _, refusal := settingsReply(t, "controller.settings.init", nil, root); refusal != nil {
+		t.Fatalf("init beside a store at the settings format = %+v", refusal)
+	}
+	requireOwners(t, path)
+	result, err := migrate.Migrate(root, storage.CurrentFormat, filepath.Join(root, "snapshots"))
+	if err != nil || result.ToVersion != storage.CurrentFormat || len(result.Steps) == 0 {
+		t.Fatalf("migrate after init = %+v, %v", result, err)
+	}
+}
+
 // Risk: init writes defaults beside a store whose format nobody established,
 // because a running controller holds it (FR-006). The format is asked of the
 // running controller: an older one is refused with the migrate command, no
@@ -195,7 +224,7 @@ func TestSettingsInitBesideARunningController(t *testing.T) {
 	t.Cleanup(func() { _ = unlock() })
 	live := func(format int) { useRootStatus(t, root, format) }
 
-	live(storage.CurrentFormat - 1)
+	live(migrate.SettingsFormat - 1)
 	_, refusal := settingsReply(t, "controller.settings.init", nil, root)
 	if refusal == nil || refusal.Code != contract.CodeMigrationRequired || refusal.Command != "agent-bus controller migrate --root "+root {
 		t.Fatalf("init beside an old running store = %+v", refusal)
@@ -303,7 +332,7 @@ func TestMigrateCommandNamesARootTheMigratorAccepts(t *testing.T) {
 
 	root := maintenanceRoot(t, identity.Families(), settingsHat, testOrigin)
 	maintenanceOK(t, os.Remove(adminsettings.Path(root)))
-	editApplyStoreMeta(t, root, func(meta *storage.Meta) { meta.FormatVersion = storage.CurrentFormat - 1 })
+	editApplyStoreMeta(t, root, func(meta *storage.Meta) { meta.FormatVersion = migrate.SettingsFormat - 1 })
 	_, refusal := settingsReply(t, "controller.settings.init", nil, aliased(root))
 	if refusal == nil || refusal.Code != contract.CodeMigrationRequired || refusal.Command != want(root) {
 		t.Errorf("settings init = %+v, want %q", refusal, want(root))

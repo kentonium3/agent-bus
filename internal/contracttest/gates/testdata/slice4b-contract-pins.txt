@@ -6,9 +6,9 @@ cf9a016ce7c90cc965cc3794b2aeec822fb2edd2bae8ffb7f92d0f205577dc53  docs/design/sl
 e64137ca542b2f3b68b245706836a7f6f4074b8b398de7c917dcc0421bf31b04  docs/design/slice-1-contracts/schemas/cli/governance.inspect.response.schema.json
 2499c74fc6a3dfd0c6c52cd1a045d8855ae4aa27960badd7e9f5cf10b0d47f71  docs/design/slice-1-contracts/schemas/cli/launch.print.response.schema.json
 01c8db7a5cceadd889d820ecad1395b0b24ea26b77be47239774e7713f342ef9  docs/design/slice-1-contracts/schemas/cli/session.join.response.schema.json
-c53c893609feaadcc937ab57d9394cec3f6e6d03007d9c93beaaf91995aca240  docs/design/slice-1-contracts/schemas/common.schema.json
+e72f25ec88164339bdda7289b3b601e91e50c7a989317edb24367add8e6b55b5  docs/design/slice-1-contracts/schemas/common.schema.json
 a578e24fa936f4148bea88e037808144fc62a4b746207bdd33db1b960b9af822  docs/design/slice-1-contracts/schemas/envelope.schema.json
-d798aa8826bf624b4d060267f3d8cf56e06afc4fe8631ecc1350aaa3d68e23b4  docs/design/slice-1-contracts/schemas/events/alert.schema.json
+7b35577a5a7bf8cc4d7ff1538a8a7a7286c9ca981d518c6ba79a07308ce1aa3c  docs/design/slice-1-contracts/schemas/events/alert.schema.json
 4b50dd7a5eda11148b66e02c374c6111d2ec8a7920bfe8eee2170c1f4291c5f0  docs/design/slice-1-contracts/schemas/http/governance.inspect.response.schema.json
 d1b9c98bbcdca3edf91ebbdc81ca62efe18444aa4429d07105c956003acafde3  docs/design/slice-1-contracts/schemas/http/session.join.request.schema.json
 fd3a0a0a4974436393e59ff6a20b2bf75ed4e851dda91db7672445826b63e921  docs/design/slice-1-contracts/schemas/http/session.join.response.schema.json
@@ -183,9 +183,9 @@ a9de42d05b03943dcbe0072c2ab5be5d40cc8c32c04616fd7186bc10e7627a69  docs/design/sl
 230b05196e871890c83009a589fb35cd44c6fd32ad9545c72d8c1fc661d5a2c9  docs/design/slice-4-contracts/vectors/wake-wait.json
 44c50a136338730b28c87a32b3c327ae55b9489abdb0645e0aa90519de037d9d  docs/design/slice-4-contracts/vectors/wake-wait.json#wake-status-ack-saving
 e7d6b1effd19e60b199c6439cef2aac397bf70473228ce6f97f2a9c5668b428e  docs/design/slice-4a-contracts/vectors/seat-entry.json
-b88091d10fee7f5bc85a9618dfeaa159bc692842af186ee6071e80f20b4ee5a2  docs/design/slice-5-contracts/schemas/cli/controller.status.response.schema.json
-268b46bb308ddf62da3a97bbad76a023596484b9daf4986c4910d5c8c2908239  docs/design/slice-5-contracts/schemas/http/controller.status.response.schema.json
-c19f1ee799ba174d74b91a469311361c6eda98ad81d1b3204ccb46ad82e96ece  docs/design/slice-5-contracts/schemas/local/log-line.schema.json
+2371dc2668493bc35feb2e175fa8d5b01ae2e1824134d4a54054af317acf5b85  docs/design/slice-5-contracts/schemas/cli/controller.status.response.schema.json
+67b55d8a690d86ede235d77f5c60c622a01a48bd2c3cc91f0e628369768c76c7  docs/design/slice-5-contracts/schemas/http/controller.status.response.schema.json
+92003809779ef4f249b7778673838a1496fe50811ec57e46d6a3c4c36a17493e  docs/design/slice-5-contracts/schemas/local/log-line.schema.json
 daaf6dc466f51fefbc37e7d0896267070c95eec5f50324269da126b098158d0a  docs/design/slice-6-contracts/schemas/cli/autostart.disable.response.schema.json
 5118fd2d767a4910737fa65f6fd1e3b208d2e3798a2b4893b33106879f7d2692  docs/design/slice-6-contracts/schemas/cli/autostart.enable.response.schema.json
 65fcbf2eb4d79d97222ab0ea14b27181bf4e17389d7141d394fbd6ab8efa0ff2  docs/design/slice-6-contracts/schemas/cli/autostart.run.response.schema.json

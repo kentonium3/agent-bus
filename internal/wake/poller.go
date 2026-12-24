@@ -67,6 +67,7 @@ func (s *supervisor) poll(ctx context.Context, session sessionView, timing inter
 		if end.code == contract.CodeOK {
 			var ids []string
 			var programs []deliveryCandidate
+			signals := make(map[string]string) // the newest pending signal of each type
 			if len(candidates) > 0 {
 				status, read := preferences.read(ctx, s, session.ID)
 				if sessionFailure(read.code) {
@@ -84,6 +85,9 @@ func (s *supervisor) poll(ctx context.Context, session sessionView, timing inter
 						}
 					case candidate.hint && status.Preferences.allows(session.ID, candidate):
 						ids = append(ids, candidate.id)
+						if candidate.signal != "" {
+							signals[candidate.signalType] = candidate.signal
+						}
 					}
 				}
 			}
@@ -97,7 +101,7 @@ func (s *supervisor) poll(ctx context.Context, session sessionView, timing inter
 				}
 				if !held {
 					var complete bool
-					notified, end, complete = s.notifyPending(ctx, session.ID, programs, ids, presented, warnings)
+					notified, end, complete = s.notifyPending(ctx, session.ID, programs, ids, signals, presented, warnings)
 					if notified {
 						s.observe(ctx, s.currentTimers(timing), "wake_notification", "notified", session, "")
 					}
@@ -190,6 +194,7 @@ func (s *supervisor) readInbox(ctx context.Context, presented map[string]bool) (
 				Sequence               int64
 				To                     []string
 				Sender                 struct{ Session, Role string }
+				Alert                  json.RawMessage
 			}
 			if json.Unmarshal(item.Message, &message) != nil {
 				return nil, 0, nil, terminal{code: contract.CodeResponseInvalid}
@@ -205,7 +210,9 @@ func (s *supervisor) readInbox(ctx context.Context, presented map[string]bool) (
 			hint := item.Delivery.Consumption == "pending" && !s.hinted[id] && !presented[id]
 			handover := program == "" && s.dispatch != nil && item.Delivery.Handover == "not_handed"
 			if (hint || handover) && !seen[id] {
+				signalType, signal := readSignal(message.Alert)
 				candidates = append(candidates, deliveryCandidate{
+					signalType: signalType, signal: signal,
 					id: id, kind: message.Kind, to: message.To, hint: hint, handover: handover,
 					program: program, messageID: message.ID, senderSession: message.Sender.Session,
 					senderRole: message.Sender.Role, sequence: message.Sequence,
