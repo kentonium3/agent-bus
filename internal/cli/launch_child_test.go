@@ -312,3 +312,31 @@ func TestLaunchAccountIdentityCheck(t *testing.T) {
 		})
 	}
 }
+
+// Risk: a new-mode start wipes a staged adoption candidate (D122) with the
+// profile's other pending entries, and the session's only usable credential is lost.
+func TestInitializeProfileKeepsAdoptionCandidate(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	ca, _ := testCertificates(t)
+	fixture := fileFixture(t, configFixture(), ca)
+	store := bearerStore{Origin: fixture.config.Origin, Hat: fixture.config.Hat, TrustRootSHA256: sha256Hex(ca),
+		Base: &baseEntry{wpBase, wpAgent, strings.Repeat("B", 43)}}
+	dir := filepath.Join(t.TempDir(), "profile", "agent-bus")
+	target := NewLocal(dir, dir)
+	if err := target.updateBearers(func(st *bearerStore) error {
+		st.Origin, st.Hat, st.TrustRootSHA256 = store.Origin, store.Hat, store.TrustRootSHA256
+		st.Sessions = []sessionEntry{{"other-conversation", wpSession, "project", "worker", strings.Repeat("S", 43), ""}}
+		st.Pending = []pendingEntry{{Attempt: "adoptionref", Kind: "adoption", Bearer: strings.Repeat("A", 43)}, {Attempt: "exampleref", Kind: "session", Bearer: strings.Repeat("P", 43)}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	account := launchAccount{local: fixture.local, config: fixture.config}
+	if err := account.initializeProfile(target, store, launcher.ChildInput{Mode: "new"}); err != nil {
+		t.Fatal(err)
+	}
+	child, err := target.loadBearers()
+	if err != nil || child.Base == nil || len(child.Sessions) != 0 || len(child.Pending) != 1 || child.Pending[0].Kind != "adoption" {
+		t.Fatalf("a new-mode start did not keep exactly the adoption candidate (load error %v)", err)
+	}
+}

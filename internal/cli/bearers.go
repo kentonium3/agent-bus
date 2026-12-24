@@ -69,7 +69,7 @@ var (
 			optional("seat", slugShape),
 		))),
 		contract.RequiredMember("pending", array(object(contract.RequiredMember("attempt", contract.PatternedString(`^[a-z0-9]{6,16}$`)),
-			contract.RequiredMember("kind", &contract.Shape{Kind: contract.String, Enum: []string{"registration", "base", "session"}}),
+			contract.RequiredMember("kind", &contract.Shape{Kind: contract.String, Enum: []string{"registration", "base", "session", "adoption"}}),
 			contract.RequiredMember("intent", nullable(contract.PatternedString(`^j-[0-9a-z]{26}$`))), contract.RequiredMember("conversation_ref", nullable(conversationRef)),
 			contract.RequiredMember("scope", nullable(object(contract.RequiredMember("project", slugShape), contract.RequiredMember("role", slugShape)))),
 			contract.RequiredMember("bearer", str), contract.RequiredMember("replaces_session", nullable(sessionID))))),

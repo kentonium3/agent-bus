@@ -34,6 +34,8 @@ func init() {
 	}
 	resultShapes["seat.renew"] = []*contract.Shape{open(contract.RequiredMember("lease_deadline", attemptTime),
 		contract.RequiredMember("heartbeat_seconds", integer), contract.RequiredMember("session", open(contract.RequiredMember("id", str))))}
+	resultShapes[adoptOp] = []*contract.Shape{open(contract.RequiredMember("seat", view), contract.RequiredMember("adoption", open(
+		contract.RequiredMember("session", sessionID), contract.RequiredMember("credential", str), contract.RequiredMember("candidate", hexDigest))))}
 	for _, operation := range []string{"seat.start", "session.stop"} {
 		resultShapes[operation] = []*contract.Shape{open(contract.RequiredMember("seat", view), contract.RequiredMember("launch", launch), contract.RequiredMember("current", nullable(view)))}
 	}
@@ -59,6 +61,9 @@ type seatView struct {
 	Session      sessionState    `json:"session_state"`
 	Conversation string          `json:"conversation_ref"`
 	Reach        json.RawMessage `json:"reach"`
+	// Adoption is the pending adoption mark (D122): source while the hand
+	// profile's credential is the usable one, seat once it has moved.
+	Adoption *struct{ Session, Credential string } `json:"adoption"`
 }
 
 // sessionState is the seat view's session_state. Format 6 sends null for a
