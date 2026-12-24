@@ -549,28 +549,42 @@ func TestStartSeatModeDecision(t *testing.T) {
 			}
 		})
 		// Risk guarded (Codex post-merge review, F4): once the provider is
-		// dispatched, a start that ends busy (the provider never joined in
-		// time) must not tell the operator it was not started, or send them
-		// to a plain start in place of the attempt's own next step.
-		t.Run("busy-after-dispatch", func(t *testing.T) {
-			bus := unknownHistoryBus(t, nil)
-			bus.joinWithin = -2 * time.Minute
-			bus.refuseStart = func(map[string]any) []byte {
-				if len(bus.starts) == 1 {
-					return nil
+		// dispatched, a start that ends at the join deadline must not tell the
+		// operator it was not started, or send them to a plain start in place
+		// of the reply's own next step. The consent outcome carries no attempt
+		// to retry, so there only the recorded dispatch holds the sentence back.
+		for name, consent := range map[string]bool{"busy-after-dispatch": false, "consent-after-dispatch": true} {
+			t.Run(name, func(t *testing.T) {
+				bus := unknownHistoryBus(t, nil)
+				bus.joinWithin = -2 * time.Minute
+				bus.refuseStart = func(map[string]any) []byte {
+					if len(bus.starts) == 1 {
+						return nil
+					}
+					refusal := contract.Refuse(contract.CodeBusy).WithData(map[string]any{"seat": "desk", "launch": bus.view["reservation"], "own_reservation": true})
+					refusal.RetryAfter = 1
+					return contract.RefusalEnvelope("seat.start", refusal)
 				}
-				refusal := contract.Refuse(contract.CodeBusy).WithData(map[string]any{"seat": "desk", "launch": bus.view["reservation"], "own_reservation": true})
-				refusal.RetryAfter = 1
-				return contract.RefusalEnvelope("seat.start", refusal)
-			}
-			dispatched := detachedChild(t)
-			exit, stdout := bus.run("start", "--seat", "desk", "--new", "--json")
-			said := bus.stderr.String()
-			if exit == 0 || len(bus.configures) != 1 || len(*dispatched) != 1 || !strings.Contains(stdout, `"code":"busy"`) || !strings.Contains(stdout, "agent-bus start --attempt ") ||
-				!strings.Contains(said, "is replaced by a fresh one") || strings.Contains(said, "was not started") || strings.Contains(said, `run "agent-bus start --seat desk"`) {
-				t.Fatalf("exit %d, configures %v, dispatched %+v, output %s, stderr %s", exit, bus.configures, *dispatched, stdout, said)
-			}
-		})
+				// The provider runs in its terminal and has not joined: it waits at its consent prompt.
+				bus.onAlive = func() {
+					if consent {
+						bus.view["reservation"].(map[string]any)["dispatch"] = "completed"
+					}
+				}
+				dispatched := detachedChild(t)
+				exit, stdout := bus.run("start", "--seat", "desk", "--new", "--json")
+				said := bus.stderr.String()
+				want, retry := `"code":"busy"`, true
+				if consent {
+					want, retry = "consent prompt in the launched terminal", false
+				}
+				if exit == 0 || len(bus.configures) != 1 || len(*dispatched) != 1 || !strings.Contains(stdout, want) || strings.Contains(stdout, "agent-bus start --attempt ") != retry ||
+					consent && (!strings.Contains(stdout, `"code":"choice_required"`) || !strings.Contains(stdout, "launch-child --attach desk "+seatBusLaunch)) ||
+					!strings.Contains(said, "is replaced by a fresh one") || strings.Contains(said, "was not started") || strings.Contains(said, `run "agent-bus start --seat desk"`) {
+					t.Fatalf("exit %d, configures %v, dispatched %+v, output %s, stderr %s", exit, bus.configures, *dispatched, stdout, said)
+				}
+			})
+		}
 		// Risk guarded (Codex WP04 review, F2): the replacement and its start
 		// are two writes, and a supplied retry key could cover neither. It is
 		// refused, before anything is replaced, and not silently dropped.

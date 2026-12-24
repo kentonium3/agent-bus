@@ -618,6 +618,8 @@ retired keep their names. Phase is derived. Away belongs to the session.
 **Amended 2026-12-24 (D126, post-merge review).** A menu row without its
 `questions` or `reach` comes from a server before D126: `seat list` guesses
 nothing and answers `response_invalid`, which its response schema now lists.
+That server also refuses the `all` member that `--all` sends, so
+`seat list --all` answers its `request_invalid`, which the schema lists too.
 A profile with no operator credential gets `credential_missing` before any
 request is sent.
 Detached reach is `agent-bus seat attach --seat S` on the recorded machine.

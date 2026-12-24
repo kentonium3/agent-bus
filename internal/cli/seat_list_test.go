@@ -27,6 +27,7 @@ type listBus struct {
 	pending   map[string][]map[string]any // a seat's questions
 	menus     []string                    // the query of every menu read
 	forbidden bool                        // the menu's answer to a credential that is not the operator's
+	older     bool                        // Refuse the all member, as a server before D126 does.
 	writes    int                         // requests that are not one of the three reads
 	stderr    bytes.Buffer
 }
@@ -48,6 +49,9 @@ func (bus *listBus) serve(req *http.Request) (int, []byte) {
 		return 200, wpOK("seat.questions", map[string]any{"questions": append([]map[string]any{}, bus.pending[query.Get("seat")]...)})
 	case req.Method == http.MethodGet && req.URL.Path == "/v1/seat/status" && query.Get("menu") == "true":
 		bus.menus = append(bus.menus, req.URL.RawQuery)
+		if bus.older && query.Has("all") { // A server before D126 knows no all member.
+			return 400, contract.RefusalEnvelope("seat.status", contract.Refuse(contract.CodeRequestInvalid))
+		}
 		if bus.forbidden {
 			return 403, contract.RefusalEnvelope("seat.status", contract.Refuse(contract.CodeForbidden).WithData(map[string]string{"capability": "operator"}))
 		}
@@ -200,6 +204,14 @@ func TestSeatListAndStatusPhases(t *testing.T) {
 		} else {
 			valid(t, stdout) // the refusal is one the frozen list schema allows
 		}
+		// The same older server refuses the all member that --all sends.
+		bus.older = true
+		if exit, stdout := bus.run("seat", "list", "--all", "--json"); exit == 0 || decodeList(t, stdout).Code != "request_invalid" {
+			t.Fatalf("--all against an older server exited %d: %s", exit, stdout)
+		} else {
+			valid(t, stdout)
+		}
+		bus.older = false
 		// The server refuses any credential but the operator's, and the list says so.
 		bus.forbidden = true
 		if exit, stdout := bus.run("seat", "list", "--json"); exit != contract.ExitCode(contract.CodeForbidden) || !strings.Contains(stdout, `"capability":"operator"`) {
