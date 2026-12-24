@@ -74,31 +74,41 @@ func (run *writeRun) matchesRenewal(reply Reply) bool {
 	return kind == "session" || id != "" && run.store.Base != nil && id == run.store.Base.ID
 }
 
-func (run *writeRun) renewalReplyExposesSecret(reply Reply) bool {
+// bearers lists every bearer the store holds.
+func (st *bearerStore) bearers() (list []string) {
+	if st.Operator != nil {
+		list = append(list, st.Operator.Bearer)
+	}
+	if st.Base != nil {
+		list = append(list, st.Base.Bearer)
+	}
+	for _, session := range st.Sessions {
+		list = append(list, session.Bearer)
+	}
+	for _, pending := range st.Pending {
+		list = append(list, pending.Bearer)
+	}
+	return list
+}
+
+// knownSecrets lists what a reply to this run must never hold: the retry key,
+// and every bearer the client knows, each with its SHA-256. The submitted
+// hash is covered by the pending bearer, or by the promoted one on replay.
+func (run *writeRun) knownSecrets() []string {
 	var secrets []string
 	if run.attempt.Key != "" {
 		secrets = append(secrets, run.attempt.Key)
 	}
-	addBearer := func(bearer string) {
+	bearers := append([]string{run.bearer, run.renewalBearer, run.subject}, run.screened...)
+	for _, bearer := range append(bearers, run.store.bearers()...) {
 		if bearer != "" {
 			secrets = append(secrets, bearer, sha256Hex([]byte(bearer)))
 		}
 	}
-	// The submitted hash is covered by the pending bearer (or the already promoted bearer on replay).
-	addBearer(run.bearer)
-	addBearer(run.renewalBearer)
-	if run.store.Operator != nil {
-		addBearer(run.store.Operator.Bearer)
-	}
-	if run.store.Base != nil {
-		addBearer(run.store.Base.Bearer)
-	}
-	for _, session := range run.store.Sessions {
-		addBearer(session.Bearer)
-	}
-	for _, pending := range run.store.Pending {
-		addBearer(pending.Bearer)
-	}
+	return secrets
+}
+
+func replyExposesSecret(reply Reply, secrets []string) bool {
 	for _, secret := range secrets {
 		if bytes.Contains(reply.Raw, []byte(secret)) {
 			return true

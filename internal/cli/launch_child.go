@@ -173,7 +173,9 @@ func (a *launchAccount) initializeProfile(target *Local, store bearerStore, inpu
 		}
 		changed := child.Base == nil || *child.Base != *store.Base
 		if child.Base == nil || child.Base.Agent != store.Base.Agent {
-			child.Sessions, child.Pending = nil, nil
+			// An adoption candidate can be the session's only usable credential (D122).
+			child.Sessions = nil
+			child.Pending = slices.DeleteFunc(child.Pending, func(p pendingEntry) bool { return p.Kind != "adoption" })
 		}
 		child.Origin, child.Hat, child.TrustRootSHA256, child.Base = store.Origin, store.Hat, store.TrustRootSHA256, store.Base
 		return changed, nil
