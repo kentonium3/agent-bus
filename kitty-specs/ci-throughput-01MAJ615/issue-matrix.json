@@ -1,7 +1,7 @@
 {
   "rows": {
     "#320": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "spec.md C-003: heartbeat replay is out of scope for this mission",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -9,11 +9,11 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "verdict": "not-applicable",
       "wp": null
     },
     "#357": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "PR #357 merged to main as 5e3c0491, contained in the mission base b086c2c3; the three overlapping main pushes are still to be observed under WP06",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -21,7 +21,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "verdict": "verified-already-fixed",
       "wp": null
     }
   },
