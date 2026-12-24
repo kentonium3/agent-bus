@@ -66,6 +66,9 @@
       "last_event_id": "01MAM168JBPTQ9YWRK5RT5P65Z",
       "last_transition_at": "2026-12-24T12:42:35.979380+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Comparison tool be8b7c20: 20 vectors equal on three real runs, seeded beat faults caught; includes a one-line fix in record.go (allowed out of map)"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 4054645,
