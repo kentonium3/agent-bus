@@ -1,0 +1,252 @@
+{
+  "version": 1,
+  "mission_slug": "external-signals-01MAK5PZ",
+  "mission_id": "01MAK5PZERC7BMSBCDZGE6KQ0Q",
+  "mission_branch": "kitty/mission-external-signals-01MAK5PZ",
+  "target_branch": "feat/external-signals",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/**",
+        "docs/design/slice-5-contracts/**",
+        "docs/design/slice-6-contracts/**",
+        "internal/contract/**",
+        "internal/contracttest/**",
+        "internal/schemacheck/**",
+        "internal/wake/testdata/**",
+        "internal/wake/tools.go",
+        "internal/wake/tools_test.go"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "docs/operator/admin-settings.md",
+        "internal/adminsettings/**",
+        "internal/governance/settings.go",
+        "internal/governance/settings_test.go"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "internal/core/**",
+        "internal/identity/shapes.go",
+        "internal/identity/shapes_test.go",
+        "internal/manager/alerts.go",
+        "internal/manager/signalrecord.go",
+        "internal/manager/signalrecord_test.go",
+        "internal/messaging/messages.go",
+        "internal/messaging/messages_test.go",
+        "internal/status/controller.go",
+        "internal/status/types_test.go",
+        "internal/storage/**"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        "internal/api/intake.go",
+        "internal/api/intake_test.go",
+        "internal/api/local_peer.go",
+        "internal/api/local_peer_test.go",
+        "internal/api/lockout.go",
+        "internal/api/lockout_test.go",
+        "internal/api/op/**",
+        "internal/api/pipeline.go",
+        "internal/api/pipeline_test.go",
+        "internal/api/producer_test.go",
+        "internal/api/routes_test.go",
+        "internal/identity/credentials.go",
+        "internal/identity/credentials_test.go",
+        "internal/identity/issuer.go",
+        "internal/identity/issuer_test.go",
+        "internal/identity/list.go",
+        "internal/identity/list_test.go",
+        "internal/identity/lockout.go",
+        "internal/identity/lockout_test.go",
+        "internal/identity/ops.go",
+        "internal/identity/ops_test.go",
+        "internal/identity/producer.go",
+        "internal/identity/producer_test.go",
+        "internal/identity/reset_test.go"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [
+        "lane-b"
+      ],
+      "parallel_group": 2
+    },
+    {
+      "lane_id": "lane-h",
+      "wp_ids": [
+        "WP08"
+      ],
+      "write_scope": [
+        "docs/operator/external-signals.md",
+        "internal/install/skills/agent-bus/**",
+        "internal/wake/notify.go",
+        "internal/wake/notify_test.go",
+        "internal/wake/poller.go",
+        "internal/wake/poller_test.go",
+        "internal/wake/signal_test.go",
+        "internal/wake/surface_test.go"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [
+        "lane-b"
+      ],
+      "parallel_group": 2
+    },
+    {
+      "lane_id": "lane-e",
+      "wp_ids": [
+        "WP05"
+      ],
+      "write_scope": [
+        "internal/api/wire.go",
+        "internal/api/wiring_test.go",
+        "internal/manager/api.go",
+        "internal/manager/signals.go",
+        "internal/manager/signals_test.go",
+        "internal/membership/presence.go",
+        "internal/membership/presence_test.go"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [
+        "lane-b",
+        "lane-c",
+        "lane-d"
+      ],
+      "parallel_group": 3
+    },
+    {
+      "lane_id": "lane-f",
+      "wp_ids": [
+        "WP06"
+      ],
+      "write_scope": [
+        "internal/api/observe.go",
+        "internal/api/observe_test.go",
+        "internal/api/signal_restart_test.go",
+        "internal/identity/api.go",
+        "internal/manager/catchup.go",
+        "internal/manager/catchup_test.go",
+        "internal/manager/ladder.go",
+        "internal/manager/publish.go",
+        "internal/manager/publish_test.go",
+        "internal/manager/signalstatus.go",
+        "internal/manager/signalstatus_test.go",
+        "internal/manager/signaltimers.go",
+        "internal/manager/signaltimers_test.go",
+        "internal/manager/sweeper.go",
+        "internal/manager/sweeper_test.go"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [
+        "lane-e"
+      ],
+      "parallel_group": 4
+    },
+    {
+      "lane_id": "lane-g",
+      "wp_ids": [
+        "WP07"
+      ],
+      "write_scope": [
+        "internal/cli/attempts.go",
+        "internal/cli/attempts_test.go",
+        "internal/cli/bearers.go",
+        "internal/cli/bearers_test.go",
+        "internal/cli/commands.go",
+        "internal/cli/commands_test.go",
+        "internal/cli/grammar.go",
+        "internal/cli/grammar_test.go",
+        "internal/cli/help.go",
+        "internal/cli/help_test.go",
+        "internal/cli/render.go",
+        "internal/cli/render_test.go",
+        "internal/cli/secrets.go",
+        "internal/cli/secrets_test.go",
+        "internal/cli/shapes.go",
+        "internal/cli/shapes_test.go",
+        "internal/cli/signal.go",
+        "internal/cli/signal_test.go",
+        "internal/install/issuance_cleanup.go"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [
+        "lane-f"
+      ],
+      "parallel_group": 5
+    },
+    {
+      "lane_id": "lane-i",
+      "wp_ids": [
+        "WP09"
+      ],
+      "write_scope": [
+        "docs/concepts.md",
+        "docs/roadmap.md",
+        "internal/buildgate/**",
+        "internal/e2e/path_test.go",
+        "internal/e2e/restore_test.go",
+        "internal/e2e/signals_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-g",
+        "lane-h"
+      ],
+      "parallel_group": 6
+    }
+  ],
+  "computed_at": "2026-12-24T05:00:38.965239+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "d72f2455c922a3d3e722e5e78ea79a95273d20a6"
+}
