@@ -5,20 +5,14 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/kentonium3/agent-bus/internal/buildgate/slice1policy"
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 	"github.com/kentonium3/agent-bus/internal/contracttest/run"
 )
 
 func TestSlice1Exclusions(t *testing.T) {
-	wantExclusions := []string{
-		"cl-launch-seat-workspace/windows", // The reused terminal-seat fixture is Linux and macOS only (kentonium3/agent-bus#335).
-		"cl-launch-unsafe/windows",         // The POSIX group-readable fixture is platform-pending.
-		"cl-run/windows",                   // Timed CLI signal delivery is unavailable on Windows.
-		"cli-interrupted/windows",          // Timed CLI signal delivery is unavailable on Windows.
-		"cli-kill-after-send/darwin",       // Relay requires Linux socket ownership.
-		"cli-kill-after-send/windows",      // Relay requires Linux socket ownership.
-	}
+	wantExclusions := slice1policy.Exclusions()
 
 	root, err := load.FindModuleRoot(".")
 	if err != nil {
