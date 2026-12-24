@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.signal.issue.response:1",
+  "title": "agent-bus CLI result for signal.issue, version 1",
+  "description": "As operator, register a producer credential. The response carries no secret and no hash.",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "signal.issue"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "state_conflict",
+            "forbidden",
+            "request_invalid",
+            "request_too_large",
+            "version_unsupported",
+            "method_not_allowed",
+            "unauthenticated",
+            "internal_error",
+            "retry_key_reused",
+            "usage_invalid",
+            "confirmation_required",
+            "interrupted",
+            "credential_missing",
+            "insecure_endpoint",
+            "root_not_found",
+            "unsafe_location",
+            "outcome_unknown",
+            "bus_unreachable",
+            "response_invalid",
+            "redirect_refused",
+            "response_too_large",
+            "could_not_check",
+            "prerequisite_missing",
+            "busy"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "producer": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/signal_producer"
+                  }
+                },
+                "required": [
+                  "producer"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/discard_result"
+              }
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    }
+  ]
+}

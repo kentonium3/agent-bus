@@ -1408,6 +1408,9 @@
           "additionalProperties": {
             "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/floors"
           }
+        },
+        "signal_delivery": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/properties/signal_delivery"
         }
       },
       "additionalProperties": false

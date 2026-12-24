@@ -138,13 +138,19 @@ Every CLI result under `--json` and every HTTP response body uses
 | `program.read` | `GET /v1/program/read` | session | | 200 |
 | `session.offer` | `POST /v1/session/offer` | operator or current lead of the target project | yes | 200 |
 | `session.cancel` | `POST /v1/session/cancel` | base (own intent) | yes | 200 |
+| `signal.issue` | `POST /v1/signal/issue` | operator | yes | 201 |
+| `signal.revoke` | `POST /v1/signal/revoke` | operator | yes | 200 |
+| `signal.emit` | `POST /v1/signal/emit` | producer, from the controller's own host only ([External signals](#external-signals-d128)) | no | 200 |
+| `signal.status` | `GET /v1/signal/status` | operator |  | 200 |
 
-- **Bearers.** Four kinds, each an opaque secret the client generated and of
+- **Bearers.** Five kinds, each an opaque secret the client generated and of
   which the server stores only the SHA-256: the **operator** bearer (written by
   `controller configure`), a **registration secret** (registered by its hash
   with `identity.issue`), a **base** bearer (one per agent, registered with
   `identity.register`) and a **session** bearer (one per session incarnation,
-  registered with `session.join`). A **session route** is one whose bearer
+  registered with `session.join`), and a **producer** bearer (registered with
+  `signal.issue`, accepted by `signal.emit` only,
+  [External signals](#external-signals-d128)). A **session route** is one whose bearer
   kind includes `session`; `session.join` is not one (it takes the bearer
   of an `away`, `gone` or rule-retired session only as proof of continuity).
 - **Grants** come from the session's role in the published policy: `send`,
@@ -164,8 +170,8 @@ on the accepted connection and the route's class, stable across fresh
 connections and independent of the bearer and request headers. The class
 comes from the accepted bearer kinds. The `operator` class accepts only
 operator bearers, `agent` accepts base and/or session bearers, `shared`
-accepts operator and at least one agent kind, and `registration` accepts
-only registration secrets. `project.roster` belongs to the shared class.
+accepts operator and at least one agent kind, `registration` accepts
+only registration secrets, and `producer` accepts only producer bearers. `project.roster` belongs to the shared class.
 The 15-minute counting window starts at the first counted failure. Five
 counted authentication failures in that window lock the peer out of that
 class for 15 minutes. Every credential presented to a locked class gets
@@ -215,8 +221,9 @@ Every request passes these checks in order; the first failure answers.
      its registrations are used up.
    - **3b. Bearer kind (OI-27).** A valid bearer of a kind the route does not
      accept is `forbidden` (403) with `data.capability` naming the kind needed:
-     `operator` (operator routes), `session` (session routes), or `base`
-     (base routes). A session bearer is of the session kind whatever its
+     `operator` (operator routes), `session` (session routes), `base`
+     (base routes), or `producer` (`signal.emit`). A producer bearer is of
+     the wrong kind on every other route. A session bearer is of the session kind whatever its
      session's state, so this check comes first.
      `governance.acknowledge` accepts a base bearer for a join intent or a
      live session bearer for its own scope. A session bearer on an
@@ -279,7 +286,7 @@ Every request passes these checks in order; the first failure answers.
    `request_invalid` with `data` `{"header": "Idempotency-Key", "reason":
    "missing"}`; not matching `^[A-Za-z0-9_-]{16,128}$` is reason `format`. On a
    non-keyed write (`governance.plan`, a `session.remove` dry run,
-   `observation.report`) its presence is reason `not_allowed`.
+   `observation.report`, `signal.emit`) its presence is reason `not_allowed`.
 6. **Retry-key registry** ([Retry keys](#retry-keys)).
 7. **The operation's own checks**, in the order each section lists. For
    `session.join` the order starts with two rules, ahead of every scope rule:
@@ -546,7 +553,8 @@ base credential, it also requires a non-empty id equal to the stored base id.
 For a session credential, it relies on bearer continuity. The reply is bound
 to the session's current or pending bearer.
 
-**`identity.list`** (operator read). Returns each credential's id, kind,
+**`identity.list`** (operator read). Returns each credential's id, kind
+(`base`, `session`, `operator` or `producer`),
 subject, issue, expiry, revocation and renewal times, ordered by issue time
 then id. The response omits secrets, hashes and registration keys.
 
@@ -2305,6 +2313,10 @@ then held open alerts are published to the first current lead.
 Republishing `lead` alone leaves held alerts undelivered and can send
 `instruction_changed` messages.
 
+A signal message is an alert of rule `external_signal` with its own
+recipients and wording ([External signals](#external-signals-d128)); the
+rest of this section does not apply to it.
+
 There is one alert per rule, delivery and episode. An episode ends when
 the delivery leaves the condition. For `inactive` and `assignee_gone`, the
 persisted positive `episode_seq` starts at 1 on assign or migration and is
@@ -2432,6 +2444,193 @@ for a current lead. No stall rule reassigns or re-executes work.
 
 `alert.request` is the work request's id when the delivery belongs to one,
 else null. Alerts never assign, reassign or change any other record.
+
+## External signals (D128)
+
+A producer on the controller's own host reports the level of a signal type,
+and the bus tells leads and seats about it in fixed wording. A signal is
+data. It is never a permission or an operator instruction, and it changes no
+work, lease, stall timer, wait or commitment: the only effect is messages.
+The one type is `power`, with the levels `notice`, `urgent` and `clear`
+reported by the producer and `unknown` set by the bus.
+
+| Constant | Value |
+|---|---|
+| Settling time | 120 s |
+| Seat minimum | 300 s |
+| Promised warning | 600 s |
+| Material change | 60 s |
+| `notice` expiry | 4 h after the newest report |
+| `urgent` expiry | the deadline plus 15 min |
+| Report age limit | 120 s old, 60 s ahead |
+
+None of these is an admin setting. The delivery policy and the lead step are
+([Admin settings](#admin-settings-d112), `signal_delivery`).
+
+**Producer credentials.** A fifth bearer kind, `producer`, stored in
+`identity/credentials` with `subject` the name the admin gave it,
+`capabilities` `["signal:power"]` and `expires_at` null. It is valid while it
+is not revoked and its epoch is current, so a restore ends it. Two valid
+credentials may share a name. `identity.list` lists it with kind `producer`.
+
+- **`signal.issue`** (operator, keyed) takes `name`, `types` and
+  `bearer_sha256`, the hash of a secret the client generated. It follows the
+  hash uniqueness rule of [Identity operations](#identity-operations): a
+  hash already reserved is `state_conflict` with `data` null. `data.producer`
+  is the credential's view: `id`, `name`, `types`, `issued_at`, `valid` and
+  `reason` (null while valid, else `revoked` or `restored`).
+- **`signal.revoke`** (operator, keyed) takes `producer`, a credential id. An
+  id that names no producer credential is `not_found`. `data`: `producer`
+  and `effects` `[{"kind": "credential", "target": <id>, "result":
+  "applied"}]`; one already not valid is `unchanged` with `effects` `[]`.
+- **`signal.status`** (operator read) returns `signals`, each signal record in
+  type order with every project's progress; `producers`, every producer
+  credential ordered by issue time then id; and `types`, each type that is
+  on with its effective policy. In a project's `told`, each session carries
+  its latest delivery of the episode and whether that delivery is
+  acknowledged, ordered by role then session id. `scope` names the origin.
+
+**`signal.emit`** (producer). The request carries `type`, `level`,
+`observed_at` and, with `urgent` only, `deadline_seconds` (1 to 3600); the
+deadline is `observed_at` plus those seconds. It carries no text, so nothing
+a producer sends reaches a message. It has no retry key: a repeat is
+identified by its type, level and observed time, reporting a level is
+idempotent, and a retry key could not stop a late `urgent` from landing
+after a newer `clear`. An `Idempotency-Key` header is `request_invalid`,
+reason `not_allowed`.
+
+The route is accepted only from the controller's own host. Before the
+lockout check and the credential check, the server compares the peer
+address of the accepted connection with loopback and with that connection's
+own local address; any other peer is `forbidden` with reason `not_local`
+and counts toward no lockout. No request header is read for this.
+
+| Refusal | When | `data` |
+|---|---|---|
+| `forbidden` | The peer is not the controller's host | `{"reason": "not_local"}` |
+| `busy` | The peer is locked out of the producer class | null |
+| `unauthenticated` | Unknown, revoked or pre-restore credential | null |
+| `forbidden` | A credential of another kind | `{"capability": "producer"}` |
+| `request_invalid` | `deadline_seconds` missing with `urgent` (`missing`) or present with another level (`not_allowed`), pointer `/deadline_seconds`; and every decoding rule of the [pipeline](#the-request-pipeline) | pointer and reason |
+| `not_found` | The type is not turned on in the settings | `{"reason": "type_not_configured"}` |
+| `forbidden` | The credential was not issued for the type | `{"reason": "type_not_issued"}` |
+| `state_conflict` | `observed_at` is more than 120 s before the server's time, more than 60 s after it, or earlier than the newest report applied | `{"reason": "out_of_date"}` |
+
+The rows are in check order. No refusal carries a command, because a
+producer cannot run one: the reason names the fix for the admin. A stored
+`observed_at` later than the server's time is ignored in the last check, so a
+clock that moved back cannot block a `clear`.
+
+A report that passes is applied by the first rule that matches:
+
+1. `clear` with no open episode: `unchanged`, nothing sent.
+2. **Up** (`urgent` from `notice`, or `notice` or `urgent` from `clear` or
+   `unknown`): settling is cancelled and the level is sent at once. From
+   `clear` or `unknown` it opens the next episode.
+3. **Same level:** settling is cancelled. The expiry moves when it moves by
+   60 s or more. An `urgent` whose deadline is at least 60 s earlier than the
+   deadline last sent is sent again with the new deadline.
+4. **Down** (including `clear` from `unknown`): settling starts, due 120 s
+   from now. If the signal is already settling, its settling level rises to
+   the reported level when that is higher, and the due time is kept.
+
+`data.signal` is the signal after the report: `type`, `level` (the last level
+sent), `reported` (the newest level reported), `episode`, `deadline`,
+`expires_at` and `settling` (null, or the level waiting and when it is
+due). A type never reported is `clear` at episode 0. `data.effect` is `sent`
+when messages went out, `settling` when a lower level started to settle and
+`none` otherwise. The code is `unchanged` when `data.signal` is the same as
+before the report, and `ok` otherwise. `data.short_warning` is true when the
+report is `urgent` with fewer than 600 `deadline_seconds`; the record keeps
+the value of the episode's first `urgent`. A short warning is delivered all
+the same.
+
+**Who hears a level.** Everyone already told in the episode who has not
+left or retired, and for `notice` and `urgent` whoever the level's policy
+adds in each project:
+
+| `deliver` | Adds | Stage |
+|---|---|---|
+| `leads` | the project's [current lead](#transport), or nobody yet | `lead_told`, or `waiting_lead` |
+| `all` | every live or away session | `seats_told` |
+| `leads_then_seats`, with a current lead and time to spare | the current lead | `lead_told`, with `lead_step_ends` |
+| `leads_then_seats`, otherwise | every live or away session | `seats_told` |
+
+`lead_step_ends` is the earlier of now plus `lead_step_seconds` and the
+deadline minus 300 s. When that is not after now there is no time to spare.
+An earlier deadline recalculates it and never moves it later. A project at
+`seats_told` stays there. A rise from `notice` to `urgent` restarts the stage
+from the `urgent` policy. A type that is on with no value set has `notice`
+`leads` and `urgent` `leads_then_seats` with a 120 s lead step.
+
+**Messages.** Each is one message of kind `alert` from the manager, written
+in the same transaction as the signal record. A project gets one message to
+its lead and one to its other sessions, `to` in role then session-id order,
+whenever both are sent. The `alert` event has `rule` `external_signal`,
+`request` null, the signal's `episode`, and `signal`: `type`, `level`,
+`raised_at` (when the episode began), `deadline` at `urgent` only,
+`expires_at` at `notice` and `urgent` only, and `acknowledge_by` only on the
+message to a lead whose lead step is running, equal to `lead_step_ends`. The
+subject is `Power signal: <level>`. The body is fixed, with times in the
+contract's time format:
+
+| Message | Body |
+|---|---|
+| `notice` | `Mains power is out on the bus host. Avoid starting long or risky work until this clears.` |
+| `urgent`, to a lead with a lead step | `The bus host expects to lose power at <deadline>. Direct your seats to a safe stop before then: push work, record its state and release claims. Acknowledge this message once you are directing them. If you haven't by <acknowledge_by>, the bus tells them itself.` |
+| `urgent`, to everyone else | `The bus host expects to lose power at <deadline>. Reach a safe stop before then: push your work, record its state and release your claims. If your lead directs you, follow the lead.` |
+| `clear` | `Mains power is back on the bus host. Normal work can resume.` |
+| `unknown` | `The last power signal has expired and nothing newer has arrived. The state of the power is unknown.` |
+
+A `clear` or `unknown` to a lead in a project that never reached
+`seats_told` ends with one more sentence after a space: `Tell any seats you
+stopped.` No session is sent a level twice in a row, except an `urgent` with
+a materially earlier deadline; a level can be sent again after a lower one
+was sent.
+
+**Timed rules.** The manager's sweep applies them, and a start applies
+whatever fell due while the controller was stopped, in time order, before
+readiness. At the same instant they apply in this order, after every rule
+of [Expiry, rules and timing](#expiry-rules-and-timing).
+
+| Rule name | Due | Effect |
+|---|---|---|
+| `signal_settled` | the settling due time | The settling level is sent. If the newest reported level is lower still, settling starts again. After `clear` is sent, the record's `projects` is emptied. |
+| `signal_lead_step` | `lead_step_ends`, never while the signal is settling | If the lead's delivery is `acknowledged` and that lead is live, the stage becomes `lead_directing`. Otherwise the project's other live or away sessions are told and the stage becomes `seats_told`. If the deadline has already passed, the step ends and nobody is told. |
+| `signal_expired` | `expires_at` | `unknown` is sent once. The told sessions are kept, so a later `clear` still reaches them. |
+
+Settling holds the lead step. If the lower level is sent, the step ends. If
+the level goes back up, the step resumes with its old end time, or ends at
+once when that time has passed. Because start-up applies the rules in time
+order, a `clear` that was settling when the controller stopped is sent and
+not replaced by `unknown`, and the deadline check keeps an old `urgent` from
+being sent first.
+
+**A lead arrives.** On a current lead's mint or continuity rejoin, when the
+level is `notice`, `urgent` or `unknown` and the session has not been told
+in this episode, the same transaction sends it the current level and adds
+it to the told sessions. `waiting_lead` becomes `lead_told`. A running lead
+step keeps its end time and then reads the new lead's delivery.
+
+**Lockout.** `signal.emit` is the only route of the `producer` class, so
+failed producer logins never lock out agents or the operator, and theirs
+never lock out a producer.
+
+**Commands.** All four are class admin
+([Surface classes and help](#surface-classes-and-help)).
+
+```
+agent-bus signal issue  --name ups --type power --secret-out F
+agent-bus signal revoke --producer <credential id>
+agent-bus signal emit   --type power --level urgent --deadline-seconds 600 --credential-file F
+agent-bus signal status
+```
+
+`signal emit` needs the account's own client configuration (`install
+configure`) and no stored credential. It stamps `observed_at` once and
+retries `bus_unreachable` and `outcome_unknown` every 2 seconds for up to 60
+seconds with that same time; it retries no other answer. The credential
+file must be owner-only, as every other secret file is.
 
 ## Health
 
@@ -3580,7 +3779,7 @@ one nested bucket per family, named as in the schema file
 `schemas/store/<bucket>-<family>.schema.json`.
 Only explicitly additive families outside the frozen format-3 list (currently
 `messaging/capacity`, `manager/commitments`, `manager/operator_steps`,
-`manager/lead_absence` and `manager/waits`) may be absent and read as empty until their first write.
+`manager/lead_absence`, `manager/signals` and `manager/waits`) may be absent and read as empty until their first write.
 A missing non-additive family bucket is `record_corrupt` with its owner and family.
 
 **Values** are RFC 8785 canonical JSON objects. Records carry `schema_version`
@@ -3639,6 +3838,7 @@ assert the exact key part with `unix_ms:` (OI-5).
 | `manager/commitments` | project, commitment id | commitment id (`cm-`) |
 | `manager/operator_steps` | project, step id | step id (`os-`) |
 | `manager/lead_absence` | project | project |
+| `manager/signals` | signal type | signal type |
 | `manager/waits` | project, wait id | wait id (`wt-`) |
 | `status/observations` | source, subject | `<source>/<subject>`; source is a session id (`wake_readiness`, `wake_notification`) or `seat:<seat id>` (`seat_report`) |
 | `status/counters` | name | same; reserved for slice 5, slice 1 writes none |
@@ -3728,6 +3928,15 @@ and capacities keep their shapes: a join view still shows the effective
 `session.join` do not change shape. The away hold (72 hours) and the resume
 window (7 days) are constants, not settings.
 
+The optional group `signal_delivery` turns signal types on and sets who hears
+each level ([External signals](#external-signals-d128)). It is keyed by type,
+and `power` is the only type: `"power": {}` turns it on with the built-in
+policy. A level entry, `notice` or `urgent`, requires `deliver`: `leads` or
+`all`, and for `urgent` also `leads_then_seats`, which `notice` cannot use
+because it has no deadline to work back from. `lead_step_seconds` (30 to
+300) is allowed only in `urgent` beside `deliver` `leads_then_seats`. The
+file stays at version 1.
+
 ### Surface classes and help
 
 Every command is in one of three classes.
@@ -3758,7 +3967,7 @@ runs `settings init` again.
 
 | Command | Class | Result `data` |
 |---|---|---|
-| `agent-bus controller settings check --root <R>` | admin | `valid`, `failures[]`, `projects[]` with each value and its `source` (`built_in`, `defaults`, `projects` or `program_floors`), `warnings[]`, and `store_checks`: `checked`, or `unchecked` while the controller holds the store |
+| `agent-bus controller settings check --root <R>` | admin | `valid`, `failures[]`, `projects[]` with each value and its `source` (`built_in`, `defaults`, `projects` or `program_floors`), `warnings[]`, `store_checks`: `checked`, or `unchecked` while the controller holds the store, and `signal_delivery[]`, absent when no signal type is on: for each level of each type that is on, `deliver` and, under `leads_then_seats`, `lead_step_seconds`, each with its `value`, its `source` (`built_in` or `signal_delivery`) and the `pointer` of the member that set it |
 | `agent-bus controller settings init --root <R>` | admin | `path`, `sha256`. Creates the complete defaults only when the file is absent |
 | `agent-bus governance convert --export-file <F> --out <G> [--root <R>]` | operator | `dropped[]` pointers, `out`, `comparison`: `checked` or `unchecked`, `differs[]` |
 
