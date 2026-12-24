@@ -99,4 +99,5 @@ type writeCommand struct {
 	Options map[string]string
 	Stdin   io.Reader
 	Stderr  io.Writer
+	auto    *autoStart // Set by autostart run only; a manual start leaves it nil.
 }
