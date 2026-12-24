@@ -253,7 +253,7 @@
           }
         }
       ],
-      "note": "Expected red until WP04. Driver: internal/membership TestSeatAdoptServer."
+      "note": "Driver: internal/membership TestSeatAdoptServer."
     },
     {
       "id": "adopt-restart",

@@ -444,3 +444,30 @@ func TestSeatConfigureExpectedConversation(t *testing.T) {
 		}
 	}
 }
+
+// Risk guarded (D122 finding 4): a fresh join takes a conversation in another
+// scope while a gone session that a seat is adopting still owns it, so two
+// identities come to run one conversation. Without the mark a gone session
+// blocks only its own scope, as before.
+func TestAdoptionMarkHoldsConversationAgainstFreshJoin(t *testing.T) {
+	f := adoptStore(t)
+	scope := core.IntentScope{Project: exampleProject, Role: "reviewer"}
+	held := func() (refusal *contract.Refusal) {
+		mustView(t, f.store, func(tx *storage.Tx) (err error) {
+			refusal, err = f.s.conversationHeld(tx, f.base.AgentID, f.conversation, "", &scope, adoptGone)
+			return err
+		})
+		return refusal
+	}
+	f.settle(adoptGone)
+	if held() != nil {
+		t.Fatal("an unmarked gone session holds its conversation in another scope")
+	}
+	f.mark(adoptGone, false)
+	if held() == nil {
+		t.Fatal("a marked gone session does not hold its conversation in another scope")
+	}
+	_, err := callMembership(t, f.store, f.base, adoptGone, f.s.join, map[string]any{"schema_version": 1, "conversation_ref": f.conversation,
+		"bearer_sha256": hashOf(50), "project": scope.Project, "role": scope.Role, "workspace_ref": "example-workspace"})
+	requireRefusal(t, err, contract.CodeStateConflict, false)
+}
