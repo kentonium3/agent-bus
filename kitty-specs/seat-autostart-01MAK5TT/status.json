@@ -98,7 +98,8 @@
       "notes": [
         "Ready for review",
         "Review passed (Claude Opus 5.5, reviewer-renata, 2026-12-24; implementer Fable 5.2). Range b530b846..9ba522d0; 187 vs 312 non-test lines. Folded in cbacdcb8 by the orchestrator (Opus 5.5), following the reviewer's exact suggested fixes; not re-reviewed: finding 2 (ruling 1) leave a rule-retired seat whose base was replaced (replacement_agents non-empty), with a red-then-green subcase; finding 1 an incomplete dispatch writes one unit-log line. cli budget 11646 exact. All 7 deviations accepted. Known limitations (rare): each autostarted seat leaves one unsettled attempt and start-proof file per boot (no sweep; does not affect later starts); the endpoint wait can overshoot 5 min by about one interval plus one call timeout; autostart run's credential_missing exit 2 is covered only by the refusals vector (WP05 flips it to CI).",
-        "Round 2, merge-only: lane-b (with lane-d) incorporated into lane-c for consolidation (2e53c9eb); budgets resolved by measurement; no WP03 code change"
+        "Round 2, merge-only: lane-b (with lane-d) incorporated into lane-c for consolidation (2e53c9eb); budgets resolved by measurement; no WP03 code change",
+        "Round 2, merge-only (lead ruling m-xowozv9o1owh4a91oyz20y0583): Claude Sonnet 5.5 reviewer-renata, 2026-12-24, approves merge 2e53c9eb (lane-b with WP04 into lane-c, by Opus 5.5). Only the cli row hand-resolved (11650 exact; launcher 1244 auto-merged). WP03 files unchanged vs cbacdcb8; seat_attempt.go differs only by WP04's consent line. cli, install, launcher, service, buildgate ok. Known: -tags contractclock test build has WP04's import cycle in this lane; fixed in lane-e (WP05). Stale-lane route: #7880 registry row, #8480 recurrence."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
