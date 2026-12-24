@@ -65,6 +65,10 @@ func (c Child) Invoke(ctx context.Context, mode string, input ChildInput) ChildR
 	cmd.Env = []string{"LANG=C"}
 	if c.Account == "" {
 		cmd.Env = TerminalEnvironment(os.Getenv("HOME"), os.Getenv("XDG_CONFIG_HOME"), os.Getenv("XDG_STATE_HOME"))
+		// The child reads the profile this client was selected by (platform.ClientDirVariable).
+		if dir, selected := os.LookupEnv("AGENT_BUS_CLIENT_DIR"); selected {
+			cmd.Env = append(cmd.Env, "AGENT_BUS_CLIENT_DIR="+dir)
+		}
 	}
 	cmd.Stdin = bytes.NewReader(raw)
 	cmd.WaitDelay = time.Second
