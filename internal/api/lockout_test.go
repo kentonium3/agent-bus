@@ -117,6 +117,8 @@ func TestLockoutAcrossConnectionsAndRoutes(t *testing.T) {
 				if w.Code != http.StatusOK {
 					t.Fatalf("health route: HTTP %d, %s", w.Code, w.Body)
 				}
+			case op.Producer: // local-only: this peer is refused before the lockout and credential checks
+				assertRefusal(t, w, operation.Name, notLocal)
 			default:
 				assertRefusal(t, w, operation.Name, contract.Refuse(contract.CodeUnauthenticated))
 			}

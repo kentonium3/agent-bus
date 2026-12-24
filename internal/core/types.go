@@ -177,6 +177,29 @@ type AlertEvent struct {
 	// session_away (D109): the session and its detail, in place of Delivery.
 	Session string    `json:"session,omitempty"`
 	Away    *AwayNote `json:"away,omitempty"`
+	// external_signal: the signal this message reports, with a null Request.
+	Signal *AlertSignal `json:"signal,omitempty"`
+}
+
+// The levels of a signal. A producer reports the first three; the bus sets
+// unknown when the last report expires.
+const (
+	SignalNotice  = "notice"
+	SignalUrgent  = "urgent"
+	SignalClear   = "clear"
+	SignalUnknown = "unknown"
+)
+
+// AlertSignal is the signal object of an external_signal alert. Deadline is
+// set only at urgent, ExpiresAt only at notice and urgent, and AcknowledgeBy
+// only for a lead whose lead step is running.
+type AlertSignal struct {
+	Type          string `json:"type"`
+	Level         string `json:"level"`
+	RaisedAt      string `json:"raised_at"`
+	Deadline      string `json:"deadline,omitempty"`
+	ExpiresAt     string `json:"expires_at,omitempty"`
+	AcknowledgeBy string `json:"acknowledge_by,omitempty"`
 }
 
 // AwayNote is the subject of a session_away alert, captured at the lapse.

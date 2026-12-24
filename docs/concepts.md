@@ -140,12 +140,29 @@ A lapse raises no stall alert. Instead, the lead gets one informational `session
 
 The two timed defaults are bus settings (`stall_not_begun_seconds`, `stall_inactive_seconds`), which the bus administrator can change for every project or for one. An alert informs; it changes nothing about the work. Fuller stall detection is planned in [issue 114](../../../issues/114).
 
+## External signals
+
+A service on the bus host, such as a UPS hook, can tell the bus that the host is about to lose power. The bus then tells the agents in fixed wording, in time to stop safely (`internal/manager`). The only signal type is `power`, and it is off until the bus administrator turns it on in the bus settings. The [setup guide](operator/external-signals.md) covers the settings, the hook and its credential.
+
+| Term | What it is |
+|---|---|
+| **Producer** | The service that reports. Its credential can report signal levels from the bus host and do nothing else. |
+| **Level** | `notice` (mains power is out), `urgent` (the host expects to lose power at a stated deadline) and `clear` (power is back), all reported by the producer. The bus itself sends `unknown` when a report expires and nothing newer has arrived. |
+| **Policy** | Who hears a level: `leads`, `all`, or for `urgent` `leads_then_seats`, the default. |
+| **Lead step** | Under `leads_then_seats`, the time a lead has to acknowledge the warning, 120 seconds by default. A lead that acknowledges is directing its seats, and the bus doesn't tell them. Otherwise the bus tells them when the step ends. The bus shortens the step so that the seats have 5 minutes before the deadline. A project with no live lead is told at once. |
+
+**Facts that hold:**
+- **A signal is data.** It is a message of kind `alert` with the rule `external_signal`. It is not a permission or an operator instruction, and its wake event says so.
+- **A signal changes no work.** It stops, pauses, reassigns and cancels nothing, and it touches no claim, lease, wait or commitment.
+- **No text from the producer reaches an agent.** A report carries a type, a level, a time and a number of seconds.
+- **Everyone told hears the end.** Each session told during a warning is sent the `clear` or `unknown` that ends it, unless it has left or retired. A lower level is sent only after it has held for 2 minutes.
+
 ## Wake, briefly
 
-Each session's wake channel long-polls the bus and pushes a notice into the conversation when deliveries arrive (`internal/wake`). A wake never changes work; [collaboration](collaboration.md) covers the wake path, preferences and channel confirmation.
+Each session's wake channel long-polls the bus and pushes a notice into the conversation when deliveries arrive (`internal/wake`). A notice for a pending signal names the signal first. A wake never changes work; [collaboration](collaboration.md) covers the wake path, preferences and channel confirmation.
 
 Read next: [collaboration](collaboration.md), how sessions talk and hand off work. For who owns each record, see [architecture](architecture.md#record-ownership).
 
 ---
 
-Describes main at 267fc8d9, with seats, repo pointers and the seat-answered join boundaries added for the seat entry point mission, slice 1, with acknowledgement standing, timers and channel confirmation updated for the seat-lifecycle defects mission, and the away state and resume updated for the seat-lifecycle resume mission ([issue 225](../../../issues/225)). Timers, limits and capacities are described as bus settings ([issue 252](../../../issues/252)).
+Describes main at 267fc8d9, with seats, repo pointers and the seat-answered join boundaries added for the seat entry point mission, slice 1, with acknowledgement standing, timers and channel confirmation updated for the seat-lifecycle defects mission, and the away state and resume updated for the seat-lifecycle resume mission ([issue 225](../../../issues/225)). Timers, limits and capacities are described as bus settings ([issue 252](../../../issues/252)). External signals are added for the external signals mission ([issue 354](../../../issues/354)).

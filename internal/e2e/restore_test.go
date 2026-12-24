@@ -178,22 +178,30 @@ func setupRehearsalRoot(t *testing.T, bin, moduleRoot string, workers, capacity 
 	r := configureRehearsalWith(t, bin, hat, settings)
 	export = ownerRehearsalFile(t, "policy.json", marshal(t, fields))
 	runOK(t, r.operator, "create project", "project", "configure", "--project", project, "--create")
+	r.roleDigests = r.publish(t, export)
+	key := r.issue(t, workers+1)
+	r.lead = r.join(t, key, "lead", newRef(t))
+	r.worker = r.join(t, key, "worker", newRef(t))
+	return r
+}
+
+// publish plans and publishes the export's project and returns the digest
+// of each role, which a session acknowledges when it joins.
+func (r *rehearsal) publish(t *testing.T, export string) map[string]string {
+	t.Helper()
 	var plan struct {
 		Digest   string `json:"project_digest"`
 		Revision int    `json:"expected_revision"`
 		Roles    []struct{ Role, Digest string }
 	}
 	decodeData(t, runOK(t, r.operator, "plan governance", "governance", "plan", "--export-file", export), &plan)
-	r.roleDigests = make(map[string]string, len(plan.Roles))
+	digests := make(map[string]string, len(plan.Roles))
 	for _, role := range plan.Roles {
-		r.roleDigests[role.Role] = role.Digest
+		digests[role.Role] = role.Digest
 	}
 	runOK(t, r.operator, "publish governance", "governance", "publish", "--export-file", export,
 		"--digest", plan.Digest, "--expected-revision", strconv.Itoa(plan.Revision))
-	key := r.issue(t, workers+1)
-	r.lead = r.join(t, key, "lead", newRef(t))
-	r.worker = r.join(t, key, "worker", newRef(t))
-	return r
+	return digests
 }
 
 func (r *rehearsal) install(t *testing.T, a actor, machine, listen, bearerFile string) {
@@ -216,8 +224,15 @@ func (r *rehearsal) issue(t *testing.T, uses int) string {
 
 func (r *rehearsal) join(t *testing.T, key, role, ref string) rehearsalSession {
 	t.Helper()
+	return r.joinProject(t, key, project, "example-"+role, role, ref, r.roleDigests[role])
+}
+
+// joinProject joins one session to any project of the bus, from its own
+// scratch home, with the digest of the role as that project published it.
+func (r *rehearsal) joinProject(t *testing.T, key, project, machine, role, ref, digest string) rehearsalSession {
+	t.Helper()
 	a := actor{r.operator.bin, t.TempDir()}
-	r.install(t, a, "example-"+role, r.listen, "")
+	r.install(t, a, machine, r.listen, "")
 	runOK(t, a, "register "+role, registrationArgs(key)...)
 	var joined struct{ Intent struct{ ID, State string } }
 	decodeData(t, runOK(t, a, "join "+role, "session", "join", "--project", project, "--role", role,
@@ -227,7 +242,7 @@ func (r *rehearsal) join(t *testing.T, key, role, ref string) rehearsalSession {
 	}
 	var acknowledged struct{ Session struct{ ID, State string } }
 	decodeData(t, runOK(t, a, "acknowledge "+role, "governance", "acknowledge", "--conversation", ref,
-		"--intent", joined.Intent.ID, "--digest", r.roleDigests[role]), &acknowledged)
+		"--intent", joined.Intent.ID, "--digest", digest), &acknowledged)
 	if acknowledged.Session.ID == "" || acknowledged.Session.State != "idle" {
 		t.Fatalf("acknowledgement did not create an idle %s session", role)
 	}

@@ -262,7 +262,11 @@ func TestRestoreRefusals(t *testing.T) {
 		// A manifest below the settings format is valid only without the settings member.
 		// An older format is restored through the migration, so a manifest
 		// that claims one for a current store is a mismatch, found on the copy.
-		{"older format", edit(func(m *migrate.Manifest) { m.FormatVersion--; m.AdminSettings = migrate.SettingsMember{} }), contract.CodeRecordCorrupt, mismatch("format_version"), ""},
+		{"older format", edit(func(m *migrate.Manifest) {
+			if m.FormatVersion--; m.FormatVersion < migrate.SettingsFormat {
+				m.AdminSettings = migrate.SettingsMember{}
+			}
+		}), contract.CodeRecordCorrupt, mismatch("format_version"), ""},
 		// Risk: a restore publishes a store with settings other than the ones
 		// it ran with. The settings member is verified with the database.
 		{"missing settings", func(t *testing.T, f restoreFixture) restoreFixture {
@@ -350,6 +354,8 @@ func TestRestorePublication(t *testing.T) {
 	}
 	files := map[string]string{
 		"issuance.json": record("issuance", "identity.issue", f.manifest.Origin),
+		// Risk: a producer issuance replayed after the restore mints a credential the restore never ended.
+		"producer.json": record("producer", "signal.issue", f.manifest.Origin),
 		"workone.json":  record("workone", "work.begin", f.manifest.Origin),
 		"foreign.json":  record("foreign", "identity.issue", "https://other.example.test"),
 		"invalid.json":  `{"attempt":"invalid","operation":"identity.issue"`,
@@ -422,10 +428,12 @@ func TestRestorePublication(t *testing.T) {
 		t.Fatal("new bearer was not published")
 	}
 	requireNoMaintenanceTemps(t, f.root)
-	if _, err := os.Lstat(filepath.Join(attempts, "issuance.json")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("restored bus's issuance attempt remains")
+	for _, name := range []string{"issuance.json", "producer.json"} {
+		if _, err := os.Lstat(filepath.Join(attempts, name)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("restored bus's issuance attempt remains: %s", name)
+		}
+		delete(files, name)
 	}
-	delete(files, "issuance.json")
 	for name, want := range files {
 		raw, err := os.ReadFile(filepath.Join(attempts, name))
 		maintenanceOK(t, err)

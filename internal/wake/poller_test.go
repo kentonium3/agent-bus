@@ -317,7 +317,7 @@ func TestProgramWakeSkipsDeliveryWithoutPendingRecheck(t *testing.T) {
 				t.Fatalf("inbox returned %d candidates with code %s", len(candidates), end.code)
 			}
 			w := startWorker(ctx, func(ctx context.Context) {
-				if notified, end, complete := s.notifyPending(ctx, sessionID, candidates, nil, presented, nil); notified || end.code != contract.CodeOK || !complete {
+				if notified, end, complete := s.notifyPending(ctx, sessionID, candidates, nil, nil, presented, nil); notified || end.code != contract.CodeOK || !complete {
 					t.Errorf("recheck yielded notified=%t, code=%s, complete=%t", notified, end.code, complete)
 				}
 			})

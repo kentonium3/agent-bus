@@ -14,6 +14,7 @@ The lanes are a proposal: the operator confirms them in review, and they may cha
 |---|---|---|
 | Slices 1-6 | Join and governance, the work lifecycle, wake, status and operations, and install, update and rollback. Related discussion (`--relates-to`) was refused at 267fc8d9 ([issue 217](../../../issues/217)) and fixed on `main` by [pull request 219](../../../issues/219) after 267fc8d9 | [slice plan](design/slice-plan.md) |
 | Cutover | The move from the earlier Python bus to this one | [slice plan](design/slice-plan.md) |
+| External signals | A service on the bus host reports a power warning, and the bus tells the agents in time to stop safely. See the [setup guide](operator/external-signals.md). | [issue 354](../../../issues/354) |
 | Go status line | `agent-bus statusline` shows each agent's bus status through a read that never renews the lease. | [issue 223](../../../issues/223) |
 | Commitments and waits | Standing commitments to keep work moving, and declared waits, so that waiting on an outside event is not mistaken for a stall. Planned earlier as "promises and waits". See [declared waits](collaboration.md#declared-waits). | [issue 114](../../../issues/114) |
 | Admin settings | Timers, thresholds and limits in one file that the bus administrator owns. See [the bus settings file](operator/admin-settings.md). | [issue 252](../../../issues/252) |
@@ -44,4 +45,4 @@ Read next: back to the [README](../README.md).
 
 ---
 
-Describes main at d72f2455.
+Describes main at d72f2455, with external signals added in Done for the external signals mission.

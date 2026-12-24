@@ -1,0 +1,187 @@
+schema_version: 1
+mission_id: 01MAK5PZERC7BMSBCDZGE6KQ0Q
+mission_slug: external-signals-01MAK5PZ
+mission_number: 32
+friendly_name: 'External signals: a host service can tell the bus'
+mission_type: software-dev
+target_branch: feat/external-signals
+created_at: '2026-12-24T12:47:49.816530+00:00'
+created_by:
+  kind: runtime
+  id: spec-kitty-generator
+  display: Spec Kitty Generator
+provenance:
+  kind: runtime_post_completion
+  invoked_at: '2026-12-24T12:47:49.816530+00:00'
+  policy_resolved_from:
+    enabled: <default>
+    timing: <default>
+    failure_policy: <default>
+    write_record: <default>
+    generate_proposals: <default>
+    apply_proposals: <default>
+    permissions.write_record: <default>
+    permissions.inspect_mission_artifacts: <default>
+    permissions.propose_glossary_changes: <default>
+    permissions.propose_drg_changes: <default>
+    permissions.propose_doctrine_changes: <default>
+    permissions.apply_low_risk_changes: <default>
+    permissions.apply_structural_changes: <default>
+    precedence: <default>
+    generator: <default>
+policy_source:
+  enabled: <default>
+  timing: <default>
+  failure_policy: <default>
+  write_record: <default>
+  generate_proposals: <default>
+  apply_proposals: <default>
+  permissions.write_record: <default>
+  permissions.inspect_mission_artifacts: <default>
+  permissions.propose_glossary_changes: <default>
+  permissions.propose_drg_changes: <default>
+  permissions.propose_doctrine_changes: <default>
+  permissions.apply_low_risk_changes: <default>
+  permissions.apply_structural_changes: <default>
+  precedence: <default>
+  generator: <default>
+findings_status: has_findings
+helped:
+- id: h-001
+  category: implementation
+  summary: WP03 completed without rejection cycles
+  evidence_refs:
+  - e-014
+- id: h-002
+  category: implementation
+  summary: WP07 completed without rejection cycles
+  evidence_refs:
+  - e-014
+not_helpful:
+- id: n-008
+  category: doc
+  summary: analysis-report.md records 4 finding(s)
+  evidence_refs:
+  - e-022
+  details: The analysis-report.md artifact for this mission records 4 finding(s) in its structured frontmatter. Review
+    them to understand documented issues and decisions.
+- id: n-001
+  category: review_loop
+  summary: WP01 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-015
+  details: WP WP01 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-002
+  category: review_loop
+  summary: WP02 required 3 rejection cycle(s) before approval
+  evidence_refs:
+  - e-016
+  details: WP WP02 was sent back to an earlier lane with documented review feedback 3 time(s).
+- id: n-003
+  category: review_loop
+  summary: WP04 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-017
+  details: WP WP04 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-004
+  category: review_loop
+  summary: WP05 required 2 rejection cycle(s) before approval
+  evidence_refs:
+  - e-018
+  details: WP WP05 was sent back to an earlier lane with documented review feedback 2 time(s).
+- id: n-005
+  category: review_loop
+  summary: WP06 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-019
+  details: WP WP06 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-006
+  category: review_loop
+  summary: WP08 required 2 rejection cycle(s) before approval
+  evidence_refs:
+  - e-020
+  details: WP WP08 was sent back to an earlier lane with documented review feedback 2 time(s).
+- id: n-007
+  category: review_loop
+  summary: WP09 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-021
+  details: WP WP09 was sent back to an earlier lane with documented review feedback 1 time(s).
+gaps: []
+proposals: []
+evidence_refs:
+- id: e-001
+  kind: file
+  path: kitty-specs/external-signals-01MAK5PZ/meta.json
+- id: e-002
+  kind: file
+  path: kitty-specs/external-signals-01MAK5PZ/spec.md
+- id: e-003
+  kind: file
+  path: kitty-specs/external-signals-01MAK5PZ/plan.md
+- id: e-004
+  kind: file
+  path: kitty-specs/external-signals-01MAK5PZ/tasks.md
+- id: e-005
+  kind: file
+  path: kitty-specs/external-signals-01MAK5PZ/tasks/WP01-contracts-and-row-d128.md
+- id: e-006
+  kind: file
+  path: kitty-specs/external-signals-01MAK5PZ/tasks/WP02-store-format-and-stored-shapes.md
+- id: e-007
+  kind: file
+  path: kitty-specs/external-signals-01MAK5PZ/tasks/WP03-delivery-policy-setting.md
+- id: e-008
+  kind: file
+  path: kitty-specs/external-signals-01MAK5PZ/tasks/WP04-producer-credential-and-limits.md
+- id: e-009
+  kind: file
+  path: kitty-specs/external-signals-01MAK5PZ/tasks/WP05-reports-and-recipients.md
+- id: e-010
+  kind: file
+  path: kitty-specs/external-signals-01MAK5PZ/tasks/WP06-timers-lead-arrival-status.md
+- id: e-011
+  kind: file
+  path: kitty-specs/external-signals-01MAK5PZ/tasks/WP07-signal-commands.md
+- id: e-012
+  kind: file
+  path: kitty-specs/external-signals-01MAK5PZ/tasks/WP08-wake-event-skill-and-guide.md
+- id: e-013
+  kind: file
+  path: kitty-specs/external-signals-01MAK5PZ/tasks/WP09-end-to-end-and-closeout.md
+- id: e-014
+  kind: file
+  path: kitty-specs/external-signals-01MAK5PZ/status.events.jsonl
+- id: e-015
+  kind: event_range
+  path: kitty-specs/external-signals-01MAK5PZ/status.events.jsonl
+  range: 01MAK9T5F40NXWXTYTYM7QY77A
+- id: e-016
+  kind: event_range
+  path: kitty-specs/external-signals-01MAK5PZ/status.events.jsonl
+  range: 01MAKDH6NWXYD1YCX0KJ3HRTW3..01MAM174KTYJN05HR0SW9SS1ZH
+- id: e-017
+  kind: event_range
+  path: kitty-specs/external-signals-01MAK5PZ/status.events.jsonl
+  range: 01MAM19KW42ZDJ7Y3X062WC8RW
+- id: e-018
+  kind: event_range
+  path: kitty-specs/external-signals-01MAK5PZ/status.events.jsonl
+  range: 01MAKKEK98S9RHGA2R7GVMB503..01MAM1DB8AX2Z0AKT41HDYB4F0
+- id: e-019
+  kind: event_range
+  path: kitty-specs/external-signals-01MAK5PZ/status.events.jsonl
+  range: 01MAKRTY7JKESZGWJ86NH8BE6J
+- id: e-020
+  kind: event_range
+  path: kitty-specs/external-signals-01MAK5PZ/status.events.jsonl
+  range: 01MAKFFPFP7MR5TB7F8ZTQX8RP..01MAM1BR0E79ZMX9PED5NSN2KC
+- id: e-021
+  kind: event_range
+  path: kitty-specs/external-signals-01MAK5PZ/status.events.jsonl
+  range: 01MAKZW7J54F22V1NTGZ9HXAVR
+- id: e-022
+  kind: file
+  path: kitty-specs/external-signals-01MAK5PZ/analysis-report.md
+generator_version: '1.0'
+provenance_history: []

@@ -82,13 +82,19 @@ func Bounds(name string) (min, max int, ok bool) {
 		return 1, 64, true
 	case roleCapacity:
 		return 0, 64, true
+	case leadStep:
+		return 30, 300, true
 	}
 	return 0, 0, false
 }
 
 // Names lists every setting name the file can hold: the 14 timers and
-// thresholds, then the role limit, role capacity and program floor groups.
-func Names() []string { return append(timerNames(), roleLimits, roleCapacity, programFloors) }
+// thresholds, then the role limit, role capacity and program floor groups,
+// then the signal group and its lead step. deliver is left out on purpose: it
+// is an ordinary word, and the everyday-surface scan matches whole words.
+func Names() []string {
+	return append(timerNames(), roleLimits, roleCapacity, programFloors, SourceSignalDelivery, leadStep)
+}
 
 // Values holds what one group sets, by setting name. An absent name is unset.
 type Values map[string]int
@@ -101,11 +107,14 @@ type Project struct {
 }
 
 // File is the content of the settings file. Its schema_version is SchemaVersion.
+// SignalDelivery holds, by signal type and then level, what the optional
+// signal group sets: nil is a file without the group, and a type it names is on.
 type File struct {
-	Hat           string
-	Defaults      Values
-	Projects      map[string]Project
-	ProgramFloors map[string]Values
+	Hat            string
+	Defaults       Values
+	Projects       map[string]Project
+	ProgramFloors  map[string]Values
+	SignalDelivery map[string]map[string]SignalLevel
 }
 
 // Default returns the complete file of built-in values for hat.
@@ -143,6 +152,12 @@ func (s *Settings) File() File {
 	}
 	for id, floors := range s.file.ProgramFloors {
 		out.ProgramFloors[id] = maps.Clone(floors)
+	}
+	if s.file.SignalDelivery != nil {
+		out.SignalDelivery = map[string]map[string]SignalLevel{}
+	}
+	for signalType, levels := range s.file.SignalDelivery {
+		out.SignalDelivery[signalType] = maps.Clone(levels)
 	}
 	return out
 }

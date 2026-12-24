@@ -53,7 +53,48 @@ func boundCases() []validationCase {
 	return cases
 }
 
-var validationCases = append(boundCases(), []validationCase{
+// signalCases are the signal_delivery group through both validators: what the
+// schema refuses the walker must refuse, at the member an admin would fix.
+func signalCases() []validationCase {
+	group := func(name, value string, want ...string) validationCase {
+		for i := range want {
+			want[i] = "/signal_delivery" + want[i]
+		}
+		return validationCase{name: "signals: " + name, input: body(`"signal_delivery":` + value), want: want}
+	}
+	const urgent = "/power/urgent/"
+	return []validationCase{
+		group("no type", `{}`),
+		group("power on with the defaults", `{"power":{}}`),
+		group("every level set", `{"power":{"notice":{"deliver":"all"},"urgent":{"deliver":"leads"}}}`),
+		group("one level only", `{"power":{"urgent":{"deliver":"all"}}}`),
+		group("leads first, built-in lead step", `{"power":{"urgent":{"deliver":"leads_then_seats"}}}`),
+		group("shortest lead step", `{"power":{"urgent":{"deliver":"leads_then_seats","lead_step_seconds":30}}}`),
+		group("longest lead step, written first", `{"power":{"urgent":{"lead_step_seconds":300,"deliver":"leads_then_seats"}}}`),
+		group("group not an object", `[]`, " wrong_type"),
+		group("unknown type", `{"network":{}}`, "/network unknown_member"),
+		group("case-folded type", `{"Power":{}}`, "/Power case_folded_member"),
+		group("type not an object", `{"power":7}`, "/power wrong_type"),
+		group("clear has no policy", `{"power":{"clear":{"deliver":"all"}}}`, "/power/clear unknown_member"),
+		group("level not an object", `{"power":{"notice":"leads"}}`, "/power/notice wrong_type"),
+		group("level without deliver", `{"power":{"notice":{}}}`, "/power/notice/deliver missing_member"),
+		group("deliver not a string", `{"power":{"notice":{"deliver":7}}}`, "/power/notice/deliver wrong_type"),
+		group("unknown policy", `{"power":{"urgent":{"deliver":"everyone"}}}`, urgent+"deliver out_of_bounds"),
+		group("notice cannot wait for a lead", `{"power":{"notice":{"deliver":"leads_then_seats"}}}`, "/power/notice/deliver out_of_bounds"),
+		group("lead step too short", `{"power":{"urgent":{"deliver":"leads_then_seats","lead_step_seconds":29}}}`, urgent+"lead_step_seconds out_of_bounds"),
+		group("lead step too long", `{"power":{"urgent":{"deliver":"leads_then_seats","lead_step_seconds":301}}}`, urgent+"lead_step_seconds out_of_bounds"),
+		group("lead step not a number", `{"power":{"urgent":{"deliver":"leads_then_seats","lead_step_seconds":"2m"}}}`, urgent+"lead_step_seconds wrong_type"),
+		group("lead step beside all", `{"power":{"urgent":{"lead_step_seconds":120,"deliver":"all"}}}`, urgent+"lead_step_seconds unknown_member"),
+		group("lead step beside leads", `{"power":{"urgent":{"deliver":"leads","lead_step_seconds":120}}}`, urgent+"lead_step_seconds unknown_member"),
+		group("lead step without deliver", `{"power":{"urgent":{"lead_step_seconds":120}}}`, urgent+"lead_step_seconds unknown_member", urgent+"deliver missing_member"),
+		group("notice has no lead step", `{"power":{"notice":{"deliver":"leads","lead_step_seconds":60}}}`, "/power/notice/lead_step_seconds unknown_member"),
+		group("unknown member of a level", `{"power":{"urgent":{"deliver":"all","quiet":true}}}`, urgent+"quiet unknown_member"),
+		group("one mistake does not hide another", `{"power":{"notice":{"deliver":"leads_then_seats","lead_step_seconds":10}},"ups":{}}`,
+			"/power/notice/deliver out_of_bounds", "/power/notice/lead_step_seconds unknown_member", "/ups unknown_member"),
+	}
+}
+
+var validationCases = append(append(boundCases(), signalCases()...), []validationCase{
 	{name: "minimal", input: body("")},
 	{name: "every group", input: body(`"defaults":{"session_lease_seconds":90,"heartbeat_seconds":30},
 		"projects":{"alpha":{"session_lease_seconds":120,"role_limits":{"worker":4,"lead":1},"role_capacity":{"worker":3}},"beta":{}},

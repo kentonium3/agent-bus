@@ -103,9 +103,11 @@ func TestHelpListsByClass(t *testing.T) {
 	}{
 		{[]string{"--help"}, "Commands", everydayPaths,
 			[]string{"  controller status", "  message read", "  start", "  governance publish"},
-			[]string{"  controller start", "  controller migrate", "  install apply", "  identity issue", "  hosted pair", "  example unclassed"}},
+			[]string{"  controller start", "  controller migrate", "  install apply", "  identity issue", "  hosted pair", "  example unclassed",
+				"  signal issue", "  signal revoke", "  signal emit", "  signal status"}},
 		{[]string{"--help", "admin"}, "Admin commands", adminPaths,
-			[]string{"  controller status", "  controller start", "  controller migrate", "  install apply", "  identity issue", "  hosted pair"},
+			[]string{"  controller status", "  controller start", "  controller migrate", "  install apply", "  identity issue", "  hosted pair",
+				"  signal issue", "  signal revoke", "  signal emit", "  signal status"},
 			[]string{"  message read", "  start", "  governance publish", "  example unclassed"}},
 	} {
 		lines := helpLines(t, tc.args...)
@@ -155,7 +157,7 @@ func TestDiscardWarningInCredentialHelp(t *testing.T) {
 	const refused = "\nFor an acknowledgement that can still recover a session, --discard is refused. Run agent-bus enroll advance --conversation C to recover the session or continue the join, or agent-bus session cancel --intent J to give up the join.\n"
 	const warning = "--discard gives up the attempt named by --attempt and sends nothing. If the bus already accepted the request, this can delete the only copy of the new credential. To try to recover it, run --attempt without --discard first."
 	for command, want := range map[string]bool{
-		"identity issue": true, "identity register": true, "identity renew": true, "session join": true,
+		"identity issue": true, "identity register": true, "identity renew": true, "session join": true, "signal issue": true,
 		"governance acknowledge": true, "message read": false,
 	} {
 		var stdout bytes.Buffer

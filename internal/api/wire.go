@@ -110,7 +110,8 @@ func wire(store *storage.Store, membershipOwner *storage.Owned, clock platform.C
 	})
 	managerService := manager.New(store.Owner("manager"), clock, manager.Deps{Publisher: messageService, Leads: memberService,
 		Members: memberService, Policy: governanceService, Work: messageService, Requests: messageService,
-		AcknowledgementStale: acknowledgementStale})
+		AcknowledgementStale: acknowledgementStale,
+		Producers:            func(tx *storage.Tx) (any, error) { return identityService.Producers(tx) }})
 	if cfg.settings != nil {
 		statusService.SetSettings(settingsStatus(root, cfg.settings, governanceService, managerService))
 	}

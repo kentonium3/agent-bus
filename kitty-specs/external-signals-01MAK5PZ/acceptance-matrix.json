@@ -1,0 +1,269 @@
+{
+  "mission_slug": "external-signals-01MAK5PZ",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Report a level",
+      "proof_type": "automated_test",
+      "evidence": "vector sig-lead-acks, TestSignalEmitGrammar",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6 (reviewer-renata)",
+      "verified_at": "2026-12-24T12:29:00Z",
+      "notes": "Passed on Linux. Windows and macOS count from GitHub CI."
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Urgent carries a deadline",
+      "proof_type": "automated_test",
+      "evidence": "vector sig-out-of-date, TestSignalEmitGrammar",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6 (reviewer-renata)",
+      "verified_at": "2026-12-24T12:29:00Z",
+      "notes": "Passed on Linux. Windows and macOS count from GitHub CI."
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Short warnings are accepted and flagged",
+      "proof_type": "automated_test",
+      "evidence": "vector sig-short-warning, TestSignalShortWarningIsKeptForTheEpisode",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6 (reviewer-renata)",
+      "verified_at": "2026-12-24T12:29:00Z",
+      "notes": "Passed on Linux. Windows and macOS count from GitHub CI."
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Fixed wording",
+      "proof_type": "automated_test",
+      "evidence": "TestWakeEventNamesTheSignal",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6 (reviewer-renata)",
+      "verified_at": "2026-12-24T12:29:00Z",
+      "notes": "Passed on Linux. Windows and macOS count from GitHub CI."
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Safe repeats",
+      "proof_type": "automated_test",
+      "evidence": "vector sig-out-of-date, TestSignalEmitReportOrder, TestSignalEmitRetriesTheSameReport",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6 (reviewer-renata)",
+      "verified_at": "2026-12-24T12:29:00Z",
+      "notes": "Passed on Linux. Windows and macOS count from GitHub CI."
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Policy per level",
+      "proof_type": "automated_test",
+      "evidence": "vector sig-policy-all, TestSignalPolicyTable",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6 (reviewer-renata)",
+      "verified_at": "2026-12-24T12:29:00Z",
+      "notes": "Passed on Linux. Windows and macOS count from GitHub CI."
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Defaults",
+      "proof_type": "automated_test",
+      "evidence": "TestUrgentDefaultIsTheOwnersChoice, TestSignalPolicyTable",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6 (reviewer-renata)",
+      "verified_at": "2026-12-24T12:29:00Z",
+      "notes": "Passed on Linux. Windows and macOS count from GitHub CI."
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Lead takes charge",
+      "proof_type": "automated_test",
+      "evidence": "vector sig-lead-acks, vector sig-lead-silent, TestSignalQuickstart",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6 (reviewer-renata)",
+      "verified_at": "2026-12-24T12:29:00Z",
+      "notes": "Passed on Linux. Windows and macOS count from GitHub CI."
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Seats are told when no lead takes charge",
+      "proof_type": "automated_test",
+      "evidence": "vector sig-no-lead, TestSignalQuickstart",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6 (reviewer-renata)",
+      "verified_at": "2026-12-24T12:29:00Z",
+      "notes": "Passed on Linux. Windows and macOS count from GitHub CI."
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Seats keep five minutes",
+      "proof_type": "automated_test",
+      "evidence": "vector sig-short-warning, TestSignalEarlierDeadlineShortensTheLeadStep, TestSignalResentUrgentAtLeadDirecting",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6 (reviewer-renata)",
+      "verified_at": "2026-12-24T12:29:00Z",
+      "notes": "Passed on Linux. Windows and macOS count from GitHub CI."
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Worse news travels",
+      "proof_type": "automated_test",
+      "evidence": "TestSignalDeadlineDrift, TestSignalQuickstart",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6 (reviewer-renata)",
+      "verified_at": "2026-12-24T12:29:00Z",
+      "notes": "Passed on Linux. Windows and macOS count from GitHub CI."
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Going down settles",
+      "proof_type": "automated_test",
+      "evidence": "vector sig-settle, vector sig-clear-in-lead-step",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6 (reviewer-renata)",
+      "verified_at": "2026-12-24T12:29:00Z",
+      "notes": "Passed on Linux. Windows and macOS count from GitHub CI."
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "Everyone told hears the end",
+      "proof_type": "automated_test",
+      "evidence": "vector sig-clear-reaches-told, TestSignalQuickstart",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6 (reviewer-renata)",
+      "verified_at": "2026-12-24T12:29:00Z",
+      "notes": "Passed on Linux. Windows and macOS count from GitHub CI."
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "Expiry",
+      "proof_type": "automated_test",
+      "evidence": "vector sig-expired-then-clear, TestSignalExpires",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6 (reviewer-renata)",
+      "verified_at": "2026-12-24T12:29:00Z",
+      "notes": "Passed on Linux. Windows and macOS count from GitHub CI."
+    },
+    {
+      "criterion_id": "FR-015",
+      "description": "Survives restarts",
+      "proof_type": "automated_test",
+      "evidence": "TestSignalEpisodeWithAStopAroundEveryCommit, TestSignalQuickstart",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6 (reviewer-renata)",
+      "verified_at": "2026-12-24T12:29:00Z",
+      "notes": "Passed on Linux. Windows and macOS count from GitHub CI."
+    },
+    {
+      "criterion_id": "FR-016",
+      "description": "Arriving lead",
+      "proof_type": "automated_test",
+      "evidence": "TestSignalLeadArrives, TestSignalDirectionEndsWithTheLeadThatGaveIt",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6 (reviewer-renata)",
+      "verified_at": "2026-12-24T12:29:00Z",
+      "notes": "Passed on Linux. Windows and macOS count from GitHub CI."
+    },
+    {
+      "criterion_id": "FR-017",
+      "description": "The wake says what it is",
+      "proof_type": "automated_test",
+      "evidence": "TestWakeEventNamesTheSignal, TestSignalWakeDelay",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6 (reviewer-renata)",
+      "verified_at": "2026-12-24T12:29:00Z",
+      "notes": "Passed on Linux. Windows and macOS count from GitHub CI."
+    },
+    {
+      "criterion_id": "FR-018",
+      "description": "Producer credential",
+      "proof_type": "automated_test",
+      "evidence": "vector sig-revoked, TestProducerPrincipalCarriesOnlyIssuedTypes",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6 (reviewer-renata)",
+      "verified_at": "2026-12-24T12:29:00Z",
+      "notes": "Passed on Linux. Windows and macOS count from GitHub CI."
+    },
+    {
+      "criterion_id": "FR-019",
+      "description": "A producer can only signal",
+      "proof_type": "automated_test",
+      "evidence": "vector sig-producer-only-emits, TestProducerRefusedOnEveryOtherRoute",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6 (reviewer-renata)",
+      "verified_at": "2026-12-24T12:29:00Z",
+      "notes": "Passed on Linux. Windows and macOS count from GitHub CI."
+    },
+    {
+      "criterion_id": "FR-020",
+      "description": "Same host only",
+      "proof_type": "automated_test",
+      "evidence": "TestLocalPeer, TestRemotePeerRefusedBeforeLockoutAndCredential",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6 (reviewer-renata)",
+      "verified_at": "2026-12-24T12:29:00Z",
+      "notes": "Passed on Linux. Windows and macOS count from GitHub CI."
+    },
+    {
+      "criterion_id": "FR-021",
+      "description": "Failures stay contained",
+      "proof_type": "automated_test",
+      "evidence": "vector sig-lockout-class, TestProducerLockoutClassIsolation",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6 (reviewer-renata)",
+      "verified_at": "2026-12-24T12:29:00Z",
+      "notes": "Passed on Linux. Windows and macOS count from GitHub CI."
+    },
+    {
+      "criterion_id": "FR-022",
+      "description": "Signal status",
+      "proof_type": "automated_test",
+      "evidence": "TestSignalStatusMatchesTheMessagesSent, TestSignalStatusTable",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6 (reviewer-renata)",
+      "verified_at": "2026-12-24T12:29:00Z",
+      "notes": "Passed on Linux. Windows and macOS count from GitHub CI."
+    },
+    {
+      "criterion_id": "FR-023",
+      "description": "No bus action",
+      "proof_type": "automated_test",
+      "evidence": "TestSignalRestoreAndPolicy",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6 (reviewer-renata)",
+      "verified_at": "2026-12-24T12:29:00Z",
+      "notes": "Passed on Linux. Windows and macOS count from GitHub CI."
+    },
+    {
+      "criterion_id": "FR-024",
+      "description": "Agent guidance",
+      "proof_type": "automated_test",
+      "evidence": "TestSkillSignalGuidance",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6 (reviewer-renata)",
+      "verified_at": "2026-12-24T12:29:00Z",
+      "notes": "Passed on Linux. Windows and macOS count from GitHub CI."
+    },
+    {
+      "criterion_id": "FR-025",
+      "description": "Setup guidance",
+      "proof_type": "manual_qa",
+      "evidence": "docs/operator/external-signals.md",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6 (reviewer-renata)",
+      "verified_at": "2026-12-24T12:29:00Z",
+      "notes": "The WP09 reviewer followed the guide on a scratch bus."
+    },
+    {
+      "criterion_id": "FR-026",
+      "description": "Contracts change together",
+      "proof_type": "code_review",
+      "evidence": "docs/design/slice-1-contracts/freeze.md",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6 (reviewer-renata)",
+      "verified_at": "2026-12-24T12:29:00Z",
+      "notes": "Row D128, pinned in freeze-rows.txt."
+    }
+  ],
+  "negative_invariants": []
+}

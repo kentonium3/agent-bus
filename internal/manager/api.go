@@ -19,6 +19,8 @@ import (
 type Publisher interface {
 	PublishAlert(tx *storage.Tx, project, to string, event core.AlertEvent, at time.Time) (string, error)
 	DeliveryState(tx *storage.Tx, deliveryID string) (core.DeliveryState, error)
+	// PublishSignal sends one signal message to several sessions of a project.
+	PublishSignal(tx *storage.Tx, project string, recipients []string, event core.AlertEvent, passOn bool) (core.Published, error)
 }
 
 // WorkPublisher exposes activity episodes independently of claim epochs.
@@ -73,11 +75,15 @@ type Members interface {
 	OwnerAway(tx *storage.Tx, project, role, seat string, at time.Time) (bool, error)
 	// RoleHolders lists the role's actual holders, by id: id and seat only.
 	RoleHolders(tx *storage.Tx, project, role string, at time.Time) ([]core.SessionView, error)
+	// Present lists every session that has not left or retired, away and gone ones included.
+	Present(tx *storage.Tx, at time.Time) ([]core.SessionView, error)
 }
 
 // Policy reads published roles (the limit-1 owner check), project existence,
-// and the ladder thresholds with their program floors.
+// the ladder thresholds with their program floors, and who hears a signal
+// level (false when the admin has not turned the type on).
 type Policy interface {
+	SignalPolicy(signalType, level string) (core.SignalPolicy, bool)
 	Role(tx *storage.Tx, project, role string) (core.RoleEntry, bool, error)
 	Project(tx *storage.Tx, project string) (bool, error)
 	FlooredExpiry(tx *storage.Tx, project string) (core.Expiry, error)
@@ -107,7 +113,8 @@ type Deps struct {
 	Work                 Work
 	Requests             Requests
 	AcknowledgementStale func(tx *storage.Tx, session string) ([]string, error)
-	Operator             OperatorChannel // Optional; nil is the default no-op.
+	Producers            func(tx *storage.Tx) (any, error) // identity's producer credentials, for signal.status
+	Operator             OperatorChannel                   // Optional; nil is the default no-op.
 }
 
 type Service struct {
@@ -120,7 +127,7 @@ func New(owned *storage.Owned, clock platform.Clock, deps Deps) *Service {
 	return &Service{owned: owned, clock: clock, deps: deps}
 }
 func (s *Service) Ops() []op.Op {
-	return slices.Concat(s.commitmentOps(), s.lifecycleOps(), s.waitOps())
+	return slices.Concat(s.commitmentOps(), s.lifecycleOps(), s.waitOps(), s.signalOps())
 }
 func Families() []storage.Family              { return managerFamilies() }
 func (s *Service) Families() []storage.Family { return Families() }
