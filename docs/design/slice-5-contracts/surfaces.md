@@ -80,6 +80,7 @@ addition to the families supplied by `migrate.Families()`.
 | `manager/commitments` | `commitment.read` | Commitments with each owner's live session |
 | `manager/lead_absence` | `controller.status` | Metadata |
 | `manager/operator_steps` | `controller.status` | Metadata |
+| `manager/signals` | `signal.status` | External signal records, one per signal type |
 | `manager/waits` | `wait.list` | Declared waits on commitments and request deliveries |
 | `membership/acknowledgements` | `controller.status` | Metadata |
 | `membership/agents` | `controller.status` | Metadata |
@@ -521,7 +522,9 @@ given non-negative seconds.
 The settings file is described in the slice-1
 [surfaces](../slice-1-contracts/surfaces.md#admin-settings-d112). This package
 holds the two admin commands, `controller settings check`
-(`schemas/cli/controller.settings.check.response.schema.json`) and
+(`schemas/cli/controller.settings.check.response.schema.json`, whose
+`signal_delivery` lists the effective policy of each signal type that is on,
+slice-1 D128) and
 `controller settings init`
 (`schemas/cli/controller.settings.init.response.schema.json`), and these
 changes: `controller.status` reports the loaded file and its warnings;
