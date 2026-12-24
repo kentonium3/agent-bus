@@ -44,6 +44,10 @@ func TestTaskSchedulerStates(t *testing.T) {
 	}
 }
 
+// TEMPORARY (#383 red-first): holds the first PowerShell call past the 60 s
+// product limit. Removed in the last commit of this change.
+var forcedDelay383 = "[System.Threading.Thread]::Sleep(65000); "
+
 func TestTaskSchedulerLookupTranslatesMockedCmdletErrors(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("requires Windows PowerShell to execute the mocked cmdlets")
@@ -59,6 +63,9 @@ function Get-ScheduledTask {
 }
 function Unregister-ScheduledTask { exit 99 }
 `
+	// Appended to the two result failures below, so a recurrence shows which
+	// call was slow and what it returned (#383).
+	const calls = ": active state=%v err=%v took=%s; remove err=%v took=%s; XML copy present=%t"
 	for _, tc := range []struct {
 		id      string
 		missing bool
@@ -75,7 +82,9 @@ function Unregister-ScheduledTask { exit 99 }
 					args[2] != "-Command" || (args[3] != taskActive && args[3] != taskRemove && args[3] != taskProbe) {
 					t.Fatal("unexpected PowerShell invocation")
 				}
-				return runTaskPowerShell(ctx, program, append(args[:3:3], mock+args[3]),
+				delay := forcedDelay383
+				forcedDelay383 = ""
+				return runTaskPowerShell(ctx, program, append(args[:3:3], delay+mock+args[3]),
 					append(env, "AGENT_BUS_TEST_LOOKUP_ERROR="+tc.id))
 			})
 			ctx := context.Background()
@@ -84,19 +93,29 @@ function Unregister-ScheduledTask { exit 99 }
 			if err := os.Mkdir(filepath.Dir(file), 0700); err != nil || os.WriteFile(file, []byte("fixture"), 0600) != nil {
 				t.Fatal("could not write XML copy fixture")
 			}
+			forced383 := forcedDelay383 != ""
+			start := time.Now()
 			status, activeErr := m.Active(ctx, u.Name)
+			activeTook := time.Since(start)
+			start = time.Now()
 			removeErr := m.Remove(ctx, u.Name, file)
+			removeTook := time.Since(start)
 			_, statErr := os.Stat(file)
 			if tc.missing {
 				if status.State != Absent || activeErr != nil || removeErr != nil || !errors.Is(statErr, os.ErrNotExist) {
-					t.Fatal("missing task did not report absent and remove the XML copy")
+					t.Fatalf("missing task did not report absent and remove the XML copy"+calls,
+						status.State, activeErr, activeTook, removeErr, removeTook, statErr == nil)
 				}
 			} else if status.State != Unknown || activeErr == nil || removeErr == nil || statErr != nil {
-				t.Fatal("lookup failure did not propagate and preserve the XML copy")
+				t.Fatalf("lookup failure did not propagate and preserve the XML copy"+calls,
+					status.State, activeErr, activeTook, removeErr, removeTook, statErr == nil)
 			} else if tc.id == "HRESULT 0x80070005" &&
 				(activeErr.Error() != "powershell.exe exit 1 (access_denied)" ||
 					removeErr.Error() != "powershell.exe exit 1 (access_denied)") {
 				t.Fatal("lookup failure did not expose the redacted access-denied diagnostic")
+			}
+			if forced383 && activeTook < 65*time.Second {
+				t.Fatalf("forced #383 delay was not applied: active took %s", activeTook)
 			}
 			if tc.id == "HRESULT 0x80070005" {
 				var refusal *contract.Refusal
@@ -110,6 +129,9 @@ function Unregister-ScheduledTask { exit 99 }
 				}
 			}
 		})
+	}
+	if forcedDelay383 != "" {
+		t.Fatal("forced #383 delay was never used")
 	}
 }
 
