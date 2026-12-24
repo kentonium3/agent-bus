@@ -78,6 +78,9 @@
       "last_event_id": "01MAJSPCSSWE311P93ENN9C66H",
       "last_transition_at": "2026-12-24T01:12:21.561246+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Ready for review: base PR selector at f3e19f60; focused tests, build, vet and three review mutations done"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 2198633,
