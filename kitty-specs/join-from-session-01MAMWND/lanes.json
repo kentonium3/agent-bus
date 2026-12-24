@@ -13,13 +13,15 @@
       "write_scope": [
         "docs/design/slice-1-contracts/contract-tests.md",
         "docs/design/slice-1-contracts/freeze.md",
+        "docs/design/slice-1-contracts/schemas/cli/enroll.advance.response.schema.json",
         "docs/design/slice-1-contracts/schemas/cli/install.configure.response.schema.json",
         "docs/design/slice-1-contracts/surfaces.md",
         "docs/design/slice-1-contracts/vectors/cli-local.json",
         "docs/design/slice-1-contracts/vectors/enroll-lead.json",
         "docs/design/slice-1-contracts/vectors/install-agents.json",
         "internal/contracttest/gates/testdata/freeze-rows.txt",
-        "internal/contracttest/gates/testdata/frozen-vector-ids.txt"
+        "internal/contracttest/gates/testdata/frozen-vector-ids.txt",
+        "internal/contracttest/gates/testdata/slice4b-contract-pins.txt"
       ],
       "predicted_surfaces": [
         "api",
@@ -166,7 +168,7 @@
       "parallel_group": 4
     }
   ],
-  "computed_at": "2026-12-24T21:33:45.519660+00:00",
+  "computed_at": "2026-12-24T21:39:29.469511+00:00",
   "computed_from": "dependency_graph+ownership",
   "planning_artifact_wps": [],
   "planning_commit_sha": "340b8e506dd6903646d590790619c38a74be727f"
