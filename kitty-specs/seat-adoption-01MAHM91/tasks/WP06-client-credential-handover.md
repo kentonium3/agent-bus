@@ -12,6 +12,9 @@ requirement_refs:
 planning_base_branch: feat/seat-adoption
 merge_target_branch: feat/seat-adoption
 branch_strategy: Planning artifacts for this mission were generated on feat/seat-adoption. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/seat-adoption unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-seat-adoption-01MAHM91
+base_commit: e2ca859db83a6fdac053f283d10b68b640d698a2
+created_at: '2026-12-24T07:54:26.259967+00:00'
 subtasks: [T027, T028, T029, T030, T031, T032, T033]
 phase: Phase 4 - Client adoption
 agent: claude
