@@ -317,7 +317,7 @@
           }
         }
       ],
-      "note": "Expected red until WP05. Driver: internal/membership TestAdoptedSeatRestart."
+      "note": "Driver: internal/membership TestAdoptedSeatRestart."
     },
     {
       "id": "adopt-client",
