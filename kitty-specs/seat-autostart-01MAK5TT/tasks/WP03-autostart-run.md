@@ -1,7 +1,8 @@
 ---
 work_package_id: WP03
 title: One-shot autostart run
-dependencies: [WP02]
+dependencies:
+- WP02
 requirement_refs:
 - FR-005
 - FR-006
@@ -12,20 +13,32 @@ requirement_refs:
 - NFR-005
 planning_base_branch: feat/seat-autostart
 merge_target_branch: feat/seat-autostart
-branch_strategy: Planning artifacts for this mission were generated on kitty/mission-seat-autostart-01MAK5TT, targeting feat/seat-autostart. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/seat-autostart unless the human explicitly redirects the landing branch.
-subtasks: [T008, T009, T010, T011, T012]
+branch_strategy: Planning artifacts for this mission were generated on feat/seat-autostart. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/seat-autostart unless the human explicitly redirects the landing branch.
+subtasks:
+- T008
+- T009
+- T010
+- T011
+- T012
 phase: Phase 2 — Integration
-agent: claude
 history:
 - at: '2026-12-24T05:30:00Z'
   actor: system
   action: Prompt generated via /spec-kitty.tasks
 agent_profile: implementer-ivan
-authoritative_surface: internal/cli/autostart_run.go
-create_intent: [internal/cli/autostart_run.go, internal/cli/autostart_run_test.go, internal/cli/autostart_sleep.go, internal/cli/autostart_sleep_contractclock.go]
+authoritative_surface: internal/cli/autostart_run
+create_intent:
+- internal/cli/autostart_run.go
+- internal/cli/autostart_run_test.go
+- internal/cli/autostart_sleep.go
+- internal/cli/autostart_sleep_contractclock.go
 execution_mode: code_change
 model: claude-fable-5-2
-owned_files: [internal/cli/autostart_run*.go, internal/cli/autostart_sleep*.go, internal/cli/start_decision.go, internal/cli/seat_attempt.go]
+owned_files:
+- internal/cli/autostart_run*.go
+- internal/cli/autostart_sleep*.go
+- internal/cli/start_decision.go
+- internal/cli/seat_attempt.go
 role: implementer
 tags: []
 task_type: implement

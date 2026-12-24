@@ -1,7 +1,11 @@
 ---
 work_package_id: WP05
 title: Contracts in CI, native evidence and rollout
-dependencies: [WP01, WP02, WP03, WP04]
+dependencies:
+- WP01
+- WP02
+- WP03
+- WP04
 requirement_refs:
 - FR-010
 - NFR-001
@@ -14,10 +18,14 @@ requirement_refs:
 - SC-004
 planning_base_branch: feat/seat-autostart
 merge_target_branch: feat/seat-autostart
-branch_strategy: Planning artifacts for this mission were generated on kitty/mission-seat-autostart-01MAK5TT, targeting feat/seat-autostart. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/seat-autostart unless the human explicitly redirects the landing branch.
-subtasks: [T016, T017, T018, T019, T020]
+branch_strategy: Planning artifacts for this mission were generated on feat/seat-autostart. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/seat-autostart unless the human explicitly redirects the landing branch.
+subtasks:
+- T016
+- T017
+- T018
+- T019
+- T020
 phase: Phase 2 — Integration
-agent: claude
 history:
 - at: '2026-12-24T05:30:00Z'
   actor: system
@@ -27,7 +35,13 @@ authoritative_surface: docs/design/
 create_intent: []
 execution_mode: code_change
 model: claude-fable-5-2
-owned_files: [docs/design/slice-6-contracts/vectors/seat-entry.json, docs/design/slice-4-contracts/vectors/seat-entry.json, docs/design/slice-1-contracts/freeze.md, internal/contracttest/gates/testdata/**, .github/workflows/ci.yml, docs/deployment.md]
+owned_files:
+- docs/design/slice-6-contracts/vectors/seat-entry.json
+- docs/design/slice-4-contracts/vectors/seat-entry.json
+- docs/design/slice-1-contracts/freeze.md
+- internal/contracttest/gates/testdata/**
+- .github/workflows/ci.yml
+- docs/deployment.md
 role: implementer
 tags: []
 task_type: implement

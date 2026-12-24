@@ -10,20 +10,26 @@ requirement_refs:
 - NFR-001
 planning_base_branch: feat/seat-autostart
 merge_target_branch: feat/seat-autostart
-branch_strategy: Planning artifacts for this mission were generated on kitty/mission-seat-autostart-01MAK5TT, targeting feat/seat-autostart. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/seat-autostart unless the human explicitly redirects the landing branch.
-subtasks: [T001, T002, T003, T004]
+branch_strategy: Planning artifacts for this mission were generated on feat/seat-autostart. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/seat-autostart unless the human explicitly redirects the landing branch.
+subtasks:
+- T001
+- T002
+- T003
+- T004
 phase: Phase 1 — Foundations
-agent: claude
 history:
 - at: '2026-12-24T05:30:00Z'
   actor: system
   action: Prompt generated via /spec-kitty.tasks
 agent_profile: implementer-ivan
 authoritative_surface: internal/service/
-create_intent: [internal/service/autostart.go, internal/service/autostart_test.go]
+create_intent:
+- internal/service/autostart.go
+- internal/service/autostart_test.go
 execution_mode: code_change
 model: claude-fable-5-2
-owned_files: [internal/service/**]
+owned_files:
+- internal/service/**
 role: implementer
 tags: []
 task_type: implement

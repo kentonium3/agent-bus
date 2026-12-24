@@ -1,7 +1,8 @@
 ---
 work_package_id: WP02
 title: Autostart enable and disable commands
-dependencies: [WP01]
+dependencies:
+- WP01
 requirement_refs:
 - FR-001
 - FR-002
@@ -9,20 +10,29 @@ requirement_refs:
 - FR-011
 planning_base_branch: feat/seat-autostart
 merge_target_branch: feat/seat-autostart
-branch_strategy: Planning artifacts for this mission were generated on kitty/mission-seat-autostart-01MAK5TT, targeting feat/seat-autostart. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/seat-autostart unless the human explicitly redirects the landing branch.
-subtasks: [T005, T006, T007]
+branch_strategy: Planning artifacts for this mission were generated on feat/seat-autostart. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/seat-autostart unless the human explicitly redirects the landing branch.
+subtasks:
+- T005
+- T006
+- T007
 phase: Phase 2 — Integration
-agent: claude
 history:
 - at: '2026-12-24T05:30:00Z'
   actor: system
   action: Prompt generated via /spec-kitty.tasks
 agent_profile: implementer-ivan
 authoritative_surface: internal/cli/autostart.go
-create_intent: [internal/cli/autostart.go, internal/cli/autostart_test.go, internal/install/autostart.go, internal/install/autostart_test.go]
+create_intent:
+- internal/cli/autostart.go
+- internal/cli/autostart_test.go
+- internal/install/autostart.go
+- internal/install/autostart_test.go
 execution_mode: code_change
 model: claude-fable-5-2
-owned_files: [internal/cli/autostart.go, internal/cli/autostart_test.go, internal/install/autostart*.go]
+owned_files:
+- internal/cli/autostart.go
+- internal/cli/autostart_test.go
+- internal/install/autostart*.go
 role: implementer
 tags: []
 task_type: implement
