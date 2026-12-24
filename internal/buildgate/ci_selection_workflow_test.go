@@ -26,7 +26,7 @@ const (
 	guardOutline   = "{id: guard, env: {SELECT_RESULT: ${{ needs.select.result }}, DECISION: ${{ needs.select.outputs.%s }}}, shell: bash}"
 	verdictOutline = "{id: verdict, if: always(), env: {STEPS: ${{ toJSON(steps) }}, REQUIRED: %s, JOB_STATUS: ${{ job.status }}}, shell: bash}"
 	// The only job condition with an ||. A reducer needs both halves; ci.yml says why.
-	reducerCondition = "${{ !cancelled() || needs.select.outputs.slice1 != 'omit:slice1' }}"
+	reducerCondition = "${{ !cancelled() || needs.select.result != 'success' || needs.select.outputs.slice1 != 'omit:slice1' }}"
 	checkoutOutline  = "{id: checkout, uses: actions/checkout@v5}"
 	setupGoOutline   = "{id: go, uses: actions/setup-go@v6, with: {go-version-file: go.mod, cache: false}}"
 	eventHead        = "HEAD: ${{ github.event.pull_request.head.sha }}"

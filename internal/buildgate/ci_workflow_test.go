@@ -1334,6 +1334,7 @@ func checkCIMutants(t *testing.T, tree fs.FS, layout ciLayout) {
 		{"row without its status function", mainWorkflow, "    needs: select\n    if: ${{ !cancelled() }}\n    strategy:", "    needs: select\n    strategy:", "job test: if is"},
 		{"reducer that GitHub cannot cancel", mainWorkflow, "    if: " + reducerCondition + "\n", "    if: always()\n", "job s1_windows: if is"},
 		{"reducer that a full run can lose", mainWorkflow, "    if: " + reducerCondition + "\n", "    if: ${{ !cancelled() }}\n", "job s1_windows: if is"},
+		{"reducer that ignores a failed select", mainWorkflow, "    if: " + reducerCondition + "\n", "    if: ${{ !cancelled() || needs.select.outputs.slice1 != 'omit:slice1' }}\n", "job s1_windows: if is"},
 		{"reducer on another output", mainWorkflow, "    if: " + reducerCondition + "\n", "    if: ${{ !cancelled() || needs.select.outputs.slice4 != 'omit:slice1' }}\n", "job s1_windows: if is"},
 		{"reducer on another value", mainWorkflow, "    if: " + reducerCondition + "\n", "    if: ${{ !cancelled() || needs.select.outputs.slice1 != 'omit:slice4' }}\n", "job s1_windows: if is"},
 		{"reducer with an inverted condition", mainWorkflow, "    if: " + reducerCondition + "\n", "    if: ${{ !cancelled() || needs.select.outputs.slice1 == 'omit:slice1' }}\n", "job s1_windows: if is"},
