@@ -385,7 +385,11 @@ and the three new CLI files contain no record write.
    fixed in this mission's post-merge fix step: a null reach for a retired
    seat, a dated D126 amendment line and a red-first test
    (m-zluc70fj18j73mukenye0e2xsa). It is not a WP06 change and not a known
-   limit.
+   limit. **Fixed 2026-12-24 in the post-merge fix commit that carries this
+   line**: a retired seat's reach is an explicit `null`, on the menu read
+   with `all=true` and on the operator's `seat.status`.
+   The acceptance matrix records FR-004 and FR-005 as pass pending this
+   retired-seat reach fix (lead message m-6mtf7zm3r29rvjwnkoe26wyshi).
 
 ## Known limits
 
@@ -411,7 +415,9 @@ From the work-package reviews:
   `state_conflict`, reason `not_fresh_eligible` and the command
   `agent-bus seat pause --seat S --release`. Slice-4 `surfaces.md` and QD-5
   say `operator_stopped`, but the frozen schemas have no such reason or code.
-  The post-merge review and the PR need to see this.
+  The post-merge review and the PR need to see this. **Fixed 2026-12-24 in
+  the same post-merge fix commit**: the contract texts now state the
+  `not_fresh_eligible` refusal with the release command.
 - The tagged build (`-tags hostedintegration,contractclock`) fails
   `internal/launcher` tests with an import cycle (agent-bus#348, open, not
   from this mission).

@@ -519,8 +519,12 @@ with an explicit `agent-bus start --seat S --new`.
   `conversation_changed`); the seat's own session is retired with no recorded
   cause; that session's agent base is not revoked; and no live session holds
   the old conversation anywhere. Any other case is `state_conflict` with
-  reason `not_fresh_eligible`, or `operator_stopped` for a hold, and the next
-  step `agent-bus start --seat S`.
+  reason `not_fresh_eligible` and the next step `agent-bus start --seat S`.
+  **Amended 2026-12-24 (post-merge, lead ruling
+  m-zluc70fj18j73mukenye0e2xsa).** A held seat is refused the same way,
+  `state_conflict` with reason `not_fresh_eligible`, with the next step
+  `agent-bus seat pause --seat S --release`. It is not `operator_stopped`:
+  the frozen schemas have no such code or reason for `seat.configure`.
 - A plain `agent-bus start --seat S` is unchanged: it keeps the refusal above.
 - **Autostart must never use `--new` or set `replace_unknown_history`.**
 
@@ -652,7 +656,9 @@ above, this text governs.
   read. A failed scan is an error, never zero. Terminal reach is `seat attach`
   when the seat has a reservation, is not vacant and its recorded process is
   not absent. Otherwise it is the plain start command. Hosted reach is an
-  explicit `null`.
+  explicit `null`. **Amended 2026-12-24 (post-merge, lead ruling
+  m-zluc70fj18j73mukenye0e2xsa).** A retired seat's reach is also an explicit
+  `null`, since the server refuses a start of a retired seat `not_found`.
 - **`seat attach --seat S`.** It is thin. After it releases the launch journal
   lock, it runs the existing launch child's interactive attach as an argv with
   the terminal's own streams. It writes no input, creates no launch and adds no

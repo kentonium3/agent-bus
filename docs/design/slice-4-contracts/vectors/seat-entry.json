@@ -742,7 +742,7 @@
                 "unknown-history-fence": {
                   "given": "Vacant seat, own session retired with no cause",
                   "when": "seat.configure with replace_unknown_history",
-                  "expect": "Accepted for the operator. Refused not_fresh_eligible without the member, for a recorded cause, for a revoked base and with a live holder of the old conversation elsewhere; conversation_changed for a stale expected conversation; operator_stopped when held; a session bearer is refused forbidden with capability operator."
+                  "expect": "Accepted for the operator. Refused not_fresh_eligible without the member, for a recorded cause, for a revoked base and with a live holder of the old conversation elsewhere; conversation_changed for a stale expected conversation; not_fresh_eligible with the seat pause --release command when held; a session bearer is refused forbidden with capability operator."
                 }
               }
             }

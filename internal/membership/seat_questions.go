@@ -235,8 +235,8 @@ func (s *Service) fillQuestions(c *op.Call, r seatRecord, entry *seatEntry, idx 
 func (r seatRecord) reach() any {
 	launch := r.Reservation
 	switch {
-	case r.Backend == "hosted":
-		return json.RawMessage("null") // explicit, not omitted
+	case r.Backend == "hosted" || r.State == "retired":
+		return json.RawMessage("null") // explicit, not omitted; a retired seat cannot start
 	case r.Backend == "attended" && launch != nil && launch.Process == "alive":
 		return map[string]any{"runs_on": r.Machine, "command": nil, "label": "The foreground terminal on " + r.Machine}
 	case r.Backend == "terminal" && launch != nil && r.State != "vacant" && launch.Process != "absent":

@@ -424,8 +424,8 @@ func TestSeatListCountsMatchQuestionReads(t *testing.T) {
 	if rows := list(); len(rows) != 2 || rows[0].ID != "desk" || *rows[0].Questions != 1 || rows[0].Phase != "launched" || rows[1].ID != "idle" || rows[1].Phase != "requested" {
 		t.Fatalf("seat list = %+v, want desk with one question and idle", rows)
 	}
-	if rows := list("--all"); len(rows) != 3 || rows[1].ID != "gone" || rows[1].Phase != "retired" {
-		t.Fatalf("seat list --all = %+v, want the retired seat too", rows)
+	if rows := list("--all"); len(rows) != 3 || rows[1].ID != "gone" || rows[1].Phase != "retired" || string(rows[1].Reach) != "null" {
+		t.Fatalf("seat list --all = %+v, want the retired seat too, with a null reach", rows)
 	}
 	for _, query := range []string{"menu=true", "menu=true&all=true"} {
 		w := respond(f.h, request(http.MethodGet, "/v1/seat/status?"+query, "", "bearer-desk"))

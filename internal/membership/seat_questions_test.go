@@ -414,6 +414,15 @@ func TestSeatQuestionsProjection(t *testing.T) {
 	if rows := menuRows(t, data); err != nil || len(rows) != 6 || rows["old"]["phase"] != "retired" || rows["old"]["questions"] != float64(0) {
 		t.Errorf("menu with all = %v, %v; want the retired seat too", rows, err)
 	}
+	// A retired seat cannot be started, so its reach is an explicit null.
+	if reach, present := menuRows(t, data)["old"]["reach"]; !present || reach != nil {
+		t.Errorf("retired menu row: reach %v (present %t); want an explicit null", reach, present)
+	}
+	data, err = f.status(seatOperator, map[string]string{"seat": "old"}, at)
+	view, _ = data["seat"].(map[string]any)
+	if reach, present := view["reach"]; err != nil || !present || reach != nil {
+		t.Errorf("retired seat status = %v, %v; want an explicit null reach", view, err)
+	}
 	if i := slices.IndexFunc(f.s.seatOps(), func(o op.Op) bool { return o.Name == "seat.status" }); true {
 		if _, refusal := contract.DecodeQuery("menu=true&all=true", f.s.seatOps()[i].Shape); refusal != nil {
 			t.Errorf("seat.status refuses all=true: %+v", refusal)

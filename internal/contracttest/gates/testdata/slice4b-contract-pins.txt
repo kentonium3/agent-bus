@@ -28,7 +28,7 @@ a353566efb0cb885a6d572a4b089d24ebd6088b47b29490f844553572d59ee94  docs/design/sl
 3a71890305e34b0622f36f45b7f1554f16eae42c1650c13215e8292e8f6f9767  docs/design/slice-1-contracts/vectors/join.json#join-unknown-launch
 d8dd887c1bb9d4395995443ed4dad0807d3e0a4a2eefb9c1c750d21b4a78c541  docs/design/slice-4-contracts/README.md
 4545b2e090d662eddb2fb552af5eb5d82444d9d406191cd35feafa6096686393  docs/design/slice-4-contracts/catalogue.json
-78dcb12de727c163028c8c8fbac0b3b5fc3bd8cdae678da6c8095110d5ee46d2  docs/design/slice-4-contracts/contract-tests.md
+ef49d257ad338d52eef278694e2a3100dc110d528d016b9b202bace2bd311a4e  docs/design/slice-4-contracts/contract-tests.md
 3917b899afdedc3cdcfde7258a9403e4bb4c30657cd884f23df45cff872c0a35  docs/design/slice-4-contracts/package.json
 78bd97b582aedbdb14197ef8e559c5f960686535afa3fe50b0965517cb7dfc14  docs/design/slice-4-contracts/schemas/cli/seat.add.response.schema.json
 610b9aceb46fba03e1ac055e3175d4b43685bd4c1ef80f8b098c2f8507fe85f1  docs/design/slice-4-contracts/schemas/cli/seat.attach.response.schema.json
@@ -68,7 +68,7 @@ bdfc708d24ec4d164315ed3cf29a7ec54c1f52dde3f368fa8aeeeded02cc63e8  docs/design/sl
 c57b0e8c2017192793748e43514c3dcd6d1fb9ac646f6a03a4f0c11b18729d37  docs/design/slice-4-contracts/schemas/local/t3-pairing.schema.json
 be2ba88670f0bf26ffb216aa13425ae0b79456a88fa34370e12e89c7deac03fc  docs/design/slice-4-contracts/schemas/parked-4c-envelope.schema.json
 32efaba676ef1796b73b9c0e18974c520c44d17b43146f304b1200633b31f835  docs/design/slice-4-contracts/schemas/vector.schema.json
-e95d855f8c56824a7251fc74fd15cec50511ad9beb8bd32545aa34a147efd232  docs/design/slice-4-contracts/surfaces.md
+7801a850b778e93c5b2d3cdf49577cfe3ff2ae782802a9ac3cc1b6b2fad2fec5  docs/design/slice-4-contracts/surfaces.md
 169345c2937e4f95cc698796b69707696b22dfd7694c373d9b06c541192940e4  docs/design/slice-4-contracts/vectors/cli-start.json
 9d9e614ed24aa550d9d629b489bd96cabb2af95d98bfb6cf707bfd967d8e38bb  docs/design/slice-4-contracts/vectors/cli-start.json#start-attempt
 cb5ed189fc69e84a37660041d4a35eefa9ec684ec491b7980deb6abca4c81268  docs/design/slice-4-contracts/vectors/cli-start.json#start-attempt-competing
@@ -131,7 +131,7 @@ e28adec79a44a1d68ee6fc5b45b66a9979faecf778a91e27b7bd46078fc976c8  docs/design/sl
 8534facf29b6c6612dbc9f21f516430bd9140d34f9072708fd6e059fedecf4fc  docs/design/slice-4-contracts/vectors/seat-acceptance.json#accept-waiter-exit-deadline
 543200fdf6193f40728819d47ca452f8823977a0691f5750d74d886239b994ce  docs/design/slice-4-contracts/vectors/seat-acceptance.json#accept-waiting-cli-abandonment
 4871b3b279aeff92cd0369ae55cd4c872c081284b1e19d6163ae68a86cf63e82  docs/design/slice-4-contracts/vectors/seat-acceptance.json#accept-waiting-cli-stop
-6ca878e06b95bccb31c4b1b4a84be47eca20dcf560b8b8896f593c85f934a7a0  docs/design/slice-4-contracts/vectors/seat-entry.json
+8ca36ba2c93ee83bb43adba61824c737920de8b72492366185627daa3d9745cb  docs/design/slice-4-contracts/vectors/seat-entry.json
 6f7c043ee25423aa57160d7df945a2e93ac0aa1a171641cfc3f76c7e83ad31d1  docs/design/slice-4-contracts/vectors/seat-entry.json#entry-admission
 c792edb7cc35b10d17d52348f07285be783c80c9761740fdf6318a5ea3a9e81e  docs/design/slice-4-contracts/vectors/seat-entry.json#entry-configure
 30d1d7bc2692ae092ef573a02197e3f750cba6d1b6441ee483888ca6ab4dc081  docs/design/slice-4-contracts/vectors/seat-entry.json#entry-foreign-directory
@@ -145,7 +145,7 @@ e836ae8d48df2d6876a03151238bccc52806413687c63662729762b4a49e504b  docs/design/sl
 905eafe27bbf3fa5c42ca2e7c2d30f3efd69e90a3daf6a8c5fad6d1394297320  docs/design/slice-4-contracts/vectors/seat-entry.json#entry-question-busy
 42a17e226d14ba4d7f6b5c41b632993abfed91b7b2221664b9604a0c7e499d05  docs/design/slice-4-contracts/vectors/seat-entry.json#entry-questions
 0aaecec720bf18c45ae5fd728bc867bc97737ea42df3f986b1e46d1eff9d1f08  docs/design/slice-4-contracts/vectors/seat-entry.json#entry-repo-unknown
-7192d7d7c5b7020f77b2e63a21126c013249ea4b4dbb3dec1f374b478d9d1273  docs/design/slice-4-contracts/vectors/seat-entry.json#entry-restart
+1602f5877a9afa7d1520c20aab4ab0a9f33f858b5dc14f1bca0a3d94673c53bc  docs/design/slice-4-contracts/vectors/seat-entry.json#entry-restart
 efbb6ba6d031bc35f2bb62710417c2ef3a694e13d60d716a10c46cce60848f51  docs/design/slice-4-contracts/vectors/seat-entry.json#entry-role-grant
 549f634de903105568acf10991e666abc56b0517c896c5498217fe6c2833a834  docs/design/slice-4-contracts/vectors/seat-entry.json#entry-seated-mismatch
 0f985b670666bf794044965efa06f5ee22a7d21778e86b0e173f317f6ea9f283  docs/design/slice-4-contracts/vectors/seat-entry.json#entry-terminal-required
