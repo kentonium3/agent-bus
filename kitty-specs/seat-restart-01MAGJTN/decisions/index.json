@@ -1,0 +1,101 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-23T04:34:19.417506Z",
+      "decision_id": "01MAGJVFMSFTNS0591688JZ25D",
+      "final_answer": "seat add --conversation (lead m-khueahl3rxdytmpgdrlv2cmeif, 2026-12-23). #330: fix only if a one-condition change in the same area, else close as superseded with a comment.",
+      "input_key": "adoption_entry_command",
+      "mission_id": "01MAGJTNNSDCY4V9P21JFNXANT",
+      "mission_slug": "seat-restart-01MAGJTN",
+      "opened_by": "cli",
+      "options": [
+        "seat add --conversation",
+        "seat configure --conversation",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Adopt an existing conversation through seat add --conversation, or by fixing seat configure --conversation (#330)?",
+      "rationale": null,
+      "resolved_at": "2026-12-23T04:34:20.644583Z",
+      "resolved_by": null,
+      "slot_key": "specify.adoption.entry-command",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-23T04:34:21.897333Z",
+      "decision_id": "01MAGJVJ292J9SS513CY7MNYA1",
+      "final_answer": "rotate-on-adopt (lead m-khueahl3rxdytmpgdrlv2cmeif, 2026-12-23). New security design: named security review at post-plan and pre-merge, property: after adoption only the seat's launch profile holds a usable credential for that session.",
+      "input_key": "adoption_credential",
+      "mission_id": "01MAGJTNNSDCY4V9P21JFNXANT",
+      "mission_slug": "seat-restart-01MAGJTN",
+      "opened_by": "cli",
+      "options": [
+        "rotate-on-adopt",
+        "copy",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "On adoption, copy the session credential into the seat's launch profile, or rotate it once so it never exists in two places?",
+      "rationale": null,
+      "resolved_at": "2026-12-23T04:34:23.148778Z",
+      "resolved_by": null,
+      "slot_key": "specify.adoption.credential",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-23T04:34:24.417297Z",
+      "decision_id": "01MAGJVMH18TG0JS9GQSZHHX9F",
+      "final_answer": "record and leave running; start refuses session_live until it stops (lead m-khueahl3rxdytmpgdrlv2cmeif, 2026-12-23).",
+      "input_key": "adoption_live_session",
+      "mission_id": "01MAGJTNNSDCY4V9P21JFNXANT",
+      "mission_slug": "seat-restart-01MAGJTN",
+      "opened_by": "cli",
+      "options": [
+        "record and leave running",
+        "require stopped",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "A live adopted session: record it and leave it running (start refuses session_live until it stops), or require it stopped first?",
+      "rationale": null,
+      "resolved_at": "2026-12-23T04:34:25.665352Z",
+      "resolved_by": null,
+      "slot_key": "specify.adoption.live-session",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-23T04:34:26.982762Z",
+      "decision_id": "01MAGJVQ16FD4PHEQA63BBN37K",
+      "final_answer": "Confirmed as drafted (lead m-khueahl3rxdytmpgdrlv2cmeif). Restart (FR-001..003 + restart vector) are their own WPs built and accepted first; adoption (FR-004 + adoption vector) after.",
+      "input_key": "requirement_set",
+      "mission_id": "01MAGJTNNSDCY4V9P21JFNXANT",
+      "mission_slug": "seat-restart-01MAGJTN",
+      "opened_by": "cli",
+      "options": [
+        "confirmed as drafted",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Confirm the slice-2 requirement set (FR-001..005, NFRs, C, SC, deferrals) and slicing?",
+      "rationale": null,
+      "resolved_at": "2026-12-23T04:34:28.259133Z",
+      "resolved_by": null,
+      "slot_key": "specify.scope.requirement-set",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MAGJTNNSDCY4V9P21JFNXANT",
+  "version": 1
+}

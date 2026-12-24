@@ -259,3 +259,56 @@ func TestLaunchDispatchRequiresExactResumeContinuity(t *testing.T) {
 		t.Fatal("valid resume did not install launch proof")
 	}
 }
+
+// Risk guarded (post-merge review, finding 1; D121): a fresh start after a
+// revoked base launches on a launch account whose base is for another agent
+// than the ones the server named, or that has none, so the provider cannot
+// enrol. The check compares agent ids only and says "identity".
+func TestLaunchAccountIdentityCheck(t *testing.T) {
+	const other = "a-00000000000000000000000009"
+	for _, tc := range []struct {
+		name    string
+		agents  []string
+		base    bool
+		failure string
+	}{
+		{"the account's agent is named", []string{other, wpAgent}, true, ""},
+		{"the account's base is for another agent", []string{other}, true, "identity"},
+		{"the account has no base", []string{wpAgent}, false, "identity"},
+		{"no agent is named", nil, true, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			terminal, _ := fixtureLaunchTools(t)
+			fixture := wpFake(t, func(*http.Request) (int, []byte) { t.Fatal("the check sent a request"); return 500, nil })
+			home := t.TempDir()
+			if err := os.Chmod(home, 0700); err != nil {
+				t.Fatal(err)
+			}
+			account := NewLocal(filepath.Join(home, "agent-bus"), filepath.Join(home, "agent-bus"))
+			if err := account.WriteConfig(fixture.config, fixture.ca); err != nil {
+				t.Fatal(err)
+			}
+			store := bearerStore{Origin: fixture.config.Origin, Hat: fixture.config.Hat, TrustRootSHA256: sha256Hex(fixture.ca),
+				Base: &baseEntry{wpBase, wpAgent, strings.Repeat("B", 43)}}
+			if !tc.base {
+				store.Base, store.Operator = nil, &operatorEntry{Bearer: strings.Repeat("O", 43)}
+			}
+			if err := account.updateBearers(func(st *bearerStore) error { *st = store; return nil }); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("HOME", home)
+			t.Setenv("XDG_CONFIG_HOME", home)
+			t.Setenv("XDG_STATE_HOME", home)
+			var launch launchAccount
+			term, err := launcher.TerminalForAccount(terminal)
+			if _, _, configErr := launch.programs(); configErr != nil || err != nil {
+				t.Fatalf("the account check could not be reached: %v, %v", configErr, err)
+			}
+			result := launch.check(term, launcher.ChildInput{Seat: "seat", Machine: fixture.config.Machine, Mode: "new", Title: authTestTitle,
+				Origin: store.Origin, Hat: store.Hat, TrustRootSHA256: store.TrustRootSHA256, Agents: tc.agents})
+			if result.Failure != tc.failure {
+				t.Fatalf("check = %+v, want failure %q", result, tc.failure)
+			}
+		})
+	}
+}
