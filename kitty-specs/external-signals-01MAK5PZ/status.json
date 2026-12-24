@@ -1,7 +1,7 @@
 {
-  "event_count": 90,
-  "last_event_id": "01MAM174KTYJN05HR0SW9SS1ZH",
-  "materialized_at": "2026-12-24T12:43:04.698336+00:00",
+  "event_count": 92,
+  "last_event_id": "01MAM178JC90KS1PMF87R6KDK4",
+  "materialized_at": "2026-12-24T12:43:08.657526+00:00",
   "mission_number": "",
   "mission_slug": "external-signals-01MAK5PZ",
   "mission_type": "software-dev",
@@ -13,9 +13,9 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
+    "in_progress": 1,
     "in_review": 0,
-    "planned": 1
+    "planned": 0
   },
   "work_packages": {
     "WP01": {
@@ -57,14 +57,14 @@
     },
     "WP02": {
       "actor": "claude",
-      "agent": null,
+      "agent": "claude:claude-opus-5-6:implementer-ivan:implementer",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 3,
       "implementer_of_record": "claude:claude-opus-5-6:implementer-ivan:implementer",
-      "lane": "planned",
-      "last_event_id": "01MAM174KTYJN05HR0SW9SS1ZH",
-      "last_transition_at": "2026-12-24T12:43:04.698336+00:00",
+      "lane": "in_progress",
+      "last_event_id": "01MAM178JC90KS1PMF87R6KDK4",
+      "last_transition_at": "2026-12-24T12:43:08.657526+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Implemented by Claude Fable 5.2. go test ./... 40 packages ok; slice-5 vector gate 81 passed",
@@ -83,9 +83,9 @@
         "reviewer": "claude::reviewer-renata",
         "verdict": "changes_requested"
       },
-      "role": "reviewer",
-      "shell_pid": null,
-      "shell_pid_created_at": null,
+      "role": "implementer",
+      "shell_pid": 301778,
+      "shell_pid_created_at": "1798116173.55",
       "subtasks": {
         "T007": "planned",
         "T008": "planned",
