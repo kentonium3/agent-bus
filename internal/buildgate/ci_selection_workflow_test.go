@@ -308,7 +308,8 @@ func (p *pullRequest) open(files map[string]string) {
 	p.t.Helper()
 	p.head = p.commit(p.start, files)
 	p.git("checkout", "-q", "--detach", p.base)
-	p.git("merge", "-q", "--no-ff", "-m", "merge", p.head)
+	// A rename must not move the files of the base.
+	p.git("-c", "merge.directoryRenames=false", "merge", "-q", "--no-ff", "-m", "merge", p.head)
 	p.merge = p.git("rev-parse", "HEAD")
 }
 
