@@ -196,6 +196,20 @@ func TestSeatRestartUsesMissionB(t *testing.T) {
 		f.requireVacant() // no reservation and no new conversation
 	})
 
+	entryCase(t, "revoked-replaced", func(t *testing.T) {
+		f := restartSeat(t, "retired", "rule", retired)
+		refuseRotation(t, f.s)
+		f.revoke(f.base.AgentID)
+		replacement := f.register(2, "example", "claude_code")
+		_, err := f.start("resume", retired.Add(time.Hour))
+		r := requireRefusal(t, err, contract.CodeNotMember, true)
+		want := map[string]any{"reason": "session_retired", "disposition": "fresh", "replacement_agents": []string{replacement}}
+		if !reflect.DeepEqual(r.Data, want) || r.Command != restartStartCommand {
+			t.Fatalf("refusal data = %#v, command = %q; want %v and the start command", r.Data, r.Command, want)
+		}
+		f.requireVacant() // the client decides; the server replaces nothing
+	})
+
 	entryCase(t, "stale-pins", func(t *testing.T) {
 		for name, pin := range map[string]map[string]any{
 			"launch":        {"launch_id": exampleID('l', 9)},

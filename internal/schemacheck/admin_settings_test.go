@@ -198,6 +198,7 @@ func TestAdminSettingsResultSchemas(t *testing.T) {
 	const wait = `{"number":1,"label":"Wait","command":null,"approver":"agent"}`
 	const repo = `{"number":1,"label":"Use the first repository","command":"agent-bus seat add --seat example-seat --repo first","approver":"operator"}`
 	seat := func(operation, code, data string) string { return reply(operation, code, `null`, data) }
+	const start = `"agent-bus start --seat example-seat"`
 	for _, target := range []struct{ schema, operation string }{
 		{"op.seat.start.response:1", "seat.start"}, {"cli.seat.start.response:1", "seat.start"},
 		{"cli.seat.add.response:1", "seat.add"}, {"cli.seat.restart.response:1", "seat.restart"},
@@ -221,6 +222,12 @@ func TestAdminSettingsResultSchemas(t *testing.T) {
 			// D121: the session left (session.leave). The resume decision's
 			// plain not_member, with null data, passes through unchanged.
 			instanceCase{"left", seat("seat.start", "not_member", `null`), true},
+			// D121, post-merge review finding 1: the fresh refusal for a revoked
+			// base names the agents registered in its place.
+			instanceCase{"revoked base, replacements named", reply("seat.start", "not_member", start, `{"disposition":"fresh","replacement_agents":["a-00000000000000000000000001"]}`), true},
+			instanceCase{"replacements with no disposition", reply("seat.start", "not_member", start, `{"reason":"session_retired","replacement_agents":["a-00000000000000000000000001"]}`), false},
+			instanceCase{"replacements on recover", reply("seat.start", "unauthenticated", start, `{"disposition":"recover","replacement_agents":["a-00000000000000000000000001"]}`), false},
+			instanceCase{"no replacement named", reply("seat.start", "not_member", start, `{"disposition":"fresh","replacement_agents":[]}`), false},
 			instanceCase{"not a member with empty data", seat("seat.start", "not_member", `{}`), false},
 			instanceCase{"not a member for another reason", seat("seat.start", "not_member", `{"reason":"conversation_changed"}`), false})
 	}

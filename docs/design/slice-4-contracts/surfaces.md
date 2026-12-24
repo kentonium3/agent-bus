@@ -466,9 +466,24 @@ D109, and says so in `disposition`. The CLI follows it and computes no window.
 | `ok`, a resumed launch | `resume` in `data` | none |
 | `ok`, the new launch that follows a fresh decision | `fresh` in `data` | none |
 | `ok`, any other start, including a seat's first start | absent | none. The reply is unchanged. |
-| refused resume of a fresh-eligible seat: its session was removed, was retired by rule past the resume window, or belongs to a revoked agent that an unrevoked agent for the seat's machine and provider replaces | `fresh` in `data` | `agent-bus start --seat S`. The CLI records a new conversation with a fenced `seat.configure` and starts new, with `identity_resumed: false` and no handover. |
+| refused resume of a fresh-eligible seat: its session was removed, was retired by rule past the resume window, or belongs to a revoked agent while an unrevoked agent is registered for the seat's machine and provider | `fresh` in `data`. For the revoked agent, `data.replacement_agents` lists every such unrevoked agent, in id order | `agent-bus start --seat S`. The CLI records a new conversation with a fenced `seat.configure` and starts new, with `identity_resumed: false` and no handover. With `replacement_agents`, it does so only after the check below. |
 | refused `unauthenticated`: the agent's base credential is revoked and nothing replaces it | `recover` in `data` | The message and `next_step.text` stay the fixed `unauthenticated` texts. `next_step.command` is `agent-bus identity issue --max-registrations 1 --expires-in-seconds 3600 --secret-out <FILE>`. The operator then runs `agent-bus identity register` on the seat's machine with that secret file. The next start is `fresh`. |
 | any other refusal, including `not_member` with reason `session_retired` for a slot taken inside the window, a competing holder and a full role | absent | The refusal's own next step, unchanged. The resume decision's refusals inside the window are never remapped. |
+
+The server cannot tell which registered agent the seat's launch account holds.
+So before it replaces the conversation on a `fresh` refusal with
+`replacement_agents`, the CLI checks that the base stored in the profile the
+seat launches from is for one of those agents. It compares agent ids only:
+through the launch child's check for a terminal seat, and in its own profile
+for an attended seat. A hosted seat is not checked. When the base is for
+another agent or is missing, the CLI records no new conversation, dispatches
+nothing and returns `unauthenticated` with `disposition` `recover`.
+`next_step.command` is then
+`agent-bus identity register --registration-secret-file <FILE> --provider <provider> --model <MODEL>`,
+to run in that profile after the operator's `agent-bus identity issue`; the
+CLI's diagnostic names the profile's account and machine and the issue
+command. Any other failed prerequisite of that check is refused as a start
+refuses it, also before anything is replaced.
 
 The CLI changes one refusal that carries no `disposition`. When the resume is
 refused `not_member` with reason `session_retired` and the vacant seat's view

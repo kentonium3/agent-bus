@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
@@ -96,7 +97,8 @@ func (s *Service) restartSeat(c *op.Call, r seatRecord) (sessionRecord, intentRe
 	if session.ID == "" || session.live() {
 		return session, joined, err
 	}
-	fresh, recovery, ferr := s.freshEligible(c.Tx, r, session, c.Now)
+	replacements, recovery, ferr := s.freshEligible(c.Tx, r, session, c.Now)
+	fresh := replacements != nil
 	switch {
 	case ferr != nil:
 		return session, joined, ferr
@@ -109,6 +111,11 @@ func (s *Service) restartSeat(c *op.Call, r seatRecord) (sessionRecord, intentRe
 		if session.State == "retired" {
 			data["reason"] = "session_retired"
 		}
+		// A revoked base: the client starts fresh only when the launch
+		// account holds one of these agents.
+		if len(replacements) != 0 {
+			data["replacement_agents"] = replacements
+		}
 		return session, joined, contract.Refuse(contract.CodeNotMember).WithData(data).WithCommand("agent-bus start --seat " + r.ID).Committing()
 	}
 	return session, joined, err
@@ -117,30 +124,38 @@ func (s *Service) restartSeat(c *op.Call, r seatRecord) (sessionRecord, intentRe
 // freshEligible reports whether the session can never resume, so its seat
 // starts fresh (D121): it was removed, it is past its resume window, or its
 // agent's base is revoked and an unrevoked agent is registered for the seat's
-// machine and provider. A revoked base that nothing replaces is recovery.
-func (s *Service) freshEligible(tx *storage.Tx, seat seatRecord, session sessionRecord, now time.Time) (fresh, recovery bool, err error) {
+// machine and provider. fresh is then non-nil, and for a revoked base it
+// lists those agents in id order. A revoked base that nothing replaces is
+// recovery.
+func (s *Service) freshEligible(tx *storage.Tx, seat seatRecord, session sessionRecord, now time.Time) (fresh []string, recovery bool, err error) {
 	revoked, err := s.deps.Credentials.BaseRevoked(tx, session.Agent)
 	if err != nil {
-		return false, false, err
+		return nil, false, err
 	}
 	if revoked {
 		err = s.owned.In(tx).Scan("agents", nil, func(_ []any, raw []byte) error {
 			var agent agentRecord
-			if err := json.Unmarshal(raw, &agent); err != nil || fresh || agent.Machine != seat.Machine || agent.Provider != seat.Provider {
+			if err := json.Unmarshal(raw, &agent); err != nil || agent.Machine != seat.Machine || agent.Provider != seat.Provider {
 				return err
 			}
 			revoked, err := s.deps.Credentials.BaseRevoked(tx, agent.ID)
-			fresh = !revoked
+			if !revoked {
+				fresh = append(fresh, agent.ID)
+			}
 			return err
 		})
-		return fresh, !fresh, err
+		slices.Sort(fresh)
+		return fresh, fresh == nil, err
 	}
 	// Fresh needs evidence: a retirement with no record is unknown history.
 	if session.State != "retired" || session.Retirement == nil {
-		return false, false, nil
+		return nil, false, nil
 	}
 	open, err := resumeWindowOpen(session, now)
-	return !open, false, err
+	if err != nil || open {
+		return nil, false, err
+	}
+	return []string{}, false, nil
 }
 
 func (s *Service) seatPrincipal(tx *storage.Tx, seat seatRecord, agentID, base string) error {

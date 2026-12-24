@@ -269,9 +269,6 @@
               "object",
               "null"
             ],
-            "required": [
-              "reason"
-            ],
             "properties": {
               "reason": {
                 "const": "session_retired"
@@ -279,11 +276,31 @@
               "limit": false,
               "occupancy": false,
               "source": false
-            }
+            },
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "required": [
+                  "reason"
+                ]
+              },
+              {
+                "required": [
+                  "disposition"
+                ],
+                "properties": {
+                  "disposition": {
+                    "const": "fresh"
+                  }
+                }
+              }
+            ]
           }
         }
       },
-      "description": "The resume of a rule-retired session whose released slot has been taken keeps the seat lifecycle mission's refusal: reason session_retired, with fresh_conversation when the old conversation is held, and no limit comparison. A session that left is refused not_member with null data (D121): only the object form needs the reason."
+      "description": "The resume of a rule-retired session whose released slot has been taken keeps the seat lifecycle mission's refusal: reason session_retired, with fresh_conversation when the old conversation is held, and no limit comparison. A session that left is refused not_member with null data (D121). The object form needs the reason, except on the fresh refusal for a revoked base whose session is not retired."
     },
     {
       "description": "fresh_conversation appears only on not_member with reason session_retired, as the seat lifecycle mission's envelope rule states.",
@@ -385,6 +402,42 @@
               "command": {
                 "type": "string",
                 "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "replacement_agents appears only on the fresh refusal for a revoked base (D121).",
+      "if": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "replacement_agents"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "then": {
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "const": "not_member"
+          },
+          "data": {
+            "required": [
+              "disposition"
+            ],
+            "properties": {
+              "disposition": {
+                "const": "fresh"
               }
             }
           }

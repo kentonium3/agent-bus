@@ -682,6 +682,7 @@ with its own unit test first.
 | `within-window` | A session retired by rule under seven days ago resumes. | WP03 |
 | `past-window` | A rule retirement past the window gives `disposition` `fresh`: a new conversation on the same seat and `identity_resumed` false. | WP03 |
 | `removed` | A deliberate removal gives `disposition` `fresh`. | WP03 |
+| `revoked-replaced` | A revoked base with an unrevoked agent registered for the seat's machine and provider is refused `not_member` with `disposition` `fresh` and that agent in `replacement_agents`. Nothing is reserved or replaced by the server. The CLI's check of the launch account is `internal/cli` `TestStartSeatModeDecision`. | post-merge fix |
 | `revoked` | A revoked base with no replacement is refused `unauthenticated` with `disposition` `recover`; `next_step.command` is the operator's identity issue command. | WP03 |
 | `stale-pins` | A launch, epoch or session pin mismatch refuses `state_conflict` and releases nothing. | WP02 |
 | `fresh-no-overwrite` | A `seat.configure` whose `expected_conversation` differs is refused `state_conflict`, reason `conversation_changed`, and the seat keeps the newer conversation. | WP03 |

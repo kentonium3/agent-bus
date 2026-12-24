@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -215,6 +216,50 @@ func TestStartSeatModeDecision(t *testing.T) {
 			t.Fatalf("exit %d, starts %v, configures %v, output %s, stderr %s", exit, bus.starts, bus.configures, stdout, bus.stderr.String())
 		}
 	})
+	// Risk guarded (post-merge review, finding 1; D121): the server answers
+	// fresh for a revoked base because some unrevoked agent is registered for
+	// the seat's machine and provider. If the launch account's base is not
+	// that agent, a fresh start replaces the conversation, launches on the
+	// revoked base, cannot enrol, and the next start offers no recovery.
+	for name, held := range map[string]bool{
+		"revoked base with an unrelated agent on the same machine and provider gives recover, not fresh": false,
+		"revoked base replaced in the launch account starts fresh":                                       true,
+	} {
+		t.Run(name, func(t *testing.T) {
+			const named = "a-00000000000000000000000002"
+			bus := newSeatBus(t, "terminal")
+			bus.view["session_state"], bus.view["session_retirement"] = "retired", nil
+			bus.refuseStart, bus.replayStart = disposed(contract.CodeNotMember, map[string]any{"disposition": "fresh", "replacement_agents": []string{named}}, "agent-bus start --seat desk"), true
+			dispatched := detachedChild(t)
+			inner, checked := invokeSeatChild, 0
+			invokeSeatChild = func(child launcher.Child, ctx context.Context, mode string, input launcher.ChildInput) launcher.ChildResult {
+				if mode == "--check" && len(input.Agents) != 0 {
+					if checked++; !slices.Equal(input.Agents, []string{named}) || input.Mode != "new" || input.Seat != "desk" {
+						t.Errorf("identity check input = %+v", input)
+					}
+					if !held { // The launch account's base is for another agent, or it has none.
+						return launcher.ChildResult{Failure: "identity"}
+					}
+				}
+				return inner(child, ctx, mode, input)
+			}
+			t.Cleanup(func() { invokeSeatChild = inner })
+			exit, stdout := bus.run("start", "--seat", "desk", "--json")
+			if held {
+				if exit != 0 || checked != 1 || len(bus.configures) != 1 || len(*dispatched) != 1 || !strings.Contains(stdout, `"identity_resumed":false`) {
+					t.Fatalf("exit %d, checks %d, configures %v, dispatched %+v, output %s", exit, checked, bus.configures, *dispatched, stdout)
+				}
+				return
+			}
+			// The JSON output escapes the <FILE> and <MODEL> placeholders.
+			const register, provider = "agent-bus identity register --registration-secret-file ", " --provider claude_code --model "
+			if exit != 2 || checked != 1 || len(bus.starts) != 1 || len(bus.configures) != 0 || len(*dispatched) != 0 || bus.view["conversation_ref"] != "recorded-conversation" ||
+				!strings.Contains(stdout, `"code":"unauthenticated"`) || !strings.Contains(stdout, `"disposition":"recover"`) || !strings.Contains(stdout, register) || !strings.Contains(stdout, provider) ||
+				!strings.Contains(bus.stderr.String(), "agent-bus identity issue --max-registrations 1") || !strings.Contains(bus.stderr.String(), "the profile it launches from") {
+				t.Fatalf("exit %d, checks %d, starts %v, configures %v, dispatched %+v, output %s, stderr %s", exit, checked, bus.starts, bus.configures, *dispatched, stdout, bus.stderr.String())
+			}
+		})
+	}
 	// Codex WP05 round 2 finding 6: the seat moved from the attempted
 	// conversation to another expired one before the refusal was handled. No
 	// resume of that one was attempted, so it is not replaced. (A change the

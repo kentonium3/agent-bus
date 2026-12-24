@@ -384,7 +384,7 @@ func (s *Service) freshFence(c *op.Call, r seatRecord, seat, expected string) er
 			return err
 		}
 		if found {
-			if fresh, _, err := s.freshEligible(c.Tx, r, session, c.Now); err != nil || fresh {
+			if fresh, _, err := s.freshEligible(c.Tx, r, session, c.Now); err != nil || fresh != nil {
 				return err
 			}
 		}

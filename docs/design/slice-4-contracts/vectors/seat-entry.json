@@ -700,6 +700,11 @@
                   "when": "seat.start resume",
                   "expect": "Refused unauthenticated with data.disposition recover. The message and next_step.text are the fixed unauthenticated texts. next_step.command is agent-bus identity issue --max-registrations 1 --expires-in-seconds 3600 --secret-out <FILE>. The operator then runs agent-bus identity register on the seat's machine with that secret file. No reservation and no new conversation."
                 },
+                "revoked-replaced": {
+                  "given": "The base credential of the session's agent is revoked. Another unrevoked agent is registered for the seat's machine and provider",
+                  "when": "seat.start resume",
+                  "expect": "Refused not_member with data.disposition fresh and data.replacement_agents listing that agent. Its next command is agent-bus start --seat desk. No reservation and no new conversation: the CLI replaces the conversation only when the launch account's base is for a listed agent, and otherwise returns unauthenticated with disposition recover."
+                },
                 "stale-pins": {
                   "given": "A newer launch replaced the pinned launch, hold epoch or bound session",
                   "when": "session.stop with release restart and the old pins, then the old restart choice",

@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -30,6 +32,8 @@ type seatStartFixture struct {
 	store   *storage.Store
 	base    op.Principal
 	session string
+	// The agents a revoked-base fresh refusal must name, in order.
+	replaced []string
 }
 
 func restartSeat(t *testing.T, state, cause string, at time.Time) *seatStartFixture {
@@ -169,10 +173,27 @@ func TestSeatStartDisposition(t *testing.T) {
 			setup: func(f *seatStartFixture) { f.revoke(f.base.AgentID) },
 			data:  map[string]any{"disposition": "recover"}, command: identityIssueCommand},
 		// T014: identity register made a new agent for the seat's machine and
-		// provider, so the next start is fresh, not a refusal to recover.
+		// provider, after the revocation as a recovery does, so the next start
+		// is fresh, not a refusal to recover. The reply names that agent: the
+		// client starts fresh only if it is the launch account's own
+		// (post-merge review, finding 1).
 		{name: "revoked, registered again", state: "retired", cause: "rule", at: time.Hour, code: contract.CodeNotMember,
-			setup: func(f *seatStartFixture) { f.register(2, "example", "claude_code"); f.revoke(f.base.AgentID) },
-			data:  map[string]any{"reason": "session_retired", "disposition": "fresh"}, command: restartStartCommand},
+			setup: func(f *seatStartFixture) {
+				f.revoke(f.base.AgentID)
+				f.replaced = []string{f.register(2, "example", "claude_code")}
+			},
+			data: map[string]any{"reason": "session_retired", "disposition": "fresh"}, command: restartStartCommand},
+		// Every unrevoked agent of the seat's machine and provider is named,
+		// in id order, and never one that is revoked or elsewhere. The server
+		// cannot tell which of them the launch account holds.
+		{name: "revoked, every candidate replacement is named", state: "retired", cause: "rule", at: time.Hour, code: contract.CodeNotMember,
+			setup: func(f *seatStartFixture) {
+				f.replaced = []string{f.register(2, "example", "claude_code"), f.register(3, "example", "claude_code")}
+				slices.Sort(f.replaced)
+				f.register(6, "other-machine", "claude_code")
+				f.revoke(f.base.AgentID, f.register(4, "example", "claude_code"))
+			},
+			data: map[string]any{"reason": "session_retired", "disposition": "fresh"}, command: restartStartCommand},
 		// The resume decision's refusals inside the window keep their own code,
 		// data and next step, and carry no disposition.
 		{name: "competing holder in the window", state: "retired", cause: "rule", at: time.Hour, code: contract.CodeNotMember,
@@ -220,8 +241,12 @@ func TestSeatStartDisposition(t *testing.T) {
 				return
 			}
 			r := requireRefusal(t, err, c.code, true)
-			if !reflect.DeepEqual(r.Data, c.data) || r.Command != c.command {
-				t.Fatalf("refusal data = %#v, command = %q; want %#v and %q", r.Data, r.Command, c.data, c.command)
+			want := maps.Clone(c.data)
+			if f.replaced != nil {
+				want["replacement_agents"] = f.replaced
+			}
+			if !reflect.DeepEqual(r.Data, want) || r.Command != c.command {
+				t.Fatalf("refusal data = %#v, command = %q; want %#v and %q", r.Data, r.Command, want, c.command)
 			}
 			if c.code == contract.CodeUnauthenticated && r.Header.Get("WWW-Authenticate") != "Bearer" {
 				t.Fatalf("the recovery refusal lacks its challenge: %#v", r.Header)

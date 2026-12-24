@@ -3,8 +3,10 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"time"
 
@@ -281,6 +283,52 @@ func (c *Client) freshStart(ctx context.Context, w writeCommand, view seatView, 
 	return reply, err
 }
 
+var errLaunchIdentity = errors.New("the launch account holds no replacement agent")
+
+// checkReplacement guards a fresh start after a revoked base (D121): the
+// server names the agents registered in its place, and the seat's
+// conversation is replaced only when the launch account's base is one of
+// them. Otherwise the provider could not enrol, and the next start would no
+// longer offer recovery. Only agent ids are compared. A hosted seat's launch
+// account is not readable here and is not checked.
+func (c *Client) checkReplacement(ctx context.Context, w writeCommand, view seatView, agents []string) error {
+	if len(agents) == 0 || view.Backend == "hosted" {
+		return nil
+	}
+	cfg, err := c.local.ReadConfig()
+	if err != nil {
+		return err
+	}
+	store, err := c.local.loadBearers()
+	if err != nil {
+		return err
+	}
+	account := "this account"
+	if view.Backend == "attended" {
+		// The provider runs as the invoking user, on this profile's base.
+		if store.Base != nil && slices.Contains(agents, store.Base.Agent) {
+			return nil
+		}
+	} else {
+		tuple := store.tuple()
+		_, err := checkStart(ctx, seatChild(cfg), launcher.ChildInput{Seat: view.ID, Machine: view.Machine, Workspace: view.Workspace, Mode: "new",
+			Origin: tuple.Origin, Hat: tuple.Hat, TrustRootSHA256: tuple.TrustRootSHA256,
+			Title: launcher.SeatTitle(view.Project, view.Role, view.Machine, view.ID), Agents: agents})
+		if !errors.Is(err, errLaunchIdentity) {
+			return err // nil, or a prerequisite to fix before anything is replaced
+		}
+		if cfg.LaunchAccount != nil {
+			account = "account " + *cfg.LaunchAccount
+		}
+	}
+	fmt.Fprintf(w.Stderr, "agent-bus: seat %s's agent credential is revoked, and the profile it launches from (%s on %s) holds none of the agents registered in its place, so nothing was started and the seat keeps its conversation. The operator runs \"%s\"; then run the command below in that profile, with the secret file and a model, and start the seat again.\n",
+		view.ID, account, view.Machine, identityIssue)
+	return contract.Refuse(contract.CodeUnauthenticated).WithData(map[string]any{"disposition": "recover"}).
+		WithCommand("agent-bus identity register --registration-secret-file <FILE> --provider " + view.Provider + " --model <MODEL>")
+}
+
+const identityIssue = "agent-bus identity issue --max-registrations 1 --expires-in-seconds 3600 --secret-out <FILE>"
+
 // retirementView is the part of the seat view a resume is decided on. It is
 // saved with the attempt, so a retry is settled against the same conversation.
 type retirementView struct{ Conversation, Cause, At string }
@@ -310,7 +358,10 @@ func seatRetirement(status Reply) retirementView {
 // history, which is never re-enrolled on a guess.
 func (c *Client) refusedResume(ctx context.Context, w writeCommand, reply Reply) (Reply, error) {
 	seat := w.Options["seat"]
-	var refused struct{ Disposition string }
+	var refused struct {
+		Disposition string
+		Agents      []string `json:"replacement_agents"`
+	}
 	_ = json.Unmarshal(reply.Data, &refused)
 	if refused.Disposition == "recover" {
 		fmt.Fprintf(w.Stderr, "agent-bus: seat %s's agent credential is revoked, so nothing was started. The operator runs the command below; then run \"agent-bus identity register\" on the seat's machine and start the seat again.\n", seat)
@@ -326,6 +377,9 @@ func (c *Client) refusedResume(ctx context.Context, w writeCommand, reply Reply)
 	case err != nil || attempted.Conversation == "" || now.Conversation != attempted.Conversation:
 		return Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus start --seat " + seat)
 	case refused.Disposition == "fresh":
+		if err := c.checkReplacement(ctx, w, view, refused.Agents); err != nil {
+			return Reply{}, err
+		}
 		return c.freshStart(ctx, w, view, attempted.Conversation)
 	case view.State == "vacant" && view.Session == "retired" && now.Cause == "":
 		fmt.Fprintf(w.Stderr, "agent-bus: seat %s's session has ended and the bus does not say why, so it is not resumed or replaced. Read the seat's open questions with the command below.\n", seat)

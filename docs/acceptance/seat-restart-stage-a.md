@@ -137,7 +137,7 @@ store) were removed unread.
 ## Automated coverage
 
 `TestSeatRestartUsesMissionB` (`internal/membership/seat_restart_test.go`)
-drives the ten `entry-restart` cases, server side. The slice-4 contract vector
+drives the eleven `entry-restart` cases, server side. The slice-4 contract vector
 gate passed 98 of 98 at `4b495a94`, with no gaps and no exclusions.
 
 ## Lean audit (NFR-002)
@@ -174,6 +174,12 @@ wake 3139 (base 3111). After the merge of main `b086c2c3`, which brought the
 admin settings mission (agent-bus#252): membership 6923, cli 11329, wake 3195.
 Each is main's count plus this mission's net lines (+199, +14, +28), less one
 line in membership.
+
+The post-merge fix for review finding 1 (lead ruling
+m-esnyy0w3ys45nz3ggrsbdak9gl) came after the audit and is outside plan R-6.
+It raised three caps to their measured counts: membership 6936 (+15, the
+named replacement agents), cli 11391 (+62, the launch-account check and its
+recover refusal) and launcher 1237 (+3, the named agents on the child input).
 
 The merge added no non-test lines for the room check. Main's resume decision
 already compares the resume of a rule-retired session with the role's
@@ -212,6 +218,10 @@ place of this mission's `slotFree`.
 - While a seat holds a leased delivery, its wake poller reads once per
   heartbeat, so a new request is hinted up to one heartbeat late
   (agent-bus#363). A restarted seat that kept its claims is in that state.
+- After a revoked base, the CLI checks the launch account's agent before a
+  fresh start on a terminal or attended seat. A hosted seat is not checked,
+  because its launch account is not readable from the CLI (post-merge
+  review, finding 1).
 - The shared refusal schema accepts `disposition` on other operations than
   `seat.start`. Nothing emits it there (post-merge review).
 - The stale-pin case is tested twice, in WP02's and WP06's membership tests,
