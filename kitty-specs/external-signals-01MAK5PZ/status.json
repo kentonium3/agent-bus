@@ -320,7 +320,8 @@
       "last_transition_at": "2026-12-24T12:02:46.936298+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "- 2026-12-24T12:01:32Z – claude – shell_pid=3350958 – WP09 edits outside owned_files, all named in the 2026-12-24 orchestrator list: docs/design/slice-6-contracts/vectors/install-rollback.json (in-rollback-store-written: generation 7 -> 8 after the format-8 step), internal/adminsettings/validate_test.go (26 signal cases in TestSchemaAndWalkerAgree), docs/operator/external-signals.md (guide corrections), docs/design/slice-5-contracts/surfaces.md (restore discards signal.issue attempts too). Measured wake delay on Linux, 3 projects and 12 attached sessions: report to each lead 64/76/78 ms, end of the lead step to each worker 146/151/157 ms (smallest/middle/largest), limit 5 s."
+        "- 2026-12-24T12:01:32Z – claude – shell_pid=3350958 – WP09 edits outside owned_files, all named in the 2026-12-24 orchestrator list: docs/design/slice-6-contracts/vectors/install-rollback.json (in-rollback-store-written: generation 7 -> 8 after the format-8 step), internal/adminsettings/validate_test.go (26 signal cases in TestSchemaAndWalkerAgree), docs/operator/external-signals.md (guide corrections), docs/design/slice-5-contracts/surfaces.md (restore discards signal.issue attempts too). Measured wake delay on Linux, 3 projects and 12 attached sessions: report to each lead 64/76/78 ms, end of the lead step to each worker 146/151/157 ms (smallest/middle/largest), limit 5 s.",
+        "Implemented by Claude Fable 5.2; end-to-end tests pass; wake delay at most 157 ms; slice-5 gate 81 passed, slice-6 56 passed with 21 opt-in gaps"
       ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
