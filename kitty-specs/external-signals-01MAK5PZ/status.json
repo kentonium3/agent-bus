@@ -1,20 +1,20 @@
 {
-  "event_count": 45,
-  "last_event_id": "01MAKFJE5EPFP2AVM1FFXZV63B",
-  "materialized_at": "2026-12-24T07:34:40.558857+00:00",
+  "event_count": 46,
+  "last_event_id": "01MAKFJQ8EHQN50MCQN160XDMK",
+  "materialized_at": "2026-12-24T07:34:49.870234+00:00",
   "mission_number": "",
   "mission_slug": "external-signals-01MAK5PZ",
   "mission_type": "software-dev",
   "schema_version": 2,
   "summary": {
-    "approved": 3,
+    "approved": 4,
     "blocked": 0,
     "canceled": 0,
     "claimed": 0,
     "done": 0,
     "for_review": 0,
     "in_progress": 1,
-    "in_review": 1,
+    "in_review": 0,
     "planned": 4
   },
   "work_packages": {
@@ -170,9 +170,9 @@
       "agent_profile_version": "1.0",
       "force_count": 1,
       "implementer_of_record": "claude",
-      "lane": "in_review",
-      "last_event_id": "01MAKFJE5EPFP2AVM1FFXZV63B",
-      "last_transition_at": "2026-12-24T07:34:40.558857+00:00",
+      "lane": "approved",
+      "last_event_id": "01MAKFJQ8EHQN50MCQN160XDMK",
+      "last_transition_at": "2026-12-24T07:34:49.870234+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-24T07:27:59Z – claude – shell_pid=3668142 – Edit outside owned_files: internal/buildgate/gates_test.go, wake size cap 3227 -> 3268 (measured +41, exact) for keeping and naming the signal in the wake event.",
@@ -183,10 +183,10 @@
       "provider": "__resolved_provider_absent__",
       "review": null,
       "review_result": {
-        "feedback_path": "kitty-specs/external-signals-01MAK5PZ/tasks/WP08-wake-event-skill-and-guide/review-cycle-1.md",
-        "reference": "review-cycle://external-signals-01MAK5PZ/WP08-wake-event-skill-and-guide/review-cycle-1.md",
+        "feedback_path": "kitty-specs/external-signals-01MAK5PZ/tasks/WP08-wake-event-skill-and-guide/review-cycle-2.md",
+        "reference": "review-cycle://external-signals-01MAK5PZ/WP08-wake-event-skill-and-guide/review-cycle-2.md",
         "reviewer": "claude::reviewer-renata",
-        "verdict": "changes_requested"
+        "verdict": "approved"
       },
       "role": "reviewer",
       "shell_pid": 3911847,
