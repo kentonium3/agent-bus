@@ -1,0 +1,126 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-24T04:53:33.693406Z",
+      "decision_id": "01MAK6BDVXD8CKDBZCHRY19Y91",
+      "final_answer": "A: dated D126 contract amendment (lead m-ajdkq6vcw32nxdoxztrq77ueso)",
+      "input_key": "vacant_retired_question",
+      "mission_id": "01MAK6B2VD6JAEJ1RBNEVH0P6A",
+      "mission_slug": "seat-questions-01MAK6B2",
+      "opened_by": "cli",
+      "options": [
+        "A: amend contract under D126",
+        "B: keep frozen, known limit",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "A vacant retired seat has no launch, so session_lost id <seat>:<launch_id> cannot exist and D121's next step returns questions: []. Amend under D126 (id <seat>:<retired session id>) or keep frozen?",
+      "rationale": null,
+      "resolved_at": "2026-12-24T04:54:54.218506Z",
+      "resolved_by": null,
+      "slot_key": "specify.scope.vacant-retired-question",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-24T04:53:35.332037Z",
+      "decision_id": "01MAK6BFF414VSRDQHX9MMXYP0",
+      "final_answer": "A: thin attach to the seat's existing private tmux target only; no input sent, no new authority; clear refusal off the recorded machine or with no live target (lead m-ajdkq6vcw32nxdoxztrq77ueso)",
+      "input_key": "seat_attach",
+      "mission_id": "01MAK6B2VD6JAEJ1RBNEVH0P6A",
+      "mission_slug": "seat-questions-01MAK6B2",
+      "opened_by": "cli",
+      "options": [
+        "A: build thin seat attach",
+        "B: defer, dead hint",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "seat attach does not exist but reach and entry-list name it. Build a thin attach or defer?",
+      "rationale": null,
+      "resolved_at": "2026-12-24T04:54:55.747415Z",
+      "resolved_by": null,
+      "slot_key": "specify.scope.seat-attach",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-24T04:53:37.000272Z",
+      "decision_id": "01MAK6BH38T9QGFVD0SACCX0PZ",
+      "final_answer": "A: take only if it stays small, else a one-line deferral (lead m-ajdkq6vcw32nxdoxztrq77ueso)",
+      "input_key": "entry_credential",
+      "mission_id": "01MAK6B2VD6JAEJ1RBNEVH0P6A",
+      "mission_slug": "seat-questions-01MAK6B2",
+      "opened_by": "cli",
+      "options": [
+        "A: take if small, else defer",
+        "B: defer",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Take entry-credential (credential_missing naming the operator profile) from WP10?",
+      "rationale": null,
+      "resolved_at": "2026-12-24T04:54:57.335064Z",
+      "resolved_by": null,
+      "slot_key": "specify.scope.entry-credential",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-24T04:53:38.568094Z",
+      "decision_id": "01MAK6BJM8KT31CZJJ21YY14V8",
+      "final_answer": "A: server reports unknown; CLI adds local launch-journal evidence on the seat's machine (lead m-ajdkq6vcw32nxdoxztrq77ueso)",
+      "input_key": "late_launch_cause",
+      "mission_id": "01MAK6B2VD6JAEJ1RBNEVH0P6A",
+      "mission_slug": "seat-questions-01MAK6B2",
+      "opened_by": "cli",
+      "options": [
+        "A: server unknown + local CLI enrichment",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Server has no consent/cause data for late_launch. Server says unknown and CLI enriches locally from the launch journal, or other?",
+      "rationale": null,
+      "resolved_at": "2026-12-24T04:54:58.821228Z",
+      "resolved_by": null,
+      "slot_key": "specify.scope.late-launch-cause",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-24T05:01:55.935969Z",
+      "decision_id": "01MAK6TRAZYBZKX59JGV0VEBXG",
+      "final_answer": "A with conditions (lead m-asif6kql1r8g4nru8ktl4uhccy): only an explicit operator start --seat S --new (never implicit, autostart, or a seat's own credential); server requires operator authority for the unknown-cause fresh path; question text says the recorded conversation is replaced and the old one is not resumed; red-first tests for each, incl. plain start still gets D121's refusal (WP03 r1 blocker stays fixed); named security property in post-merge review; autostart must not use --new.",
+      "input_key": "retired_seat_fresh_path",
+      "mission_id": "01MAK6B2VD6JAEJ1RBNEVH0P6A",
+      "mission_slug": "seat-questions-01MAK6B2",
+      "opened_by": "cli",
+      "options": [
+        "A",
+        "B",
+        "C",
+        "Other"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "Q5: the vacant unknown-cause retired seat's session_lost choice: start --seat S --new treated as fresh-eligible (A), seat configure (B), or known limit (C)?",
+      "rationale": null,
+      "resolved_at": "2026-12-24T05:01:57.572994Z",
+      "resolved_by": null,
+      "slot_key": "plan.design.retired-seat-fresh-path",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MAK6B2VD6JAEJ1RBNEVH0P6A",
+  "version": 1
+}

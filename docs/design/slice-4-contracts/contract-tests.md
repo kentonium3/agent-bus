@@ -1,13 +1,13 @@
 # Slice 4 contract tests
 
 Run `go run ./cmd/contract-test validate docs/design/slice-4-contracts` from
-the repository root. There are 99 active cases on Linux and macOS. They
+the repository root. There are 103 active cases on Linux and macOS. They
 were added as follows. The 66
 Slice 4c cases include 60 inherited cases. D74 adds five hosted transport cases.
 D75 activates the five `ho-*` cases, `st-i` and `sr-claim-paused`.
 WP03 added `hc-hosted-re-pair-required` (80). WP05 adds
 `hc-hosted-create-open-control` (81), superseding the enabled-policy tails
-under their existing IDs. D84 adds `ho-program-excluded` (82). Commitments WP02 adds `commitment-create-seat` (83). Commitments WP07 adds `roster-commitments` (84). D113 adds `wake-status-ack-saving` (85). D121 turns on `entry-restart` and `entry-mode` (98). D112 adds `entry-admission`; the vector index now has 99 active cases, which CI counts itself. `ho-guards` owns literal coverage of
+under their existing IDs. D84 adds `ho-program-excluded` (82). Commitments WP02 adds `commitment-create-seat` (83). Commitments WP07 adds `roster-commitments` (84). D113 adds `wake-status-ack-saving` (85). D121 turns on `entry-restart` and `entry-mode` (98). D112 adds `entry-admission` (99). D126 turns on `entry-questions`, `entry-list`, `entry-question-access` and `entry-question-busy`; the vector index now has 103 active cases, which CI counts itself. `ho-guards` owns literal coverage of
 `lease_not_held`. See the
 [freeze decisions D69–D75](../slice-1-contracts/freeze.md#phase-5-contract-changes-slice-2).
 
@@ -646,25 +646,25 @@ records whether the redeemed new-mode seat bound after one controller restart.
 | `entry-role-grant` | Bind an ordinary approval to the admitted join. | WP05 |
 | `entry-attended` | Run the provider in the invoking terminal. | WP04 |
 | `entry-process` | Use provider identity for evidence. | WP04 |
-| `entry-mode` | Decide start mode from conversation history. D121 turns it on and splits the removed case: `removed-confirmed` starts fresh on the server's `fresh` disposition, and `removed-unknown-history` (a `not_member`, `session_retired` refusal with no disposition, on a vacant seat whose view serves no retirement) refuses with the seat questions command. | WP04; seat-restart WP05 |
+| `entry-mode` | Decide start mode from conversation history. D121 turns it on and splits the removed case: `removed-confirmed` starts fresh on the server's `fresh` disposition, and `removed-unknown-history` (a `not_member`, `session_retired` refusal with no disposition, on a vacant seat whose view serves no retirement) refuses with the seat questions command. D126 adds `unknown-history-new`: only a typed `start --seat S --new` replaces the conversation, and a following questions read is empty. | WP04; seat-restart WP05; seat-questions WP04 |
 | `entry-pins` | Fence stop and resume against a newer launch. | WP04 |
 | `entry-provision` | Publish a verified local Git checkout and recover it. | WP06 |
 | `entry-profile` | Render the launch line for the recorded profile. | WP06 |
 | `entry-policy-repos` | Publish pointers without changing acknowledgements. | WP03 (active in CI) |
-| `entry-questions` | Return stable questions and exact commands. | WP10 |
+| `entry-questions` | Return stable questions and exact commands. D126 turns it on and adds `unknown-history`: a vacant seat whose session is retired with no recorded cause has one `session_lost` question whose operator choice is `agent-bus start --seat S --new`. | seat-questions WP02/WP03 |
 | `entry-credential` | Recover the operator command with an own-seat read. | WP10 |
-| `entry-list` | List phases, counts and reachable processes. | WP10 |
+| `entry-list` | List phases, counts and reachable processes. D126 turns it on; it no longer reads the status page, and a hosted seat has reach `null`. | seat-questions WP03/WP04 |
 | `entry-unready` | Alert once for the launch and cause. | WP09 |
 | `entry-consent` | Send keys only to the visible detached prompt. | WP07 |
-| `entry-restart` | Restart a stopped seat on its recorded conversation, through the real membership service. D121 turns it on with the cases in [Seat restart (D121)](#seat-restart-d121). The resume of a rule-retired session whose slot was taken keeps `not_member` with reason `session_retired` (case `retired-resume-slot-taken`, D112). | seat-restart WP06 |
+| `entry-restart` | Restart a stopped seat on its recorded conversation, through the real membership service. D121 turns it on with the cases in [Seat restart (D121)](#seat-restart-d121). The resume of a rule-retired session whose slot was taken keeps `not_member` with reason `session_retired` (case `retired-resume-slot-taken`, D112). D126 adds `unknown-history-fence`. | seat-restart WP06; seat-questions WP02 |
 | `entry-repo-unknown` | Refuse an unpublished repo before recording a seat. | WP06 |
 | `entry-foreign-directory` | Refuse an existing unmarked checkout. | WP06 |
 | `entry-live-adoption` | Refuse a live adopted identity. | WP04 |
 | `entry-adopt-attended` | Adopt a hand-joined conversation on an attended seat. Parked: D121 moved this case out of `entry-restart`. | agent-bus#338 |
 | `entry-live-new` | Refuse a new start while the seat's conversation is live. | WP06 |
 | `entry-attended-preflight` | Reject JSON and noninteractive starts before reservation. | WP04 |
-| `entry-question-access` | Only the operator and bound session can read the seat. | WP10 |
-| `entry-question-busy` | Questions respect the same authenticated lockout as status. | WP10 |
+| `entry-question-access` | Only the operator and bound session can read the seat. D126 turns it on. | seat-questions WP02 |
+| `entry-question-busy` | Questions respect the same authenticated lockout as status. D126 turns it on. | seat-questions WP02 |
 | `entry-seated-mismatch` | Refuse the wrong existing path on a bound seat. | WP06 |
 | `entry-terminal-required` | Return the exact remedy when stdin or stdout is not a terminal. | WP04 |
 | `entry-admission` | Count reservations and late redemptions against the role limit; a retained slot is never compared with it; a role removed from the policy is full with no holder; a role with limit 2 admits two holders and no third; the late-redemption command names the returned seat (admin settings, D112). | WP07 of the admin settings mission |
@@ -689,6 +689,7 @@ with its own unit test first.
 | `fresh-no-overwrite` | A `seat.configure` whose `expected_conversation` differs is refused `state_conflict`, reason `conversation_changed`, and the seat keeps the newer conversation. | WP03 |
 | `retired-resume-slot-taken` | A rule-retired session whose slot was taken is refused `not_member`, reason `session_retired`, with no disposition. | WP03 |
 | `release-to-away` | A `session.stop` with `release` `restart` leaves the live session away with its claims held and no stale lease deadline key. The same stop without `release` still makes it gone. | WP02 |
+| `unknown-history-fence` | D126. A `seat.configure` with `replace_unknown_history` is accepted for the operator on a vacant, unheld seat whose own session is retired with no recorded cause. It is refused `not_fresh_eligible` without the member, for a recorded cause, for a revoked base and with a live holder of the old conversation elsewhere; `conversation_changed` for a stale expected conversation; `not_fresh_eligible` with the command `agent-bus seat pause --seat S --release` when held (amended 2026-12-24, post-merge). A session bearer is refused `forbidden` with capability `operator`. | seat-questions WP02 |
 
 `release-to-away` is here, not in slice-1 `session-away.json`, because that
 suite's actions cannot configure a seat or reserve a launch.
@@ -696,3 +697,22 @@ suite's actions cannot configure a seat or reserve a launch.
 The attach half of D121 is in slice-1
 [`cli-attach.json`](../slice-1-contracts/contract-tests.md): `attach-resume-launch-first`
 and `attach-reconnect-current-binding`.
+
+## Seat questions and seat list (D126)
+
+D126 turns on `entry-questions`, `entry-list`, `entry-question-access` and
+`entry-question-busy`, and adds one case to each of three vectors.
+`entry-questions` runs the fixed test `TestSeatQuestionsKindsAndAuthority` in
+`internal/api`, because its `remote` case needs the CLI. `entry-list` runs
+`TestSeatListAndStatusPhases` in `internal/cli`.
+
+| Case | Vector | What the test asserts | Behaviour owner |
+|---|---|---|---|
+| `unknown-history` | `entry-questions` | A vacant seat whose session is retired with no recorded cause has one `session_lost` question with id `<seat>:<retired session id>`. Its prompt says the recorded conversation is replaced and the old one is not resumed. Its one operator choice is `agent-bus start --seat S --new`. | seat-questions WP02, WP03 |
+| `unknown-history-new` | `entry-mode` | A typed `start --seat S --new` records a fresh conversation on the same seat, enrols new and reports `identity_resumed` false, and a following questions read is empty. A menu-selected `--new`, an internal `new: true` start (the fresh-start retry or an attempt recovery), autostart, an off-machine run, a held seat and a prerequisite failure each leave the recorded conversation unchanged. | seat-questions WP04 |
+| `unknown-history-fence` | `entry-restart` | The server's `replace_unknown_history` fence and each of its refusals. | seat-questions WP02 |
+
+Operator `seat.status` and menu expectations in `cli-start.json`,
+`hosted.json`, `seat-acceptance.json`, `seat-ready.json`, `seat.json` and the
+`seated` fixture carry `questions` and `reach` (D126). Session reads, and
+configure and start results, carry neither.

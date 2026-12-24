@@ -70,6 +70,9 @@ func printHelp(w io.Writer, c command) int {
 }
 
 var workDescriptions = map[string]string{
+	"seat.questions":      "List the decisions a seat is waiting on. Each has numbered choices with the exact command to run and the machine it runs on. Reading a question answers nothing.",
+	"seat.list":           "List every seat with its phase, session state, number of pending questions and how to reach it. --all includes retired seats.",
+	"seat.attach":         "Open the running terminal of a seat, on the seat's machine. It sends nothing to the session and starts nothing.",
 	"seat.start":          "start --seat S restarts a stopped seat on its recorded conversation, or on a fresh one when the bus says the old session cannot resume.",
 	"work.defer":          "The current claim holder returns leased work to pending with --no-external-effect, declaring no external effect started. The obligation stays open and capacity stays reserved; the not-begun clock restarts.",
 	"work.cancel":         "The current requester or current lead may cancel. Without --force, pending work closes immediately; leased or stalled work gets a cooperative cancellation request and stays open. --force closes never-begun pending work immediately; after a begin, it requires the assignee to be away, gone, left or retired, or the delivery to be stalled, and records the external effect as unknown. Add --reason to explain the cancellation.",

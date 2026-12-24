@@ -24,19 +24,12 @@ var (
 	seatNativePath = &contract.Shape{Kind: contract.String, HasMaxLen: true, MaxLen: 4096,
 		Pattern: contract.PatternedString(`^(/|[A-Za-z]:[\\/]|\\\\[^\\/\r\n\x{2028}\x{2029}]+[\\/])[^\r\n\x{2028}\x{2029}]*$`).Pattern}
 	seatConversationShape = contract.PatternedString(`^[A-Za-z0-9._:-]{1,128}$`)
-	seatQuery             = object(contract.Member{Name: "seat", Shape: slugShape}, contract.Member{Name: "menu", Shape: strEnum("true")},
+	seatQuery             = object(contract.Member{Name: "seat", Shape: slugShape}, contract.Member{Name: "menu", Shape: strEnum("true")}, contract.Member{Name: "all", Shape: strEnum("true")},
 		contract.Member{Name: "project", Shape: &contract.Shape{Kind: contract.String, HasMaxLen: true, MaxLen: 256}},
 		contract.Member{Name: "role", Shape: &contract.Shape{Kind: contract.String, HasMaxLen: true, MaxLen: 256}})
 )
 
 var configureHostedReport func(*Service, *op.Op)
-
-// Later seat packages add their operations and fill their status members from
-// their own files (WP10: seat.questions, the question count and reach).
-var (
-	seatEntryOps        func(*Service) []op.Op
-	seatEntryProjection func(*Service, *op.Call, seatRecord, *seatEntry)
-)
 
 // seatConfigureShape is the closed seat.configure request (C-2). Only a
 // terminal seat autostarts, and only an attended seat has a non-POSIX workspace.
@@ -47,7 +40,8 @@ var seatConfigureShape = func() *contract.Shape {
 		contract.Member{Name: "autostart", Shape: boolShape}, contract.Member{Name: "role_approval", Shape: boolShape},
 		contract.Member{Name: "operator_profile", Shape: nullable(object(contract.RequiredMember("config_home", seatNativePath), contract.RequiredMember("state_home", seatNativePath)))},
 		contract.Member{Name: "conversation_ref", Shape: nullable(seatConversationShape)},
-		contract.Member{Name: "expected_conversation", Shape: seatConversationShape})
+		contract.Member{Name: "expected_conversation", Shape: seatConversationShape},
+		contract.Member{Name: "replace_unknown_history", Shape: boolShape})
 	shape.Check = func(o *contract.Object) *contract.Refusal {
 		backend, _ := o.Get("backend")
 		if autostart, _ := o.Get("autostart"); autostart == true && backend != "terminal" {
@@ -55,6 +49,9 @@ var seatConfigureShape = func() *contract.Shape {
 		}
 		if path, _ := o.Get("workspace"); backend != "attended" && path != nil && !seatPath.Pattern.MatchString(path.(string)) {
 			return invalidSeatField("/workspace", "format")
+		}
+		if o.Has("replace_unknown_history") && !o.Has("expected_conversation") {
+			return invalidSeatField("/replace_unknown_history", "not_allowed")
 		}
 		return nil
 	}
@@ -87,16 +84,14 @@ func (s *Service) seatOps() []op.Op {
 	stop.Replay = s.replaySeatResult
 	start := post("seat.start", seatStartShape, s.startSeat)
 	start.Scope, start.Replay = seatStartScope, s.replaySeatResult
-	ops := []op.Op{
+	return []op.Op{
 		post("seat.configure", seatConfigureShape, s.configureSeat),
 		post("seat.pause", versioned(seatMember, contract.Member{Name: "release", Shape: boolShape}), s.pauseSeat),
 		report, renew, stop, start,
 		{Name: "seat.status", Method: "GET", Bearers: op.Operator | op.Session, OK: 200, PureRead: true, Shape: seatQuery, Handle: s.seatStatus},
+		// The same bearer mask as seat.status, and so the same lockout (D126).
+		{Name: "seat.questions", Method: "GET", Bearers: op.Operator | op.Session, OK: 200, PureRead: true, Shape: object(seatMember), Handle: s.seatQuestionsRead},
 	}
-	if seatEntryOps != nil {
-		ops = append(ops, seatEntryOps(s)...)
-	}
-	return ops
 }
 
 type seatConfiguration struct {
@@ -176,9 +171,6 @@ func (s *Service) seatEntryView(c *op.Call, r seatRecord) (seatView, error) {
 		if c.Principal.Kind == op.Operator {
 			v.Retirement = session.Retirement
 		}
-	}
-	if seatEntryProjection != nil {
-		seatEntryProjection(s, c, r, v.seatEntry)
 	}
 	return v, nil
 }
@@ -283,6 +275,7 @@ func (s *Service) configureSeat(c *op.Call) (contract.Result, error) {
 		OperatorProfile given[*operatorProfile] `json:"operator_profile"`
 		Conversation    given[*string]          `json:"conversation_ref"`
 		Expected        *string                 `json:"expected_conversation"`
+		Replace         bool                    `json:"replace_unknown_history"`
 	}
 	if err := json.Unmarshal(c.Body, &body); err != nil {
 		return contract.Result{}, err
@@ -302,7 +295,7 @@ func (s *Service) configureSeat(c *op.Call) (contract.Result, error) {
 		return contract.Result{}, contract.Refuse(contract.CodeUnsupported).WithData(map[string]any{"supported": []string{"claude_code"}})
 	}
 	if body.Expected != nil {
-		if err := s.freshFence(c, r, body.Seat, *body.Expected); err != nil {
+		if err := s.freshFence(c, r, body.Seat, *body.Expected, body.Replace); err != nil {
 			return contract.Result{}, err
 		}
 	}
@@ -373,8 +366,17 @@ func (s *Service) configureSeat(c *op.Call) (contract.Result, error) {
 // freshFence guards a fresh start's configure in the transaction that writes
 // (D121): the seat still records the conversation the start was decided on,
 // and that conversation's session still can never resume.
-func (s *Service) freshFence(c *op.Call, r seatRecord, seat, expected string) error {
-	reason := "conversation_changed"
+//
+// replace is the operator's explicit replacement of an unknown history (D126,
+// S4), an exclusive branch that never asks freshEligible: the seat is vacant
+// and not held, its own session is retired with no recorded cause, that
+// session's base is not revoked (D121 decides a revoked one), and no session
+// that holds the recorded conversation is live anywhere.
+func (s *Service) freshFence(c *op.Call, r seatRecord, seat, expected string, replace bool) error {
+	if replace && c.Principal.Kind != op.Operator {
+		return seatForbidden("operator")
+	}
+	reason, command := "conversation_changed", "agent-bus start --seat "+seat
 	if r.ConversationRef != nil && *r.ConversationRef == expected {
 		session, found, err := s.seatOwnSession(c.Tx, r)
 		if err == nil && found {
@@ -383,14 +385,27 @@ func (s *Service) freshFence(c *op.Call, r seatRecord, seat, expected string) er
 		if err != nil {
 			return err
 		}
-		if found {
+		reason = "not_fresh_eligible"
+		switch {
+		case replace && r.Hold:
+			command = "agent-bus seat pause --seat " + seat + " --release"
+		case replace:
+			if r.State == "vacant" && found && session.State == "retired" && session.Retirement == nil {
+				revoked, err := s.deps.Credentials.BaseRevoked(c.Tx, session.Agent)
+				if err != nil {
+					return err
+				}
+				if _, live, err := s.conversationJoined(c, r); err != nil || !revoked && !live {
+					return err
+				}
+			}
+		case found:
 			if fresh, _, err := s.freshEligible(c.Tx, r, session, c.Now); err != nil || fresh != nil {
 				return err
 			}
 		}
-		reason = "not_fresh_eligible"
 	}
-	return contract.Refuse(contract.CodeStateConflict).WithData(map[string]any{"reason": reason}).WithCommand("agent-bus start --seat " + seat)
+	return contract.Refuse(contract.CodeStateConflict).WithData(map[string]any{"reason": reason}).WithCommand(command)
 }
 
 // configureResult serves the entry members to a request that names one. A
@@ -464,6 +479,10 @@ func (s *Service) seatStatus(c *op.Call) (contract.Result, error) {
 		}
 	}
 	view, err := s.seatEntryView(c, r)
+	// The count and reach are the operator's; a session reads its questions.
+	if err == nil && c.Principal.Kind == op.Operator {
+		err = s.fillQuestions(c, r, view.seatEntry, nil)
+	}
 	if err != nil {
 		return contract.Result{}, err
 	}
@@ -504,7 +523,11 @@ func (s *Service) seatMenu(c *op.Call) (contract.Result, error) {
 		}
 		valid = found
 	}
-	seats, err := s.menuSeats(c.Tx)
+	seats, err := s.menuSeats(c.Tx, c.Query["all"] == "true")
+	if err != nil {
+		return contract.Result{}, err
+	}
+	idx, err := s.pendingIntents(c.Tx)
 	if err != nil {
 		return contract.Result{}, err
 	}
@@ -512,6 +535,9 @@ func (s *Service) seatMenu(c *op.Call) (contract.Result, error) {
 	for _, seat := range seats {
 		if !valid || seat.Project == project && seat.Role == role {
 			view, err := s.seatEntryView(c, seat)
+			if err == nil {
+				err = s.fillQuestions(c, seat, view.seatEntry, idx)
+			}
 			if err != nil {
 				return contract.Result{}, err
 			}
@@ -521,10 +547,11 @@ func (s *Service) seatMenu(c *op.Call) (contract.Result, error) {
 	return contract.Result{Code: contract.CodeOK, Data: map[string]any{"fallback": !valid, "choices": choices}}, nil
 }
 
-func (s *Service) menuSeats(tx *storage.Tx) ([]seatRecord, error) {
+// menuSeats lists the seats in menu order. Only all includes a retired seat.
+func (s *Service) menuSeats(tx *storage.Tx, all bool) ([]seatRecord, error) {
 	var seats []seatRecord
 	err := s.scanSeats(tx, func(r seatRecord) error {
-		if r.State != "retired" {
+		if all || r.State != "retired" {
 			seats = append(seats, r)
 		}
 		return nil
@@ -536,7 +563,7 @@ func (s *Service) menuSeats(tx *storage.Tx) ([]seatRecord, error) {
 }
 
 func (s *Service) HostedSeatSnapshot(tx *storage.Tx) ([]core.HostedSeat, error) {
-	seats, err := s.menuSeats(tx)
+	seats, err := s.menuSeats(tx, false)
 	if err != nil {
 		return nil, err
 	}

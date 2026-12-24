@@ -322,6 +322,13 @@ Keep the source id, numbers, authority and rendered commands. For an operator
 choice, say “the operator runs this with `!`”. The target operation enforces
 authority. No MCP tool answers a seat question.
 
+**Amended 2026-12-24 (D126).** The `!` line goes under each operator choice in
+both pre-enrolment paths: the join menu, and the launch-bound continuity
+resume that waits for approval. Both use the same numbered renderer. After
+enrolment, one reader per live seated binding reads the seat's questions with
+that binding's session credential, never the operator's. It relays only when
+the rendered set changes, and it stops with the binding.
+
 Use the provider recorded on the join. For a launch-bound join this is the
 seat provider. Otherwise use the provider supplied at enrolment. Codex gets
 `hand_polling`, with enrolment complete. Claude Code before its first prompt

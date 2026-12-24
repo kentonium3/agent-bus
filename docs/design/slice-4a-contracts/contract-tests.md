@@ -1,7 +1,7 @@
 # Slice-4a contract tests
 
 Each row freezes one vector id. See [the harness rules](../slice-1-contracts/README.md#harness-and-matching-rules).
-There are 41 vectors: 39 are active in CI (two declare Windows exclusions: `wake-cli-interrupted` and `wake-prefs-cli-unsafe`), and two are parked until later work packages: `entry-channel-boundary` and `entry-wake-questions`.
+There are 41 vectors: 40 are active in CI (two declare Windows exclusions: `wake-cli-interrupted` and `wake-prefs-cli-unsafe`), and one is parked until a later work package: `entry-channel-boundary`. D126 turned on `entry-wake-questions`.
 
 ## Wake preferences
 
@@ -88,5 +88,5 @@ Surface `cli`, default setup `wake-notify-channel`.
 | Vector | What the test asserts | Behaviour owner |
 |---|---|---|
 | `entry-attach-pointers` | Keep repo paths outside acknowledged text. | WP03 |
-| `entry-wake-questions` | Relay decisions without an agent answer path. | WP10 |
+| `entry-wake-questions` | Relay decisions without an agent answer path. D126 turns it on. | seat-questions WP05 |
 | `entry-channel-boundary` | Select the boundary from the recorded provider. | WP12 |

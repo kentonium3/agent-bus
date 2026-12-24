@@ -99,4 +99,6 @@ type writeCommand struct {
 	Options map[string]string
 	Stdin   io.Reader
 	Stderr  io.Writer
+	// dispatched, when set, is told whether a seat start's attempt records a dispatch.
+	dispatched *bool
 }

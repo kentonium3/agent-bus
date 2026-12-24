@@ -160,7 +160,7 @@ var classes = map[string]string{
 		"install.configure install.plan install.apply install.register install.remove install.repair install.status install.verify install.rollback " +
 		"identity.issue identity.revoke identity.list signal.issue signal.revoke signal.emit signal.status",
 	operator: "controller.status launch.print governance.plan governance.publish governance.convert project.configure program.configure " +
-		"seat.add seat.configure seat.pause seat.report seat.status seat.start session.stop commitment.pause commitment.resume",
+		"seat.add seat.configure seat.pause seat.report seat.status seat.questions seat.list seat.attach seat.start session.stop commitment.pause commitment.resume",
 	everyday: "attach status.line enroll.advance identity.register identity.renew governance.acknowledge governance.inspect governance.status " +
 		"session.join session.refresh session.leave session.status session.remove session.offer session.cancel " +
 		"message.send message.reply message.read message.ack message.plan message.delivery message.reconcile " +

@@ -1,0 +1,109 @@
+{
+  "mission_slug": "seat-questions-01MAK6B2",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "tests + vectors + live run (independent verifier)",
+      "evidence": "independent verifier report fr-verify.md (Claude Opus 5.5, 2026-12-24) at lane-c 1c999fa6; gates f6e194ef slice-4 103/103, 4a 40/40, 1 422/422; docs/acceptance/seat-questions-stage-a.md",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-24T10:04:40.418023+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "tests + vectors + live run (independent verifier)",
+      "evidence": "independent verifier report fr-verify.md (Claude Opus 5.5, 2026-12-24) at lane-c 1c999fa6; gates f6e194ef slice-4 103/103, 4a 40/40, 1 422/422; docs/acceptance/seat-questions-stage-a.md",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-24T10:04:42.618100+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "tests + vectors + live run (independent verifier)",
+      "evidence": "independent verifier report fr-verify.md (Claude Opus 5.5, 2026-12-24) at lane-c 1c999fa6; gates f6e194ef slice-4 103/103, 4a 40/40, 1 422/422; docs/acceptance/seat-questions-stage-a.md",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-24T10:04:44.818482+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "tests + live run (independent verifier)",
+      "evidence": "fr-verify.md (Claude Opus 5.5, 2026-12-24) at lane-c 1c999fa6: list, phases, counts and reach pass (Q3 3/3). Open item: retired seat --all reach prints a start the server refuses not_found (run record deviation 7); lead ruling m-zluc70fj18j73mukenye0e2xsa fixes it in the post-merge fix step (reach null, dated D126 amendment, red-first test)",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-24T10:05:14.326121+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "tests + live run (independent verifier)",
+      "evidence": "fr-verify.md (Claude Opus 5.5, 2026-12-24) at lane-c 1c999fa6: list, phases, counts and reach pass (Q3 3/3). Open item: retired seat --all reach prints a start the server refuses not_found (run record deviation 7); lead ruling m-zluc70fj18j73mukenye0e2xsa fixes it in the post-merge fix step (reach null, dated D126 amendment, red-first test)",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-24T10:05:16.787889+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "tests + vectors + live run (independent verifier)",
+      "evidence": "independent verifier report fr-verify.md (Claude Opus 5.5, 2026-12-24) at lane-c 1c999fa6; gates f6e194ef slice-4 103/103, 4a 40/40, 1 422/422; docs/acceptance/seat-questions-stage-a.md",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-24T10:04:47.031573+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "tests + vectors + live run (independent verifier)",
+      "evidence": "independent verifier report fr-verify.md (Claude Opus 5.5, 2026-12-24) at lane-c 1c999fa6; gates f6e194ef slice-4 103/103, 4a 40/40, 1 422/422; docs/acceptance/seat-questions-stage-a.md",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-24T10:04:49.132716+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "tests + vectors + live run (independent verifier)",
+      "evidence": "independent verifier report fr-verify.md (Claude Opus 5.5, 2026-12-24) at lane-c 1c999fa6; gates f6e194ef slice-4 103/103, 4a 40/40, 1 422/422; docs/acceptance/seat-questions-stage-a.md",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-24T10:04:51.296642+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "tests + vectors + live run (independent verifier)",
+      "evidence": "independent verifier report fr-verify.md (Claude Opus 5.5, 2026-12-24) at lane-c 1c999fa6; gates f6e194ef slice-4 103/103, 4a 40/40, 1 422/422; docs/acceptance/seat-questions-stage-a.md",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-24T10:04:53.525519+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Verify FR-011 is satisfied",
+      "proof_type": "tests + vectors + live run (independent verifier)",
+      "evidence": "independent verifier report fr-verify.md (Claude Opus 5.5, 2026-12-24) at lane-c 1c999fa6; gates f6e194ef slice-4 103/103, 4a 40/40, 1 422/422; docs/acceptance/seat-questions-stage-a.md",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-24T10:04:55.757494+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    }
+  ],
+  "negative_invariants": []
+}
