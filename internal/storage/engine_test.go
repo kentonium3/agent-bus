@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -21,7 +22,8 @@ func testEngine(t *testing.T) Engine {
 	f, err := platform.CreateOwnerOnly(path)
 	mustOK(t, err)
 	mustOK(t, f.Close())
-	engine, err := OpenBolt(path, time.Second)
+	// As Create does: no other open may start from an empty file.
+	engine, err := openBoltOnce(path, time.Second, os.OpenFile, false)
 	mustOK(t, err)
 	t.Cleanup(func() { mustOK(t, engine.Close()) })
 	return engine

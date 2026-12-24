@@ -92,16 +92,23 @@ func TestOpenBoltNamesAFileCutShort(t *testing.T) {
 			if err := os.Truncate(cut, size); err != nil {
 				t.Fatal(err)
 			}
-			// Read-only, as a restore inspects the store it replaces. A
-			// writable open loads the free list inside the engine's own
-			// open, before the opener can look: not covered here.
-			engine, err := openBolt(cut, openTimeout, os.OpenFile, true)
-			if engine != nil {
-				engine.Close()
-			}
-			// One byte holds no metadata: the engine itself calls it invalid.
-			if !UnreadableContent(err) || size != 1 && !errors.Is(err, ErrNotAStore) {
-				t.Errorf("page size %d, cut to %d bytes: %v, want ErrNotAStore", pageSize, size, err)
+			// Read-only, as a restore inspects the store it replaces, and
+			// writable, as the controller opens it. The engine's own
+			// writable open would load the free list and lay out an empty
+			// file before the opener can look, so a writable open checks
+			// read-only first and leaves the file as it is (agent-bus#322).
+			for _, readOnly := range []bool{true, false} {
+				engine, err := openBolt(cut, openTimeout, os.OpenFile, readOnly)
+				if engine != nil {
+					engine.Close()
+				}
+				// One byte holds no metadata: the engine itself calls it invalid.
+				if !UnreadableContent(err) || size != 1 && !errors.Is(err, ErrNotAStore) {
+					t.Errorf("page size %d, cut to %d bytes, read-only %v: %v, want ErrNotAStore", pageSize, size, readOnly, err)
+				}
+				if info, err := os.Stat(cut); err != nil || info.Size() != size {
+					t.Errorf("page size %d, cut to %d bytes, read-only %v: the file is now %d bytes: %v", pageSize, size, readOnly, info.Size(), err)
+				}
 			}
 		}
 	}
@@ -116,5 +123,27 @@ func TestOpenBoltNamesAFileCutShort(t *testing.T) {
 		if !errors.Is(err, failure) || errors.Is(err, ErrNotAStore) || UnreadableContent(err) {
 			t.Errorf("%s error on a small file = %v, want it as it is", name, err)
 		}
+	}
+}
+
+// Risk: the check that refuses a cut store also refuses the empty file a new
+// store starts from, or an open lays a fresh store out over a store that was
+// cut to nothing. Only Create writes into an empty file (agent-bus#322).
+func TestOnlyCreateOpensAnEmptyFile(t *testing.T) {
+	root := t.TempDir()
+	store, err := Create(root, Meta{Hat: "example", BusOrigin: "https://bus.example.test"}, nil, nil)
+	mustOK(t, err)
+	mustOK(t, store.Close())
+	path := filepath.Join(root, storeFile)
+	mustOK(t, os.Truncate(path, 0))
+	store, err = Open(root, nil, Options{})
+	if store != nil {
+		store.Close()
+	}
+	if !errors.Is(err, ErrNotAStore) {
+		t.Errorf("writable open of an empty store = %v, want ErrNotAStore", err)
+	}
+	if info, err := os.Stat(path); err != nil || info.Size() != 0 {
+		t.Errorf("the empty store is now %d bytes: %v", info.Size(), err)
 	}
 }
