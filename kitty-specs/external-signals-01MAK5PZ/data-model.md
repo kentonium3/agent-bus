@@ -27,7 +27,7 @@ One record per type, so each change is one atomic write. The family is additive.
 | `observed_at` | When the newest applied report was observed. |
 | `raised_at` | When the episode began. |
 | `deadline`, `sent_deadline` | The newest deadline, and the one last sent. Null unless `urgent`. |
-| `short_warning` | The first `urgent` of the episode left less than 600 s. |
+| `short_warning` | Any rise to `urgent` in the episode left less than 600 s. (Corrected 2026-12-24, WP05 review: it said the first `urgent` only, which hides a short warning that follows a `notice`.) |
 | `expires_at` | Null at `clear` and `unknown`. |
 | `settling` | Null, or `{level, due_at}`: the highest level reported since the drop began, and when to send it. |
 | `projects[]` | See below. Emptied when `clear` is sent. |
