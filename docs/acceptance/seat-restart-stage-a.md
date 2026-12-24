@@ -93,7 +93,46 @@ unchanged. No scratch file names a live port.
 
 ## Run 2: integrated branch (R1, R2)
 
-pending: after consolidation and the main merge
+Binary: built from `41dd6cbe0964e471ca49fc531ec3450085bbbab5`, which is
+`feat/seat-restart` after consolidation, the main merge (`93eb6397`, with
+agent-bus#252) and the docs commit, with Go 1.27.4, sha256 `09bbbfc9…356571d`.
+It was built from a clean clone detached at that commit. Run on 2026-12-24,
+00:14 to 00:16 UTC (2026-12-23 local), under lead ruling
+m-htb7a5orziq77yxzy6hnvht0mc. The command and the "Enrolled" measure are the
+same as in run 1.
+
+Setup follows agent-bus#252 (store format 7). Role limits, role capacities and
+timers now live in the bus root's `admin-settings.json`, not in the export. Run
+1's version 2 export was refused at plan with `admin_setting_in_export`, so
+before the controller started, the setup wrote the same values into
+`projects.restart-demo` of the settings file. `controller settings check`
+answered `valid`, with worker limit 3 and capacity 8, source `projects`. The
+export was then converted with `governance convert --root`: the timers and the
+four limit and capacity members were dropped, and `differs` was empty. The
+roles, instructions and grants are unchanged from run 1.
+
+Session: S1 = `s-stthyt6w2hgh8xrmis9vc2uhev`, conversation
+`328effa8-1b7a-4c80-8097-65824f4db64c` before and after.
+
+| Row | Steps | Session before → after | Incarnation | Claimed delivery after | Enrolled (s) | Result |
+|---|---|---|---|---|---:|---|
+| R1.1 | Seat claimed `hold-1`; provider killed (SIGKILL); start at once | S1 → S1 | 1 → 2 | `d-d5k0cppn8gm9qklfcjc5uj1ksm` leased to S1 | 6.7 | pass, `disposition: resume`, `mode: resume` |
+
+| Row | After | Delivery | Notified (s) | Replied (s) | Result |
+|---|---|---|---:|---:|---|
+| R2.1 | R1.1, provider's turn ended | `d-lw374iaxrhilhojmll4n6bwv7n` | 1.2 | 8.0 | pass |
+
+The assign needed no `--allow-not-wake-ready`: readiness was `ready` and
+fresh. The agent-bus#363 lateness did not show in this run; the known limit
+still stands.
+
+Teardown, as in run 1: `session stop` answered `ok`, seat `vacant`, process
+`absent`. No private tmux session was left. The keepalive and the scratch
+controller were gone from `/proc`. `~/.ab-tmux` and `~/agent-bus-seats` were
+removed. The live install pointer, binary hash, client profile timestamp and
+controller PID were unchanged, and the credential scan of the logs found
+nothing. After the run, the stage directories of both runs (credentials and
+store) were removed unread.
 
 ## Automated coverage
 
