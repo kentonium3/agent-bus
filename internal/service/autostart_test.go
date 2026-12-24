@@ -76,14 +76,21 @@ func lingerFixture(t *testing.T, enabled bool) {
 // disable. Any stop, start, bootout or kickstart call fails the test.
 func autostartManager(t *testing.T, goos string) (Manager, string) {
 	t.Helper()
+	// The unit file check refuses a linked path, and macOS links its
+	// temporary folder, so the fixture home is the resolved path.
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if goos == "darwin" {
 		target := "gui/123/" + autostartFixtureName
 		domain, enable := runnerStep{args: []string{"print", "gui/123"}}, runnerStep{args: []string{"enable", target}}
 		m := fakeManager(t, goos, domain, runnerStep{[]string{"print", target}, "", 113}, enable,
 			domain, enable, runnerStep{args: []string{"disable", target}})
+		m.(*launchd).home = dir
 		return m, m.(*launchd).file(autostartFixtureName)
 	}
-	config, unit := t.TempDir(), autostartFixtureName+".service"
+	config, unit := dir, autostartFixtureName+".service"
 	probe := systemdStep("show-environment")
 	probe.out = "XDG_CONFIG_HOME=" + config
 	m := fakeManager(t, goos, probe, probe, systemdStep("daemon-reload"), systemdStep("enable", unit),
