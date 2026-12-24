@@ -1,0 +1,21 @@
+{
+  "create_return_branch": "feat/external-signals",
+  "created_at": "2026-12-24T04:42:23.619142+00:00",
+  "flattened": false,
+  "friendly_name": "External signals: a host service can tell the bus",
+  "mid8": "01MAK5PZ",
+  "mission_base_sha": "d72f2455c922a3d3e722e5e78ea79a95273d20a6",
+  "mission_branch": "kitty/mission-external-signals-01MAK5PZ",
+  "mission_id": "01MAK5PZERC7BMSBCDZGE6KQ0Q",
+  "mission_number": null,
+  "mission_slug": "external-signals-01MAK5PZ",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "agent-bus#354: a host service that is not a bus session, starting with the UPS monitor, reports a power level to the controller with its own narrow credential. The controller tells project leads first and falls back to telling seats directly when a lead does not acknowledge in time or no lead is live, under an admin-set delivery policy. Signals are data: they grant nothing, and the bus takes no action on them. This mission delivers the first slice, the power signal on the controller host.",
+  "purpose_tldr": "Let a host service such as a UPS monitor warn leads and agents through the bus, safely and in time",
+  "slug": "external-signals-01MAK5PZ",
+  "target_branch": "feat/external-signals",
+  "topology": "single_branch",
+  "topology_settled": false,
+  "topology_source": "default"
+}
