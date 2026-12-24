@@ -130,7 +130,10 @@ func membershipFamilies() []storage.Family {
 			// Store format 6 (D110): every seat carries these three.
 			contract.RequiredMember("autostart", boolShape),
 			contract.RequiredMember("role_approval", nullable(object(contract.RequiredMember("by", bearer), contract.RequiredMember("at", ts)))),
-			contract.RequiredMember("operator_profile", nullable(object(contract.RequiredMember("config_home", nativePath), contract.RequiredMember("state_home", nativePath))))))},
+			contract.RequiredMember("operator_profile", nullable(object(contract.RequiredMember("config_home", nativePath), contract.RequiredMember("state_home", nativePath)))),
+			// Store format 8 (D122): optional, so an unmarked seat keeps its bytes.
+			contract.Member{Name: "pending_adoption", Shape: nullable(object(contract.RequiredMember("session", sessionIDShape),
+				contract.RequiredMember("credential", strEnum("source", "seat")), contract.RequiredMember("recorded_at", ts)))}))},
 		{Name: "membership/sessions", Kind: storage.Record, Shape: storage.RecordShape(nil,
 			contract.RequiredMember("agent", agent), contract.RequiredMember("conversation_ref", conv), contract.RequiredMember("project", slugShape), contract.RequiredMember("role", slugShape),
 			contract.RequiredMember("state", strEnum("idle", "working", "away", "gone", "left", "retired")), contract.RequiredMember("presence", presenceShape),

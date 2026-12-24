@@ -235,6 +235,17 @@ type seatRecord struct {
 	Autostart       bool             `json:"autostart"`
 	RoleApproval    *seatApproval    `json:"role_approval"`
 	OperatorProfile *operatorProfile `json:"operator_profile"`
+	// Store format 8 (D122): the session this seat adopts at its first launch.
+	PendingAdoption *pendingAdoption `json:"pending_adoption,omitempty"`
+}
+
+// pendingAdoption is not a binding: wake, readiness and seat approval never
+// read it. Credential is "source" while the session's usable credential is the
+// hand profile's and "seat" once it has moved. It holds no credential or digest.
+type pendingAdoption struct {
+	Session    string `json:"session"`
+	Credential string `json:"credential"`
+	RecordedAt string `json:"recorded_at"`
 }
 
 // seatApproval is the operator's standing approval of the seat's role. Only
