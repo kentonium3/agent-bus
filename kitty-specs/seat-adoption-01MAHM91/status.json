@@ -55,7 +55,7 @@
     },
     "WP02": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": "claude::reviewer-renata",
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 0,
@@ -66,7 +66,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-24T07:45:20Z – claude – shell_pid=2802922 – Out-of-map edits in 510cc5f4: internal/buildgate/gates_test.go (caps by measured delta: api +47, contract +3, cli +7); docs/design/slice-4-contracts/contract-tests.md and vectors/seat-adoption.json note (removed 'Expected red until WP02.' for adopt-session-credential, now green); internal/contracttest/gates/testdata/slice4b-contract-pins.txt (regenerated with -update-slice4b-pins for those two files). api/observe.go logs no request header values, so nothing was excluded there.",
-        "Ready for review"
+        "Ready for review",
+        "Review passed (Opus 5.5, 2026-12-24): subject header authenticated via Lookup without session gate, before receipts; bearer never logged/stored; operator path unchanged. Known limits: receipt-only reruns with an uncommitted candidate each add one agent-class lockout count (cleared by any successful agent request from the address; 5 unbroken in 15 min busy-locks agent routes, no data loss); malformed body on a subject op answers unauthenticated; an agent-class lockout also makes the subject op busy."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
