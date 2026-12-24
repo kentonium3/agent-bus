@@ -17,7 +17,7 @@ requirement_refs:
 - SC-003
 planning_base_branch: feat/external-signals
 merge_target_branch: feat/external-signals
-branch_strategy: Planning artifacts for this mission were generated on kitty/mission-external-signals-01MAK5PZ for feat/external-signals. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/external-signals unless the human explicitly redirects the landing branch.
+branch_strategy: Planning artifacts for this mission were generated on feat/external-signals. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/external-signals unless the human explicitly redirects the landing branch.
 subtasks:
 - T026
 - T027
@@ -25,7 +25,6 @@ subtasks:
 - T029
 - T030
 - T031
-agent: claude
 history:
 - at: '2026-12-24T05:30:00Z'
   actor: claude-opus-5.6 (tasks author)
@@ -58,6 +57,7 @@ owned_files:
 - internal/identity/api.go
 role: implementer
 tags: []
+tracker_refs: []
 ---
 
 # WP06: Timers, lead arrival, start-up and status

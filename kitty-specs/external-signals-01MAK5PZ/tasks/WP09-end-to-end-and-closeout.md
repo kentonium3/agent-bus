@@ -15,13 +15,12 @@ requirement_refs:
 - C-010
 planning_base_branch: feat/external-signals
 merge_target_branch: feat/external-signals
-branch_strategy: Planning artifacts for this mission were generated on kitty/mission-external-signals-01MAK5PZ for feat/external-signals. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/external-signals unless the human explicitly redirects the landing branch.
+branch_strategy: Planning artifacts for this mission were generated on feat/external-signals. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/external-signals unless the human explicitly redirects the landing branch.
 subtasks:
 - T040
 - T041
 - T042
 - T043
-agent: claude
 history:
 - at: '2026-12-24T05:30:00Z'
   actor: claude-opus-5.6 (tasks author)
@@ -41,6 +40,7 @@ owned_files:
 - docs/roadmap.md
 role: implementer
 tags: []
+tracker_refs: []
 ---
 
 # WP09: End to end on a scratch bus, and close-out
