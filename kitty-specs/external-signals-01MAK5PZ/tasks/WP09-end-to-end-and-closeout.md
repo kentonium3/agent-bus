@@ -150,3 +150,13 @@ Reviewer: a Claude model other than the implementer's, read-only. The implemente
 3. **After the claim, make one WP09 commit that touches `internal/buildgate/gates_test.go`** (a re-measure note is enough). The dependency merge happens before the claim, and consolidate refuses content that no package authored (open-kitty/spec-kitty#8511).
 4. **Guide line:** a credential issued after the snapshot is unknown to a restored store. Five tries give `busy` for up to 15 minutes, so stop the hook during a restore, then reissue.
 5. **Schema check:** add the signal cases to `TestSchemaAndWalkerAgree`.
+6. **Guide against the real commands** (WP07 review). Keep the guide short: a table row or a sentence each.
+   - `credential_missing`, the likeliest setup error, covers a credential file that is missing, readable by others, a link or saved with Windows line ends, a relative path from the wrong folder, and a missing client configuration. Say: check HOME, use an absolute path, check the file's mode.
+   - Exit codes: 0 accepted, 2 refused, 3 unreachable or no usable answer (the report may still have been applied).
+   - Rows for `insecure_endpoint` (the CA file) and `unsafe_location` with role `config` (no home folder, or a configuration folder that isn't owner-only). A hook account with no home folder must set HOME, or XDG_CONFIG_HOME and XDG_STATE_HOME.
+   - `signal emit` can take 60 seconds, so the UPS software's own time limit must be longer.
+   - The status table shows how many were told and who has not acknowledged; `--json` lists everyone.
+   - `--secret-out` replaces an existing file, and its folder must already exist. After a lost answer, run the printed `--attempt` command.
+   - `effect` `none` on a first `notice` or `urgent` means nobody was messaged.
+   - `install configure` needs `--hat` and `--machine`; emit needs only the client configuration, the CA file and the credential file.
+7. **Slice-5 `surfaces.md`:** the sentence on restore discarding retained attempts names only `identity.issue`; add `signal.issue`.
