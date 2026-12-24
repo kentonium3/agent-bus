@@ -29,6 +29,10 @@ type Record struct {
 	Exec          string `json:"exec"`
 	ContentSHA256 string `json:"-"`
 	RegisteredAt  string `json:"registered_at"`
+	// Autostart records only. Argv is the executable, "autostart", "run".
+	Kind        Kind        `json:"kind,omitzero"`
+	Argv        [3]string   `json:"argv,omitzero"`
+	Environment Environment `json:"environment,omitzero"`
 }
 
 const NoManager = "none"
@@ -66,7 +70,7 @@ func (r *Record) UnmarshalJSON(raw []byte) error {
 }
 
 var (
-	recordName     = regexp.MustCompile(`^agent-bus-(test-[a-z0-9]{6,16}-)?controller-[0-9a-f]{12}$`)
+	recordName     = regexp.MustCompile(`^agent-bus-(test-[a-z0-9]{6,16}-)?(controller|autostart)-[0-9a-f]{12}$`)
 	recordDigest   = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	errRecord      = errors.New("invalid service unit record")
 	errRecordRead  = errors.New("could not read service unit record")
@@ -90,8 +94,18 @@ func IsRegistrationFile(name string) bool {
 }
 
 func (r Record) valid(root, unit string) bool {
-	if r.SchemaVersion != 1 || !recordName.MatchString(unit) || r.Unit != unit ||
-		!strings.HasSuffix(unit, "controller-"+Sha12(r.BusRoot)) ||
+	// Only an autostart record carries argv and environment (AD-1).
+	kind, kindErr := ParseKind(string(r.Kind))
+	suffix, argv, env := "controller-"+Sha12(r.BusRoot), [3]string{}, Environment{}
+	if kind == KindAutostart {
+		suffix, argv, env = "autostart-"+Sha12(r.Environment.key()), [3]string{r.Exec, autostartArgs[0], autostartArgs[1]}, r.Environment
+		if !env.absolute() || r.Manager != "systemd" && r.Manager != "launchd" {
+			return false
+		}
+	}
+	if kindErr != nil || r.Argv != argv || r.Environment != env ||
+		r.SchemaVersion != 1 || !recordName.MatchString(unit) || r.Unit != unit ||
+		!strings.HasSuffix(unit, suffix) ||
 		!SameRecordPath(r.InstallRoot, platform.ToContractPath(root)) {
 		return false
 	}
@@ -188,6 +202,10 @@ func SameRecordPath(a, b string) bool {
 }
 
 func (r Record) allocated(root string) bool {
+	if r.Kind == KindAutostart {
+		name, err := autostartName(root, r.Environment)
+		return err == nil && name == r.Unit
+	}
 	bus, err := platform.FromContractPath(r.BusRoot)
 	if err != nil {
 		return false
@@ -234,7 +252,7 @@ func List(installRoot string) ([]Record, error) {
 			if err != nil {
 				return nil, err
 			}
-			if record != nil {
+			if record != nil && record.Kind != KindAutostart {
 				records = append(records, *record)
 			}
 		}
@@ -342,6 +360,9 @@ func RegisteredBusRoots(installRoot string, reportUntrusted ...func(string)) ([]
 		bus, _ := platform.FromContractPath(r.BusRoot)
 		if err != nil || !r.valid(installRoot, unit) || filepath.Clean(bus) != bus || strings.ContainsRune(bus, 0) {
 			report(recordPath)
+			continue
+		}
+		if r.Kind == KindAutostart {
 			continue
 		}
 		roots = append(roots, bus)
