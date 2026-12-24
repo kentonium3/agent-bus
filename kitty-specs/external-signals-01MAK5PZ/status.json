@@ -162,7 +162,7 @@
     },
     "WP05": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": "claude::reviewer-renata",
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 1,
@@ -177,7 +177,8 @@
         "Implemented by Claude Fable 5.2; full go test ok; 38 mutations caught; sig-out-of-date passes, the other 13 signal vectors stop at a WP06 step; hygiene fixed in 9141f23f",
         "One change requested by Claude Opus 5.6",
         "- 2026-12-24T08:47:42Z – claude – shell_pid=983297 – WP05 review fix, edit outside owned_files at the lead's direction: docs/design/slice-1-contracts/surfaces.md, the short_warning sentence under signal.emit now says the record's flag is true when any rise to urgent in the episode had fewer than 600 seconds (it said the episode's first urgent).",
-        "Round 1 fix 8b797417 by Claude Fable 5.2"
+        "Round 1 fix 8b797417 by Claude Fable 5.2",
+        "Approved in round 2. Reviewer Claude Opus 5.6; implementer Claude Fable 5.2; 2026-12-24. 40 packages, hygiene and slice-1 validation rerun by the reviewer."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
