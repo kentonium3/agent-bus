@@ -366,7 +366,7 @@ func (run *writeRun) prepareSeatWrite(ctx context.Context, w writeCommand, child
 			return Reply{}, err
 		}
 	} else if view.State == "vacant" && !view.Hold && view.Workspace != "" {
-		target.Endpoint, err = checkStart(ctx, child, run.startChildInput(view, mode))
+		target.Endpoint, err = checkStart(ctx, c.local, child, run.startChildInput(view, mode))
 		// Only a decided resume follows a disposition; an explicit one keeps its refusal.
 		if refusal, refused := errors.AsType[*contract.Refusal](err); refused && refusal.Code == contract.CodeStateConflict && mode == "resume" && run.attempt.Local.Decided != nil {
 			return run.askDisposition(ctx, body, err)
