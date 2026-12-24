@@ -20,7 +20,7 @@
   "work_packages": {
     "WP01": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": "claude:claude-opus-5-6:implementer-ivan:implementer",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
@@ -29,6 +29,9 @@
       "last_event_id": "01MAKVV5GFWD3GY5SHM0M5JYM8",
       "last_transition_at": "2026-12-24T11:09:09.519088+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Recorder ready at 960cac6f: 422 of 422 slice-1 vectors pass with recording, step results equal to a run without it; timing.go is the allowed out-of-map edit"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 2459159,
