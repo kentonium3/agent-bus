@@ -62,7 +62,8 @@
       "last_transition_at": "2026-12-24T05:38:15.250199+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Ready for review"
+        "Ready for review",
+        "Review passed (Claude Opus 5.5, reviewer-renata, 2026-12-24; implementer Fable 5.2). Range b4ed1213..21899ed7; 143 vs 144 non-test lines. Deviations accepted: #254 named on stderr (envelope message frozen); install_root role mapped to root; unsafe_location when current/agent-bus is absent; handlers.go +2, commands_test.go +2, gates_test.go exact budgets. Note for WP05: the Windows vector check reads #254 from stderr. Known limitations (rare): credential_missing rerun omits --install-root; mismatched --install-root between enable and disable leaves the unit; unsafe_location carries no install-first remedy; install remove keeps the autostart unit (per profile); busy/unrepresentable/corrupt record give codes outside the enum; disable on a missing root creates an empty dir and lock."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
