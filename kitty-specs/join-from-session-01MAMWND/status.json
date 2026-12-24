@@ -36,7 +36,7 @@
     },
     "WP02": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": "claude::reviewer-renata",
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 0,
@@ -46,7 +46,8 @@
       "last_transition_at": "2026-12-24T22:01:08.180223+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Commit b3772ee3. Gates (go1.27.4, GOTOOLCHAIN=local, nice 19): gofmt -l . empty (exit 0); go vet install, cli, wake, buildgate exit 0; go test -p 16 -count=1 install, cli, wake exit 0; buildgate TestSizeGate, TestLinkedModules, TestImportGraph exit 0 (install 10470 of 10470); contracttest/gates exit 0, no pin moved; untagged go test -p 16 ./... exit 0 (41 packages ok). Red-first evidence, outside the repo in the implementer notes dir join12-wp02: red-T007-wording.txt, red-T010-render.txt, red-T011-cap.txt; full run in full-go-test.txt. Out-of-map edit: internal/buildgate/gates_test.go, install row only, measured +48 (10422 to 10470, exact) for skills.go; plan estimate was about +45. renderSkill is unexported and has no non-test caller yet: WP06 calls it. Judgement for the reviewer: the numbered exchange is scoped to a session given no project and no role; a session given both runs the matching choice, as the existing text says."
+        "Commit b3772ee3. Gates (go1.27.4, GOTOOLCHAIN=local, nice 19): gofmt -l . empty (exit 0); go vet install, cli, wake, buildgate exit 0; go test -p 16 -count=1 install, cli, wake exit 0; buildgate TestSizeGate, TestLinkedModules, TestImportGraph exit 0 (install 10470 of 10470); contracttest/gates exit 0, no pin moved; untagged go test -p 16 ./... exit 0 (41 packages ok). Red-first evidence, outside the repo in the implementer notes dir join12-wp02: red-T007-wording.txt, red-T010-render.txt, red-T011-cap.txt; full run in full-go-test.txt. Out-of-map edit: internal/buildgate/gates_test.go, install row only, measured +48 (10422 to 10470, exact) for skills.go; plan estimate was about +45. renderSkill is unexported and has no non-test caller yet: WP06 calls it. Judgement for the reviewer: the numbered exchange is scoped to a session given no project and no role; a session given both runs the matching choice, as the existing text says.",
+        "Review passed (reviewer-renata, Claude Opus 5.5, 2026-12-24): FR-001/NFR-002 renderSkill four inputs, D91 order, byte-stable, TestSkillRender drives the real renderer; FR-009/D1 and D3 wording tests red-first (evidence join12-wp02) and green; C-003 surface guard green; install cap +48 equals skills.go lines (10470, exact), only that row outside owned files; gofmt and vet clean. Known limits: renderSkill has no production caller until WP06 (planned seam); a source checked out with CRLF (Windows autocrlf=true, CI sets it false) fails the frontmatter check; header inputs are not escaped for backticks or newlines (installer-supplied); numbered exchange is scoped to a bare session, so project-given-no-role relies on the ask-before-lead rule at a vacant-lead role boundary."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
