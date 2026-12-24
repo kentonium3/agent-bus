@@ -48,6 +48,7 @@ func TestCommandTable(t *testing.T) {
 		"install.verify install-root",
 		"install.rollback install-root approve yes",
 		"attach conversation channel-nonce launch-id",
+		"claude", // Risk: the registry declares an option for claude and so claims one of the provider's own.
 		"launch.print wake-config resume workspace",
 		"identity.issue max-registrations expires-in-seconds secret-out",
 		"identity.register registration-secret-file provider model capability",
@@ -376,7 +377,7 @@ func TestEveryCommandHasOneSurfaceClass(t *testing.T) {
 	for operation, want := range map[string]string{
 		"controller.status": operator, "controller.start": admin, "install.apply": admin, "identity.list": admin,
 		"governance.publish": operator, "seat.start": operator, "message.read": everyday, "capacity.request": everyday,
-		"hosted.pair": admin, "seat.status": operator, "launch.print": operator,
+		"hosted.pair": admin, "seat.status": operator, "launch.print": operator, "claude": operator,
 		"signal.issue": admin, "signal.revoke": admin, "signal.emit": admin, "signal.status": admin,
 	} {
 		if c, _ := commandFor(operation); c.class != want {
@@ -402,7 +403,7 @@ func TestEveryCommandHasOneSurfaceClass(t *testing.T) {
 			t.Errorf("SurfaceCommands()[%d] = %+v", i, surfaced[i])
 		}
 		if want, pinned := map[string]bool{"seat.status": true, "message.read": true, "identity.register": true, "session.cancel": true,
-			"governance.acknowledge": true, "controller.status": false, "seat.start": false, "attach": false, "controller.run": false,
+			"governance.acknowledge": true, "controller.status": false, "seat.start": false, "attach": false, "claude": false, "controller.run": false,
 			"signal.emit": false, "signal.issue": false}[c.operation]; pinned && surfaced[i].Session != want {
 			t.Errorf("%s session-callable = %t, want %t", c.operation, surfaced[i].Session, want)
 		}
