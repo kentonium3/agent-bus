@@ -165,7 +165,7 @@
     },
     "WP08": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": null,
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 1,
@@ -176,9 +176,11 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-24T07:27:59Z – claude – shell_pid=3668142 – Edit outside owned_files: internal/buildgate/gates_test.go, wake size cap 3227 -> 3268 (measured +41, exact) for keeping and naming the signal in the wake event.",
-        "Implemented by Claude Fable 5.2; go test ./... 40 packages ok"
+        "Implemented by Claude Fable 5.2; go test ./... 40 packages ok",
+        "One change requested by Claude Opus 5.6"
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/external-signals-01MAK5PZ/tasks/WP08-wake-event-skill-and-guide/review-cycle-1.md",
         "reference": "review-cycle://external-signals-01MAK5PZ/WP08-wake-event-skill-and-guide/review-cycle-1.md",
@@ -186,12 +188,12 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 3865751,
-      "shell_pid_created_at": "1798097551.06",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T037": "done",
-        "T038": "done",
-        "T039": "done"
+        "T037": "planned",
+        "T038": "planned",
+        "T039": "planned"
       }
     },
     "WP09": {
