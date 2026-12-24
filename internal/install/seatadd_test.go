@@ -503,6 +503,55 @@ func TestSeatAddTerminalOnly(t *testing.T) {
 	}
 }
 
+// Risk (agent-bus#329): seat add finds the terminal program on the operator's
+// PATH and succeeds, and the start then refuses the same program because others
+// can write to its directory. Seat add resolves it as the start does and names
+// the program and the command that configures it, before it records anything.
+func TestSeatAddNamesSkippedTerminalProgram(t *testing.T) {
+	bus := seatAddFixture(t, "owner/name")
+	// A made-up name, so a system tmux can't answer. It is never run.
+	const name = "ab-test-tmux"
+	bin, marker := filepath.Join(bus.home, "bin"), filepath.Join(bus.home, "ran")
+	maintenanceOK(t, os.Mkdir(bin, 0700))
+	writeTestFile(t, filepath.Join(bin, name), "#!/bin/sh\n: >"+marker+"\n", 0700)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	// The command that configures the program must fit 300 characters. So this is
+	// the default profile, whose commands carry no prefix, and the trust root
+	// moves beside the home.
+	root := filepath.Dir(bus.home)
+	maintenanceOK(t, os.Rename(filepath.Join(root, "config"), filepath.Join(bus.home, ".config")))
+	maintenanceOK(t, os.Mkdir(filepath.Join(bus.home, ".local"), 0700))
+	maintenanceOK(t, os.Rename(filepath.Join(root, "state"), filepath.Join(bus.home, ".local", "state")))
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("XDG_STATE_HOME", "")
+	var err error
+	bus.local, err = cli.DefaultLocal()
+	maintenanceOK(t, err)
+	ca, err := os.ReadFile(bus.cfg.TrustRootFile)
+	maintenanceOK(t, err)
+	bus.cfg.TrustRootFile, bus.cfg.TerminalProgram = filepath.Join(root, "ca"), name
+	maintenanceOK(t, os.WriteFile(bus.cfg.TrustRootFile, ca, 0600))
+	maintenanceOK(t, bus.local.WriteConfig(bus.cfg, nil))
+	configure := "agent-bus install configure --origin " + bus.cfg.Origin + " --hat " + bus.cfg.Hat + " --machine " + bus.cfg.Machine +
+		" --connect " + *bus.cfg.Connect + " --trust-root-file " + bus.cfg.TrustRootFile + " --terminal-program " + filepath.Join(bin, name)
+	const rerun = "agent-bus seat add --project sample --role worker --seat desk --repo owner/name"
+	for _, tc := range []struct {
+		mode os.FileMode
+		want string
+	}{{0775, configure}, {0777, rerun}} { // Group write only; then anyone can write, so no command names the program.
+		maintenanceOK(t, os.Chmod(bin, tc.mode))
+		reply := bus.add(contract.CodePrerequisiteMissing, seatDesk...)
+		if reply.Data["program"] != name || reply.Data["path"] != filepath.Join(bin, name) || reply.NextStep.Command == nil || *reply.NextStep.Command != tc.want {
+			t.Errorf("mode %o: data %v, next step %v, want the path and %q", tc.mode, reply.Data, reply.NextStep.Command, tc.want)
+		}
+		requireMissing(t, filepath.Join(bus.local.SeatDir("desk"), "provision.json"))
+		requireMissing(t, marker)
+	}
+	if len(bus.writes) != 0 {
+		t.Errorf("a seat was recorded with a terminal program the start refuses: %+v", bus.writes)
+	}
+}
+
 // Risk: the printed line cannot join, because the profile it runs in has the
 // operator credential but not the base credential a first join needs.
 func TestSeatAddNeedsBaseCredential(t *testing.T) {

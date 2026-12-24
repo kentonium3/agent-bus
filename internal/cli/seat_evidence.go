@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -271,7 +272,21 @@ func (run *writeRun) sendStop(ctx context.Context, root string, child launcher.C
 	if reply.Code == contract.CodeOutcomeUnknown && sent {
 		return withAttempt(reply, run.cmd, a.Ref, false), nil
 	}
-	return reply, c.record(a, "settled")
+	if err := c.record(a, "settled"); err != nil {
+		return reply, err
+	}
+	// The stop applied, yet the seat still reserves this launch: its provider
+	// was not seen to end and may still run (#331). The server's replay carries
+	// the same seat, so a replayed attempt answers the same.
+	var data seatData
+	if reply.Code == contract.CodeOK && json.Unmarshal(reply.Data, &data) == nil && !data.Seat.hosted() &&
+		data.Seat.Launch != nil && data.Seat.Launch.ID == pin.ID {
+		if run.stderr != nil {
+			fmt.Fprintf(run.stderr, "agent-bus: the provider of seat %s may still be running. Run the stop again on the seat's machine, as the same user and with the HOME that start used. On macOS, first close the terminal of an attended provider.\n", pin.Seat)
+		}
+		return Reply{}, contract.Refuse(contract.CodeCouldNotCheck).WithData(map[string]string{"seat": pin.Seat}).WithCommand("agent-bus seat status --seat " + pin.Seat)
+	}
+	return reply, nil
 }
 
 func (c *Client) reconcileSeat(ctx context.Context, req Request) (Reply, error) {

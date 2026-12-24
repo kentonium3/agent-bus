@@ -255,7 +255,7 @@ func (c *Client) replaceUnknownHistory(ctx context.Context, w writeCommand, chil
 	if err != nil {
 		return Reply{}, err
 	}
-	endpoint, err := checkStart(ctx, child, launcher.ChildInput{Seat: view.ID, Machine: view.Machine, Workspace: view.Workspace, Mode: "new",
+	endpoint, err := checkStart(ctx, c.local, child, launcher.ChildInput{Seat: view.ID, Machine: view.Machine, Workspace: view.Workspace, Mode: "new",
 		Origin: bus.Origin, Hat: bus.Hat, TrustRootSHA256: bus.TrustRootSHA256, Title: launcher.SeatTitle(view.Project, view.Role, view.Machine, view.ID)})
 	switch {
 	case err != nil:
@@ -368,7 +368,7 @@ func (c *Client) checkReplacement(ctx context.Context, w writeCommand, view seat
 		}
 	} else {
 		tuple := store.tuple()
-		_, err := checkStart(ctx, seatChild(cfg), launcher.ChildInput{Seat: view.ID, Machine: view.Machine, Workspace: view.Workspace, Mode: "new",
+		_, err := checkStart(ctx, c.local, seatChild(cfg), launcher.ChildInput{Seat: view.ID, Machine: view.Machine, Workspace: view.Workspace, Mode: "new",
 			Origin: tuple.Origin, Hat: tuple.Hat, TrustRootSHA256: tuple.TrustRootSHA256,
 			Title: launcher.SeatTitle(view.Project, view.Role, view.Machine, view.ID), Agents: agents})
 		if !errors.Is(err, errLaunchIdentity) {

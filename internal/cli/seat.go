@@ -178,7 +178,7 @@ func (c *Client) chooseSeat(ctx context.Context, w writeCommand, mode string) (s
 	return "", Reply{}, startChoices("", append(choices, seatChoice{len(choices) + 1, "Wait", nil, "agent"})...)
 }
 
-func checkStart(ctx context.Context, child launcher.Child, input launcher.ChildInput) (string, error) {
+func checkStart(ctx context.Context, local *Local, child launcher.Child, input launcher.ChildInput) (string, error) {
 	result := invokeSeatChild(child, ctx, "--check", input)
 	switch result.Failure {
 	case "":
@@ -194,7 +194,16 @@ func checkStart(ctx context.Context, child launcher.Child, input launcher.ChildI
 	case "unsupported":
 		return "", launcher.MissingProgram("terminal", "")
 	default:
-		return "", launcher.MissingProgram(result.Program, result.Minimum)
+		if result.Program != "terminal" || result.Path == "" {
+			return "", launcher.MissingProgram(result.Program, result.Minimum)
+		}
+		// The terminal program was found but not trusted (agent-bus#329). A launch
+		// account names its program in its own configuration, which is not read here.
+		var command string
+		if cfg, err := local.ReadConfig(); err == nil && child.Account == "" && result.PathNameable {
+			command = ConfigureTerminalCommand(local.OperatorProfile(), cfg, result.Path)
+		}
+		return "", launcher.SkippedProgramRefusal(result.Program, result.Path, command)
 	}
 }
 

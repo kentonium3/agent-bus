@@ -210,13 +210,19 @@ func attendedProvider(t *testing.T, bus *seatBus, handles string) string {
 	}
 	out := t.TempDir()
 	script := filepath.Join(out, "provider")
-	body := "#!/bin/sh\nprintf '%s\\n' \"$@\" > " + out + "/args\ncat > " + out + "/stdin\n"
+	body := "#!/bin/sh\nenv > " + out + "/env\nprintf '%s\\n' \"$@\" > " + out + "/args\ncat > " + out + "/stdin\n"
 	if err := os.WriteFile(script, []byte(body), 0700); err != nil {
 		t.Fatal(err)
 	}
 	cfg := bus.fixture.config
 	cfg.ProviderProgram = script
 	if err := bus.fixture.local.WriteConfig(cfg, bus.fixture.ca); err != nil {
+		t.Fatal(err)
+	}
+	if err := bus.fixture.local.updateBearers(func(st *bearerStore) error {
+		st.Base = &baseEntry{wpBase, wpAgent, strings.Repeat("B", 43)}
+		return nil
+	}); err != nil {
 		t.Fatal(err)
 	}
 	null, err := os.OpenFile(os.DevNull, os.O_RDWR, 0)
@@ -241,9 +247,42 @@ func attendedProvider(t *testing.T, bus *seatBus, handles string) string {
 	return out
 }
 
+// seatProfile is the base-only profile an attended start gives the desk
+// seat's provider (#328). It is derived here, not through the code under test.
+func (bus *seatBus) seatProfile() *Local {
+	cfg := bus.fixture.config
+	dir := launcher.TerminalProfileDir(filepath.Join(bus.fixture.local.configDir, "attended"), cfg.Origin, cfg.Hat,
+		launcher.SeatTitle("project", "worker", "example", "desk"))
+	return NewLocal(dir, dir)
+}
+
+// seedSeatSession gives the seat profile the base bearer and one session of
+// the seat's conversation, as a provider that joined would have left it.
+func (bus *seatBus) seedSeatSession(t *testing.T) {
+	t.Helper()
+	operator, err := bus.fixture.local.loadBearers()
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile := bus.seatProfile()
+	if err := os.MkdirAll(profile.configDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := profile.updateBearers(func(st *bearerStore) error {
+		st.Origin, st.Hat, st.TrustRootSHA256, st.Base = operator.Origin, operator.Hat, operator.TrustRootSHA256, operator.Base
+		st.Sessions = []sessionEntry{{"recorded-conversation", "s-" + strings.Repeat("1", 26), "project", "worker", strings.Repeat("S", 43), "desk"}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// localEffects lists what a start left behind, in the operator's profile and
+// in any attended seat profile under it.
 func localEffects(local *Local) (found []string) {
-	for _, dir := range []string{filepath.Join(local.stateDir, "attempts"), filepath.Join(local.stateDir, "start-proofs"),
-		filepath.Join(local.stateDir, "launches"), filepath.Join(local.configDir, "launches")} {
+	seats, _ := filepath.Glob(filepath.Join(local.configDir, "attended", "*", "agent-bus", "launches"))
+	for _, dir := range append([]string{filepath.Join(local.stateDir, "attempts"), filepath.Join(local.stateDir, "start-proofs"),
+		filepath.Join(local.stateDir, "launches"), filepath.Join(local.configDir, "launches")}, seats...) {
 		entries, _ := os.ReadDir(dir)
 		for _, entry := range entries {
 			found = append(found, filepath.Join(dir, entry.Name()))
@@ -281,7 +320,7 @@ func TestAttendedSeatLifecycle(t *testing.T) {
 
 	t.Run("foreground", func(t *testing.T) {
 		args, _ := os.ReadFile(filepath.Join(out, "args"))
-		config := filepath.Join(bus.fixture.local.configDir, "launches", seatBusLaunch, "mcp.json")
+		config := filepath.Join(bus.seatProfile().configDir, "launches", seatBusLaunch, "mcp.json")
 		if len(bus.starts) != 1 || bus.starts[0]["mode"] != "new" ||
 			!strings.HasPrefix(string(args), "--session-id\nrecorded-conversation\n--strict-mcp-config\n--mcp-config\n"+config+"\n") {
 			t.Fatalf("starts = %v, provider args = %q", bus.starts, args)
@@ -289,7 +328,7 @@ func TestAttendedSeatLifecycle(t *testing.T) {
 		if stdin, err := os.ReadFile(filepath.Join(out, "stdin")); err != nil || len(stdin) != 0 {
 			t.Fatalf("the provider read launcher control data: %q, %v", stdin, err)
 		}
-		proof, err := bus.fixture.local.launchProof(seatBusLaunch)
+		proof, err := bus.seatProfile().launchProof(seatBusLaunch)
 		if err != nil || sha256Hex(proof) != bus.starts[0]["launch_proof_sha256"] {
 			t.Fatalf("the attach proof does not match the reservation: %v", err)
 		}
@@ -834,8 +873,12 @@ func TestAttendedStartWithoutDurableEvidence(t *testing.T) {
 	t.Run("material", func(t *testing.T) {
 		bus := newSeatBus(t, "attended")
 		out := attendedProvider(t, bus, "terminal")
-		// A file where the launch material directory belongs.
-		if err := os.WriteFile(filepath.Join(bus.fixture.local.configDir, "launches"), nil, 0600); err != nil {
+		// A file where the seat profile's launch material directory belongs.
+		profile := bus.seatProfile().configDir
+		if err := os.MkdirAll(profile, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(profile, "launches"), nil, 0600); err != nil {
 			t.Fatal(err)
 		}
 		exit, stdout := bus.run("start", "--seat", "desk")
@@ -892,6 +935,7 @@ func TestSeatLaunchPins(t *testing.T) {
 			bus := newSeatBus(t, "attended")
 			out := attendedProvider(t, bus, "terminal")
 			noDetachedChild(t)
+			bus.seedSeatSession(t) // The resume finds its session in the seat profile.
 			bus.reserve("uncertain")
 			bus.view["session_state"] = "away"
 			bus.view["reservation"].(map[string]any)["launch_id"] = older
@@ -934,6 +978,7 @@ func TestSeatLaunchPins(t *testing.T) {
 		bus := newSeatBus(t, "attended")
 		out := attendedProvider(t, bus, "terminal")
 		noDetachedChild(t)
+		bus.seedSeatSession(t)
 		bus.reserve("uncertain")
 		bus.view["session_state"] = "away"
 		bus.view["reservation"].(map[string]any)["launch_id"] = older
@@ -962,4 +1007,325 @@ func TestSeatLaunchPins(t *testing.T) {
 			t.Fatalf("exit %d, stops %v, output %s", exit, bus.stops, stdout)
 		}
 	})
+}
+
+// providerEnvironment reads the environment the fake provider recorded.
+func providerEnvironment(t *testing.T, out string) map[string][]string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(out, "env"))
+	if err != nil {
+		t.Fatalf("the provider recorded no environment: %v", err)
+	}
+	env := map[string][]string{}
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		if name, value, ok := strings.Cut(line, "="); ok {
+			env[name] = append(env[name], value)
+		}
+	}
+	return env
+}
+
+// Risk guarded (#328, SP-328): an attended start must hand the provider a
+// base-only profile, never the operator's. The provider's environment, its
+// arguments and its MCP config must name that profile and nothing of the
+// operator's bearer store or launch material. Every other tool in the seat
+// must still resolve its config as it does in the operator's own shell.
+func TestAttendedSeatProfile(t *testing.T) {
+	for _, xdg := range []string{"set", "unset"} {
+		t.Run("xdg-"+xdg, func(t *testing.T) {
+			bus := newSeatBus(t, "attended")
+			if xdg == "unset" {
+				// The operator's profile is found through HOME alone.
+				home := os.Getenv("HOME")
+				for variable, to := range map[string]string{"XDG_CONFIG_HOME": filepath.Join(home, ".config"), "XDG_STATE_HOME": filepath.Join(home, ".local", "state")} {
+					if err := os.MkdirAll(filepath.Dir(to), 0700); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Rename(os.Getenv(variable), to); err != nil && !errors.Is(err, os.ErrNotExist) {
+						t.Fatal(err)
+					}
+					os.Unsetenv(variable) // The fixture's Setenv restores it.
+				}
+				local, err := DefaultLocal()
+				if err != nil {
+					t.Fatal(err)
+				}
+				bus.fixture.local = local
+			}
+			out := attendedProvider(t, bus, "terminal")
+			noDetachedChild(t)
+			operator := bus.fixture.local
+			// Inherited variables that carry the operator bearer or name its store.
+			t.Setenv("DUMMY_OPERATOR_TOKEN", "Bearer example-operator")
+			t.Setenv("DUMMY_OPERATOR_STORE", "file:"+operator.bearerFile())
+			// Stale material for this launch id, left in the operator's profile.
+			stale := launchMaterial(operator, seatBusLaunch)
+			if err := os.MkdirAll(stale, 0700); err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range []string{"proof", "mcp.json"} {
+				if err := os.WriteFile(filepath.Join(stale, name), []byte("stale-operator-material"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if exit, stdout := bus.run("start", "--seat", "desk"); exit != 0 {
+				t.Fatalf("start: exit %d, output %s, stderr %s", exit, stdout, bus.stderr.String())
+			}
+			profile := bus.seatProfile()
+			env := providerEnvironment(t, out)
+			if got := env["AGENT_BUS_CLIENT_DIR"]; len(got) != 1 || got[0] != profile.configDir {
+				t.Errorf("AGENT_BUS_CLIENT_DIR = %q, want only %q", got, profile.configDir)
+			}
+			for _, variable := range []string{"XDG_CONFIG_HOME", "XDG_STATE_HOME", "HOME"} {
+				own, set := os.LookupEnv(variable)
+				if got := env[variable]; set != (len(got) == 1) || set && got[0] != own || xdg == "unset" && variable != "HOME" && set {
+					t.Errorf("%s = %q in the seat, launcher has %q (set %v)", variable, got, own, set)
+				}
+			}
+			seated, err := profile.loadBearers()
+			store, _ := operator.loadBearers()
+			raw, _ := os.ReadFile(profile.bearerFile())
+			if err != nil || seated.Base == nil || *seated.Base != *store.Base || seated.Operator != nil || seated.tuple() != store.tuple() ||
+				store.Operator == nil || strings.Contains(string(raw), store.Operator.Bearer) {
+				t.Errorf("seat profile bearers = %s, %v", raw, err)
+			}
+			config := filepath.Join(profile.configDir, "launches", seatBusLaunch, "mcp.json")
+			args, _ := os.ReadFile(filepath.Join(out, "args"))
+			if !strings.Contains(string(args), "\n--mcp-config\n"+config+"\n") {
+				t.Errorf("provider args = %q, want the MCP config %s", args, config)
+			}
+			mcp, _ := os.ReadFile(config)
+			var document struct {
+				Servers map[string]struct{ Env map[string]string } `json:"mcpServers"`
+			}
+			if err := json.Unmarshal(mcp, &document); err != nil || !reflect.DeepEqual(document.Servers["agent-bus"].Env, map[string]string{"AGENT_BUS_CLIENT_DIR": profile.configDir}) {
+				t.Errorf("mcp config env = %v (%v) in %s", document.Servers["agent-bus"].Env, err, mcp)
+			}
+			handed, _ := os.ReadFile(filepath.Join(out, "env"))
+			for _, named := range []string{operator.bearerFile(), filepath.Join(operator.configDir, "launches"), "stale-operator-material",
+				store.Operator.Bearer, "DUMMY_OPERATOR_TOKEN", "DUMMY_OPERATOR_STORE"} {
+				if strings.Contains(string(handed), named) || strings.Contains(string(args), named) || strings.Contains(string(mcp), named) {
+					t.Errorf("the provider was handed %s", named)
+				}
+			}
+			// A client run with the seat's environment resolves the profile, so
+			// the attach reads the proof this launch was reserved with.
+			t.Setenv("AGENT_BUS_CLIENT_DIR", strings.Join(env["AGENT_BUS_CLIENT_DIR"], ""))
+			resolved, err := DefaultLocal()
+			if err != nil || resolved.configDir != profile.configDir || resolved.stateDir != profile.configDir {
+				t.Fatalf("the seat's client resolves %+v, %v", resolved, err)
+			}
+			if proof, err := resolved.launchProof(seatBusLaunch); err != nil || sha256Hex(proof) != bus.starts[0]["launch_proof_sha256"] {
+				t.Errorf("the seat's attach proof does not match the reservation: %v", err)
+			}
+		})
+	}
+}
+
+// Risk guarded (#328): a relative profile variable must refuse as an unsafe
+// config location. It must not fall back to the operator's profile.
+func TestRelativeClientDirRefused(t *testing.T) {
+	localFixture(t)
+	for _, value := range []string{filepath.Join("relative", "profile"), ""} {
+		t.Setenv("AGENT_BUS_CLIENT_DIR", value)
+		local, err := DefaultLocal()
+		refusal, _ := errors.AsType[*contract.Refusal](err)
+		if refusal == nil || refusal.Code != contract.CodeUnsafeLocation || !reflect.DeepEqual(refusal.Data, map[string]string{"role": "config"}) {
+			t.Errorf("%q: local %+v, refusal %+v, %v", value, local, refusal, err)
+		}
+	}
+}
+
+// Risk guarded (#328): a resume must give the provider the same seat profile,
+// with the session the seat's earlier provider left in it. A session with no
+// recorded seat still resumes; only another seat's session is refused.
+func TestAttendedResumeUsesProfile(t *testing.T) {
+	for _, seat := range []string{"desk", ""} {
+		t.Run("seat-"+seat, func(t *testing.T) { attendedResume(t, seat) })
+	}
+}
+
+func attendedResume(t *testing.T, seat string) {
+	bus := newSeatBus(t, "attended")
+	out := attendedProvider(t, bus, "terminal")
+	noDetachedChild(t)
+	bus.view["session_state"] = "away"
+	bus.seedSeatSession(t)
+	profile := bus.seatProfile()
+	if err := profile.updateBearers(func(st *bearerStore) error { st.Sessions[0].Seat = seat; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	exit, stdout := bus.run("start", "--seat", "desk", "--resume")
+	if exit != 0 || len(bus.starts) != 1 || bus.starts[0]["mode"] != "resume" {
+		t.Fatalf("exit %d, starts %v, output %s, stderr %s", exit, bus.starts, stdout, bus.stderr.String())
+	}
+	args, _ := os.ReadFile(filepath.Join(out, "args"))
+	config := filepath.Join(profile.configDir, "launches", seatBusLaunch, "mcp.json")
+	if got := providerEnvironment(t, out)["AGENT_BUS_CLIENT_DIR"]; len(got) != 1 || got[0] != profile.configDir ||
+		!strings.HasPrefix(string(args), "--resume\nrecorded-conversation\n--strict-mcp-config\n--mcp-config\n"+config+"\n") {
+		t.Fatalf("AGENT_BUS_CLIENT_DIR = %q, args = %q", got, args)
+	}
+	seated, err := profile.loadBearers()
+	if err != nil || seated.Operator != nil || len(seated.Sessions) != 1 || seated.Sessions[0].ConversationRef != "recorded-conversation" {
+		t.Fatalf("seat profile after the resume = %+v, %v", seated, err)
+	}
+}
+
+// Risk guarded (#328, B1 and B2): a seat profile that holds an operator
+// bearer, a resume whose session the profile does not hold, and an operator
+// store with no base bearer must each refuse before anything is reserved,
+// written or started.
+func TestAttendedProfilePreflight(t *testing.T) {
+	for name, tc := range map[string]struct {
+		args []string
+		want string
+	}{
+		"operator-bearer": {[]string{"start", "--seat", "desk"}, "insecure_endpoint"},
+		"resume-session":  {[]string{"start", "--seat", "desk", "--resume"}, "state_conflict"},
+		"no-base":         {[]string{"start", "--seat", "desk"}, "credential_missing"},
+		"resume-seat":     {[]string{"start", "--seat", "desk", "--resume"}, "state_conflict"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			bus := newSeatBus(t, "attended")
+			out := attendedProvider(t, bus, "terminal")
+			noDetachedChild(t)
+			bus.view["session_state"] = "away"
+			profile := bus.seatProfile()
+			switch name {
+			case "operator-bearer":
+				bus.seedSeatSession(t)
+				if err := profile.updateBearers(func(st *bearerStore) error {
+					st.Operator = &operatorEntry{Bearer: strings.Repeat("O", 43)}
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+			case "resume-session":
+				// A session of another conversation is not this seat's session.
+				bus.seedSeatSession(t)
+				if err := profile.updateBearers(func(st *bearerStore) error {
+					st.Sessions[0].ConversationRef = "another-conversation"
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+			case "resume-seat":
+				// The right conversation, recorded for another seat.
+				bus.seedSeatSession(t)
+				if err := profile.updateBearers(func(st *bearerStore) error {
+					st.Sessions[0].Seat = "another-desk"
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+			case "no-base":
+				if err := bus.fixture.local.updateBearers(func(st *bearerStore) error { st.Base = nil; return nil }); err != nil {
+					t.Fatal(err)
+				}
+			}
+			exit, stdout := bus.run(tc.args...)
+			if exit != 2 || !strings.Contains(stdout, tc.want) {
+				t.Errorf("exit %d, no %q in %s", exit, tc.want, stdout)
+			}
+			if effects := localEffects(bus.fixture.local); len(bus.starts)+len(bus.reports)+len(bus.stops) != 0 || len(effects) != 0 {
+				t.Errorf("refusal reserved or wrote: %d posts, %v", len(bus.starts)+len(bus.reports)+len(bus.stops), effects)
+			}
+			if _, err := os.Stat(filepath.Join(out, "args")); err == nil {
+				t.Error("the provider was started")
+			}
+		})
+	}
+}
+
+// Risk guarded (#328): a launcher that itself runs with AGENT_BUS_CLIENT_DIR
+// set must not pass its own value on. The provider sees exactly one entry,
+// and it names the seat profile.
+func TestAttendedSeatReplacesInheritedClientDir(t *testing.T) {
+	bus := newSeatBus(t, "attended")
+	out := attendedProvider(t, bus, "terminal")
+	noDetachedChild(t)
+	// The launcher's own profile is one directory for config and state.
+	own := bus.fixture.local.configDir
+	t.Setenv("AGENT_BUS_CLIENT_DIR", own)
+	bus.fixture.local = NewLocal(own, own)
+	if exit, stdout := bus.run("start", "--seat", "desk"); exit != 0 {
+		t.Fatalf("start: exit %d, output %s, stderr %s", exit, stdout, bus.stderr.String())
+	}
+	profile := bus.seatProfile().configDir
+	raw, _ := os.ReadFile(filepath.Join(out, "env"))
+	if got := providerEnvironment(t, out)["AGENT_BUS_CLIENT_DIR"]; len(got) != 1 || got[0] != profile || profile == own ||
+		strings.Contains(string(raw), "AGENT_BUS_CLIENT_DIR="+own+"\n") {
+		t.Fatalf("AGENT_BUS_CLIENT_DIR = %q, want only %q", got, profile)
+	}
+}
+
+// Risk guarded (#328 review): a fresh start must not leave another seat's
+// session in the profile it hands the provider.
+func TestAttendedFreshStartDropsForeignSeatSession(t *testing.T) {
+	bus := newSeatBus(t, "attended")
+	attendedProvider(t, bus, "terminal")
+	noDetachedChild(t)
+	bus.seedSeatSession(t)
+	profile := bus.seatProfile()
+	if err := profile.updateBearers(func(st *bearerStore) error {
+		foreign := st.Sessions[0]
+		foreign.ConversationRef, foreign.Seat = "another-conversation", "another-desk"
+		st.Sessions = append(st.Sessions, foreign)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if exit, stdout := bus.run("start", "--seat", "desk"); exit != 0 {
+		t.Fatalf("start: exit %d, output %s", exit, stdout)
+	}
+	seated, err := profile.loadBearers()
+	if err != nil || len(seated.Sessions) != 1 || seated.Sessions[0].Seat != "desk" {
+		t.Fatalf("seat profile sessions after a fresh start = %+v, %v", seated.Sessions, err)
+	}
+}
+
+// Risk guarded (#328 review): a relative operator config directory must not
+// give the provider a relative profile, which the seat's client refuses and
+// which the provider would read from its workspace instead.
+func TestAttendedProfileIsAbsolute(t *testing.T) {
+	bus := newSeatBus(t, "attended")
+	out := attendedProvider(t, bus, "terminal")
+	noDetachedChild(t)
+	root := filepath.Dir(os.Getenv("XDG_CONFIG_HOME"))
+	t.Chdir(root)
+	t.Setenv("XDG_CONFIG_HOME", "xdg-config")
+	local, err := DefaultLocal()
+	if err != nil || filepath.IsAbs(local.configDir) {
+		t.Fatalf("fixture: %+v, %v", local, err)
+	}
+	if exit, stdout := bus.run("start", "--seat", "desk"); exit != 0 {
+		t.Fatalf("start: exit %d, output %s, stderr %s", exit, stdout, bus.stderr.String())
+	}
+	args, _ := os.ReadFile(filepath.Join(out, "args"))
+	fields := strings.Split(string(args), "\n")
+	got := providerEnvironment(t, out)["AGENT_BUS_CLIENT_DIR"]
+	if len(got) != 1 || !filepath.IsAbs(got[0]) || !strings.HasSuffix(got[0], strings.TrimPrefix(bus.seatProfile().configDir, root)) ||
+		len(fields) < 5 || fields[4] != filepath.Join(got[0], "launches", seatBusLaunch, "mcp.json") {
+		t.Fatalf("AGENT_BUS_CLIENT_DIR = %q, args = %q", got, args)
+	}
+}
+
+// Risk guarded (#328 review): a variable that names the operator's bearer
+// store in another spelling must still be kept from the attended provider.
+func TestNamesPathSpellings(t *testing.T) {
+	for _, tc := range []struct {
+		name, value, path string
+		windows, want     bool
+	}{
+		{"whole", "/srv/x/profile/store.json", "/srv/x/profile/store.json", false, true},
+		{"inside", "file:/srv/x/profile/store.json;ro", "/srv/x/profile/store.json", false, true},
+		{"unix case differs", "/srv/x/profile/STORE.json", "/srv/x/profile/store.json", false, false},
+		{"forward slashes", "C:/Users/x/profile/store.json", `C:\Users\x\profile\store.json`, true, true},
+		{"letter case", `--store=c:\users\X\Profile\Store.JSON`, `C:\Users\x\profile\store.json`, true, true},
+		{"another file", `C:\Users\x\profile\client.json`, `C:\Users\x\profile\store.json`, true, false},
+	} {
+		if got := namesPath(tc.value, tc.path, tc.windows); got != tc.want {
+			t.Errorf("%s: namesPath(%q, %q) = %v, want %v", tc.name, tc.value, tc.path, got, tc.want)
+		}
+	}
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/user"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/launcher"
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
@@ -120,8 +122,23 @@ func resolveExisting(path string) (string, error) {
 	}
 }
 
+var userHomeDir = os.UserHomeDir // replaced in tests
+
+// accountHomeDir is the account's own home, which HOME doesn't change; replaced in tests.
+var accountHomeDir = func() (string, error) {
+	account, err := user.Current()
+	if err != nil || !filepath.IsAbs(account.HomeDir) {
+		return "", errors.Join(err, os.ErrNotExist)
+	}
+	return account.HomeDir, nil
+}
+
 // checkSecretOutput refuses a --secret-out file inside the client's config or
-// state folder, then applies the owner-only check. It compares folders by
+// state folder, or the default profile's two folders or the private terminal
+// folder, which holds seat profiles, under the client's home, the reported
+// home or the account's own home (D132), then applies
+// the owner-only check. Not covered: another non-default profile, and a
+// separate launch account's terminal folder. It compares folders by
 // identity, and by path for a part that doesn't exist yet, along two chains
 // of parents: the path as given, and the path with links resolved. A folder
 // above the output that can't be inspected causes a refusal. Not detected: a
@@ -134,17 +151,32 @@ func (l *Local) checkSecretOutput(path string, recovery bool) error {
 	bad := unsafeLocation("output_file")
 	path, err := filepath.Abs(path)
 	resolved, resolveErr := resolveExisting(path)
-	if err != nil || resolveErr != nil {
+	home, homeErr := userHomeDir()
+	account, accountErr := accountHomeDir()
+	clientHome, clientErr := platform.ClientHome()
+	// Either the reported home (none on Windows with no USERPROFILE) or the
+	// account's (no entry in some containers) may be skipped, never both.
+	if err != nil || resolveErr != nil || clientErr != nil || homeErr != nil && accountErr != nil {
 		return bad
 	}
-	for _, client := range []string{l.configDir, l.stateDir} {
+	homes, clients := []string{clientHome}, []string{l.configDir, l.stateDir}
+	if homeErr == nil {
+		homes = append(homes, home)
+	}
+	if accountErr == nil {
+		homes = append(homes, account)
+	}
+	for _, h := range homes {
+		clients = append(clients, filepath.Join(h, ".config", "agent-bus"), filepath.Join(h, ".local", "state", "agent-bus"), launcher.PrivateTerminalDir(h))
+	}
+	for _, client := range clients {
 		client, err := filepath.Abs(client)
 		real, resolveErr := resolveExisting(client)
 		folder, statErr := os.Stat(client)
 		if err != nil || resolveErr != nil || statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
 			return bad
 		}
-		for _, dir := range []string{filepath.Dir(path), filepath.Dir(resolved)} {
+		for _, dir := range []string{path, resolved} { // The output itself counts: it may name a client folder.
 			for parent := ""; dir != parent; dir, parent = filepath.Dir(dir), dir {
 				info, err := os.Stat(dir)
 				if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -160,10 +192,10 @@ func (l *Local) checkSecretOutput(path string, recovery bool) error {
 }
 
 func clientDirectory(path string, recovery bool) *contract.Refusal {
-	labels := []string{"Use a file outside the client's config and state folders, such as one in your home folder."}
+	labels := []string{"Use a file outside the client's config and state folders and its seat profiles, such as one in your home folder."}
 	if recovery {
 		labels = []string{"Repair the folder link, then run this attempt again.",
-			"Discard this attempt, then issue a new secret to a file outside the client's config and state folders."}
+			"Discard this attempt, then issue a new secret to a file outside the client's config and state folders and its seat profiles."}
 	}
 	choices := make([]map[string]any, len(labels))
 	for i, label := range labels {

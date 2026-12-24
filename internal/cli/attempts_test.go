@@ -76,6 +76,12 @@ func wpRefused(op string, code contract.Code) []byte {
 func wpMain(t *testing.T, stdin string, args ...string) (int, []byte, string) {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
+	return wpRun(t, stdin, args...)
+}
+
+// wpRun is wpMain in the home folder that the test already set.
+func wpRun(t *testing.T, stdin string, args ...string) (int, []byte, string) {
+	t.Helper()
 	var stdout, stderr bytes.Buffer
 	exit := Main(append(args, "--json"), strings.NewReader(stdin), &stdout, &stderr)
 	return exit, stdout.Bytes(), stderr.String()
