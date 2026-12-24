@@ -162,7 +162,8 @@
       "last_transition_at": "2026-12-24T07:33:26.101889+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Ready for review"
+        "Ready for review",
+        "Review passed (Claude Opus 5.5, reviewer-renata, 2026-12-24; implementer Fable 5.2). Range cbbd7baa..a7ff8e1e, plus 0c6ee9e9 (finding 3: D125 now states the gate sets no contract clock; freeze-row pin regenerated) and e0a4d93c on the mission branch (finding 2: dated plan note recording ruling m-ux88ssooe0zm0akwasxc5gn5ny against AD-5). Lead rulings (a), the contractclock candidate and the #254 stderr read are all met. Finding 1, open evidence: macOS NFR-002 is proven only if the native-autostart job summary shows the four observed lines; hosted runners may lack a GUI domain, in which case NFR-002 on macOS stays open; bootstrap stands in for a login. Known limitations (rare): a duplicate stuck at the consent prompt would not be counted; the copied consent constant in native_terminal_test.go can drift (it would go red); the windows_test exemption covers only the exact literal."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
