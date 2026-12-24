@@ -2,6 +2,7 @@ package launcher
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -36,6 +37,10 @@ type ChildResult struct {
 	Process                             Observation
 	Endpoint, Program, Minimum, Failure string
 	Dispatch                            string `json:",omitempty"`
+	// Path is a terminal program the check found but did not trust or run.
+	// PathNameable says that group write is all that keeps it untrusted.
+	Path         string `json:",omitempty"`
+	PathNameable bool   `json:",omitempty"`
 }
 
 func (c Child) Invoke(ctx context.Context, mode string, input ChildInput) ChildResult {
@@ -138,13 +143,17 @@ func TerminalForAccount(program string) (Terminal, error) {
 	return Terminal{Program: program, Socket: filepath.Join(dir, "bus"), Environment: env}, nil
 }
 
-func launchPath(home string) string {
+func launchCandidates(home string) []string {
 	candidates := []string{"/usr/bin", "/bin", "/usr/local/bin", "/opt/homebrew/bin", "/home/linuxbrew/.linuxbrew/bin"}
 	if filepath.IsAbs(home) {
 		candidates = append([]string{filepath.Join(home, ".local", "bin"), filepath.Join(home, "bin")}, candidates...)
 	}
+	return candidates
+}
+
+func launchPath(home string) string {
 	var dirs []string
-	for _, dir := range candidates {
+	for _, dir := range launchCandidates(home) {
 		if path := trustedLaunchPath(dir, true); path != "" && !strings.ContainsRune(path, os.PathListSeparator) {
 			dirs = append(dirs, path)
 		}
@@ -164,9 +173,11 @@ func trustedLaunchPath(path string, directory bool) string {
 	return resolved
 }
 
-func trustedLaunchParents(path string) bool {
+func trustedLaunchParents(path string) bool { return launchParents(path, 0022) }
+
+func launchParents(path string, writers os.FileMode) bool {
 	parent := filepath.Dir(path)
-	return (parent == path || trustedLaunchParents(parent)) && trustedLaunchEntry(path, true, true)
+	return (parent == path || launchParents(parent, writers)) && launchEntry(path, true, true, writers)
 }
 
 // A helper invoked through the account switch must not resolve a name with
@@ -186,6 +197,31 @@ func launchProgram(program, home string) string {
 		}
 	}
 	return ""
+}
+
+// LaunchProgram resolves a configured program as the launch child does.
+func LaunchProgram(program, home string) string { return launchProgram(program, home) }
+
+// SkippedProgram finds a bare program name that LaunchProgram did not resolve
+// (agent-bus#329). It looks in every candidate directory, since a trusted one
+// can hold a link into one that is not, names the entry there and never runs
+// it. It also reports whether group write is all that keeps it untrusted.
+func SkippedProgram(program, home string) (path string, groupWriteOnly bool) {
+	if program == "" || filepath.Base(program) != program {
+		return "", false
+	}
+	for _, dir := range launchCandidates(home) {
+		path := filepath.Join(dir, program)
+		if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
+			continue
+		}
+		link, err := os.Lstat(path)
+		target, targetErr := filepath.EvalSymlinks(path)
+		directory, directoryErr := filepath.EvalSymlinks(dir)
+		return path, err == nil && targetErr == nil && directoryErr == nil && launchOwner(link) && launchParents(directory, 0002) &&
+			launchParents(filepath.Dir(target), 0002) && launchEntry(target, false, false, 0002)
+	}
+	return "", false
 }
 
 func (t Terminal) endpoint() string {
@@ -328,6 +364,9 @@ func ChildMain(args []string, stdin io.Reader, stdout, stderr io.Writer,
 		result.Program = "launch_account"
 	} else if err == nil {
 		result = runChild(ctx, args[0], provider, terminal, input, checkAuthority, start, writeMarker)
+	}
+	if args[0] == "--check" && configErr == nil && err == nil && terminal.Program == "" {
+		result.Path, result.PathNameable = SkippedProgram(cmp.Or(terminalProgram, "tmux"), home)
 	}
 	if json.NewEncoder(stdout).Encode(result) != nil {
 		return 1

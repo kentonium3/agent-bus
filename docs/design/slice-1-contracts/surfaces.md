@@ -43,7 +43,13 @@ Every CLI result under `--json` and every HTTP response body uses
   `<attempt>` or `<command>`, stays as written, and the filled-in form is
   `next_step.command`. `next_step` is null exactly for `ok` and `unchanged`.
   `next_step.command` is null unless this file names a command for that
-  operation and code.
+  operation and code. On `prerequisite_missing` from a seat start and from
+  `seat.add`, `data.path`, when present, names a terminal program that was
+  found but not run because someone else can write along its path, and
+  `next_step.command` is then the `agent-bus install configure` command that
+  names that path as the terminal program, given only when group write is all
+  that keeps the program untrusted, no launch account is configured and the
+  command fits 300 characters (D131).
 - `data` holds the operation's result on `ok` and `unchanged`. On a refusal or
   an uncertain result it is null unless this file names members.
 - `warnings` carries warning codes from `catalogue.json` with their fixed

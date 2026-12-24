@@ -321,12 +321,26 @@ func (p seatProvision) recipe() string {
 // terminalReady holds for a fresh add and for a resumed one. Slice 1 adds
 // terminal seats only: an attended provider would start inside the operator's
 // profile (agent-bus#328), so there is no fallback to one.
+//
+// The program is resolved as the start resolves it, not on the operator's
+// PATH, so an add never succeeds with a program the start then refuses
+// (agent-bus#329). A program found where others can write is named, with the
+// command that configures it when there is one.
 func (p seatProvision) terminalReady(cfg cli.Config) error {
 	program := cmp.Or(cfg.TerminalProgram, "tmux")
-	if _, err := exec.LookPath(program); err != nil || runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
-		return launcher.MissingProgram(program, "").WithCommand(p.recipe())
+	home, _ := os.UserHomeDir()
+	if resolved := launcher.LaunchProgram(program, home); resolved != "" {
+		if _, err := exec.LookPath(resolved); err == nil && (runtime.GOOS == "linux" || runtime.GOOS == "darwin") {
+			return nil
+		}
+	} else if path, groupWriteOnly := launcher.SkippedProgram(program, home); path != "" {
+		command := p.recipe()
+		if configure := cli.ConfigureTerminalCommand(p.OperatorProfile, cfg, path); groupWriteOnly && configure != "" {
+			command = configure
+		}
+		return launcher.SkippedProgramRefusal(program, path, command)
 	}
-	return nil
+	return launcher.MissingProgram(program, "").WithCommand(p.recipe())
 }
 
 func refused(reply cli.Reply) error {

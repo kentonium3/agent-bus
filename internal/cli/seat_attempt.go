@@ -358,7 +358,7 @@ func (run *writeRun) prepareSeatWrite(ctx context.Context, w writeCommand, child
 			return Reply{}, contract.Refuse(contract.CodeUnsafeLocation).WithData(map[string]string{"role": "workspace", "path": view.Workspace})
 		}
 	} else if view.State == "vacant" && !view.Hold && view.Workspace != "" {
-		target.Endpoint, err = checkStart(ctx, child, run.startChildInput(view, mode))
+		target.Endpoint, err = checkStart(ctx, c.local, child, run.startChildInput(view, mode))
 		if err != nil {
 			return Reply{}, err
 		}
