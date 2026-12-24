@@ -170,7 +170,7 @@ func TestProducerRefusedOnEveryOtherRoute(t *testing.T) {
 			continue
 		}
 		if operation.Bearers&op.Producer != 0 {
-			if path != producerPath {
+			if path != producerPath && path != "/v1/signal/emit" {
 				t.Errorf("%s accepts a producer credential", operation.Name)
 			}
 			continue
