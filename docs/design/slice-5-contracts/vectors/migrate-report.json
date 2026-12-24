@@ -396,7 +396,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 1,
-                "to_version": 7,
+                "to_version": 8,
                 "pending": [
                   {
                     "from": 1,
@@ -415,7 +415,8 @@
                   },
                   {"from": 4, "to": 5, "name": "format-5"},
                   {"from": 5, "to": 6, "name": "format-6"},
-                  {"from": 6, "to": 7, "name": "format-7"}
+                  {"from": 6, "to": 7, "name": "format-7"},
+                  {"from": 7, "to": 8, "name": "format-8"}
                 ]
               },
               "next_step": null,
@@ -530,7 +531,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 2,
-                "to_version": 7,
+                "to_version": 8,
                 "pending": [
                   {
                     "from": 2,
@@ -544,7 +545,8 @@
                   },
                   {"from": 4, "to": 5, "name": "format-5"},
                   {"from": 5, "to": 6, "name": "format-6"},
-                  {"from": 6, "to": 7, "name": "format-7"}
+                  {"from": 6, "to": 7, "name": "format-7"},
+                  {"from": 7, "to": 8, "name": "format-8"}
                 ]
               },
               "next_step": null,
@@ -660,7 +662,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 2,
-                "to_version": 7,
+                "to_version": 8,
                 "steps": [
                   {
                     "from": 2,
@@ -678,7 +680,8 @@
                   },
                   {"from": 4, "to": 5, "name": "format-5", "generation_before": 3, "generation_after": 4},
                   {"from": 5, "to": 6, "name": "format-6", "generation_before": 4, "generation_after": 5},
-                  {"from": 6, "to": 7, "name": "format-7", "generation_before": 5, "generation_after": 6}
+                  {"from": 6, "to": 7, "name": "format-7", "generation_before": 5, "generation_after": 6},
+                  {"from": 7, "to": 8, "name": "format-8", "generation_before": 6, "generation_after": 7}
                 ],
                 "snapshot": "/example/path",
                 "admin_settings": {"path": "/example/path/admin-settings.json", "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "superseded": []}
@@ -783,7 +786,8 @@
                   },
                   {"sequence": 4, "from_version": 4, "to_version": 5, "generation_before": 3, "generation_after": 4, "started_at": "2000-01-01T00:00:00.000Z", "finished_at": "2000-01-01T00:00:00.000Z", "result": "applied"},
                   {"sequence": 5, "from_version": 5, "to_version": 6, "generation_before": 4, "generation_after": 5, "started_at": "2000-01-01T00:00:00.000Z", "finished_at": "2000-01-01T00:00:00.000Z", "result": "applied"},
-                  {"sequence": 6, "from_version": 6, "to_version": 7, "generation_before": 5, "generation_after": 6, "started_at": "2000-01-01T00:00:00.000Z", "finished_at": "2000-01-01T00:00:00.000Z", "result": "applied"}
+                  {"sequence": 6, "from_version": 6, "to_version": 7, "generation_before": 5, "generation_after": 6, "started_at": "2000-01-01T00:00:00.000Z", "finished_at": "2000-01-01T00:00:00.000Z", "result": "applied"},
+                  {"sequence": 7, "from_version": 7, "to_version": 8, "generation_before": 6, "generation_after": 7, "started_at": "2000-01-01T00:00:00.000Z", "finished_at": "2000-01-01T00:00:00.000Z", "result": "applied"}
                 ]
               },
               "next_step": null,
@@ -803,7 +807,9 @@
               "/data/rows/3/started_at",
               "/data/rows/3/finished_at",
               "/data/rows/4/started_at",
-              "/data/rows/4/finished_at"
+              "/data/rows/4/finished_at",
+              "/data/rows/5/started_at",
+              "/data/rows/5/finished_at"
             ]
           }
         },
@@ -1204,6 +1210,16 @@
                     "started_at": "2000-01-01T00:00:00.000Z",
                     "finished_at": "2000-01-01T00:00:00.000Z",
                     "result": "applied"
+                  },
+                  {
+                    "sequence": 7,
+                    "from_version": 7,
+                    "to_version": 8,
+                    "generation_before": 6,
+                    "generation_after": 7,
+                    "started_at": "2000-01-01T00:00:00.000Z",
+                    "finished_at": "2000-01-01T00:00:00.000Z",
+                    "result": "applied"
                   }
                 ],
                 "sessions": {
@@ -1254,7 +1270,9 @@
               "/data/migrations/3/started_at",
               "/data/migrations/3/finished_at",
               "/data/migrations/4/started_at",
-              "/data/migrations/4/finished_at"
+              "/data/migrations/4/finished_at",
+              "/data/migrations/5/started_at",
+              "/data/migrations/5/finished_at"
             ],
             "vars": {
               "/data/store/format": "current_format"

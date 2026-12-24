@@ -109,7 +109,7 @@
           }
         }
       ],
-      "note": "Expected red until WP03. Driver: internal/storage/migrate TestFormatAdoptMigrateReopenRestore. The format number is provisional and is never written here."
+      "note": "Driver: internal/storage/migrate TestFormatAdoptMigrateReopenRestore. The format number is provisional and is never written here."
     },
     {
       "id": "adopt-server",

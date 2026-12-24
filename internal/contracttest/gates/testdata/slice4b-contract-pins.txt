@@ -135,7 +135,7 @@ dcc9091610f3895af34986160123d76772015649539df0c5c6c87da946f42580  docs/design/sl
 12dfa4f2b51b498c94bd6f3263caec562478cdbdce5a158327c4b85b86643b60  docs/design/slice-4-contracts/vectors/seat-acceptance.json#accept-waiting-cli-stop
 4380854394280a2fff33d003ba1fa8e03e2995887e8518b4bcb2b6cb6f46a67f  docs/design/slice-4-contracts/vectors/seat-adoption.json
 5c8908bdbdb39554e964f054579fa745e2e1b24adff9bd1a1742729640151679  docs/design/slice-4-contracts/vectors/seat-adoption.json#adopt-client
-f35aae15f0e2b6468aa7fcdba2ee790783472b23f88bea3e61408d9a6001ff75  docs/design/slice-4-contracts/vectors/seat-adoption.json#adopt-format
+d73395e3d33bb1bf1fa15d5769cf6dcffa7aaee462747a639a22aa5f44b30ba6  docs/design/slice-4-contracts/vectors/seat-adoption.json#adopt-format
 d78888c443a770341b96be8122bd19fbe9ba349a59e8053e3dd970f5d872f89a  docs/design/slice-4-contracts/vectors/seat-adoption.json#adopt-recovery-start
 28a4e9e2132deaad73f102a01a8c40f7fc7d8cdb9e9727f82facce2662260d08  docs/design/slice-4-contracts/vectors/seat-adoption.json#adopt-restart
 a8c1ae12ac83e3f9144b48e0347d19f258d3a596444c9bdc2935125d4cfcc711  docs/design/slice-4-contracts/vectors/seat-adoption.json#adopt-seat-add
