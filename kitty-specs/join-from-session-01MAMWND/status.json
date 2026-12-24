@@ -1,7 +1,7 @@
 {
-  "event_count": 5,
-  "last_event_id": "01MAMZJT34S46MSVTDGK0PR3H7",
-  "materialized_at": "2026-12-24T21:33:44.420754+00:00",
+  "event_count": 6,
+  "last_event_id": "01MAMZJTHXV5YCZQ9T2FA03AP9",
+  "materialized_at": "2026-12-24T21:33:44.893849+00:00",
   "mission_number": "",
   "mission_slug": "join-from-session-01MAMWND",
   "mission_type": "software-dev",
@@ -15,7 +15,7 @@
     "for_review": 0,
     "in_progress": 0,
     "in_review": 0,
-    "planned": 5
+    "planned": 6
   },
   "work_packages": {
     "WP01": {
@@ -52,6 +52,13 @@
       "lane": "planned",
       "last_event_id": "01MAMZJT34S46MSVTDGK0PR3H7",
       "last_transition_at": "2026-12-24T21:33:44.420754+00:00"
+    },
+    "WP06": {
+      "actor": "finalize-tasks",
+      "force_count": 0,
+      "lane": "planned",
+      "last_event_id": "01MAMZJTHXV5YCZQ9T2FA03AP9",
+      "last_transition_at": "2026-12-24T21:33:44.893849+00:00"
     }
   }
 }
