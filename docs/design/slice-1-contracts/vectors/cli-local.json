@@ -2841,8 +2841,7 @@
             ]
           }
         }
-      ],
-      "note": "Expected red until WP06."
+      ]
     },
     {
       "id": "cl-run-settings-missing",

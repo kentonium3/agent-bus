@@ -1,0 +1,49 @@
+{
+  "mission_slug": "seat-restart-01MAGJTN",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "live run + tests",
+      "evidence": "independent verifier report fr-verify.md (Codex gpt-6.2-astra medium, 2026-12-23) at lane-f 49174c7f; Stage A R1.1-R1.4, R5; TestStartSeatModeDecision",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:acceptance-verifier",
+      "verified_at": "2026-12-23T22:57:06.645993+00:00",
+      "notes": "KL-1 qualifies the live-process guarantee; R2 wake latency agent-bus#363"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "live run + vector + tests",
+      "evidence": "independent verifier report fr-verify.md (Codex gpt-6.2-astra medium, 2026-12-23) at lane-f 49174c7f; R5; TestSeatRestartUsesMissionB; TestSeatResumeJoinWithinWindow",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:acceptance-verifier",
+      "verified_at": "2026-12-23T22:57:08.774169+00:00",
+      "notes": "roleOccupancy room check (agent-bus#252) lands post-consolidation per lead m-fe5bfh2h7ksju43uxuulm1xgbd"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "live run + tests",
+      "evidence": "independent verifier report fr-verify.md (Codex gpt-6.2-astra medium, 2026-12-23) at lane-f 49174c7f; R4; TestSeatStartDisposition; TestSeatConfigureExpectedConversation",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:acceptance-verifier",
+      "verified_at": "2026-12-23T22:57:10.922637+00:00",
+      "notes": "recover covered by tests only; unknown-history next step agent-bus#361"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "vector gates",
+      "evidence": "independent verifier report fr-verify.md (Codex gpt-6.2-astra medium, 2026-12-23) at lane-f 49174c7f; slice-4 98/98, slice-1 416/416 at 3df77e7f; entry-mode, entry-restart, cli-attach",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:acceptance-verifier",
+      "verified_at": "2026-12-23T22:57:13.104822+00:00",
+      "notes": "gates re-run on the integrated branch after consolidation (lead condition 4)"
+    }
+  ],
+  "negative_invariants": []
+}

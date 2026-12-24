@@ -57,6 +57,10 @@
           "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref"
         }
       ]
+    },
+    "expected_conversation": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref",
+      "description": "The conversation a fresh start was decided on (D121). When present, the configure is refused with state_conflict, reason conversation_changed, unless the seat still records this conversation, and with reason not_fresh_eligible unless that conversation's session is still fresh-eligible. Both are checked in the transaction that writes."
     }
   },
   "required": [
