@@ -17,6 +17,10 @@ import (
 )
 
 func main() {
+	// TEMP #333 red-first: hold the unknown-command run past the old 2 s limit.
+	if len(os.Args) == 2 && os.Args[1] == "nonexistent-command" {
+		time.Sleep(3 * time.Second)
+	}
 	if _, known := modes[stubMode]; stubMode != "" && !known {
 		fmt.Fprintln(os.Stderr, "unknown stub mode")
 		os.Exit(98)
