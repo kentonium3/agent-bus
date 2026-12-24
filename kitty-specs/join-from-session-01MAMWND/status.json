@@ -1,7 +1,7 @@
 {
-  "event_count": 40,
-  "last_event_id": "01MAN66RAQDQ4M78XW8MWBCXQF",
-  "materialized_at": "2026-12-24T23:29:29.431087+00:00",
+  "event_count": 41,
+  "last_event_id": "01MAN687EHNHGVW2PDBD7EY30N",
+  "materialized_at": "2026-12-24T23:30:17.681708+00:00",
   "mission_number": "",
   "mission_slug": "join-from-session-01MAMWND",
   "mission_type": "software-dev",
@@ -12,9 +12,9 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 1,
+    "for_review": 0,
     "in_progress": 0,
-    "in_review": 0,
+    "in_review": 1,
     "planned": 2
   },
   "work_packages": {
@@ -159,21 +159,21 @@
     "WP05": {
       "actor": "claude",
       "agent": "claude",
-      "agent_profile": "implementer-ivan",
+      "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 0,
       "implementer_of_record": "claude",
-      "lane": "for_review",
-      "last_event_id": "01MAN66RAQDQ4M78XW8MWBCXQF",
-      "last_transition_at": "2026-12-24T23:29:29.431087+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAN687EHNHGVW2PDBD7EY30N",
+      "last_transition_at": "2026-12-24T23:30:17.681708+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Commit b73f5f07. Gates, all exit 0: gofmt -l . (no output); go vet cli+api; go test -count=1 cli+api; buildgate TestSizeGate/TestLinkedModules/TestImportGraph (cli 12556 = cap, membership 7228 and wake 3330 unchanged); -tags contractclock api+clockwire; contracttest/gates (no pin moved); untagged go test -p 16 ./... Slice-1 real-binary vectorgate (contractclock build): shards 1 and 2 exit 0, shard 3 exit 1 with one product failure, cl-install-agents (red until WP06, not a pass); cl-enroll-lead-vacant, cl-enroll-lead-held and cl-enroll-boundary passed. Red-first evidence: red-1-base.txt and red-2-naive-shortcut.txt (row 10 fails against a naive shortcut) in the implementer's join12-wp05 notes directory. Out-of-map, sanctioned: internal/buildgate/gates_test.go cli row, measured +31 (12525 -> 12556); one description sentence of schemas/local/enroll-request.schema.json (orchestrator ruling, no pin covers it). For the reviewer: TestLeadGuard rejects a direct role comparison in cli, so lead vacancy is read as a lookup in the menu's offers; row 10 asserts no added --role worker on project commands and a null next_command, while the server's own worker role choice stays at the role boundary as before; fixtures whose risk needs the bare-call worker default hold the lead for that call (whileLeadHeld) rather than naming the role, because naming it sets named_role and changes the scenario."
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 2440538,
-      "shell_pid_created_at": "1798152803.86",
+      "role": "reviewer",
+      "shell_pid": 2582028,
+      "shell_pid_created_at": "1798155012.92",
       "subtasks": {
         "T023": "done",
         "T024": "done",
