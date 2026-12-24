@@ -188,7 +188,7 @@ A **wait** records that someone is blocked on something the bus cannot see, so t
 - **Awaited event.** One of four kinds: `operator` (a decision by the operator), `commitment` (another commitment ends), `obligation` (another request closes) or `external` (anything outside the bus, such as a CI run or a PR review). `--ref` names it.
 
 While a wait is open, its subject is held: a request raises no `inactive` alert, and a commitment does not go quiet. A wait ends in one of four ways:
-- **Met.** A member reports the external event (`agent-bus event report --conversation C --ref R`), the awaited commitment is kept or the awaited request completes, or the operator clears an operator wait with a decision reference. A met wait counts as progress.
+- **Met.** A member reports the external event (`agent-bus event report --ref R`), the awaited commitment is kept or the awaited request completes, or the operator clears an operator wait with a decision reference. A met wait counts as progress.
 - **Cleared.** The declaring seat, the request's holder, the commitment's owner or the lead, or the operator clears it (`agent-bus wait clear`), or its subject ends or is released.
 - **Expired.** The deadline passes. A request that no other wait holds then raises its `inactive` alert, to the holder and the lead, unless the holder's session is away. A commitment that no other wait or pause holds goes quiet.
 - **Failed.** The awaited commitment or request ends another way. The effect is the same as an expiry.
