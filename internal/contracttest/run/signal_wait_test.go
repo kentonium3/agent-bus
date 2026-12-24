@@ -26,9 +26,8 @@ func TestSignalVectorWaitIsLogicalOnly(t *testing.T) {
 			go func() {
 				for ctx.Err() == nil {
 					if at, err := x.clock.wire.Read(clockwire.Sweep); err == nil {
-						if x.clock.wire.Mark(clockwire.Swept, at) == nil {
-							swept <- at
-						}
+						swept <- at // before the mark, which lets the wait return
+						_ = x.clock.wire.Mark(clockwire.Swept, at)
 						return
 					}
 					time.Sleep(5 * time.Millisecond)
