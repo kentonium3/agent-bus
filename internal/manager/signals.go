@@ -35,19 +35,23 @@ var signalRank = map[string]int{core.SignalClear: 0, core.SignalUnknown: 1, core
 
 // signalEvent is what happened to a signal: a report when rule is empty, with
 // its level, observed time and (urgent only) deadline; else the timed rule
-// that fell due.
+// that fell due, with the time it was due at, or signalArrived with the lead
+// that arrived and its project.
 type signalEvent struct {
-	rule, level string
-	observed    time.Time
-	deadline    *time.Time
+	rule, level      string
+	observed, at     time.Time
+	deadline         *time.Time
+	project, session string
 }
 
 // signalMembers is a project as a decision sees it: its live lead (empty with
 // none), its live and away sessions, and its gone ones, which the policy
-// never adds and which still hear what they were told of.
+// never adds and which still hear what they were told of. acked is whether
+// the delivery last sent to its lead is acknowledged, read for a lead step.
 type signalMembers struct {
 	project, lead  string
 	sessions, gone []string
+	acked          bool
 }
 
 // signalWorld is everything a decision reads besides the record and the time.
@@ -82,6 +86,12 @@ func reconcileSignal(r signalRecord, now time.Time, event signalEvent, world sig
 		if signalRank[r.Reported] < signalRank[send] { // lower still: one level at a time
 			settle(r.Reported, contract.FormatTime(now.Add(signalSettle)))
 		}
+	case event.rule == core.RuleSignalExpired && r.ExpiresAt != nil:
+		send = core.SignalUnknown
+	case event.rule == core.RuleSignalLeadStep:
+		return r, r.endLeadSteps(now, event.at, world)
+	case event.rule == signalArrived:
+		return r, r.leadArrived(event)
 	case event.rule != "":
 		return r, nil
 	default:
@@ -127,6 +137,11 @@ func reconcileSignal(r signalRecord, now time.Time, event signalEvent, world sig
 		return r, nil
 	}
 	r.SentDeadline = r.Deadline
+	for i := range r.Projects { // a lower level and unknown leave no lead step pending
+		if send != core.SignalUrgent {
+			r.Projects[i].LeadStepEnds = nil
+		}
+	}
 	raised, policy := send == core.SignalNotice || send == core.SignalUrgent, world.urgent
 	if send == core.SignalNotice {
 		policy = world.notice
@@ -294,9 +309,16 @@ func (s *Service) applySignal(tx *storage.Tx, signalType string, now time.Time, 
 		event.observed.After(now.Add(signalMaxAhead)) || found && !stored.After(now) && event.observed.Before(stored)) {
 		err = signalRefusal(contract.CodeStateConflict, "out_of_date")
 	}
-	var world signalWorld
-	if err == nil {
-		world, err = s.signalWorld(tx, signalType, now)
+	if err != nil || !found && event.rule != "" { // only a report opens a record
+		return before, before, false, err
+	}
+	seen := now // a timed rule sees who was there when it fell due
+	if !event.at.IsZero() {
+		seen = event.at
+	}
+	world, err := s.signalWorld(tx, signalType, seen)
+	if err == nil && event.rule == core.RuleSignalLeadStep {
+		err = s.leadAcks(tx, before, &world)
 	}
 	if err != nil {
 		return before, before, false, err
@@ -329,7 +351,7 @@ func (s *Service) applySignal(tx *storage.Tx, signalType string, now time.Time, 
 			sent = true
 		}
 	}
-	if after.Episode != 0 {
+	if after.Episode != 0 && (event.rule != signalArrived || sent) {
 		err = bucket.PutRecord(signalsFamily, []any{signalType}, after)
 	}
 	return before, after, sent, err
