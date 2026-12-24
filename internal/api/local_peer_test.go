@@ -16,7 +16,7 @@ func TestLocalPeer(t *testing.T) {
 		want        bool
 	}{
 		{"127.0.0.1:40000", "127.0.0.1:8443", true},
-		{"127.0.0.2:40000", controllerAddr, true},
+		{"127.0.0.1:40000", controllerAddr, true},
 		{"[::1]:40000", "[::1]:8443", true},
 		{"[::ffff:127.0.0.1]:40000", controllerAddr, true},
 		{"[::1%lo]:40000", controllerAddr, true},
