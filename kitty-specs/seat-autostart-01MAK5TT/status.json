@@ -1,7 +1,7 @@
 {
-  "event_count": 35,
-  "last_event_id": "01MAKF372Z1CDM26653XYKEH7W",
-  "materialized_at": "2026-12-24T07:26:21.791937+00:00",
+  "event_count": 53,
+  "last_event_id": "01MAKGES4N5PWRQWBG5H2W71ZK",
+  "materialized_at": "2026-12-24T07:50:09.301768+00:00",
   "mission_number": "",
   "mission_slug": "seat-autostart-01MAK5TT",
   "mission_type": "software-dev",
@@ -52,29 +52,32 @@
     },
     "WP02": {
       "actor": "claude",
-      "agent": "claude:claude-opus-5-5:reviewer-renata",
+      "agent": "claude:claude-sonnet-5-5:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
-      "force_count": 0,
-      "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan",
       "lane": "approved",
-      "last_event_id": "01MAK8X8JJR0GPG424661HSWZS",
-      "last_transition_at": "2026-12-24T05:38:15.250199+00:00",
+      "last_event_id": "01MAKG4VREE9K30V3TBJWY1J3P",
+      "last_transition_at": "2026-12-24T07:44:44.302495+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Ready for review",
-        "Review passed (Claude Opus 5.5, reviewer-renata, 2026-12-24; implementer Fable 5.2). Range b4ed1213..21899ed7; 143 vs 144 non-test lines. Deviations accepted: #254 named on stderr (envelope message frozen); install_root role mapped to root; unsafe_location when current/agent-bus is absent; handlers.go +2, commands_test.go +2, gates_test.go exact budgets. Note for WP05: the Windows vector check reads #254 from stderr. Known limitations (rare): credential_missing rerun omits --install-root; mismatched --install-root between enable and disable leaves the unit; unsafe_location carries no install-first remedy; install remove keeps the autostart unit (per profile); busy/unrepresentable/corrupt record give codes outside the enum; disable on a missing root creates an empty dir and lock."
+        "Review passed (Claude Opus 5.5, reviewer-renata, 2026-12-24; implementer Fable 5.2). Range b4ed1213..21899ed7; 143 vs 144 non-test lines. Deviations accepted: #254 named on stderr (envelope message frozen); install_root role mapped to root; unsafe_location when current/agent-bus is absent; handlers.go +2, commands_test.go +2, gates_test.go exact budgets. Note for WP05: the Windows vector check reads #254 from stderr. Known limitations (rare): credential_missing rerun omits --install-root; mismatched --install-root between enable and disable leaves the unit; unsafe_location carries no install-first remedy; install remove keeps the autostart unit (per profile); busy/unrepresentable/corrupt record give codes outside the enum; disable on a missing root creates an empty dir and lock.",
+        "Round 2, merge-only: lane-d incorporated into lane-b for consolidation; budgets resolved by measurement; no WP02 code change",
+        "Round 2, merge-only (lead ruling m-xowozv9o1owh4a91oyz20y0583): Claude Sonnet 5.5 reviewer-renata, 2026-12-24, approves merge 91900a52 (lane-d into lane-b, by Opus 5.5). Only gates_test.go hand-resolved: cli 11458, launcher 1244, install 10388 exact; service 2400 vs 2399 measured. WP02 files unchanged vs 21899ed7; cli, install, launcher, service, buildgate ok. Stale-lane route: #7880 registry row, #8480 recurrence."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
-        "feedback_path": "kitty-specs/seat-autostart-01MAK5TT/tasks/WP02-autostart-enable-disable-cli/review-cycle-1.md",
-        "reference": "review-cycle://seat-autostart-01MAK5TT/WP02-autostart-enable-disable-cli/review-cycle-1.md",
-        "reviewer": "claude:claude-opus-5-5:reviewer-renata",
+        "feedback_path": "kitty-specs/seat-autostart-01MAK5TT/tasks/WP02-autostart-enable-disable-cli/review-cycle-3.md",
+        "reference": "review-cycle://seat-autostart-01MAK5TT/WP02-autostart-enable-disable-cli/review-cycle-3.md",
+        "reviewer": "claude:claude-sonnet-5-5:reviewer-renata",
         "verdict": "approved"
       },
       "role": "reviewer",
-      "shell_pid": 1124925,
-      "shell_pid_created_at": "1798090387.68",
+      "shell_pid": 4023436,
+      "shell_pid_created_at": "1798098179.66",
       "subtasks": {
         "T005": "done",
         "T006": "done",
@@ -83,29 +86,31 @@
     },
     "WP03": {
       "actor": "claude",
-      "agent": "claude:claude-opus-5-5:reviewer-renata",
+      "agent": "claude:claude-sonnet-5-5:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
-      "force_count": 0,
-      "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "approved",
-      "last_event_id": "01MAKAD581DZHFZ8A1DWEDGSVG",
-      "last_transition_at": "2026-12-24T06:04:24.705084+00:00",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan",
+      "lane": "in_review",
+      "last_event_id": "01MAKGES4N5PWRQWBG5H2W71ZK",
+      "last_transition_at": "2026-12-24T07:50:09.301768+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Ready for review",
-        "Review passed (Claude Opus 5.5, reviewer-renata, 2026-12-24; implementer Fable 5.2). Range b530b846..9ba522d0; 187 vs 312 non-test lines. Folded in cbacdcb8 by the orchestrator (Opus 5.5), following the reviewer's exact suggested fixes; not re-reviewed: finding 2 (ruling 1) leave a rule-retired seat whose base was replaced (replacement_agents non-empty), with a red-then-green subcase; finding 1 an incomplete dispatch writes one unit-log line. cli budget 11646 exact. All 7 deviations accepted. Known limitations (rare): each autostarted seat leaves one unsettled attempt and start-proof file per boot (no sweep; does not affect later starts); the endpoint wait can overshoot 5 min by about one interval plus one call timeout; autostart run's credential_missing exit 2 is covered only by the refusals vector (WP05 flips it to CI)."
+        "Review passed (Claude Opus 5.5, reviewer-renata, 2026-12-24; implementer Fable 5.2). Range b530b846..9ba522d0; 187 vs 312 non-test lines. Folded in cbacdcb8 by the orchestrator (Opus 5.5), following the reviewer's exact suggested fixes; not re-reviewed: finding 2 (ruling 1) leave a rule-retired seat whose base was replaced (replacement_agents non-empty), with a red-then-green subcase; finding 1 an incomplete dispatch writes one unit-log line. cli budget 11646 exact. All 7 deviations accepted. Known limitations (rare): each autostarted seat leaves one unsettled attempt and start-proof file per boot (no sweep; does not affect later starts); the endpoint wait can overshoot 5 min by about one interval plus one call timeout; autostart run's credential_missing exit 2 is covered only by the refusals vector (WP05 flips it to CI).",
+        "Round 2, merge-only: lane-b (with lane-d) incorporated into lane-c for consolidation (2e53c9eb); budgets resolved by measurement; no WP03 code change"
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
-        "feedback_path": "kitty-specs/seat-autostart-01MAK5TT/tasks/WP03-autostart-run/review-cycle-1.md",
-        "reference": "review-cycle://seat-autostart-01MAK5TT/WP03-autostart-run/review-cycle-1.md",
+        "feedback_path": "kitty-specs/seat-autostart-01MAK5TT/tasks/WP03-autostart-run/review-cycle-2.md",
+        "reference": "review-cycle://seat-autostart-01MAK5TT/WP03-autostart-run/review-cycle-2.md",
         "reviewer": "claude:claude-opus-5-5:reviewer-renata",
-        "verdict": "approved"
+        "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 1712429,
-      "shell_pid_created_at": "1798091743.06",
+      "shell_pid": 4161942,
+      "shell_pid_created_at": "1798098598.91",
       "subtasks": {
         "T008": "done",
         "T009": "done",
@@ -116,14 +121,14 @@
     },
     "WP04": {
       "actor": "claude",
-      "agent": "claude:claude-opus-5-5:reviewer-renata",
+      "agent": "claude:claude-sonnet-5-5:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
-      "force_count": 3,
-      "implementer_of_record": "claude",
+      "force_count": 4,
+      "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan",
       "lane": "approved",
-      "last_event_id": "01MAK7X194VES2Z2XVREV1KMG5",
-      "last_transition_at": "2026-12-24T05:20:39.204782+00:00",
+      "last_event_id": "01MAKFXMCSA3513T0R00MN9Y0P",
+      "last_transition_at": "2026-12-24T07:40:47.385751+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Ready for review",
@@ -132,18 +137,21 @@
         "registry workaround #7712 step 1",
         "registry workaround #7712 step 2",
         "registry workaround #7712 step 3: Ready for review (implementer Fable 5.2)",
-        "Review passed (Claude Opus 5.5, reviewer-renata, 2026-12-24; implementer Fable 5.2). Genuine round-2 verdict APPROVE on range 707339ef..a8f556f3 (round 1 rejected only for the uncommitted size-budget edit, fixed in a8f556f3). Re-claimed via the registry workaround for open-kitty/spec-kitty#7712; no code change since the review. Files outside owned_files, accepted: internal/cli/seat_attempt.go (one line copying the child's consent into the journal), internal/cli/seat_evidence_test.go, internal/cli/native_terminal_test.go (stub shows the prompt so the smoke stays inside CI's 1m timeout), internal/buildgate/gates_test.go (measured budgets). Known limitations (rare): consent's 30 s bound shares Child.Invoke's 45 s limit, leaving about 15 s for the start; scrollback test timing."
+        "Review passed (Claude Opus 5.5, reviewer-renata, 2026-12-24; implementer Fable 5.2). Genuine round-2 verdict APPROVE on range 707339ef..a8f556f3 (round 1 rejected only for the uncommitted size-budget edit, fixed in a8f556f3). Re-claimed via the registry workaround for open-kitty/spec-kitty#7712; no code change since the review. Files outside owned_files, accepted: internal/cli/seat_attempt.go (one line copying the child's consent into the journal), internal/cli/seat_evidence_test.go, internal/cli/native_terminal_test.go (stub shows the prompt so the smoke stays inside CI's 1m timeout), internal/buildgate/gates_test.go (measured budgets). Known limitations (rare): consent's 30 s bound shares Child.Invoke's 45 s limit, leaving about 15 s for the start; scrollback test timing.",
+        "Round 3, merge-only: lane-a incorporated into lane-d for consolidation (a2cf6401); budgets resolved by measurement; no WP04 code change",
+        "Round 3, merge-only (lead ruling m-o1cvg9daqw9yoiwj7gzaj9zcfc): Claude Sonnet 5.5 reviewer-renata, 2026-12-24, approves merge a2cf6401 (lane-a into lane-d, by Opus 5.5). Only gates_test.go hand-resolved (service 2400; launcher 1244, cli 11415 unchanged); TestSizeGate exact; launcher/cli diff vs a8f556f3 empty; service, launcher, cli, buildgate ok. Consent code unchanged from the round-2 Opus approval (implementer Fable 5.2). Stale-lane route: open-kitty/spec-kitty#7880 registry row, #8480 recurrence."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
-        "feedback_path": "kitty-specs/seat-autostart-01MAK5TT/tasks/WP04-detached-consent/review-cycle-1.md",
-        "reference": "review-cycle://seat-autostart-01MAK5TT/WP04-detached-consent/review-cycle-1.md",
-        "reviewer": "claude:claude-opus-5-5:reviewer-renata",
+        "feedback_path": "kitty-specs/seat-autostart-01MAK5TT/tasks/WP04-detached-consent/review-cycle-3.md",
+        "reference": "review-cycle://seat-autostart-01MAK5TT/WP04-detached-consent/review-cycle-3.md",
+        "reviewer": "claude:claude-sonnet-5-5:reviewer-renata",
         "verdict": "approved"
       },
       "role": "reviewer",
-      "shell_pid": 813706,
-      "shell_pid_created_at": "1798089627.39",
+      "shell_pid": 3988895,
+      "shell_pid_created_at": "1798097975.8",
       "subtasks": {
         "T013": "done",
         "T014": "done",
@@ -157,14 +165,21 @@
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "in_review",
-      "last_event_id": "01MAKF372Z1CDM26653XYKEH7W",
-      "last_transition_at": "2026-12-24T07:26:21.791937+00:00",
+      "lane": "approved",
+      "last_event_id": "01MAKFG5ENAQ787V89HAFM33B9",
+      "last_transition_at": "2026-12-24T07:33:26.101889+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Ready for review"
+        "Ready for review",
+        "Review passed (Claude Opus 5.5, reviewer-renata, 2026-12-24; implementer Fable 5.2). Range cbbd7baa..a7ff8e1e, plus 0c6ee9e9 (finding 3: D125 now states the gate sets no contract clock; freeze-row pin regenerated) and e0a4d93c on the mission branch (finding 2: dated plan note recording ruling m-ux88ssooe0zm0akwasxc5gn5ny against AD-5). Lead rulings (a), the contractclock candidate and the #254 stderr read are all met. Finding 1, open evidence: macOS NFR-002 is proven only if the native-autostart job summary shows the four observed lines; hosted runners may lack a GUI domain, in which case NFR-002 on macOS stays open; bootstrap stands in for a login. Known limitations (rare): a duplicate stuck at the consent prompt would not be counted; the copied consent constant in native_terminal_test.go can drift (it would go red); the windows_test exemption covers only the exact literal."
       ],
       "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/seat-autostart-01MAK5TT/tasks/WP05-contracts-ci-rollout/review-cycle-1.md",
+        "reference": "review-cycle://seat-autostart-01MAK5TT/WP05-contracts-ci-rollout/review-cycle-1.md",
+        "reviewer": "claude:claude-opus-5-5:reviewer-renata",
+        "verdict": "approved"
+      },
       "role": "reviewer",
       "shell_pid": 3766149,
       "shell_pid_created_at": "1798097179.33",
