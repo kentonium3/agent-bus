@@ -69,8 +69,9 @@ obligation `completed` with the seat's reply.
 R2 is accepted with a known limit (lead ruling m-yfeop31224vwv155cafwp2hpk6).
 While the seat holds a leased delivery, its wake poller reads once per
 heartbeat (15 s here), so a new request is hinted up to one heartbeat late
-(agent-bus#363). Nothing is lost: a still-pending request is hinted at the
-next poll. The cause predates this mission: a read returns pending, leased and
+(agent-bus#363; fixed on main by agent-bus#364, which is merged into this
+branch after both runs). Nothing is lost: a still-pending request is hinted
+at the next poll. The cause predates this mission: a read returns pending, leased and
 stalled deliveries, and the poller sleeps a full heartbeat whenever a read
 returns anything. Restart keeps the claimed `hold-` deliveries leased, so the
 restarted seat was on that slow cadence in every R2 run.
@@ -123,8 +124,9 @@ Session: S1 = `s-stthyt6w2hgh8xrmis9vc2uhev`, conversation
 | R2.1 | R1.1, provider's turn ended | `d-lw374iaxrhilhojmll4n6bwv7n` | 1.2 | 8.0 | pass |
 
 The assign needed no `--allow-not-wake-ready`: readiness was `ready` and
-fresh. The agent-bus#363 lateness did not show in this run; the known limit
-still stands.
+fresh. The agent-bus#363 lateness did not show in this run. This run's binary
+predates the fix (agent-bus#364), which was merged into the branch
+afterwards.
 
 Teardown, as in run 1: `session stop` answered `ok`, seat `vacant`, process
 `absent`. No private tmux session was left. The keepalive and the scratch
@@ -215,9 +217,11 @@ place of this mission's `slotFree`.
 - A replay with `--attempt` does not restore an implicit resume (WP05).
 - A session that ended with no recorded reason is not restarted. The command
   it names, `agent-bus seat questions`, is not built yet (agent-bus#361).
-- While a seat holds a leased delivery, its wake poller reads once per
-  heartbeat, so a new request is hinted up to one heartbeat late
-  (agent-bus#363). A restarted seat that kept its claims is in that state.
+- Fixed since the runs: while a seat held a leased delivery, its wake poller
+  read once per heartbeat, so a new request was hinted up to one heartbeat
+  late (agent-bus#363). Main fixed it with agent-bus#364 (D124), which is
+  merged into this branch. Runs 1 and 2 above were measured before that
+  merge and were not repeated.
 - After a revoked base, the CLI checks the launch account's agent before a
   fresh start on a terminal or attended seat. A hosted seat is not checked,
   because its launch account is not readable from the CLI (post-merge
