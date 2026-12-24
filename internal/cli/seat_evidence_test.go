@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -144,12 +145,88 @@ func TestSeatRecoveryAccountAndEndpointMismatchKeepLiveLaunch(t *testing.T) {
 			if reply, err := run.prepareSeatWrite(ctx, stop, seatChild(cfg), "", nil); err != nil || reply.Code != "" {
 				t.Fatalf("pin stop = %s, %v", reply.Code, err)
 			}
-			stop.Options = map[string]string{"attempt": evidenceAttempt}
-			if reply, err := client.seatWrite(ctx, stop); err != nil || reply.Code != contract.CodeOK {
-				t.Fatalf("stop replay = %s, %v", reply.Code, err)
+			// The server applied the stop but kept the launch: the provider may
+			// still run, so neither the first answer nor its replay is ok (#331).
+			for _, answer := range []string{"first answer", "replay"} {
+				var stderr bytes.Buffer
+				stop.Options, stop.Stderr = map[string]string{"attempt": evidenceAttempt}, &stderr
+				reply, err := client.seatWrite(ctx, stop)
+				assertStopCouldNotCheck(t, answer, reply, err, stderr.String())
+				if saved, err := client.local.readAttempt(evidenceAttempt); err != nil || saved.State != "settled" {
+					t.Fatalf("%s left the attempt %q, %v", answer, saved.State, err)
+				}
 			}
-			if checks != 2 || stops != 1 || (invokes != 0 && name != "endpoint changed") || (invokes != 2 && name == "endpoint changed") {
+			if checks != 3 || stops != 2 || (invokes != 0 && name != "endpoint changed") || (invokes != 2 && name == "endpoint changed") {
 				t.Fatalf("reports = %d, stops = %d, child invocations = %d", checks, stops, invokes)
+			}
+		})
+	}
+}
+
+// assertStopCouldNotCheck checks the answer of a stop that left the launch reserved.
+func assertStopCouldNotCheck(t *testing.T, name string, reply Reply, err error, stderr string) {
+	t.Helper()
+	refusal, ok := errors.AsType[*contract.Refusal](err)
+	if !ok {
+		t.Fatalf("%s = %s, %v, want could_not_check", name, reply.Code, err)
+	}
+	data, _ := refusal.Data.(map[string]string)
+	if refusal.Code != contract.CodeCouldNotCheck || contract.ExitCode(refusal.Code) != 3 || contract.Status(refusal.Code) != "uncertain" ||
+		data["seat"] != "seat" || len(data) != 1 || refusal.Command != "agent-bus seat status --seat seat" {
+		t.Fatalf("%s = %s, data %v, command %q", name, refusal.Code, refusal.Data, refusal.Command)
+	}
+	want := "agent-bus: the provider of seat seat may still be running. Run the stop again on the seat's machine, as the same user and with the HOME that start used. On macOS, first close the terminal of an attended provider.\n"
+	if stderr != want {
+		t.Fatalf("%s wrote %q to stderr", name, stderr)
+	}
+}
+
+// A stop answers by the reservation the server kept, not by the probe (#331).
+func TestSessionStopAnswersByKeptReservation(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		process launcher.Observation
+		after   string // The launch the seat still reserves after the stop.
+		kept    bool
+	}{
+		{"alive after the stop", launcher.Alive, evidenceLaunch, true},
+		{"released", launcher.Absent, "", false},
+		{"another launch reserved since", launcher.Absent, "l-00000000000000000000000002", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			launch := map[string]any{"launch_id": evidenceLaunch, "conversation_ref": "original-conversation",
+				"join_deadline": contract.FormatTime(time.Now().Add(time.Minute)), "dispatch": "completed"}
+			view := map[string]any{"id": "seat", "state": "uncertain", "hold_epoch": 3, "machine": "machine", "reservation": launch}
+			fixture := wpFake(t, func(req *http.Request) (int, []byte) {
+				if req.Method == http.MethodGet {
+					return 200, wpOK("seat.status", map[string]any{"seat": view})
+				}
+				var body map[string]json.RawMessage
+				if req.URL.Path != "/v1/session/stop" || json.NewDecoder(req.Body).Decode(&body) != nil || fieldString(body, "process") != string(tc.process) {
+					t.Fatalf("unexpected write %s: %s", req.URL.Path, jsonValue(body))
+				}
+				after := map[string]any{"id": "seat", "state": "vacant", "hold_epoch": 3, "machine": "machine"}
+				if tc.after != "" {
+					after["state"], after["reservation"] = "uncertain", map[string]any{"launch_id": tc.after, "dispatch": "completed"}
+				}
+				return 200, wpOK("session.stop", map[string]any{"seat": after, "launch": launch, "current": nil})
+			})
+			previousRead, previousInvoke := readDial, invokeSeatChild
+			readDial = writeDial
+			invokeSeatChild = func(launcher.Child, context.Context, string, launcher.ChildInput) launcher.ChildResult {
+				return launcher.ChildResult{Process: tc.process}
+			}
+			t.Cleanup(func() { readDial, invokeSeatChild = previousRead, previousInvoke })
+			client := NewClient(fixture.local, nil)
+			seedLaunchJournal(t, client, launchJournal{Version: 1, ID: evidenceLaunch, Attempt: evidenceAttempt, Epoch: 2,
+				Target: &launchTarget{Endpoint: "original-socket"}, End: &dispatchEnd{"completed", contract.FormatTime(time.Now())}})
+			var stderr bytes.Buffer
+			reply, err := client.seatWrite(context.Background(), writeCommand{Request: Request{Operation: "session.stop", RetryKey: "example-stop-key-12345"},
+				Options: map[string]string{"seat": "seat"}, Stderr: &stderr})
+			if tc.kept {
+				assertStopCouldNotCheck(t, "stop", reply, err, stderr.String())
+			} else if err != nil || reply.Code != contract.CodeOK || stderr.Len() != 0 {
+				t.Fatalf("stop = %s, %v, stderr %q", reply.Code, err, stderr.String())
 			}
 		})
 	}

@@ -2,6 +2,9 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/launcher"
 )
 
@@ -40,6 +44,13 @@ func TestNativeTerminalSmoke(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The stop from another HOME below talks to this in-memory bus. It is set
+	// up first, because the fixture points the environment at its own profile.
+	var bus func(*http.Request) (int, []byte)
+	wpFake(t, func(req *http.Request) (int, []byte) { return bus(req) })
+	previousRead, previousInvoke := readDial, invokeSeatChild
+	readDial = writeDial
+	t.Cleanup(func() { readDial, invokeSeatChild = previousRead, previousInvoke })
 	t.Setenv("HOME", dir)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "account-config"))
 	t.Setenv("XDG_STATE_HOME", filepath.Join(dir, "account-state"))
@@ -159,6 +170,63 @@ exec /bin/sleep 60`)
 		t.Fatal("child did not launch on its private socket")
 	}
 	control.ID = original
+	// A stop run with another HOME than start used reaches no provider, so it
+	// must not answer ok; the same stop with start's HOME ends it (#331).
+	released := false
+	bus = func(req *http.Request) (int, []byte) {
+		reserved := map[string]any{"launch_id": original, "conversation_ref": wpConversation,
+			"join_deadline": contract.FormatTime(time.Now().Add(time.Minute)), "dispatch": "completed"}
+		view := map[string]any{"id": "seat", "state": "vacant", "hold_epoch": 0, "machine": cfg.Machine}
+		var body map[string]json.RawMessage
+		if req.Method != http.MethodGet {
+			if req.URL.Path != "/v1/session/stop" || json.NewDecoder(req.Body).Decode(&body) != nil {
+				t.Errorf("unexpected write %s", req.URL.Path)
+			}
+			released = released || fieldString(body, "process") == "absent"
+		}
+		if !released {
+			view["state"], view["reservation"] = "uncertain", reserved
+		}
+		if req.Method == http.MethodGet {
+			return 200, wpOK("seat.status", map[string]any{"seat": view})
+		}
+		return 200, wpOK("session.stop", map[string]any{"seat": view, "launch": reserved, "current": nil})
+	}
+	invokeSeatChild = func(_ launcher.Child, _ context.Context, mode string, input launcher.ChildInput) launcher.ChildResult {
+		return runLaunchChildFixture(t, mode, input)
+	}
+	operator := NewLocal(filepath.Join(dir, "operator-config"), filepath.Join(dir, "operator-state"))
+	if err := operator.WriteConfig(cfg, ca); err != nil {
+		t.Fatal(err)
+	}
+	if err := operator.updateBearers(func(st *bearerStore) error {
+		st.Origin, st.Hat, st.TrustRootSHA256 = cfg.Origin, cfg.Hat, store.TrustRootSHA256
+		st.Operator = &operatorEntry{Bearer: "example-operator"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	client := NewClient(operator, nil)
+	seedLaunchJournal(t, client, launchJournal{Version: 1, ID: original, Attempt: evidenceAttempt, Epoch: 0,
+		Target: &launchTarget{Endpoint: check.Endpoint}, End: &dispatchEnd{"completed", contract.FormatTime(time.Now())}})
+	stop := func() (Reply, error) {
+		return client.seatWrite(t.Context(), writeCommand{Request: Request{Operation: "session.stop"}, Options: map[string]string{"seat": "seat"}})
+	}
+	otherHome := filepath.Join(dir, "other-home")
+	if err := os.Mkdir(otherHome, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", otherHome)
+	reply, err := stop()
+	if refusal, ok := errors.AsType[*contract.Refusal](err); !ok || refusal.Code != contract.CodeCouldNotCheck {
+		t.Fatalf("stop from another HOME = %s, %v, want could_not_check", reply.Code, err)
+	}
+	t.Setenv("HOME", dir)
+	assertProcess("--probe", launcher.Alive)
+	if reply, err := stop(); err != nil || reply.Code != contract.CodeOK {
+		t.Fatalf("stop from start's HOME = %s, %v", reply.Code, err)
+	}
+	assertProcess("--probe", launcher.Absent)
 	assertProcess("--stop", launcher.Absent)
 	if _, err := tmux("has-session", "-t", "=ab-"+original); err != nil {
 		t.Fatal("fixture's default-server sentinel was affected")
