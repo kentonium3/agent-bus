@@ -99,7 +99,11 @@
         "seat.renew",
         "seat.start",
         "seat.status",
-        "session.stop"
+        "session.stop",
+        "signal.issue",
+        "signal.revoke",
+        "signal.emit",
+        "signal.status"
       ]
     },
     "status": {
@@ -172,6 +176,9 @@
         "session_away",
         "wait_expired",
         "seat_unready",
+        "signal_settled",
+        "signal_lead_step",
+        "signal_expired",
         "delivery_stalled",
         "handover_uncertain",
         "session_lease_floor",

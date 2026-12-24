@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.signal.issue.request:1",
+  "title": "signal.issue request body, version 1",
+  "description": "As operator, register a producer credential by the SHA-256 of a secret the client generated. It reports the named signal types and does nothing else.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "name": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "types": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "power"
+        ]
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "bearer_sha256": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+    }
+  },
+  "required": [
+    "schema_version",
+    "name",
+    "types",
+    "bearer_sha256"
+  ],
+  "additionalProperties": false
+}

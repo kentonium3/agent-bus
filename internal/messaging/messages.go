@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -52,14 +53,30 @@ var (
 		return contract.Refuse(contract.CodeRequestInvalid)
 	}}
 	commitmentIDShape = contract.PatternedString(`^cm-[0-9a-z]{26}$`)
-	alertShape        = sessionAwayChecked(contract.RequiredMember("rule", enum("not_begun", "delivery_stalled", "handover_uncertain", "inactive", "assignee_gone",
-		core.RuleCommitmentQuiet, core.RuleCommitmentUnresponsive, core.RuleCommitmentAbandoned, core.RuleLeadAbsent, "session_away")),
+	// The signal object of an external_signal alert, as common.schema.json has it:
+	// a deadline at urgent only, an expiry at notice and urgent only, and a lead
+	// step at urgent only.
+	alertSignalShape = &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
+		contract.RequiredMember("type", enum("power")),
+		contract.RequiredMember("level", enum(core.SignalNotice, core.SignalUrgent, core.SignalClear, core.SignalUnknown)),
+		contract.RequiredMember("raised_at", timeShape), optional("deadline", timeShape), optional("expires_at", timeShape), optional("acknowledge_by", timeShape),
+	}, Check: func(o *contract.Object) *contract.Refusal {
+		level, _ := o.Get("level")
+		urgent, timed := level == core.SignalUrgent, level == core.SignalUrgent || level == core.SignalNotice
+		if o.Has("deadline") != urgent || o.Has("expires_at") != timed || o.Has("acknowledge_by") && !urgent {
+			return contract.Refuse(contract.CodeRequestInvalid)
+		}
+		return nil
+	}}
+	alertShape = sessionAwayChecked(contract.RequiredMember("rule", enum("not_begun", "delivery_stalled", "handover_uncertain", "inactive", "assignee_gone",
+		core.RuleCommitmentQuiet, core.RuleCommitmentUnresponsive, core.RuleCommitmentAbandoned, core.RuleLeadAbsent, "session_away", core.RuleExternalSignal)),
 		optional("delivery", deliveryIDShape), contract.RequiredMember("request", nullable(messageIDShape)), contract.RequiredMember("episode", sequenceShape),
 		optional("commitment", commitmentIDShape), optional("project", slugShape), optional("owner_unreachable", boolShape),
 		optional("recipient_role", enum("owner", "lead")), optional("command", boundedText(1, 300)), optional("cause", enum("no_progress", "away_limit")),
 		// session_away (D109): the session and its detail as captured at the lapse.
 		optional("session", sessionIDShape), optional("away", object(contract.RequiredMember("project", slugShape), contract.RequiredMember("role", slugShape),
-			contract.RequiredMember("seat", nullable(slugShape)), contract.RequiredMember("since", timeShape), contract.RequiredMember("held_until", timeShape))))
+			contract.RequiredMember("seat", nullable(slugShape)), contract.RequiredMember("since", timeShape), contract.RequiredMember("held_until", timeShape))),
+		optional("signal", alertSignalShape))
 	relationShape = &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
 		optional("request", messageIDShape), optional("commitment", commitmentIDShape)}, Check: contract.ExactlyOne("request", "commitment")}
 	messageStoreShape = record(contract.RequiredMember("sequence", sequenceShape), contract.RequiredMember("conversation", messageConversationShape),
@@ -309,6 +326,53 @@ func (s *Service) PublishAlert(tx *storage.Tx, project, to string, event core.Al
 		To: []string{to}, Recipients: []string{to}, Subject: &subject, Body: body, Alert: &event,
 	})
 	return published.ID, err
+}
+
+// PublishSignal publishes one external_signal alert to several sessions of a
+// project and returns the message with each delivery. The wording is fixed by
+// the level, by whether the reader is a lead whose lead step is running
+// (AcknowledgeBy is set), and by passOn: a lead whose seats the bus did not
+// tell must pass the end of the episode on. `to` lists every recipient, in
+// role then session-id order, so each is woken. The caller's change stamps
+// the message, and a repeat publishes again: the caller prevents repeats.
+func (s *Service) PublishSignal(tx *storage.Tx, project string, recipients []string, event core.AlertEvent, passOn bool) (core.Published, error) {
+	if event.Rule != core.RuleExternalSignal || event.Signal == nil || len(recipients) == 0 {
+		return core.Published{}, errors.New("a signal message needs the external_signal rule, its signal and a recipient")
+	}
+	var body string
+	switch signal := event.Signal; signal.Level {
+	case core.SignalNotice:
+		body = "Mains power is out on the bus host. Avoid starting long or risky work until this clears."
+	case core.SignalUrgent:
+		body = "The bus host expects to lose power at " + signal.Deadline + ". Reach a safe stop before then: push your work, record its state and release your claims. If your lead directs you, follow the lead."
+		if signal.AcknowledgeBy != "" {
+			body = "The bus host expects to lose power at " + signal.Deadline + ". Direct your seats to a safe stop before then: push work, record its state and release claims. Acknowledge this message once you are directing them. If you haven't by " + signal.AcknowledgeBy + ", the bus tells them itself."
+		}
+	case core.SignalClear:
+		body = "Mains power is back on the bus host. Normal work can resume."
+	case core.SignalUnknown:
+		body = "The last power signal has expired and nothing newer has arrived. The state of the power is unknown."
+	default:
+		return core.Published{}, fmt.Errorf("unsupported signal level %q", signal.Level)
+	}
+	if passOn && (event.Signal.Level == core.SignalClear || event.Signal.Level == core.SignalUnknown) {
+		body += " Tell any seats you stopped."
+	}
+	roles := make(map[string]string, len(recipients))
+	for _, id := range recipients {
+		session, ok, err := s.deps.Members.Session(tx, id)
+		if err != nil || !ok {
+			return core.Published{}, errors.Join(err, fmt.Errorf("signal recipient %s is not a session", id))
+		}
+		roles[id] = session.Role
+	}
+	to := slices.Sorted(maps.Keys(roles))
+	slices.SortStableFunc(to, func(a, b string) int { return strings.Compare(roles[a], roles[b]) })
+	subject := "Power signal: " + event.Signal.Level
+	return s.publish(tx, core.NewMessage{
+		Project: project, Kind: "alert", Sender: core.MessageSender{Kind: "system", Component: "manager"},
+		To: to, Recipients: to, Subject: &subject, Body: body, Alert: &event,
+	})
 }
 
 func messageView(m messageRecord) messageProjection {
@@ -749,20 +813,22 @@ func (s *Service) publishDiscussion(c *op.Call, operation string, m core.NewMess
 	return contract.Result{Code: contract.CodeOK, Data: data{"message": messageView(message), "deliveries": deliveries}}, nil
 }
 
-// sessionAwayChecked builds the alert event with the session_away branch of
-// events/alert.schema.json: that rule carries session and away with a null
-// request and no delivery, commitment, project or owner_unreachable; no other
-// rule carries session or away, and the delivery rules require delivery.
+// sessionAwayChecked builds the alert event with the session_away and
+// external_signal branches of events/alert.schema.json. session_away carries
+// session and away, and external_signal carries signal; each has a null
+// request and no delivery, commitment, project or owner_unreachable. No other
+// rule carries session, away or signal, and the delivery rules require delivery.
 var deliveryRules = []any{core.RuleDeliveryStalled, core.RuleHandoverUncertain, core.RuleNotBegun, core.RuleInactive, core.RuleAssigneeGone}
 
 func sessionAwayChecked(members ...contract.Member) *contract.Shape {
 	return &contract.Shape{Kind: contract.ObjectKind, Members: members, Check: func(o *contract.Object) *contract.Refusal {
 		rule, _ := o.Get("rule")
 		request, _ := o.Get("request")
-		other := o.Has("delivery") || o.Has("commitment") || o.Has("project") || o.Has("owner_unreachable") ||
-			o.Has("recipient_role") || o.Has("command") || o.Has("cause")
-		if rule == "session_away" && o.Has("session") && o.Has("away") && request == nil && !other ||
-			rule != "session_away" && !o.Has("session") && !o.Has("away") && (o.Has("delivery") || !slices.Contains(deliveryRules, rule)) {
+		away, signal := o.Has("session") && o.Has("away"), o.Has("signal")
+		alone := request == nil && !(o.Has("delivery") || o.Has("commitment") || o.Has("project") || o.Has("owner_unreachable") ||
+			o.Has("recipient_role") || o.Has("command") || o.Has("cause"))
+		if rule == "session_away" && away && !signal && alone || rule == core.RuleExternalSignal && signal && !o.Has("session") && !o.Has("away") && alone ||
+			rule != "session_away" && rule != core.RuleExternalSignal && !o.Has("session") && !o.Has("away") && !signal && (o.Has("delivery") || !slices.Contains(deliveryRules, rule)) {
 			return nil
 		}
 		return contract.Refuse(contract.CodeRequestInvalid)

@@ -866,6 +866,44 @@ func TestRestorePreCutoverSnapshot(t *testing.T) {
 	requireRestored(t, f, max(snapshotEpoch, 1)+1)
 }
 
+// Risk: a snapshot taken after the cutover but before this binary's format
+// cannot be restored, or is restored with settings other than the ones it
+// carries. No step of its migration makes a settings file, so the staged copy
+// gets the snapshot's own, byte for byte, and they are the ones in force.
+func TestRestoreASnapshotBetweenTheCutoverAndTheCurrentFormat(t *testing.T) {
+	if migrate.SettingsFormat == storage.CurrentFormat {
+		t.Skip("no format between the settings format and the current one")
+	}
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	source, stamp := format6Root(t)
+	_, err := migrate.Migrate(source, migrate.SettingsFormat, filepath.Join(source, "snapshots"))
+	maintenanceOK(t, err)
+	wantSettings := snapshot(t, adminsettings.Path(source)).data
+	root := maintenanceRoot(t, migrate.Families(), stamp.Hat, stamp.BusOrigin)
+	f := takeRestoreFixture(t, root, source)
+	if f.manifest.FormatVersion != migrate.SettingsFormat || f.manifest.AdminSettings.SHA256 != fileSHA(wantSettings) {
+		t.Fatalf("fixture manifest = %+v", f.manifest)
+	}
+	before := readLive(t, root)
+	if bytes.Equal(before.settings, wantSettings) {
+		t.Fatal("the live settings already are the snapshot's: the test premise is gone")
+	}
+	snapshots := directoryBytes(t, f.dir)
+	_, _, err = runRestore(t, f, expectedConfirmation(f, before.store))
+	maintenanceOK(t, err)
+	if !bytes.Equal(snapshot(t, adminsettings.Path(root)).data, wantSettings) {
+		t.Fatal("the restored settings are not the snapshot's own")
+	}
+	if !reflect.DeepEqual(snapshots, directoryBytes(t, f.dir)) {
+		t.Fatal("the restore changed the snapshot")
+	}
+	if format, err := migrate.ReadFormat(root); err != nil || format != storage.CurrentFormat {
+		t.Fatalf("the restored store is at format %d, %v", format, err)
+	}
+	_, snapshotEpoch := migratedCopy(t)
+	requireRestored(t, f, max(snapshotEpoch, 1)+1)
+}
+
 // Risk (AD-7, epoch and join intents): the store being replaced is from
 // before the cutover, the reset cannot read it with the current format, and
 // so it starts from the snapshot's epoch and carries no join intent over. A
