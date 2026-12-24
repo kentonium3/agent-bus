@@ -2838,7 +2838,11 @@ state folder, the default profile's `$HOME/.config/agent-bus` or
 folder `$HOME/.ab-tmux`, which holds its seat profiles. Two more limits are
 accepted there: another non-default profile, selected by `XDG_CONFIG_HOME` or
 `XDG_STATE_HOME`, isn't protected, and neither is the `~/.ab-tmux` of a
-separate launch account. If the home folder can't be found, the refusal is
+separate launch account. For the default profile's folders, `$HOME` is the
+home that the client itself uses (the `HOME` variable, or else the home that
+the operating system reports), and the same two folders under the reported
+home when the two differ. For `.ab-tmux` it is the reported home. If a home
+folder can't be found, the refusal is
 `unsafe_location` with only `data.role` `output_file`. It checks both the path as given
 and the path with links resolved, and it compares folders by identity, so
 letter case doesn't matter for a client folder that exists. A folder above

@@ -122,8 +122,9 @@ func resolveExisting(path string) (string, error) {
 }
 
 // checkSecretOutput refuses a --secret-out file inside the client's config or
-// state folder, the default profile's two folders or the invoking account's
-// private terminal folder, which holds its seat profiles (D132), then applies
+// state folder, the default profile's two folders (under the client's home
+// and the reported one) or the invoking account's private terminal folder,
+// which holds its seat profiles (D132), then applies
 // the owner-only check. Not covered: another non-default profile, and a
 // separate launch account's terminal folder. It compares folders by
 // identity, and by path for a part that doesn't exist yet, along two chains
@@ -134,16 +135,22 @@ func resolveExisting(path string) (string, error) {
 // misses an output folder that is a dangling link to it, or that names it in
 // another letter case. The check before the write still refuses, and the
 // client keeps the secret.
+var userHomeDir = os.UserHomeDir // replaced in tests
+
 func (l *Local) checkSecretOutput(path string, recovery bool) error {
 	bad := unsafeLocation("output_file")
 	path, err := filepath.Abs(path)
 	resolved, resolveErr := resolveExisting(path)
-	home, homeErr := os.UserHomeDir()
-	if err != nil || resolveErr != nil || homeErr != nil {
+	home, homeErr := userHomeDir()
+	clientHome, clientErr := platform.ClientHome()
+	if err != nil || resolveErr != nil || homeErr != nil || clientErr != nil {
 		return bad
 	}
-	for _, client := range []string{l.configDir, l.stateDir, filepath.Join(home, ".config", "agent-bus"),
-		filepath.Join(home, ".local", "state", "agent-bus"), launcher.PrivateTerminalDir(home)} {
+	clients := []string{l.configDir, l.stateDir, launcher.PrivateTerminalDir(home)}
+	for _, h := range []string{clientHome, home} {
+		clients = append(clients, filepath.Join(h, ".config", "agent-bus"), filepath.Join(h, ".local", "state", "agent-bus"))
+	}
+	for _, client := range clients {
 		client, err := filepath.Abs(client)
 		real, resolveErr := resolveExisting(client)
 		folder, statErr := os.Stat(client)

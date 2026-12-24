@@ -286,6 +286,14 @@ func TestIssueRefusesClientFolders(t *testing.T) {
 		{name: "default profile bearer store", path: func(t *testing.T, _ *Local, _ string) string {
 			return wpPlant(t, filepath.Join(wpHome(t), ".config", "agent-bus", "bearers.json"))
 		}},
+		// Risk: the client takes its default folders from HOME, the operating
+		// system reports another home folder, and only that one is protected.
+		{name: "default profile under a HOME that isn't the reported home", path: func(t *testing.T, _ *Local, outside string) string {
+			previous := userHomeDir
+			userHomeDir = func() (string, error) { return filepath.Join(outside, "reported"), nil }
+			t.Cleanup(func() { userHomeDir = previous })
+			return wpPlant(t, filepath.Join(wpHome(t), ".config", "agent-bus", "bearers.json"))
+		}},
 		{name: "new file in the default state folder", path: func(t *testing.T, _ *Local, _ string) string {
 			return filepath.Join(wpHome(t), ".local", "state", "agent-bus", "registration")
 		}},
@@ -307,10 +315,7 @@ func TestIssueRefusesClientFolders(t *testing.T) {
 			})
 			outside := t.TempDir()
 			path := tc.path(t, f.local, outside)
-			home, err := os.UserHomeDir()
-			if err != nil {
-				t.Fatal(err)
-			}
+			home := os.Getenv("HOME")
 			planted, _ := os.ReadFile(path)
 			sent, files := requests, wpClientFiles(t, f.local, outside, home)
 			exit, raw, _ := wpRun(t, "", append(wpIssueArgs, path)...)
