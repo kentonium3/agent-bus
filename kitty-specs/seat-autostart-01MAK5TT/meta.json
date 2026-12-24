@@ -1,4 +1,19 @@
 {
+  "acceptance_history": [
+    {
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-24T07:35:24.239106+00:00",
+      "accepted_by": "claude:claude-opus-5-5:orchestrator",
+      "accepted_from_commit": "7d26c87ad47a05207702fad6c85ac0cebd1a5b31",
+      "path_conventions_waived": {
+        "reason": "Go repository: code lives in cmd/ and internal/, tests beside it as _test.go; spec-kitty#2330 registry workaround"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-24T07:35:24.239106+00:00",
+  "accepted_by": "claude:claude-opus-5-5:orchestrator",
+  "accepted_from_commit": "7d26c87ad47a05207702fad6c85ac0cebd1a5b31",
   "coordination_branch": "kitty/mission-seat-autostart-01MAK5TT",
   "create_return_branch": "feat/seat-autostart",
   "created_at": "2026-12-24T04:44:29.181057+00:00",
