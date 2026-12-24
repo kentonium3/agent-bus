@@ -253,7 +253,7 @@ func (w *walker) roles(n node, at, group string) map[string]int {
 
 func (w *walker) root(n node) File {
 	file := File{Projects: map[string]Project{}, ProgramFloors: map[string]Values{}}
-	known := []string{"schema_version", "hat", SourceDefaults, SourceProjects, programFloors}
+	known := []string{"schema_version", "hat", SourceDefaults, SourceProjects, programFloors, SourceSignalDelivery}
 	seen := w.object(n, "", known, func(name string, value node, at string) {
 		switch name {
 		case "schema_version":
@@ -290,6 +290,8 @@ func (w *walker) root(n node) File {
 			w.keyed(value, at, programID, func(program string, entry node, at string) {
 				file.ProgramFloors[program] = w.timers(entry, at, floorNames, nil)
 			})
+		case SourceSignalDelivery:
+			file.SignalDelivery = w.signals(value, at)
 		}
 	})
 	for _, required := range known[:2] {

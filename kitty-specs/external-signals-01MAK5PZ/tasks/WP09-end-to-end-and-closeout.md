@@ -142,3 +142,21 @@ Reviewer: a Claude model other than the implementer's, read-only. The implemente
 1. Does the test fail if seats are told when they shouldn't be?
 2. Are the measured numbers from this build?
 3. Is anything in the spec's requirement table without a test?
+
+## Added 2026-12-24 (orchestrator)
+
+1. **Slice-6 rollback vector at format 8.** In `docs/design/slice-6-contracts/vectors/install-rollback.json`, vector `in-rollback-store-written`, the longer upgrade chain leaves the store at generation 7. Change the replace step to `expect` 7, `value` 8, and the next `store_stamp` step to `generation` 8. The lead asked for this edit (m-l712mlh14xxe6par5crxywe8z3); the other mission's commit 7a3f0ca8 has the same one. Regenerate any pin that covers the file. See the vector fail before the edit and pass after it.
+2. **Run the slice-6 vector gate locally**, as far as it goes without the service opt-in. WP02 didn't run it, which is how item 1 was missed.
+3. **After the claim, make one WP09 commit that touches `internal/buildgate/gates_test.go`** (a re-measure note is enough). The dependency merge happens before the claim, and consolidate refuses content that no package authored (open-kitty/spec-kitty#8511).
+4. **Guide line:** a credential issued after the snapshot is unknown to a restored store. Five tries give `busy` for up to 15 minutes, so stop the hook during a restore, then reissue.
+5. **Schema check:** add the signal cases to `TestSchemaAndWalkerAgree`.
+6. **Guide against the real commands** (WP07 review). Keep the guide short: a table row or a sentence each.
+   - `credential_missing`, the likeliest setup error, covers a credential file that is missing, readable by others, a link or saved with Windows line ends, a relative path from the wrong folder, and a missing client configuration. Say: check HOME, use an absolute path, check the file's mode.
+   - Exit codes: 0 accepted, 2 refused, 3 unreachable or no usable answer (the report may still have been applied).
+   - Rows for `insecure_endpoint` (the CA file) and `unsafe_location` with role `config` (no home folder, or a configuration folder that isn't owner-only). A hook account with no home folder must set HOME, or XDG_CONFIG_HOME and XDG_STATE_HOME.
+   - `signal emit` can take 60 seconds, so the UPS software's own time limit must be longer.
+   - The status table shows how many were told and who has not acknowledged; `--json` lists everyone.
+   - `--secret-out` replaces an existing file, and its folder must already exist. After a lost answer, run the printed `--attempt` command.
+   - `effect` `none` on a first `notice` or `urgent` means nobody was messaged.
+   - `install configure` needs `--hat` and `--machine`; emit needs only the client configuration, the CA file and the credential file.
+7. **Slice-5 `surfaces.md`:** the sentence on restore discarding retained attempts names only `identity.issue`; add `signal.issue`.
