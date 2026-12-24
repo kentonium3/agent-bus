@@ -27,6 +27,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/wake"
 )
 
+// CI probe: an edit of one test file.
 const enrollPlantedNonce = "example-private-enroll-channel-nonce"
 
 type enrollOutput struct {
