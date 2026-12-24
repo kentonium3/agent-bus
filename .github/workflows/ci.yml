@@ -54,7 +54,7 @@ jobs:
             exit 0
           }
           if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then full 'this is not a pull request'; fi
-          permitted_base=main
+          permitted_base=probe/ci-selection-base
           if [[ "$BASE_REF" != "$permitted_base" ]]; then full "the base is not $permitted_base"; fi
           commits="$(git --no-replace-objects rev-list --parents -n 1 HEAD)" || full 'the tested commit is unreadable'
           # The base is the first parent of the tested merge. The event's base commit can be older than that.
