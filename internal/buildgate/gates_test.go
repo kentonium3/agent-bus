@@ -454,6 +454,17 @@ func TestEmbeddedContractImports(t *testing.T) {
 	}
 }
 
+func TestCIWorkflowContract(t *testing.T) {
+	tree := os.DirFS(moduleRoot(t))
+	// Every run is full: the native jobs wait for select, but no job reads a decision from it.
+	layout := ciLayout{condition: "${{ !cancelled() }}", selector: nil}
+	t.Run("shell", checkGoCommands)
+	if err := checkCIWorkflow(tree, layout); err != nil {
+		t.Fatal(err)
+	}
+	checkCIMutants(t, tree, layout)
+}
+
 func TestSeededViolations(t *testing.T) {
 	for name, err := range map[string]error{
 		"size":          checkBudget("example", 2, 1),
