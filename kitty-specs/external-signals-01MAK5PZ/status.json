@@ -175,7 +175,8 @@
         "- 2026-12-24T08:27:04Z – claude – shell_pid=184288 – WP05 edits outside owned_files: internal/buildgate/gates_test.go (size caps by measured amounts: membership 6936 -> 6955 for Present; manager 3103 -> 3510 for signal.emit and the decision code); internal/api/routes_test.go (route count 67 -> 68 and the signal.emit row); internal/api/producer_test.go (signal.emit added to the closed list of producer routes); internal/api/lockout_test.go (a local-only producer route answers not_local to the remote test peer).",
         "- 2026-12-24T08:31:58Z – claude – shell_pid=184288 – WP05 edit outside owned_files, at the lead's direction: internal/api/local_peer_test.go line 19, the loopback peer of the same-host test changed to 127.0.0.1:40000 against controllerAddr so repository hygiene passes. The case still fails when the loopback rule is removed from local_peer.go.",
         "Implemented by Claude Fable 5.2; full go test ok; 38 mutations caught; sig-out-of-date passes, the other 13 signal vectors stop at a WP06 step; hygiene fixed in 9141f23f",
-        "One change requested by Claude Opus 5.6"
+        "One change requested by Claude Opus 5.6",
+        "- 2026-12-24T08:47:42Z – claude – shell_pid=983297 – WP05 review fix, edit outside owned_files at the lead's direction: docs/design/slice-1-contracts/surfaces.md, the short_warning sentence under signal.emit now says the record's flag is true when any rise to urgent in the episode had fewer than 600 seconds (it said the episode's first urgent)."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
@@ -189,11 +190,11 @@
       "shell_pid": 983297,
       "shell_pid_created_at": "1798101745.18",
       "subtasks": {
-        "T021": "planned",
-        "T022": "planned",
-        "T023": "planned",
-        "T024": "planned",
-        "T025": "planned"
+        "T021": "done",
+        "T022": "done",
+        "T023": "done",
+        "T024": "done",
+        "T025": "done"
       }
     },
     "WP06": {
