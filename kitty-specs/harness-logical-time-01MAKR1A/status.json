@@ -1,7 +1,7 @@
 {
-  "event_count": 33,
-  "last_event_id": "01MAM41PHR27SF52R6B6W07BF8",
-  "materialized_at": "2026-12-24T13:32:32.184474+00:00",
+  "event_count": 34,
+  "last_event_id": "01MAM432XE739VQM5P1KXW8MFD",
+  "materialized_at": "2026-12-24T13:33:17.615040+00:00",
   "mission_number": "",
   "mission_slug": "harness-logical-time-01MAKR1A",
   "mission_type": "software-dev",
@@ -12,9 +12,9 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 1,
+    "for_review": 0,
     "in_progress": 1,
-    "in_review": 0,
+    "in_review": 1,
     "planned": 4
   },
   "work_packages": {
@@ -107,22 +107,22 @@
     },
     "WP04": {
       "actor": "claude",
-      "agent": "claude:claude-opus-5-6:implementer-ivan:implementer",
+      "agent": "claude:claude-fable-5-2:reviewer-renata:reviewer",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "claude:claude-opus-5-6:implementer-ivan:implementer",
-      "lane": "for_review",
-      "last_event_id": "01MAM41PHR27SF52R6B6W07BF8",
-      "last_transition_at": "2026-12-24T13:32:32.184474+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAM432XE739VQM5P1KXW8MFD",
+      "last_transition_at": "2026-12-24T13:33:17.615040+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "dc4e6e34: rules 1-8 tested red then green. OPEN: TestSizeGate is red (storage 4932 of 4882, api 2530 of 2488); raising the budgets needs the lead's ruling, gates_test.go belongs to WP05."
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 704092,
-      "shell_pid_created_at": "1798117340.75",
+      "role": "reviewer",
+      "shell_pid": 1196983,
+      "shell_pid_created_at": "1798119195.01",
       "subtasks": {
         "T019": "done",
         "T020": "done",
