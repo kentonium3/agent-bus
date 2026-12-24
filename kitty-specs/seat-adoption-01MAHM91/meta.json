@@ -1,4 +1,5 @@
 {
+  "coordination_branch": "kitty/mission-seat-adoption-01MAHM91",
   "create_return_branch": "feat/seat-adoption",
   "created_at": "2026-12-23T14:18:27.227773+00:00",
   "flattened": false,
@@ -15,7 +16,15 @@
   "purpose_tldr": "Let the operator turn a hand-started bus session into a managed seat without losing its conversation.",
   "slug": "seat-adoption-01MAHM91",
   "target_branch": "feat/seat-adoption",
-  "topology": "single_branch",
-  "topology_settled": false,
+  "topology": "lanes_with_coord",
+  "topology_decision": {
+    "code_lane_count": 10,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 10
+  },
+  "topology_settled": true,
   "topology_source": "default"
 }
