@@ -27,7 +27,7 @@ One record per type, so each change is one atomic write. The family is additive.
 | `observed_at` | When the newest applied report was observed. |
 | `raised_at` | When the episode began. |
 | `deadline`, `sent_deadline` | The newest deadline, and the one last sent. Null unless `urgent`. |
-| `short_warning` | The first `urgent` of the episode left less than 600 s. |
+| `short_warning` | Any rise to `urgent` in the episode left less than 600 s. (Corrected 2026-12-24, WP05 review: it said the first `urgent` only, which hides a short warning that follows a `notice`.) |
 | `expires_at` | Null at `clear` and `unknown`. |
 | `settling` | Null, or `{level, due_at}`: the highest level reported since the drop began, and when to send it. |
 | `projects[]` | See below. Emptied when `clear` is sent. |
@@ -96,7 +96,7 @@ At the same instant they run in that order, after every existing rule.
 
 **One function.** Reports, timed rules, lead arrival and start-up all go through one reconcile step that takes the current time, so these rules exist in one place.
 
-**A lead arrives** (existing hook): if the level is `notice`, `urgent` or `unknown` and this session isn't in `told[]`, send it the current level and add it. It then hears the end like everyone else. `waiting_lead` becomes `lead_told`. A running lead step keeps its end time and now watches the new lead's delivery.
+**A lead arrives** (existing hook): if the level is `notice`, `urgent` or `unknown` and this session isn't in `told[]`, send it the current level and add it. It then hears the end like everyone else. `waiting_lead` or `lead_directing` becomes `lead_told`: a new lead hasn't acknowledged anything, so it doesn't inherit the old lead's direction (corrected 2026-12-24, WP06 review). This also holds between an `urgent`'s deadline and its expiry: the new lead is sent the `urgent`. A running lead step keeps its end time and now watches the new lead's delivery.
 
 ```mermaid
 stateDiagram-v2
