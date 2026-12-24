@@ -1,35 +1,46 @@
 ---
 work_package_id: WP02
 title: Independent per-OS shard verifier
-task_type: implement
-phase: "Phase 1 - Independent Go tooling"
-subtasks: [T006, T007, T008, T009, T010]
 dependencies: []
-requirement_refs: [FR-003, FR-004, NFR-002, C-003, SC-003]
+requirement_refs:
+- FR-003
+- FR-004
+- NFR-002
+- C-003
+- SC-003
 planning_base_branch: feat/ci-throughput
 merge_target_branch: feat/ci-throughput
-branch_strategy: "Spec Kitty allocates the worktree by lane. Integrate on the mission branch and land on feat/ci-throughput before the final main PR."
-execution_mode: code_change
-authoritative_surface: internal/buildgate/civerify/
-owned_files:
-  - internal/buildgate/civerify/main.go
-  - internal/buildgate/civerify/shards.go
-  - internal/buildgate/civerify/shards_test.go
-  - internal/buildgate/slice1policy/exclusions.go
-  - internal/buildgate/vectorgate/slice1_exclusions_test.go
-create_intent:
-  - internal/buildgate/civerify/main.go
-  - internal/buildgate/civerify/shards.go
-  - internal/buildgate/civerify/shards_test.go
-  - internal/buildgate/slice1policy/exclusions.go
-agent_profile: implementer-ivan
-role: implementer
-agent: claude
-model: sonnet-5.5
+branch_strategy: Planning artifacts for this mission were generated on feat/ci-throughput. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/ci-throughput unless the human explicitly redirects the landing branch.
+subtasks:
+- T006
+- T007
+- T008
+- T009
+- T010
+phase: Phase 1 - Independent Go tooling
 history:
-  - at: '2026-12-23T20:16:47Z'
-    actor: codex
-    action: Authored Stage 3 task prompt
+- at: '2026-12-23T20:16:47Z'
+  actor: codex
+  action: Authored Stage 3 task prompt
+agent_profile: implementer-ivan
+authoritative_surface: internal/buildgate/civerify/
+create_intent:
+- internal/buildgate/civerify/main.go
+- internal/buildgate/civerify/shards.go
+- internal/buildgate/civerify/shards_test.go
+- internal/buildgate/slice1policy/exclusions.go
+execution_mode: code_change
+model: sonnet-5.5
+owned_files:
+- internal/buildgate/civerify/main.go
+- internal/buildgate/civerify/shards.go
+- internal/buildgate/civerify/shards_test.go
+- internal/buildgate/slice1policy/exclusions.go
+- internal/buildgate/vectorgate/slice1_exclusions_test.go
+role: implementer
+tags: []
+task_type: implement
+tracker_refs: []
 ---
 
 # Work Package Prompt: WP02 – Independent per-OS shard verifier

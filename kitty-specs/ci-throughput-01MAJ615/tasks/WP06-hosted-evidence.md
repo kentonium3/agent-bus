@@ -1,28 +1,60 @@
 ---
 work_package_id: WP06
 title: Hosted evidence and operating notes
-task_type: research
-phase: "E - Acceptance and release evidence"
-dependencies: [WP05]
-subtasks: [T030, T031, T032, T033, T034]
-requirement_refs: [FR-001, FR-002, FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, FR-009, FR-010, FR-011, NFR-001, NFR-002, NFR-003, C-001, C-002, C-003, C-004, SC-001, SC-002, SC-003, SC-004, SC-005, SC-006, SC-007]
+dependencies:
+- WP05
+requirement_refs:
+- FR-001
+- FR-002
+- FR-003
+- FR-004
+- FR-005
+- FR-006
+- FR-007
+- FR-008
+- FR-009
+- FR-010
+- FR-011
+- NFR-001
+- NFR-002
+- NFR-003
+- C-001
+- C-002
+- C-003
+- C-004
+- SC-001
+- SC-002
+- SC-003
+- SC-004
+- SC-005
+- SC-006
+- SC-007
 planning_base_branch: feat/ci-throughput
 merge_target_branch: feat/ci-throughput
-branch_strategy: "Use the finalized execution lane. Consolidate to feat/ci-throughput for one final PR into main."
-execution_mode: planning_artifact
-owned_files:
-  - kitty-specs/ci-throughput-01MAJ615/acceptance.md
-create_intent:
-  - kitty-specs/ci-throughput-01MAJ615/acceptance.md
-authoritative_surface: kitty-specs/ci-throughput-01MAJ615/
-agent_profile: analyst-annie
-role: analyst
-agent: claude
-model: sonnet-5.5
+branch_strategy: Planning artifacts for this mission were generated on feat/ci-throughput. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/ci-throughput unless the human explicitly redirects the landing branch.
+subtasks:
+- T030
+- T031
+- T032
+- T033
+- T034
+phase: E - Acceptance and release evidence
 history:
-  - at: "2026-12-23T20:18:32Z"
-    actor: codex
-    action: Authored task prompt for operator finalization
+- at: '2026-12-23T20:18:32Z'
+  actor: codex
+  action: Authored task prompt for operator finalization
+agent_profile: analyst-annie
+authoritative_surface: kitty-specs/ci-throughput-01MAJ615/
+create_intent:
+- kitty-specs/ci-throughput-01MAJ615/acceptance.md
+execution_mode: planning_artifact
+model: sonnet-5.5
+owned_files:
+- kitty-specs/ci-throughput-01MAJ615/acceptance.md
+role: analyst
+tags: []
+task_type: research
+tracker_refs: []
 ---
 
 # Work Package Prompt: WP06 – Hosted evidence and operating notes

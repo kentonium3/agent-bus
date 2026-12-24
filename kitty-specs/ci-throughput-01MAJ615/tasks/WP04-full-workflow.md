@@ -1,35 +1,60 @@
 ---
 work_package_id: WP04
 title: Full workflow, native shards and early probes
-task_type: implement
-phase: Phase 2 - Full verification
-subtasks: [T017, T018, T019, T020, T021, T022, T023]
-dependencies: [WP01, WP02]
-requirement_refs: [FR-001, FR-002, FR-003, FR-004, FR-005, FR-009, NFR-001, NFR-002, C-001, C-002, C-003, SC-001, SC-002, SC-003, SC-006]
+dependencies:
+- WP01
+- WP02
+requirement_refs:
+- FR-001
+- FR-002
+- FR-003
+- FR-004
+- FR-005
+- FR-009
+- NFR-001
+- NFR-002
+- C-001
+- C-002
+- C-003
+- SC-001
+- SC-002
+- SC-003
+- SC-006
 planning_base_branch: feat/ci-throughput
 merge_target_branch: feat/ci-throughput
-branch_strategy: Spec Kitty allocates the execution lane; integrate on feat/ci-throughput before the final PR to main.
-execution_mode: code_change
-owned_files:
-  - .github/workflows/ci.yml
-  - .github/workflows/slice1-shard.yml
-  - internal/buildgate/gates_test.go
-  - internal/buildgate/ci_workflow_test.go
-  - internal/buildgate/ciroots.json
-  - internal/buildgate/vectorgate/README.md
-create_intent:
-  - .github/workflows/slice1-shard.yml
-  - internal/buildgate/ci_workflow_test.go
-  - internal/buildgate/ciroots.json
-authoritative_surface: .github/workflows/
-agent_profile: implementer-ivan
-role: implementer
-agent: claude
-model: opus-5.5
+branch_strategy: Planning artifacts for this mission were generated on feat/ci-throughput. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/ci-throughput unless the human explicitly redirects the landing branch.
+subtasks:
+- T017
+- T018
+- T019
+- T020
+- T021
+- T022
+- T023
+phase: Phase 2 - Full verification
 history:
-  - at: '2026-12-23T20:18:13Z'
-    actor: codex
-    action: Authored the WP04 task prompt for the operator.
+- at: '2026-12-23T20:18:13Z'
+  actor: codex
+  action: Authored the WP04 task prompt for the operator.
+agent_profile: implementer-ivan
+authoritative_surface: .github/workflows/
+create_intent:
+- .github/workflows/slice1-shard.yml
+- internal/buildgate/ci_workflow_test.go
+- internal/buildgate/ciroots.json
+execution_mode: code_change
+model: opus-5.5
+owned_files:
+- .github/workflows/ci.yml
+- .github/workflows/slice1-shard.yml
+- internal/buildgate/gates_test.go
+- internal/buildgate/ci_workflow_test.go
+- internal/buildgate/ciroots.json
+- internal/buildgate/vectorgate/README.md
+role: implementer
+tags: []
+task_type: implement
+tracker_refs: []
 ---
 
 # Work Package Prompt: WP04 – Full workflow, native shards and early probes

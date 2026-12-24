@@ -1,36 +1,51 @@
 ---
 work_package_id: WP03
 title: Base PR selector
-task_type: implement
-phase: Phase 1 - Independent verification tools
-execution_mode: code_change
 dependencies: []
-requirement_refs: [FR-006, FR-007, FR-008, FR-011, NFR-003, SC-004, SC-005, SC-007]
+requirement_refs:
+- FR-006
+- FR-007
+- FR-008
+- FR-011
+- NFR-003
+- SC-004
+- SC-005
+- SC-007
 planning_base_branch: feat/ci-throughput
 merge_target_branch: feat/ci-throughput
-branch_strategy: Use the runtime-allocated execution lane and integrate into feat/ci-throughput for the final PR to main.
-authoritative_surface: internal/buildgate/ciselect/
-owned_files:
-  - internal/buildgate/ciselect/main.go
-  - internal/buildgate/ciselect/changes.go
-  - internal/buildgate/ciselect/classify.go
-  - internal/buildgate/ciselect/roots.go
-  - internal/buildgate/ciselect/selector_test.go
-create_intent:
-  - internal/buildgate/ciselect/main.go
-  - internal/buildgate/ciselect/changes.go
-  - internal/buildgate/ciselect/classify.go
-  - internal/buildgate/ciselect/roots.go
-  - internal/buildgate/ciselect/selector_test.go
-agent_profile: implementer-ivan
-role: implementer
-agent: claude
-model: opus-5.5
-subtasks: [T011, T012, T013, T014, T015, T016]
+branch_strategy: Planning artifacts for this mission were generated on feat/ci-throughput. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/ci-throughput unless the human explicitly redirects the landing branch.
+subtasks:
+- T011
+- T012
+- T013
+- T014
+- T015
+- T016
+phase: Phase 1 - Independent verification tools
 history:
-  - at: '2026-12-23T20:17:22Z'
-    actor: codex
-    action: Authored the work-package prompt for operator finalization.
+- at: '2026-12-23T20:17:22Z'
+  actor: codex
+  action: Authored the work-package prompt for operator finalization.
+agent_profile: implementer-ivan
+authoritative_surface: internal/buildgate/ciselect/
+create_intent:
+- internal/buildgate/ciselect/main.go
+- internal/buildgate/ciselect/changes.go
+- internal/buildgate/ciselect/classify.go
+- internal/buildgate/ciselect/roots.go
+- internal/buildgate/ciselect/selector_test.go
+execution_mode: code_change
+model: opus-5.5
+owned_files:
+- internal/buildgate/ciselect/main.go
+- internal/buildgate/ciselect/changes.go
+- internal/buildgate/ciselect/classify.go
+- internal/buildgate/ciselect/roots.go
+- internal/buildgate/ciselect/selector_test.go
+role: implementer
+tags: []
+task_type: implement
+tracker_refs: []
 ---
 
 # Work Package Prompt: WP03 – Base PR selector

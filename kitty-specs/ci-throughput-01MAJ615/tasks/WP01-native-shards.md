@@ -1,35 +1,48 @@
 ---
 work_package_id: WP01
 title: Deterministic native slice-1 shards and result files
-task_type: implement
-phase: "Phase 1 - Independent Go tooling"
-subtasks: [T001, T002, T003, T004, T005]
 dependencies: []
-requirement_refs: [FR-003, FR-004, FR-005, NFR-001, C-003, SC-002, SC-003]
+requirement_refs:
+- FR-003
+- FR-004
+- FR-005
+- NFR-001
+- C-003
+- SC-002
+- SC-003
 planning_base_branch: feat/ci-throughput
 merge_target_branch: feat/ci-throughput
-branch_strategy: "Spec Kitty allocates the worktree by lane. Integrate on the mission branch and land on feat/ci-throughput before the final main PR."
-execution_mode: code_change
-authoritative_surface: internal/buildgate/vectorgate/
-owned_files:
-  - internal/buildgate/vectorgate/main.go
-  - internal/buildgate/vectorgate/shard.go
-  - internal/buildgate/vectorgate/shard_result.go
-  - internal/buildgate/vectorgate/shard_test.go
-  - internal/buildgate/vectorgate/weights.json
-create_intent:
-  - internal/buildgate/vectorgate/shard.go
-  - internal/buildgate/vectorgate/shard_result.go
-  - internal/buildgate/vectorgate/shard_test.go
-  - internal/buildgate/vectorgate/weights.json
-agent_profile: implementer-ivan
-role: implementer
-agent: claude
-model: sonnet-5.5
+branch_strategy: Planning artifacts for this mission were generated on feat/ci-throughput. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/ci-throughput unless the human explicitly redirects the landing branch.
+subtasks:
+- T001
+- T002
+- T003
+- T004
+- T005
+phase: Phase 1 - Independent Go tooling
 history:
-  - at: '2026-12-23T20:16:47Z'
-    actor: codex
-    action: Authored Stage 3 task prompt
+- at: '2026-12-23T20:16:47Z'
+  actor: codex
+  action: Authored Stage 3 task prompt
+agent_profile: implementer-ivan
+authoritative_surface: internal/buildgate/vectorgate/
+create_intent:
+- internal/buildgate/vectorgate/shard.go
+- internal/buildgate/vectorgate/shard_result.go
+- internal/buildgate/vectorgate/shard_test.go
+- internal/buildgate/vectorgate/weights.json
+execution_mode: code_change
+model: sonnet-5.5
+owned_files:
+- internal/buildgate/vectorgate/main.go
+- internal/buildgate/vectorgate/shard.go
+- internal/buildgate/vectorgate/shard_result.go
+- internal/buildgate/vectorgate/shard_test.go
+- internal/buildgate/vectorgate/weights.json
+role: implementer
+tags: []
+task_type: implement
+tracker_refs: []
 ---
 
 # Work Package Prompt: WP01 – Deterministic native slice-1 shards and result files

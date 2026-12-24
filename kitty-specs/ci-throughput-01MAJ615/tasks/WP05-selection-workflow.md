@@ -1,30 +1,51 @@
 ---
 work_package_id: WP05
 title: Selection workflow, family guards and terminal verdicts
-task_type: implement
-phase: Phase 3 - PR selection
-subtasks: [T024, T025, T026, T027, T028, T029]
-dependencies: [WP03, WP04]
-requirement_refs: [FR-006, FR-007, FR-008, FR-009, FR-010, FR-011, NFR-003, C-002, SC-004, SC-005, SC-006, SC-007]
+dependencies:
+- WP03
+- WP04
+requirement_refs:
+- FR-006
+- FR-007
+- FR-008
+- FR-009
+- FR-010
+- FR-011
+- NFR-003
+- C-002
+- SC-004
+- SC-005
+- SC-006
+- SC-007
 planning_base_branch: feat/ci-throughput
 merge_target_branch: feat/ci-throughput
-branch_strategy: Spec Kitty allocates the execution lane; integrate on feat/ci-throughput before the final PR to main.
-execution_mode: code_change
-owned_files:
-  - .github/workflows/ci.yml
-  - internal/buildgate/gates_test.go
-  - internal/buildgate/ci_selection_workflow_test.go
-create_intent:
-  - internal/buildgate/ci_selection_workflow_test.go
-authoritative_surface: .github/workflows/
-agent_profile: implementer-ivan
-role: implementer
-agent: claude
-model: opus-5.5
+branch_strategy: Planning artifacts for this mission were generated on feat/ci-throughput. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/ci-throughput unless the human explicitly redirects the landing branch.
+subtasks:
+- T024
+- T025
+- T026
+- T027
+- T028
+- T029
+phase: Phase 3 - PR selection
 history:
-  - at: '2026-12-23T20:18:13Z'
-    actor: codex
-    action: Authored the WP05 task prompt for the operator.
+- at: '2026-12-23T20:18:13Z'
+  actor: codex
+  action: Authored the WP05 task prompt for the operator.
+agent_profile: implementer-ivan
+authoritative_surface: .github/workflows/
+create_intent:
+- internal/buildgate/ci_selection_workflow_test.go
+execution_mode: code_change
+model: opus-5.5
+owned_files:
+- .github/workflows/ci.yml
+- internal/buildgate/gates_test.go
+- internal/buildgate/ci_selection_workflow_test.go
+role: implementer
+tags: []
+task_type: implement
+tracker_refs: []
 ---
 
 # Work Package Prompt: WP05 – Selection workflow, family guards and terminal verdicts
