@@ -113,7 +113,8 @@ type Deps struct {
 	Work                 Work
 	Requests             Requests
 	AcknowledgementStale func(tx *storage.Tx, session string) ([]string, error)
-	Operator             OperatorChannel // Optional; nil is the default no-op.
+	Producers            func(tx *storage.Tx) (any, error) // identity's producer credentials, for signal.status
+	Operator             OperatorChannel                   // Optional; nil is the default no-op.
 }
 
 type Service struct {

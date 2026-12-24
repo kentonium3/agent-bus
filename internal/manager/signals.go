@@ -375,7 +375,7 @@ var emitShape = &contract.Shape{Kind: contract.ObjectKind, Version: true, Member
 // no retry key: a repeat is the same type, level and observed time.
 func (s *Service) signalOps() []op.Op {
 	return []op.Op{{Name: "signal.emit", Method: "POST", Bearers: op.Producer, LocalOnly: true, Owner: "manager", Policy: readPolicy, OK: 200,
-		Shape: emitShape, Handle: s.emitSignal}}
+		Shape: emitShape, Handle: s.emitSignal}, s.signalStatusOp()}
 }
 
 // emitSignal applies a producer's report. It checks, in this order, that the
