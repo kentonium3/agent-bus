@@ -1,6 +1,13 @@
 # Contract: how long a wait sleeps
 
-Part 1 belongs to the first delivery, part 2 to the second.
+**Second delivery only. This is a draft:** it is revised and reviewed after the results of the first delivery, before anything is built. The first delivery changes no wait.
+
+**Known problems that the revision must solve** (last Codex round, 2026-12-24):
+
+- Waiting before *every* step changes other vectors: `counter_wait` gets more time and sends fewer status requests, and in `cli-restart-in-flight` the restart can finish before the send it should interrupt.
+- A wait must not happen with a stopped, failed or old controller, on wall time, during install or service steps, or while a vector is being torn down. It must respect the vector's remaining time, notice the controller's exit, hold no lock, and keep the original failure.
+- A finished pass is not enough. It must have seen the same time and the same records as today, relative to the next sweep, assertion or stop. Otherwise the vector keeps today's sleep.
+- The 5 seconds start inside the controller, not with its process.
 
 ## Part 1: the clean-up pass is never missed
 
@@ -25,7 +32,7 @@ Then the sweep, as today.
 - **Later timers:** the 30-second beat and the second pass after 600 seconds are not waited for. The comparison lists each vector whose uptime today passes 30 seconds, and none of them may assert on beats. If one does, it keeps today's sleep.
 - The 5 seconds are read from the product's own interval in a test. If somebody changes the interval, the test fails.
 - The controller writes `retained` after the first pass has ended, also if the pass reported an error, because today's sleep does not check that either.
-- `--full-waits` sleeps `rest` always. `--replay-heartbeats` always replays. The nightly run uses both and is therefore today's harness.
+- `--full-waits` always sleeps `rest` and adds no wait of its own. The nightly run uses it, without `--batch-jumps`, and therefore behaves like today's harness.
 
 ## Keeping it true
 

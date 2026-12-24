@@ -1,6 +1,6 @@
 # Mission Specification: Cheap logical time in the contract harness
 
-**Mission Branch**: `kitty/mission-harness-logical-time-01MAKR1A`, lands on `feat/harness-logical-time`, then one PR into `main`
+**Mission Branch**: `kitty/mission-harness-logical-time-01MAKR1A`, lands on `feat/harness-logical-time`, then two PRs into `main`, one per delivery
 **Created**: 2026-12-24
 **Status**: Draft
 **Input**: Order of the project lead, `m-168r00vnexfp121ectmx6ygv29`, on Kent's approval; rulings on five design choices, `m-7gevili567fkrq5pkezpsg10xx`; GitHub issue #320.
@@ -110,7 +110,7 @@ As a maintainer, I want the protection to survive changes by people who never re
 - **Two sessions beat at the same simulated moment:** the order stays as today, by actor name.
 - **Several short waits add up** to the controller's 5 seconds, and a restart starts the count again.
 - **Faster replay makes the remaining sleeps longer**, because replay time counts towards a wait today. Measure both halves together.
-- **Two alerts at the same moment** get their numbers in random order, today as well. The comparison treats them as a set.
+- **Two alerts at the same moment** get their numbers in random order, today as well. The comparison ignores the order only for alerts that tie in class, rule and time.
 
 ## Requirements *(mandatory)*
 
@@ -135,8 +135,21 @@ As a maintainer, I want the protection to survive changes by people who never re
 | FR-015 | The fast path stays in use | As a maintainer, I want the slice-1 gate to fail if none of its jumps used the fast path, on each operating system. | Medium | Open | [build] | no |
 | FR-016 | Old sleeps every night | As the project lead, I want slice 1 to run every night on Linux with the old sleeps, so that a kind of fault nobody thought of can still be caught by accident. | Medium | Open | [build] | no |
 | FR-017 | Time limit back to normal | As a maintainer, I want the limit per vector in the slice-1 and slice-5 gates back at the runner's default of 6 minutes instead of 15. | Medium | Open | [build] | no |
-| FR-018 | Permanent small comparison | As a maintainer, I want every PR to compare both ways on a small synthetic case with two beating sessions, one that lapses and one alert, including the seeded faults. | High | Open | [build] | no |
+| FR-018 | Permanent small comparison | As a maintainer, I want every PR to compare both ways on a small synthetic case with two beating sessions, one that lapses and two alerts with a required order, including the seeded faults. | High | Open | [build] | no |
 | FR-019 | Shards stay balanced | As someone waiting for CI, I want the slice-1 shards divided by the new durations. | Medium | Open | [build] | no |
+
+### Which delivery accepts what
+
+Each delivery has its own PR and its own receipt.
+
+| | First: long jumps, slice 1 only | Second: shorter waits |
+|---|---|---|
+| Functional | FR-001, FR-002, FR-003, FR-005, FR-006, FR-007, FR-008, FR-013, FR-015, FR-018 | FR-004, FR-009, FR-010, FR-011, FR-014, FR-016, FR-017 |
+| Both, each for its own part | FR-012 (first: delayed write; second: clean-up pass), FR-019 | FR-012, FR-019 |
+| Non-functional | NFR-001; NFR-005 and NFR-006 for its own part | NFR-002, NFR-003, NFR-004; NFR-005 and NFR-006 for its own part |
+| Success | SC-001 and SC-002 for the vectors that batch, with evidence that all others replay; SC-005, SC-006 | SC-001 and SC-002 in full; SC-003, SC-004, SC-005, SC-006 |
+
+The first delivery has no target for the hosted Windows time. It is measured and reported.
 
 ### Non-Functional Requirements
 

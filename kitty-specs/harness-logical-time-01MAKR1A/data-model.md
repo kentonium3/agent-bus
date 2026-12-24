@@ -6,14 +6,14 @@ All of this exists only while tests run. Nothing here reaches a product record o
 
 | Field | Meaning | Rule |
 |---|---|---|
-| `beats[]` | In order of time, then actor name | 1 to 20,000 entries |
+| `beats[]` | In the order in which today's loop sends them. Overdue beats can share one effective time and still keep the order of their due times | 1 to 20,000 entries; the controller keeps the order |
 | `beats[].at` | Simulated time | Never earlier than the entry before, nor than the controller's clock |
 | `beats[].actor` | Index into `bearers` | Must exist |
 | `beats[].key` | Retry key of the renewal | Present exactly when `refresh` is set |
 | `beats[].refresh`, `read` | Which requests the beat makes, renewal first | At least one |
 | `bearers[]` | Credentials of the fixture's sessions | Never recorded or logged |
 
-## Live actors (harness)
+## Live actors (harness, second delivery)
 
 One entry for everything the harness started that is not finished.
 
@@ -26,9 +26,9 @@ One entry for everything the harness started that is not finished.
 | foreground command | Cannot be alive at a wait. If it is, sleep as today |
 | anything else | Sleep as today |
 
-**Controller uptime** starts at zero with each start. It is the real time since the process started plus the part of each sleep that was skipped since then. A batch counts as reaching the first clean-up pass, because every replay of that length does.
+**Controller uptime** starts at zero with each start. It is the real time since the process started plus the part of each sleep that was skipped since then. How a batch counts is decided in the second delivery.
 
-## Wait record
+## Wait record (second delivery)
 
 `vector`, `step`, `asked`, `live` (kinds and names), `uptime`, `pass` (`done`, `not due`, `waited`; also recorded when a step or stop had to wait for it), `slept`, `skipped`, `rule` (`attach`, `no-cache`, `live`, `clean-up`, `none`, `wall time`).
 
@@ -41,8 +41,8 @@ One entry for everything the harness started that is not finished.
 | Log | Every controller log line per controller start |
 | Store | Every record of every family, and the counter file `counters.carry.json`, at each controller stop and at the end |
 | Matcher inputs | Elapsed time, killed process, closed output: whatever an assertion used |
-| Clean-up | Each pass: time, rules, eligible keys, deletions. Each beat and its result |
-| Waits, jumps | Wait records. For each jump: beats, path taken, reason for a fallback |
+| Clean-up and beats | Only what today's product shows: `retention_run` and error lines in the log, counters, store, status answers. **An empty pass is not recorded anywhere, and the recording says so.** Seeded faults cover that gap |
+| Jumps, waits | For each jump: beats, path taken, reason for a fallback. For each wait: asked and slept time. Second delivery: wait records |
 
 Before anything is written, each credential gets its own typed name, bound to the fixture's session (`bearer:lead`, `bearer:worker-1`). Two different values never share a name. Relationships, such as a receipt key derived from scope and retry key, are checked first. Hashes that do not depend on random input stay.
 

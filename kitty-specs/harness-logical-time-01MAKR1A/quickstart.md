@@ -4,8 +4,8 @@ Build the binaries as in `internal/buildgate/vectorgate/README.md`. Run locally 
 
 | Goal | Command (add the usual gate flags) |
 |---|---|
-| New harness | `go run ./internal/buildgate/vectorgate --logical-time …` |
-| Today's harness | the same with `--full-waits --replay-heartbeats` |
+| New harness, slice 1 | `go run ./internal/buildgate/vectorgate --logical-time --batch-jumps …` |
+| Today's behaviour | the same without `--batch-jumps`. After the second delivery also with `--full-waits` |
 | Record a run | the same with `--record DIR` |
 | Compare | `go run ./internal/buildgate/harnessdiff --reference A1 --reference A2 --candidate B` |
 

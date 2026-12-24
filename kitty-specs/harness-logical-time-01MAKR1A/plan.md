@@ -13,22 +13,19 @@ Two changes to the contract harness and one proof.
 
 **The trap this plan is built around:** without the sleeps, at least 14 vectors stay green and silently stop checking something. See the spec and [research.md](research.md).
 
+**First delivery:**
+
 ```mermaid
 flowchart LR
-  P[Clock jump] --> D{long jump and<br>all conditions met?}
-  D -- no --> R[Replay one by one, as today]
+  P[Clock jump in slice 1] --> D{1,000 beats or more, and<br>only listed step kinds?}
+  D -- no --> R[Replay one by one, code unchanged]
   D -- yes --> B[One request: controller replays<br>each beat at its own time]
-  R --> C[Clock to target, sweep]
+  R --> C[Clock to target]
   B --> C
-  C2[Wait step] --> P
-  C --> W{what is alive?}
-  W -- provider, background, unknown --> S[Sleep as today]
-  W -- nothing else --> N[No sleep]
-  S --> M[Before the next step or stop:<br>is the first clean-up pass due?<br>then wait for its marker]
-  N --> M
+  C --> S[Waits and sweeps exactly as today]
 ```
 
-In the code the sleep comes before the sweep, as today. The lower half, from "what is alive", is the second delivery; the check before each step already belongs to the first.
+The second delivery changes the waits. Its contract is a draft until the first has shown its results.
 
 ## Technical Context
 
@@ -49,7 +46,7 @@ In the code the sleep comes before the sweep, as today. The lower half, from "wh
 | P2 Contracts first | Contracts and red tests come before code. No product surface changes. |
 | P3 One writer | The harness writes the clock file; the controller writes its markers. The process clock combines the file and the last beat in one place. |
 | P6 Honest results | "Undecidable" is its own class and never counts as equal. A missing marker fails. |
-| P8 Deep modules, small surfaces | Today's loop stays the only replay, one place that starts processes, one list for the isolation checks. |
+| P8 Deep modules, small surfaces | Today's loop stays the only replay, one list for the isolation checks. |
 | P11 Least privilege | The route exists only in the test build and needs a token. Credentials are removed from recordings. |
 | P12 Few dependencies | None added. |
 | P16 Deletion is progress | The replay stays on purpose: it handles short jumps and is the control group. The measurement PR is thrown away. |
@@ -73,10 +70,10 @@ kitty-specs/harness-logical-time-01MAKR1A/
 ### Source Code (repository root)
 
 ```
-internal/contracttest/run/          timing.go, heartbeat.go, server.go, provider.go, cli.go; new: catch-up with its planner, live actors, wait rule, recorder
+internal/contracttest/run/          timing.go, heartbeat.go, server.go, provider.go, cli.go; new: catch-up with its planner, recorder; second delivery: live actors, wait rule
 internal/contracttest/clockwire/    candidate.go (tagged), clock.go (marker names)
 internal/api/                       new pair of files: wrapper with and without the tag; run.go calls it
-internal/status/                    new pair of files: first clean-up pass; maintain.go calls it
+internal/status/                    second delivery: pair of files for the first clean-up pass; maintain.go calls it
 internal/storage/                   new tagged file: delayed flush
 internal/buildgate/harnessdiff/     new: comparison and noise rules
 internal/buildgate/vectorgate/      flags, report, weights.json, README
@@ -90,20 +87,19 @@ internal/buildgate/                 isolation, process-start and timer checks; w
 
 | | First: long jumps | Second: waits |
 |---|---|---|
-| Changes | About 21 vectors with a jump of 1,000 beats | Every vector with a wait and nothing real running |
-| Everything else | Runs exactly today's code | – |
+| Changes | The 20 vectors of slice 1 with a jump of 1,000 beats | Every vector with a wait and nothing real running |
+| Everything else | Today's replay loop and today's waits | – |
 | Gain | Most of the Windows time | About 18 minutes per system before sharding, the larger gain on Linux and macOS |
-| Proof | Those vectors in depth, plus evidence that the others did not change path | All four slices |
+| Proof | Those 20 in depth, plus evidence that no other vector took a new path | All four slices |
 | Risk | Small | Larger: this is where checks can be lost silently |
 
 **First delivery**
-1. Recorder and comparison. Two runs of today's harness. **Gate:** if vectors with a batch have undecidable observations, stop and report. Result: reference commit R.
-2. Live actors, clean-up marker and the rule that the pass is never missed. Then the controller side with the isolation checks.
-3. Batch in the harness. Before it is switched on: measurement on Windows and macOS in the throwaway PR, while the runner queue is quiet.
-4. Proof, new weights, PR. The project lead then decides about the second delivery.
+1. Recorder and comparison. Two runs of today's harness, and the clean-up and beat faults against the 20 vectors. **Gate:** undecidable observations in one of them, or a fault that only the replay can catch, are reported before anything else is built. Result: reference commit R.
+2. Controller side with the isolation check.
+3. Batch in the harness, still off. Measurement on Windows and macOS in the throwaway PR, while the runner queue is quiet.
+4. Proof, weights, PR. Then the project lead decides about the second delivery.
 
-**Second delivery**
-5. Wait rule, comparison over all four slices, fault matrix, nightly run, final weights. The 6-minute limit follows after three hosted runs that keep NFR-004.
+**Second delivery:** revise and review the waits contract first. Then live actors and clean-up marker, wait rule, comparison over all four slices, fault matrix, nightly run and final weights. The 6-minute limit follows after three hosted runs that keep NFR-004.
 
 Building starts when the project lead says so.
 
@@ -116,9 +112,9 @@ Building starts when the project lead says so.
 | Windows gains less than estimated | Measured before the batch is switched on; the lead then decides |
 | The controller's clock goes back after a batch | Rule 5 of the catch-up contract, own test |
 | A long batch runs into the client's 90-second limit | Own client limit, own test |
-| The clean-up pass falls between two waits and is missed | Checked before every step and stop |
-| A future vector runs background work during a jump | The batch is refused, replay is used |
-| The clean-up marker comes from an earlier start | Removed before each start, own test |
+| The clean-up pass or the 30-second beat matters in one of the 20 vectors | Fault runs before the batch is built; such a vector keeps the replay |
+| A future vector runs something beside a jump | Its step kind is not on the list, so it replays |
+| The capability marker comes from an earlier start | Removed before each start, own test |
 | A PR lands on `main` meanwhile and changes the harness | Merge `main` before the proof; R must have the same product code |
 
 ## Implementation Concern Map
@@ -131,37 +127,37 @@ Building starts when the project lead says so.
 - **Sequencing/depends-on**: none
 - **Risks**: Noise in slices 4 and 4a with live processes. Those vectors keep today's sleeps, so being undecidable there is acceptable only without a batch.
 
-### IC-02 — What is running
-
-- **Purpose**: Know every live process and piece of work, the controller's uptime and its first clean-up pass, and never miss that pass.
-- **Relevant requirements**: FR-010, FR-011, FR-012, FR-014
-- **Affected surfaces**: `internal/contracttest/run/` (process starts, background, relay, hosted server), `internal/contracttest/fakeprovider/`, `internal/status/`, `internal/api/`, `clockwire/`, `internal/buildgate/`
-- **Sequencing/depends-on**: IC-01
-- **Risks**: Work that bypasses the helper. The source check covers it.
-
-### IC-03 — Controller side and isolation
+### IC-02 — Controller side and isolation
 
 - **Purpose**: Replay a plan inside the test build and prove that the release build has none of it.
 - **Relevant requirements**: FR-005, FR-008, FR-012, FR-013
 - **Affected surfaces**: `internal/contracttest/clockwire/`, `internal/api/`, `internal/storage/`, `internal/buildgate/`, tagged test step in `ci.yml`
-- **Sequencing/depends-on**: IC-02 (shares the file pair in `internal/api` and the isolation list)
+- **Sequencing/depends-on**: IC-01
 - **Risks**: Clock going back, lock held too long, a check that passes for another reason.
 
-### IC-04 — Batch in the harness
+### IC-03 — Batch in the harness
 
-- **Purpose**: Use the fast path for long jumps, fall back otherwise, and keep a small comparison on every PR.
+- **Purpose**: Use the fast path for long jumps in slice 1, replay otherwise, and keep a small comparison on every PR.
 - **Relevant requirements**: FR-003, FR-005, FR-006, FR-007, FR-008, FR-018
-- **Affected surfaces**: `internal/contracttest/run/`, a synthetic vector package under `testdata`
-- **Sequencing/depends-on**: IC-02, IC-03
+- **Affected surfaces**: `internal/contracttest/run/`, `internal/buildgate/vectorgate/` (flag, report), a synthetic vector package under `testdata`
+- **Sequencing/depends-on**: IC-02
 - **Risks**: Controller downtime, overdue beats, inline schedules. Today's loop is the oracle.
 
-### IC-05 — First proof and CI
+### IC-04 — First proof and CI
 
 - **Purpose**: File the first receipt and collect the gain.
 - **Relevant requirements**: FR-001, FR-002, FR-003, FR-006, FR-015, FR-019
 - **Affected surfaces**: `.github/workflows/`, `internal/buildgate/civerify/` (manifest), `internal/buildgate/vectorgate/`, `internal/buildgate/ci_workflow_test.go`
-- **Sequencing/depends-on**: IC-04
-- **Risks**: One shard may have no long jump. Each shard reports its count of finished batches in a new manifest version; the check per operating system wants a sum above zero. Cases: one shard at zero, all at zero, missing, rerun.
+- **Sequencing/depends-on**: IC-03
+- **Risks**: One shard may have no long jump. Every shard must report a whole number, zero or more, of finished batches in a new manifest version; the check per operating system wants a sum above zero. Cases: one shard at zero, all at zero, missing, rerun.
+
+### IC-05 — What is running *(second delivery)*
+
+- **Purpose**: Know every live process and piece of work, the controller's uptime and its first clean-up pass.
+- **Relevant requirements**: FR-010, FR-011, FR-012, FR-014
+- **Affected surfaces**: `internal/contracttest/run/`, `internal/contracttest/fakeprovider/`, `internal/status/`, `internal/api/`, `clockwire/`, `internal/buildgate/`
+- **Sequencing/depends-on**: IC-04 and the project lead's go
+- **Risks**: The open problems listed in the waits contract.
 
 ### IC-06 — Wait rule *(second delivery)*
 

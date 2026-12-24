@@ -2,16 +2,16 @@
 
 ## When it is used
 
-All of these must hold. Otherwise the harness replays, and the gate's report counts the reason.
+All of these must hold. Otherwise the harness replays, and the gate's report counts the reason. **Everything else in the vector stays as it is today, above all every wait.**
 
 | Condition | Reason name |
 |---|---|
+| The gate was started with `--batch-jumps`. Only the slice-1 gate is | `off` |
 | At least 1,000 beats are due | `short` |
 | The controller has written the capability marker `catchup` since its start | `unsupported` |
 | No due heartbeat carries a readiness report (it depends on harness state) | `readiness` |
-| Nothing is alive except the controller and passive listeners ([live actors](../data-model.md)) | `live actor` |
+| The vector and its fixture, nested steps included, consist only of listed step kinds: foreground requests and commands, inline schedules, waits, heartbeats, controller start and stop. Everything that can run beside them is not on the list: background work, delayed schedules and restarts, providers, relay faults, proxy, hosted server, held reads, services, install steps | `step kind` |
 | At most 20,000 beats | `too long` |
-| Replay is not requested by a flag | `requested` |
 
 A vector on wall time, and a pinned old program, never come here.
 
@@ -22,7 +22,7 @@ A vector on wall time, and a pinned old program, never come here.
 - One request carries the plan, through a client whose only limit is the vector's own. The harness's shared client stops after 90 seconds.
 - Anything but a complete answer in which every request succeeded by today's rules fails the vector. A 4xx is accepted, as today.
 - Then the clock file moves to the target once. **A batch adds no sweep.** The caller that sweeps today still does; an inline schedule does not.
-- After a batch, the first clean-up pass counts as due ([waits](waits.md), rule 2).
+- **A new vector with a long jump** may depend on the clean-up pass or the 30-second beat. The README tells its author to run the fault script against it, and the gate prints every vector that used a batch.
 
 ## Controller side, only with the build tag `contractclock`
 
@@ -39,7 +39,7 @@ A vector on wall time, and a pinned old program, never come here.
 
 | Test | Red against |
 |---|---|
-| Planner equals the old loop in beats and remaining schedule: random schedules, controller downtime, overdue ties, two jumps in a row, failure halfway | A changed tie, interval or clamp |
+| Planner equals the old loop in beats, their order and the remaining schedule: random schedules, controller downtime, overdue ties, two jumps in a row, failure halfway | A changed tie, interval or clamp |
 | An assertion inside an inline schedule sees no sweep | A batch that sweeps |
 | A 72-hour jump takes at most 3 harness requests | Today's harness |
 | Every fallback condition gives its reason, including an older tagged controller without the marker | A batch without the check |
