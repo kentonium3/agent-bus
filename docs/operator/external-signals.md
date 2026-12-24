@@ -66,8 +66,9 @@ level. This is what each one does, with and without a live lead in a project:
 | `all` | Every session is told at once. | Every session is told at once. |
 
 - `leads_then_seats` is for `urgent` only.
-- The bus always leaves the seats 5 minutes. If the deadline is too close for
-  a lead step, it tells everyone at once.
+- The bus always leaves the seats 5 minutes. It shortens the lead step when
+  the deadline is close. With 5 minutes or less to the deadline, it tells
+  everyone at once.
 - A lead acknowledges to say "I am directing my seats". After that the bus
   doesn't tell that project's seats. The lead does.
 - `clear` has no policy. Everyone who was told hears that it is over.
