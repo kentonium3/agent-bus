@@ -12,6 +12,9 @@ requirement_refs:
 planning_base_branch: feat/external-signals
 merge_target_branch: feat/external-signals
 branch_strategy: Planning artifacts for this mission were generated on feat/external-signals. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/external-signals unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-external-signals-01MAK5PZ
+base_commit: 83ce6f25b04c3c92e49b8ca98fd0d2ff597cfc08
+created_at: '2026-12-24T07:19:05.054766+00:00'
 subtasks:
 - T037
 - T038
@@ -102,7 +105,7 @@ Mission files are under `kitty-specs/external-signals-01MAK5PZ/`. Read these fir
 2. Turn `power` on in the settings, choose a policy, restart.
 3. Issue a credential and install it for the hook's own account: client configuration, CA file, and the secret owned by that account with owner-only access.
 4. What the hook must do: `urgent` about 600 seconds before shutdown, and the current level once at boot. State that the shutdown event of the UPS software is too late.
-5. Test it: `clear` with nothing open messages nobody, so it is safe to run daily. Then read the status.
+5. Test it: `clear` with nothing open messages nobody, so it is safe as a one-off check. Never schedule a fixed `clear`; a scheduled check reports the UPS's real state (corrected 2026-12-24). Then read the status.
 6. Replace a credential, and **reissue after every restore**.
 7. Limits, from the plan's list. Include that a TCP passthrough on the controller's host makes every caller look local.
 
