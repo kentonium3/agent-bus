@@ -14,6 +14,9 @@ requirement_refs:
 planning_base_branch: feat/ci-throughput
 merge_target_branch: feat/ci-throughput
 branch_strategy: Planning artifacts for this mission were generated on feat/ci-throughput. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/ci-throughput unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-ci-throughput-01MAJ615
+base_commit: 17bcdd3850bd2767e393f48ba0a2ac7034c1a26e
+created_at: '2026-12-24T01:01:49.889317+00:00'
 subtasks:
 - T011
 - T012
