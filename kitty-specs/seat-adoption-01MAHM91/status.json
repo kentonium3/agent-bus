@@ -161,7 +161,7 @@
     },
     "WP05": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": "claude::reviewer-renata",
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 0,
@@ -172,7 +172,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-24T13:02:29Z – claude – shell_pid=3452463 – Out-of-map edits, all sanctioned shared edits: internal/buildgate/gates_test.go (membership cap +19 measured, 7258 -> 7277, for the five seat_join.go changes); docs/design/slice-4-contracts/contract-tests.md and vectors/seat-adoption.json (the adopt-restart expected-red marker removed); internal/contracttest/gates/testdata/slice4b-contract-pins.txt (regenerated with -update-slice4b-pins).",
-        "Ready for review"
+        "Ready for review",
+        "Review passed (reviewer-renata, Claude Opus 5.5, 2026-12-24; implementer Claude Fable 5.2). restartSeat order live -> fresh/recover -> source guard confirmed; left clause conditioned on the seat's mark naming the session; marked-left-fresh and unmarked-left-not-member exist and assert the ruled outcomes; security property holds (resume join needs the marked session's own bearer, held only by the seat profile after the credential step; no reservation while source; mark cleared in the same tx as the bind and credential rotation). Targeted -race tests green. Known limits: (1) rule-retired adopted session inside its resume window with role at limit 1: seat.start reserves but the launch-bound join is refused not_member/session_retired, since resumeDecision excludes the seat reservation only via session.Seat; rare, nothing lost. (2) adopted resume under an approval-requiring role is tested only with approval lifted; grant path is generic and owned by TestSeatRoleApprovalGrant. (3) no test pins the launch-id waiver to the marked session only (mutation 'waiver' survived); restriction is in code. (4) guard refusal is non-committing, so due session transitions are not persisted on that call. (5) slice-1 vectorgate gov-publish-unknown flaked once (server exited before readiness), rerun green; unrelated."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
