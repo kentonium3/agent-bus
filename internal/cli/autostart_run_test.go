@@ -205,6 +205,17 @@ func TestAutostartReconcileTable(t *testing.T) {
 			}
 		}
 	})
+	// Risk guarded (ruling 1): a rule retirement whose base was revoked and
+	// replaced by another agent is a revocation, so autostart leaves it.
+	t.Run("rule retirement with a replaced base", func(t *testing.T) {
+		bus, dispatched := autostartBus(t)
+		bus.view["session_state"], bus.view["session_retirement"] = "retired", map[string]any{"cause": "rule", "at": "2026-01-01T00:00:00.000Z"}
+		bus.refuseStart = disposed(contract.CodeNotMember, map[string]any{"disposition": "fresh", "reason": "session_retired", "replacement_agents": []any{"a-other"}}, "agent-bus start --seat desk")
+		check(t, bus, dispatched, one("leave", "session_removed_or_revoked", false), 1, 0, 0)
+		if len(bus.configures) != 0 {
+			t.Fatalf("configures %v", bus.configures)
+		}
+	})
 	t.Run("endpoint", testAutostartEndpointWait)
 	// Risk guarded (T010, C-002): the two autostart options must not leak into
 	// manual start, which still starts fresh after a confirmed removal and still

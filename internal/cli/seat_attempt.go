@@ -269,6 +269,7 @@ func (c *Client) seatAttempt(ctx context.Context, w writeCommand) (Reply, error)
 		return result, err
 	}
 	if w.auto != nil { // Autostart returns after the dispatch and never waits for readiness.
+		w.auto.dispatching = true
 		if d := run.attempt.Dispatch; d != nil && d.State == "dispatched" {
 			w.auto.started = intent.Mode
 		}

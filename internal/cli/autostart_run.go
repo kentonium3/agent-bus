@@ -112,6 +112,8 @@ func (c *Client) autostartSeat(ctx context.Context, seat string) autostartResult
 		fmt.Fprintf(autostartLog, "agent-bus: seat %s was not started (%s): %s %s\n", seat, reply.Code, contract.Message(reply.Code), reply.Command)
 	} else if auto.started != "" {
 		result.Action, result.Resumed = auto.started, auto.started == string(startResume)
+	} else if auto.dispatching {
+		fmt.Fprintf(autostartLog, "agent-bus: seat %s was not started: its launch did not complete\n", seat)
 	}
 	return result
 }

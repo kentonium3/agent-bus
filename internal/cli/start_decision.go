@@ -45,6 +45,8 @@ type autoStart struct {
 	reason  string // The reason of the last row decided, or of the server's answer to a resume.
 	stopped bool   // A pinned stop released the launch; its reason is the one reported.
 	started string // The mode dispatched, if a dispatch completed.
+	// dispatching: a dispatch was attempted, so an empty started means it did not complete.
+	dispatching bool
 }
 
 // decideStart is the one start-mode decision for manual start and autostart.
@@ -421,9 +423,9 @@ func (c *Client) refusedResume(ctx context.Context, w writeCommand, reply Reply)
 	case refused.Disposition == "fresh":
 		if w.auto != nil {
 			// Autostart follows the frozen row: only a rule retirement past the
-			// window starts fresh. A removed or revoked session is left for the
-			// operator, with nothing recorded.
-			if w.auto.reason = "session_removed_or_revoked"; now.Cause != "rule" {
+			// window starts fresh. A removed or revoked session, including a
+			// replaced base, is left for the operator, with nothing recorded.
+			if w.auto.reason = "session_removed_or_revoked"; now.Cause != "rule" || len(refused.Agents) != 0 {
 				return Reply{Operation: "seat.start", Code: contract.CodeOK}, nil
 			}
 			w.auto.reason = "resume_window_expired"
