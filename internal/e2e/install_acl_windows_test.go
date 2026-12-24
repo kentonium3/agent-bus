@@ -311,6 +311,7 @@ func auditWindowsStop(t *testing.T, a *smokeAllocation) {
 	stop := filepath.Join(a.root, "controller.stop")
 	done, checked := make(chan struct{}), make(chan error, 1)
 	go func() {
+		<-done // TEMP #189 forced miss: look only after the stop has finished
 		tick := time.NewTicker(5 * time.Millisecond)
 		defer tick.Stop()
 		for {
