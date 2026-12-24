@@ -71,7 +71,7 @@
           }
         }
       ],
-      "note": "Expected red until WP02. Driver: internal/api TestSeatAdoptSessionCredential."
+      "note": "Driver: internal/api TestSeatAdoptSessionCredential."
     },
     {
       "id": "adopt-format",
