@@ -151,6 +151,9 @@
       "last_event_id": "01MAM5H5HJC9ERHFFFCYSFJBXY",
       "last_transition_at": "2026-12-24T13:58:27.634664+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Isolation checks at dbe07b40; open: hygiene fails on WP04 file clockwire/catchup.go:15 (api_token)"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 1309100,
