@@ -90,9 +90,15 @@ func (inv invocation) call(ctx context.Context, stdin io.Reader, stderr io.Write
 	}
 	local, err := DefaultLocal()
 	if err != nil {
+		if stderr != nil { // A host hook often runs with no home folder set.
+			_, _ = io.WriteString(stderr, "agent-bus: this account has no home folder set. Set HOME, or XDG_CONFIG_HOME and XDG_STATE_HOME.\n")
+		}
 		return Reply{}, err
 	}
 	client := NewClient(local, clock)
+	if inv.operation == "signal.emit" {
+		return client.emitSignal(ctx, inv.command, req, inv.values["credential-file"][0], inv.values["root"] != nil)
+	}
 	if inv.keyed {
 		options := make(map[string]string, len(inv.values))
 		for key, values := range inv.values {
@@ -194,7 +200,9 @@ func render(w io.Writer, operation string, reply Reply, err error, asJSON bool) 
 	for _, warning := range decoded.Warnings {
 		printWarning(&human, warning)
 	}
-	if len(decoded.Data) != 0 && !bytes.Equal(bytes.TrimSpace(decoded.Data), []byte("null")) {
+	if operation == "signal.status" && reply.Code == contract.CodeOK {
+		writeSignalStatus(&human, decoded.Data)
+	} else if len(decoded.Data) != 0 && !bytes.Equal(bytes.TrimSpace(decoded.Data), []byte("null")) {
 		if json.Indent(&human, decoded.Data, "", "  ") == nil {
 			human.WriteByte('\n')
 		}

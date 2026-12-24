@@ -42,7 +42,7 @@ func loadResultShapes() map[string][]*contract.Shape {
 			"project.roster session.join session.leave session.refresh session.remove session.status " +
 			"work.assign work.begin work.defer work.cancel work.finish work.read capacity.request capacity.read " +
 			"commitment.create commitment.read commitment.keep commitment.withdraw commitment.pause commitment.resume " +
-			"wait.declare wait.renew wait.clear wait.list event.report",
+			"wait.declare wait.renew wait.clear wait.list event.report signal.issue signal.revoke signal.emit signal.status",
 	) {
 		surface := "cli"
 		switch operation {
@@ -219,6 +219,9 @@ func (defs schemaDefs) shape(schema *resultSchema) *contract.Shape {
 		return integer
 	}
 	if len(schema.Enum) > 0 {
+		if slices.Contains(schema.Enum, "") { // A null in the list decodes as the empty string.
+			return nullable(str)
+		}
 		return str
 	}
 	panic("unsupported result schema")
