@@ -20,10 +20,14 @@ func ValidTestPrefix(p string) bool {
 // UnitName names a unit for the contract path of the physical bus root.
 // Callers resolve symlinks and convert the path before calling UnitName.
 func UnitName(prefix, busRootContractPath string) (string, error) {
+	return unitName(prefix, KindController, busRootContractPath)
+}
+
+func unitName(prefix string, kind Kind, key string) (string, error) {
 	if prefix != DefaultPrefix && !ValidTestPrefix(prefix) {
 		return "", errors.New("invalid unit name prefix")
 	}
-	return prefix + "controller-" + Sha12(busRootContractPath), nil
+	return prefix + string(kind) + "-" + Sha12(key), nil
 }
 
 // Sha12 returns the first twelve lowercase hex digits of the bus root's hash.

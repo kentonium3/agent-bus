@@ -26,6 +26,10 @@ func Linger() (*LingerInfo, error) {
 	if runtime.GOOS != "linux" {
 		return nil, nil
 	}
+	return linger()
+}
+
+func linger() (*LingerInfo, error) {
 	name, err := lingerAccount(strconv.Itoa(os.Getuid()))
 	if err != nil {
 		return nil, err

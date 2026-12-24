@@ -17,6 +17,11 @@ var ErrUnsupportedOS = errors.New("unsupported service unit OS")
 // Render returns the unit text for goos without consulting the host OS.
 // Windows task text is UTF-8 here. Use EncodeTaskFile when writing it to disk.
 func Render(goos string, u Unit) ([]byte, error) {
+	if kind, err := ParseKind(string(u.Kind)); err != nil {
+		return nil, err
+	} else if kind == KindAutostart {
+		return renderAutostart(goos, u)
+	}
 	if err := u.Check(goos); err != nil {
 		return nil, err
 	}
