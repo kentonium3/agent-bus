@@ -2849,14 +2849,15 @@ accepted there: another non-default profile, selected by `XDG_CONFIG_HOME` or
 `XDG_STATE_HOME`, isn't protected, and neither is the `~/.ab-tmux` of a
 separate launch account. Here `$HOME` stands for each of up to three homes:
 the one the client itself uses (the `HOME` variable, or else the home that
-the operating system reports), the reported home, and the account's own home
+the operating system reports), the reported home, which is left out when the operating system reports
+none (on Windows, no `USERPROFILE`), and the account's own home
 from the account database, which a redirected `HOME` doesn't change and which
 is left out when that lookup fails. An `F` that names one of these folders
 itself is refused as well. A parent link that is swapped between the check
 before the write and the write itself isn't detected. When the account's
 home can't be looked up, only the client's and the reported home are
-protected. If the client's or the
-reported home can't be found once the client profile has been located (before
+protected. If the client's home can't be found, or neither the
+reported home nor the account's home can, once the client profile has been located (before
 that, locating it may refuse with `data.role` `config`), the refusal is
 `unsafe_location` with only `data.role` `output_file`. It checks both the path as given
 and the path with links resolved, and it compares folders by identity, so

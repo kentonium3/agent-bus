@@ -375,6 +375,42 @@ func TestIssueRefusesUnknownHome(t *testing.T) {
 	}
 }
 
+// Risk: a caller whose environment gives the client a home but leaves the
+// operating system none to report (Windows with HOME and no USERPROFILE, as
+// the vector fixtures run) is refused although the client's folders are known.
+func TestIssueWithoutReportedHome(t *testing.T) {
+	var requests int
+	wpFake(t, func(*http.Request) (int, []byte) { requests++; return 201, wpIssued() })
+	previousHome, previousAccount := userHomeDir, accountHomeDir
+	account := t.TempDir()
+	userHomeDir = func() (string, error) { return "", errors.New("no reported home") }
+	accountHomeDir = func() (string, error) { return account, nil }
+	t.Cleanup(func() { userHomeDir, accountHomeDir = previousHome, previousAccount })
+	path := filepath.Join(t.TempDir(), "registration")
+	exit, raw, _ := wpRun(t, "", append(wpIssueArgs, path)...)
+	if _, err := platform.ReadOwnerFile(path); exit != 0 || requests != 1 || err != nil {
+		t.Fatalf("a missing reported home returned exit %d after %d requests, read error %v", exit, requests, err)
+	}
+	wpIssueReply(t, raw, path)
+	// The client's and the account's folders are still refused.
+	for _, home := range []string{os.Getenv("HOME"), account} {
+		exit, _, _ = wpRun(t, "", append(wpIssueArgs, filepath.Join(home, ".ab-tmux", "bearers.json"))...)
+		if exit != 2 || requests != 1 {
+			t.Fatalf("a terminal folder returned exit %d after %d requests", exit, requests)
+		}
+	}
+	// With the account's home unknown too, nothing stands in for the
+	// reported one, so the output is refused before any send.
+	accountHomeDir = func() (string, error) { return "", errors.New("no account entry") }
+	path = filepath.Join(t.TempDir(), "registration")
+	exit, raw, _ = wpRun(t, "", append(wpIssueArgs, path)...)
+	reply := wpIssueReply(t, raw, path)
+	if _, err := os.Lstat(path); exit != 2 || requests != 1 || reply.Code != "unsafe_location" ||
+		reply.Data.Role != "output_file" || !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("no reported or account home returned exit %d after %d requests", exit, requests)
+	}
+}
+
 // Risk: the folder of --secret-out becomes a link into a client folder after
 // the attempt is recorded, and the save or the recovery follows the link.
 func TestIssueRecoveryRefusesClientFolder(t *testing.T) {

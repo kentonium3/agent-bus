@@ -152,12 +152,18 @@ func (l *Local) checkSecretOutput(path string, recovery bool) error {
 	path, err := filepath.Abs(path)
 	resolved, resolveErr := resolveExisting(path)
 	home, homeErr := userHomeDir()
+	account, accountErr := accountHomeDir()
 	clientHome, clientErr := platform.ClientHome()
-	if err != nil || resolveErr != nil || homeErr != nil || clientErr != nil {
+	// Either the reported home (none on Windows with no USERPROFILE) or the
+	// account's (no entry in some containers) may be skipped, never both.
+	if err != nil || resolveErr != nil || clientErr != nil || homeErr != nil && accountErr != nil {
 		return bad
 	}
-	homes, clients := []string{clientHome, home}, []string{l.configDir, l.stateDir}
-	if account, err := accountHomeDir(); err == nil { // No account entry, as in some containers: skipped.
+	homes, clients := []string{clientHome}, []string{l.configDir, l.stateDir}
+	if homeErr == nil {
+		homes = append(homes, home)
+	}
+	if accountErr == nil {
 		homes = append(homes, account)
 	}
 	for _, h := range homes {
