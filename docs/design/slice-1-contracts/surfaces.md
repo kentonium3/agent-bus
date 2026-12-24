@@ -2545,8 +2545,8 @@ a same-level report observed later moves `expires_at`, so it is `ok` with
 effect `none`. Once a type has a record, every accepted report saves its
 `observed_at`, even when nothing else changes, so an older report cannot be
 accepted later. A `clear` for a type with no record writes nothing. `data.short_warning` is true when the
-report is `urgent` with fewer than 600 `deadline_seconds`; the record keeps
-the value of the episode's first `urgent`. A short warning is delivered all
+report is `urgent` with fewer than 600 `deadline_seconds`; the record's
+flag is true when any rise to `urgent` in the episode had fewer than 600. A short warning is delivered all
 the same.
 
 **Who hears a level.** Everyone already told in the episode who has not

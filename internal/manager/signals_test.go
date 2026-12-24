@@ -894,3 +894,35 @@ func TestSignalEmitPublishesAndRecords(t *testing.T) {
 		t.Fatalf("a signal changed another family:\nbefore %+v\nafter  %+v", before, after)
 	}
 }
+
+// Risk (FR-010): a re-sent urgent reaches only a lead who is no longer live,
+// so the seats keep the old, later deadline; or a directing lead who is
+// still live loses the project to the bus.
+func TestSignalResentUrgentAtLeadDirecting(t *testing.T) {
+	for _, tc := range []struct {
+		name, lead, stage string
+		heard             map[string]string
+	}{
+		// The live lead hears the earlier deadline with no step to
+		// acknowledge. Neither seat hears: the lead is directing them.
+		{"a live lead keeps directing", sid(20), stageLeadDirecting,
+			map[string]string{sid(20): "urgent+ack urgent", sid(23): "", sid(26): ""}},
+		// No live lead: the former lead, now away, hears as a session, and
+		// both seats hear. Nobody in the project is left out.
+		{"no live lead: the seats are told", "", stageSeatsTold,
+			map[string]string{sid(20): "urgent+ack urgent", sid(23): "urgent", sid(26): "urgent"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newSignalRig(t, oneProject())
+			g.report(core.SignalUrgent, 2000)
+			g.r.Projects[0].Stage, g.r.Projects[0].LeadStepEnds = stageLeadDirecting, nil // the lead acknowledged
+			g.world.projects[0].lead = tc.lead
+			g.wait(30)
+			g.report(core.SignalUrgent, 1500-30) // 500 s earlier: sent again
+			if p := g.project("example"); p.Stage != tc.stage || p.LeadStepEnds != nil {
+				t.Fatalf("stage %s, lead step ends %s", p.Stage, orNull(p.LeadStepEnds))
+			}
+			g.heardBy(tc.heard)
+		})
+	}
+}

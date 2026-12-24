@@ -182,8 +182,8 @@ func reconcileSignal(r signalRecord, now time.Time, event signalEvent, world sig
 
 // place applies a level's policy to the project for a send at now and reports
 // whether every session is told. A project at seats_told stays there. A
-// repeat of urgent keeps a directing lead and never moves a running lead step
-// later; any other send restarts the stage from the policy.
+// repeat of urgent keeps a directing lead while it is live and never moves a
+// running lead step later; any other send restarts the stage from the policy.
 func (p *signalProject) place(policy core.SignalPolicy, lead string, now time.Time, deadline *time.Time, again bool) bool {
 	stepped, ends := policy.Deliver == core.DeliverLeadsThenSeats, now.Add(time.Duration(policy.LeadStepSeconds)*time.Second)
 	if deadline != nil && deadline.Add(-signalSeatTime).Before(ends) {
@@ -193,7 +193,7 @@ func (p *signalProject) place(policy core.SignalPolicy, lead string, now time.Ti
 		ends = signalTime(*p.LeadStepEnds)
 	}
 	switch {
-	case again && p.Stage == stageLeadDirecting:
+	case again && p.Stage == stageLeadDirecting && lead != "":
 	case p.Stage == stageSeatsTold || policy.Deliver == core.DeliverAll || stepped && (lead == "" || !ends.After(now)):
 		p.Stage, p.LeadStepEnds = stageSeatsTold, nil
 	case lead == "":
