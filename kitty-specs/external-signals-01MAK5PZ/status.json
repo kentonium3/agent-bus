@@ -29,6 +29,9 @@
       "last_event_id": "01MAK8N0BG9ER2CGBSYS44ZCVG",
       "last_transition_at": "2026-12-24T05:33:44.688208+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Implemented by Claude Fable 5.2. Validator clean on 5 slices; 9 Go tests red until WP02 registers manager/signals; 14 new vectors red until WP02 to WP06"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 192575,
