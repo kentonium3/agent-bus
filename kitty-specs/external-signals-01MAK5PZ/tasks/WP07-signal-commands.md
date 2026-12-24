@@ -15,6 +15,9 @@ requirement_refs:
 planning_base_branch: feat/external-signals
 merge_target_branch: feat/external-signals
 branch_strategy: Planning artifacts for this mission were generated on feat/external-signals. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/external-signals unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-external-signals-01MAK5PZ
+base_commit: 3e2837a4b6da79e68140bd930f792cd20331d45f
+created_at: '2026-12-24T10:25:27.018576+00:00'
 subtasks:
 - T032
 - T033
