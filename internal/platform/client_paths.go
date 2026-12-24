@@ -21,8 +21,8 @@ func ClientStateDir() (string, error) {
 }
 
 func clientDir(variable, fallback string) (string, error) {
-	if dir := os.Getenv(ClientDirVariable); dir != "" {
-		if !filepath.IsAbs(dir) { // Never a fallback to the invoking profile.
+	if dir, selected := os.LookupEnv(ClientDirVariable); selected {
+		if !filepath.IsAbs(dir) { // Empty or relative: never a fallback to the invoking profile.
 			return "", os.ErrInvalid
 		}
 		return dir, nil

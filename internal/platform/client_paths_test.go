@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -26,14 +27,17 @@ func TestClientDirVariable(t *testing.T) {
 	if config, state, err := dirs(); err != nil || config != profile || state != profile {
 		t.Errorf("absolute: config %q, state %q, %v", config, state, err)
 	}
-	t.Setenv("AGENT_BUS_CLIENT_DIR", filepath.Join("relative", "profile"))
-	if config, err := ClientConfigDir(); err == nil {
-		t.Errorf("relative: config resolved to %q", config)
+	// A present but empty value is a broken selection, not an absent one.
+	for _, value := range []string{filepath.Join("relative", "profile"), ""} {
+		t.Setenv("AGENT_BUS_CLIENT_DIR", value)
+		if config, err := ClientConfigDir(); err == nil {
+			t.Errorf("%q: config resolved to %q", value, config)
+		}
+		if state, err := ClientStateDir(); err == nil {
+			t.Errorf("%q: state resolved to %q", value, state)
+		}
 	}
-	if state, err := ClientStateDir(); err == nil {
-		t.Errorf("relative: state resolved to %q", state)
-	}
-	t.Setenv("AGENT_BUS_CLIENT_DIR", "")
+	os.Unsetenv("AGENT_BUS_CLIENT_DIR")
 	config, state, err := dirs()
 	if err != nil || config != filepath.Join(home, "xdg-config", "agent-bus") || state != filepath.Join(home, "xdg-state", "agent-bus") {
 		t.Fatalf("unset: config %q, state %q, %v", config, state, err)
