@@ -40,6 +40,8 @@ type Config struct {
 	// settings is the admin settings value Run loaded. It is set once, before
 	// wire, and nothing changes it afterwards: a restart applies an edit.
 	settings *adminsettings.Settings
+
+	catchUpConfig // empty without the build tag contractclock
 }
 
 func (cfg Config) clock() platform.Clock {
@@ -127,6 +129,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	}
 
 	server := newServer(cfg.controllerHandler(store, ep.Origin, app), certificate)
+	server.Handler = cfg.withCatchUp(server.Handler, store)
 	listener, err := net.Listen("tcp", cmp.Or(cfg.Listen, ep.Listen))
 	if err != nil {
 		return errors.New("cannot listen for HTTPS")

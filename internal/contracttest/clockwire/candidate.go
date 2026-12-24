@@ -29,8 +29,9 @@ func Candidate(config func(string) api.Config, attach func([]string, io.Reader, 
 	if wire == "" {
 		return config, nil, attach
 	}
+	clock := newProcessClock(wire)
 	config = func(root string) api.Config {
-		return api.Config{Root: root, Clock: wire, PollClock: contractPollClock(wire), RunSweeper: contractSweeper(wire),
+		controller := api.Config{Root: root, Clock: clock, PollClock: contractPollClock(clock), RunSweeper: contractSweeper(clock),
 			ProviderProof: func(reference, kind, key string, epoch uint64) bool {
 				if !proofReference.MatchString(reference) {
 					return false
@@ -44,10 +45,15 @@ func Candidate(config func(string) api.Config, attach func([]string, io.Reader, 
 				return err == nil && string(raw) == fmt.Sprintf("%s %d", key, epoch)
 			},
 		}
+		controller.CatchUp = func(next http.Handler, deferSync func(func() error) error) http.Handler {
+			return newCatchUpRoute(clock, next, deferSync)
+		}
+		return controller
 	}
-	var clock platform.Clock = wire
+	// Commands and attach children are other processes: they read the file.
+	var command platform.Clock = wire
 	if os.Getenv(ElapsedEnv) == "1" {
-		clock = elapsedClock{wire.Now(), time.Now()}
+		command = elapsedClock{wire.Now(), time.Now()}
 	}
 	attach = func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		timing := wake.AttachTiming{Now: wire.Now, Dispatch: fixtureDispatch(os.Getenv("AGENT_BUS_CONTRACT_HANDOVER"))}
@@ -56,7 +62,7 @@ func Candidate(config func(string) api.Config, attach func([]string, io.Reader, 
 		}
 		return wake.MainWithTiming(args, stdin, stdout, stderr, timing)
 	}
-	return config, clock, attach
+	return config, command, attach
 }
 
 // The consent vectors let the CLI seat waiter reach its controller-issued
@@ -96,17 +102,17 @@ var proofReference = regexp.MustCompile(`^example-(job|receipt)-[0-9]+$`)
 var markerName = regexp.MustCompile(`^[a-z]+-[0-9]+$`)
 
 type pollClock struct {
-	Wire
+	*processClock
 	id string
 }
 
-func contractPollClock(wire Wire) func(*http.Request) platform.PollClock {
+func contractPollClock(clock *processClock) func(*http.Request) platform.PollClock {
 	return func(r *http.Request) platform.PollClock {
 		id := r.Header.Get(PollHeader)
 		if !markerName.MatchString(id) {
 			return nil
 		}
-		return pollClock{Wire: wire, id: id}
+		return pollClock{processClock: clock, id: id}
 	}
 }
 
@@ -127,8 +133,7 @@ func (p pollClock) WaitUntil(ctx context.Context, deadline time.Time) <-chan err
 		return done
 	}
 	go func() {
-		_, err := p.Wait(ctx, Time, deadline)
-		done <- err
+		done <- p.waitUntil(ctx, deadline)
 	}()
 	return done
 }
@@ -137,27 +142,40 @@ func (p pollClock) Finished(at time.Time) error {
 	return p.Mark(p.id+"-finished", at)
 }
 
-func contractSweeper(wire Wire) func(context.Context, func(time.Time) error) error {
+func contractSweeper(clock *processClock) func(context.Context, func(time.Time) error) error {
 	return func(ctx context.Context, sweep func(time.Time) error) error {
-		at := wire.Now()
-		if err := sweep(at); err != nil {
-			return err
-		}
-		if err := wire.Mark(Swept, at); err != nil {
-			return err
-		}
-		if err := wire.Mark(Controller, at); err != nil {
-			return err
-		}
-		for {
-			next, err := wire.Wait(ctx, Sweep, at.Add(time.Nanosecond))
+		// No sweep runs during a catch-up plan, and none before its last beat.
+		sweepAt := func(at time.Time) error {
+			release, err := clock.take(ctx)
 			if err != nil {
 				return err
 			}
-			if err := sweep(next); err != nil {
+			defer release()
+			return sweep(clock.notBeforeBeat(at))
+		}
+		at := clock.Now()
+		if err := sweepAt(at); err != nil {
+			return err
+		}
+		if err := clock.Mark(Swept, at); err != nil {
+			return err
+		}
+		// The harness waits for Controller, so this marker comes first.
+		if err := clock.Mark(CatchUpReady, at); err != nil {
+			return err
+		}
+		if err := clock.Mark(Controller, at); err != nil {
+			return err
+		}
+		for {
+			next, err := clock.Wait(ctx, Sweep, at.Add(time.Nanosecond))
+			if err != nil {
 				return err
 			}
-			if err := wire.Mark(Swept, next); err != nil {
+			if err := sweepAt(next); err != nil {
+				return err
+			}
+			if err := clock.Mark(Swept, next); err != nil {
 				return err
 			}
 			at = next
