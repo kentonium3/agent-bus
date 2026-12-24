@@ -44,7 +44,7 @@ jobs:
         id: preflight
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
-          BASE: ${{ github.event.pull_request.base.sha }}
+          EVENT_BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         shell: bash
         run: |
@@ -57,14 +57,20 @@ jobs:
           permitted_base=main
           if [[ "$BASE_REF" != "$permitted_base" ]]; then full "the base is not $permitted_base"; fi
           commits="$(git --no-replace-objects rev-list --parents -n 1 HEAD)" || full 'the tested commit is unreadable'
-          if [[ "$commits" != "$GITHUB_SHA $BASE $HEAD" ]]; then full 'the checkout is not the merge of the base and the head'; fi
+          # The base is the first parent of the tested merge. The event's base commit can be older than that.
+          read -r tested base second more <<<"$commits"
+          if [[ "$tested" != "$GITHUB_SHA" ]]; then full 'the checkout is not the tested commit'; fi
+          if [[ -z "$second" || -n "$more" ]]; then full 'the tested commit does not have two parents'; fi
+          if [[ "$second" != "$HEAD" ]]; then full 'the second parent is not the head'; fi
           if [[ "$(git rev-parse --is-shallow-repository)" != false ]]; then full 'the history is not complete'; fi
-          ancestor="$(git --no-replace-objects merge-base --all "$BASE" "$HEAD")" || full 'there is no merge base'
+          git --no-replace-objects merge-base --is-ancestor "$base" "refs/remotes/origin/$permitted_base" || full 'the merge is not built on the base branch'
+          git --no-replace-objects merge-base --is-ancestor "$EVENT_BASE" "$base" || full "the base branch no longer holds the event's base"
+          ancestor="$(git --no-replace-objects merge-base --all "$base" "$HEAD")" || full 'there is no merge base'
           if [[ ! "$ancestor" =~ ^[0-9a-f]{40}$ ]]; then full 'there is no single merge base'; fi
           # No code of the pull request has run yet. A change to what selects or checks the work runs everything.
           # Without rename detection, a rename lists its old and its new path.
           protected='^(\.github/workflows/|internal/buildgate/((ciselect|civerify|slice1policy|vectorgate)/|ciroots\.json$|[^/]*_test\.go$)|(.*/)?go\.(mod|sum|work|work\.sum)$)'
-          for range in "$ancestor $HEAD" "$BASE $GITHUB_SHA"; do
+          for range in "$ancestor $HEAD" "$base $GITHUB_SHA"; do
             read -r from to <<<"$range"
             git --no-replace-objects diff-tree -r -z --name-only --no-renames "$from" "$to" > "$RUNNER_TEMP/changes" || full 'a comparison failed'
             if [[ ! -s "$RUNNER_TEMP/changes" ]]; then full 'a comparison is empty'; fi
@@ -72,17 +78,19 @@ jobs:
               if [[ "$path" =~ $protected ]]; then full 'a protected file changes'; fi
             done < "$RUNNER_TEMP/changes"
           done
-          echo 'selector=allowed' >> "$GITHUB_OUTPUT"
+          printf 'base=%s\nselector=allowed\n' "$base" >> "$GITHUB_OUTPUT"
       - id: go
         if: steps.preflight.outputs.selector == 'allowed'
         uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+          # Test code of an earlier push may have written the cache, and this job decides.
+          cache: false
       - name: Decide which families run
         id: decide
         if: steps.preflight.outputs.selector == 'allowed'
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE: ${{ steps.preflight.outputs.base }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         shell: bash
         run: |
@@ -357,6 +365,8 @@ jobs:
         uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+          # Test code of an earlier push may have written the cache, and this job verifies.
+          cache: false
       - name: Verify the result of every shard
         id: reduce
         env:
@@ -415,6 +425,8 @@ jobs:
         uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+          # Test code of an earlier push may have written the cache, and this job verifies.
+          cache: false
       - name: Verify the result of every shard
         id: reduce
         env:
@@ -473,6 +485,8 @@ jobs:
         uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+          # Test code of an earlier push may have written the cache, and this job verifies.
+          cache: false
       - name: Verify the result of every shard
         id: reduce
         env:

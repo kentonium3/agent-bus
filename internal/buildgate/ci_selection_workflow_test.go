@@ -26,16 +26,16 @@ const (
 	guardOutline    = "{id: guard, env: {SELECT_RESULT: ${{ needs.select.result }}, DECISION: ${{ needs.select.outputs.%s }}}, shell: bash}"
 	verdictOutline  = "{id: verdict, if: always(), env: {STEPS: ${{ toJSON(steps) }}, JOB_STATUS: ${{ job.status }}}, shell: bash}"
 	checkoutOutline = "{id: checkout, uses: actions/checkout@v5}"
-	setupGoOutline  = "{id: go, uses: actions/setup-go@v6, with: {go-version-file: go.mod}}"
-	eventCommits    = "BASE: ${{ github.event.pull_request.base.sha }}, HEAD: ${{ github.event.pull_request.head.sha }}"
+	setupGoOutline  = "{id: go, uses: actions/setup-go@v6, with: {go-version-file: go.mod, cache: false}}"
+	eventHead       = "HEAD: ${{ github.event.pull_request.head.sha }}"
 )
 
 // selectSteps are the steps of the select job without their names and scripts.
 var selectSteps = []string{
 	"{id: checkout, uses: actions/checkout@v5, with: {fetch-depth: 0}}",
-	"{id: preflight, env: {BASE_REF: ${{ github.event.pull_request.base.ref }}, " + eventCommits + "}, shell: bash}",
+	"{id: preflight, env: {BASE_REF: ${{ github.event.pull_request.base.ref }}, EVENT_BASE: ${{ github.event.pull_request.base.sha }}, " + eventHead + "}, shell: bash}",
 	strings.Replace(setupGoOutline, "id: go", "id: go, if: "+selectorTerm, 1),
-	"{id: decide, if: " + selectorTerm + ", env: {" + eventCommits + "}, shell: bash}",
+	"{id: decide, if: " + selectorTerm + ", env: {BASE: ${{ steps.preflight.outputs.base }}, " + eventHead + "}, shell: bash}",
 }
 
 var selectFamilies = []string{"test", "slice1", "slice4", "slice4a", "tmux", "slice5", "slice6"}
@@ -136,6 +136,12 @@ func withoutComments(script string) string {
 var selectionMutants = []mutant{
 	{"selector on every event", mainWorkflow, "        id: decide\n        if: " + selectorTerm + "\n", "        id: decide\n", "job select step decide: the condition"},
 	{"Go before the preflight", mainWorkflow, "      - id: go\n        if: " + selectorTerm + "\n", "      - id: go\n", "job select step go: the condition"},
+	{"selector with the event's base", mainWorkflow, "BASE: ${{ steps.preflight.outputs.base }}", "BASE: ${{ github.event.pull_request.base.sha }}", "job select: steps"},
+	{"cached selection", mainWorkflow, "          cache: false\n      - name: Decide which", "          cache: true\n      - name: Decide which", "job select: steps"},
+	{"cached verification", mainWorkflow, "          cache: false\n      - name: Verify the result", "      - name: Verify the result", "job s1_windows: go"},
+	{"startup script of the workflow", mainWorkflow, "\nenv:\n", "\nenv:\n  BASH_ENV: x.sh\n", "unsupported setting BASH_ENV"},
+	{"startup script of a job", mainWorkflow, "      AGENT_BUS_SERVICE_SMOKE:", "      BASH_ENV: x.sh\n      AGENT_BUS_SERVICE_SMOKE:", "unsupported setting BASH_ENV"},
+	{"startup script of a step", shardWorkflow, "          SHARD:", "          BASH_ENV: x.sh\n          SHARD:", "unsupported setting BASH_ENV"},
 	{"shallow selection", mainWorkflow, "        with:\n          fetch-depth: 0\n      - name: Check that the selector", "      - name: Check that the selector", "job select: steps"},
 	{"crossed publication", mainWorkflow, "slice5: ${{ steps.decide.outputs.slice5 }}", "slice5: ${{ steps.decide.outputs.slice4 }}", "job select: outputs"},
 	{"unpublished family", mainWorkflow, "      tmux: ${{ steps.decide.outputs.tmux }}\n", "", "job select: outputs"},
@@ -233,7 +239,9 @@ func checkSelectionScripts(t *testing.T, tree fs.FS) {
 		t.Fatal(err)
 	}
 	jobs := main.get("jobs")
-	t.Run("preflight", func(t *testing.T) { checkPreflight(t, jobs.get("select").step("preflight")) })
+	t.Run("preflight", func(t *testing.T) {
+		checkPreflight(t, jobs.get("select").step("preflight"), jobs.get("select").step("decide"))
+	})
 	t.Run("decide", func(t *testing.T) { checkDecide(t, jobs.get("select").step("decide")) })
 	t.Run("guard", func(t *testing.T) { checkGuards(t, jobs) })
 	t.Run("verdict", func(t *testing.T) { checkVerdicts(t, jobs) })
@@ -283,6 +291,18 @@ func (p *pullRequest) commit(from string, files map[string]string) string {
 	return p.git("rev-parse", "HEAD")
 }
 
+// tested checks out a new commit with the tree of another one and makes it the event's tested commit.
+func (p *pullRequest) tested(event map[string]string, tree string, parents ...string) {
+	p.t.Helper()
+	p.commits++
+	args := []string{"commit-tree", "-m", fmt.Sprint("commit ", p.commits)}
+	for _, parent := range parents {
+		args = append(args, "-p", parent)
+	}
+	event["GITHUB_SHA"] = p.git(append(args, tree+"^{tree}")...)
+	p.git("checkout", "-q", "--detach", event["GITHUB_SHA"])
+}
+
 // open merges a head with the given changes into the base.
 func (p *pullRequest) open(files map[string]string) {
 	p.t.Helper()
@@ -292,7 +312,7 @@ func (p *pullRequest) open(files map[string]string) {
 	p.merge = p.git("rev-parse", "HEAD")
 }
 
-func checkPreflight(t *testing.T, step *yamlNode) {
+func checkPreflight(t *testing.T, step, decide *yamlNode) {
 	// Only main is permitted. A hosted probe may permit its own base branch instead: no pull
 	// request to main and no push passes with that change.
 	_, after, _ := strings.Cut(step.get("run").str(), "\npermitted_base=")
@@ -313,11 +333,15 @@ func checkPreflight(t *testing.T, step *yamlNode) {
 		}
 	}
 	p.start = p.commit("", first)
-	mainTip := p.commit(p.start, map[string]string{"docs/main.md": "two\n"})
+	// The base has its own protected change, which no pull request below makes.
+	mainTip := p.commit(p.start, map[string]string{"docs/main.md": "two\n", ".github/workflows/main.yml": "x\n"})
+	sibling := p.commit(p.start, map[string]string{"docs/sibling.md": "two\n"})
+	remote := "refs/remotes/origin/" + permitted
 	stranger := p.git("commit-tree", "-m", "unrelated", p.start+"^{tree}")
 
-	const allowed = "selector=allowed\n"
-	const protects, wrongMerge = "a protected file changes", "the checkout is not the merge"
+	const allowed, protects = "selector=allowed\n", "a protected file changes"
+	const notMerge, otherHead = "the tested commit does not have two parents", "the second parent is not the head"
+	const offBranch, strayBase = "the merge is not built on the base branch", "the base branch no longer holds the event's base"
 	otherBase := "the base is not " + permitted
 	edit := map[string]string{prose: "two\n"}
 	type test struct {
@@ -339,39 +363,50 @@ func checkPreflight(t *testing.T, step *yamlNode) {
 		{"base in another case", edit, func(e map[string]string) { e["base.ref"] = strings.ToUpper(permitted) }, otherBase},
 		{"longer base", edit, func(e map[string]string) { e["base.ref"] = permitted + "2" }, otherBase},
 		{"no base", edit, func(e map[string]string) { e["base.ref"], e["base.sha"], e["head.sha"] = "", "", "" }, otherBase},
-		{"older base", edit, func(e map[string]string) { e["base.sha"] = p.start }, wrongMerge},
-		{"other head", edit, func(e map[string]string) { e["head.sha"] = p.start }, wrongMerge},
-		{"swapped parents", edit, func(e map[string]string) { e["base.sha"], e["head.sha"] = p.head, p.base }, wrongMerge},
-		{"other tested commit", edit, func(e map[string]string) { e["GITHUB_SHA"] = p.base }, wrongMerge},
-		{"head without a merge", edit, func(e map[string]string) { p.git("checkout", "-q", p.head); e["GITHUB_SHA"] = p.head }, wrongMerge},
+		{"older event base", edit, func(e map[string]string) { e["base.sha"] = p.start }, allowed},
+		{"base branch moved on", edit, func(e map[string]string) {
+			p.git("update-ref", remote, p.commit(p.base, nil))
+			p.git("checkout", "-q", p.merge)
+		}, allowed},
+		{"three parents", edit, func(e map[string]string) { p.tested(e, p.merge, p.base, p.head, sibling) }, notMerge},
+		{"head without a merge", edit, func(e map[string]string) { p.tested(e, p.merge, p.head) }, notMerge},
+		{"no parent and no head", edit, func(e map[string]string) { p.tested(e, p.merge); e["head.sha"] = "" }, notMerge},
+		{"second parent is not the head", edit, func(e map[string]string) { e["head.sha"] = sibling }, otherHead},
+		{"swapped parents", edit, func(e map[string]string) { p.tested(e, p.merge, p.head, p.base) }, otherHead},
 		{"replaced merge", edit, func(e map[string]string) {
-			other := p.git("commit-tree", "-m", "x", "-p", p.base, "-p", p.start, p.merge+"^{tree}")
-			p.git("replace", other, p.merge)
-			p.git("checkout", "-q", other)
-			e["GITHUB_SHA"] = other
-		}, wrongMerge},
+			p.tested(e, p.merge, p.base, sibling)
+			p.git("replace", e["GITHUB_SHA"], p.merge)
+		}, otherHead},
+		{"other tested commit", edit, func(e map[string]string) { e["GITHUB_SHA"] = p.base }, "the checkout is not the tested commit"},
+		{"base that is not on the branch", edit, func(e map[string]string) { p.git("update-ref", remote, sibling); e["base.sha"] = p.start }, offBranch},
+		{"missing base branch", edit, func(e map[string]string) {
+			p.git("update-ref", "-d", remote)
+			p.git("update-ref", "refs/heads/origin/"+permitted, p.base) // only the full name counts
+		}, offBranch},
+		{"event base that is not an ancestor", edit, func(e map[string]string) { e["base.sha"] = sibling }, strayBase},
+		{"newer event base", edit, func(e map[string]string) { e["base.sha"] = p.merge }, strayBase},
+		{"unknown event base", edit, func(e map[string]string) { e["base.sha"] = strings.Repeat("a", 40) }, strayBase},
+		{"no event base", edit, func(e map[string]string) { e["base.sha"] = "" }, strayBase},
 		{"no change", nil, nil, "a comparison is empty"},
 		{"change that the base has", map[string]string{"docs/main.md": "two\n"}, nil, "a comparison is empty"},
 		{"unrelated base", edit, func(e map[string]string) {
+			p.git("update-ref", remote, stranger)
 			e["base.sha"] = stranger
-			e["GITHUB_SHA"] = p.git("commit-tree", "-m", "x", "-p", stranger, "-p", p.head, p.merge+"^{tree}")
-			p.git("checkout", "-q", e["GITHUB_SHA"])
+			p.tested(e, p.merge, stranger, p.head)
 		}, "there is no merge base"},
 		{"two merge bases", edit, func(e map[string]string) {
-			tree := p.merge + "^{tree}"
-			one := p.git("commit-tree", "-m", "one", "-p", p.base, "-p", p.head, tree)
-			two := p.git("commit-tree", "-m", "two", "-p", p.head, "-p", p.base, tree)
-			e["base.sha"], e["head.sha"] = one, two
-			e["GITHUB_SHA"] = p.git("commit-tree", "-m", "x", "-p", one, "-p", two, tree)
-			p.git("checkout", "-q", e["GITHUB_SHA"])
+			p.tested(e, p.merge, p.base, p.head)
+			one := e["GITHUB_SHA"]
+			p.tested(e, p.merge, p.head, p.base)
+			e["head.sha"] = e["GITHUB_SHA"]
+			p.git("update-ref", remote, one)
+			p.tested(e, p.merge, one, e["head.sha"])
 		}, "there is no single merge base"},
 		{"protected change only in the merge", edit, func(e map[string]string) {
-			p.commit(p.merge, map[string]string{"go.mod": "other\n"})
-			e["GITHUB_SHA"] = p.git("commit-tree", "-m", "x", "-p", p.base, "-p", p.head, "HEAD^{tree}")
-			p.git("checkout", "-q", e["GITHUB_SHA"])
+			p.tested(e, p.commit(p.merge, map[string]string{"go.mod": "other\n"}), p.base, p.head)
 		}, protects},
 		{"protected change that the base has", map[string]string{prose: "two\n", "go.sum": "same\n"}, func(e map[string]string) {
-			e["base.sha"] = p.commit(p.base, map[string]string{"go.sum": "same\n"})
+			p.git("update-ref", remote, p.commit(p.base, map[string]string{"go.sum": "same\n"}))
 			p.git("merge", "-q", "--no-ff", "-m", "merge", p.head)
 			e["GITHUB_SHA"] = p.git("rev-parse", "HEAD")
 		}, protects},
@@ -385,16 +420,52 @@ func checkPreflight(t *testing.T, step *yamlNode) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			p.t, p.base = t, mainTip
+			p.git("update-ref", remote, p.base)
 			p.open(tc.files)
 			event := map[string]string{"GITHUB_EVENT_NAME": "pull_request", "GITHUB_SHA": p.merge, "base.ref": permitted, "base.sha": p.base, "head.sha": p.head}
 			if tc.change != nil {
 				tc.change(event)
 			}
-			checkPreflightRun(t, step, p.dir, event, tc.want)
+			base := checkPreflightRun(t, step, p.dir, event, tc.want)
+			if tc.want == allowed {
+				if base != p.base {
+					t.Errorf("the derived base is %q, want the first parent %s", base, p.base)
+				}
+				checkSelectorCall(t, decide, base, p.head, p.merge)
+			}
+		})
+	}
+	// Each rule on the merge and its base must stop its case alone: without its line, the case is allowed.
+	for name, message := range map[string]string{"other base": "the base is not $permitted_base", "three parents": notMerge, "second parent is not the head": otherHead,
+		"base that is not on the branch": offBranch, "missing base branch": offBranch, "event base that is not an ancestor": strayBase} {
+		t.Run("only rule against "+name, func(t *testing.T) {
+			tc := tests[slices.IndexFunc(tests, func(tc test) bool { return tc.name == name })]
+			var script strings.Builder
+			removed := 0
+			for line := range strings.Lines(step.get("run").str()) {
+				if strings.Contains(line, message) {
+					removed++
+					continue
+				}
+				script.WriteString(line)
+			}
+			if removed != 1 {
+				t.Fatalf("%d lines contain %q", removed, message)
+			}
+			open := *step
+			open.fields = maps.Clone(step.fields)
+			open.fields["run"] = &yamlNode{text: script.String()}
+			p.t, p.base = t, mainTip
+			p.git("update-ref", remote, p.base)
+			p.open(tc.files)
+			event := map[string]string{"GITHUB_EVENT_NAME": "pull_request", "GITHUB_SHA": p.merge, "base.ref": permitted, "base.sha": p.base, "head.sha": p.head}
+			tc.change(event)
+			checkPreflightRun(t, &open, p.dir, event, allowed)
 		})
 	}
 	t.Run("shallow history", func(t *testing.T) {
 		p.t, p.base = t, mainTip
+		p.git("update-ref", remote, p.base)
 		p.open(edit)
 		clone := filepath.Join(t.TempDir(), "clone")
 		p.git("clone", "-q", "--depth=2", "file://"+p.dir, clone)
@@ -403,7 +474,8 @@ func checkPreflight(t *testing.T, step *yamlNode) {
 	})
 }
 
-func checkPreflightRun(t *testing.T, step *yamlNode, dir string, event map[string]string, want string) {
+// checkPreflightRun returns the published base of an allowed run.
+func checkPreflightRun(t *testing.T, step *yamlNode, dir string, event map[string]string, want string) string {
 	t.Helper()
 	got := runStep(t, step, dir, map[string]string{"github.event.pull_request.base.ref": event["base.ref"], "github.event.pull_request.base.sha": event["base.sha"],
 		"github.event.pull_request.head.sha": event["head.sha"]}, "GITHUB_EVENT_NAME="+event["GITHUB_EVENT_NAME"], "GITHUB_SHA="+event["GITHUB_SHA"])
@@ -411,12 +483,16 @@ func checkPreflightRun(t *testing.T, step *yamlNode, dir string, event map[strin
 		t.Fatalf("the script failed:\n%s", got.log)
 	}
 	if strings.HasPrefix(want, "selector=") {
-		if got.output != want || got.summary != "" {
-			t.Errorf("output %q, summary %q, want only %q", got.output, got.summary, want)
+		base, ok := strings.CutSuffix(strings.TrimPrefix(got.output, "base="), "\n"+want)
+		if !ok || got.summary != "" {
+			t.Errorf("output %q, summary %q, want a base and %q", got.output, got.summary, want)
 		}
-	} else if got.output != "" || !strings.Contains(got.summary, want) {
+		return base
+	}
+	if got.output != "" || !strings.Contains(got.summary, want) {
 		t.Errorf("output %q, summary %q, want no output and %q", got.output, got.summary, want)
 	}
+	return ""
 }
 
 // stubGo puts a go command on PATH that records its arguments, prints text and exits with status.
@@ -431,6 +507,17 @@ func stubGo(t *testing.T, text string, status int) (path, calls string) {
 		t.Fatal(err)
 	}
 	return "PATH=" + dir + string(os.PathListSeparator) + os.Getenv("PATH"), calls
+}
+
+// checkSelectorCall runs the decide script on the output of the preflight.
+func checkSelectorCall(t *testing.T, decide *yamlNode, base, head, merge string) {
+	t.Helper()
+	path, calls := stubGo(t, "", 1)
+	runStep(t, decide, t.TempDir(), map[string]string{"steps.preflight.outputs.base": base, "github.event.pull_request.head.sha": head}, path, "GITHUB_SHA="+merge)
+	args, err := os.ReadFile(calls)
+	if want := "run ./internal/buildgate/ciselect --base " + base + " --head " + head + " --merge " + merge + "\n"; err != nil || string(args) != want {
+		t.Errorf("the selector ran as %q (%v), want %q", args, err, want)
+	}
 }
 
 func checkDecide(t *testing.T, step *yamlNode) {
@@ -473,7 +560,7 @@ func checkDecide(t *testing.T, step *yamlNode) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path, calls := stubGo(t, tc.text, tc.status)
-			got := runStep(t, step, t.TempDir(), map[string]string{"github.event.pull_request.base.sha": base, "github.event.pull_request.head.sha": head}, path, "GITHUB_SHA="+sha)
+			got := runStep(t, step, t.TempDir(), map[string]string{"steps.preflight.outputs.base": base, "github.event.pull_request.head.sha": head}, path, "GITHUB_SHA="+sha)
 			if args, err := os.ReadFile(calls); err != nil || string(args) != "run ./internal/buildgate/ciselect --base "+base+" --head "+head+" --merge "+sha+"\n" {
 				t.Errorf("the selector ran as %q (%v)", args, err)
 			}

@@ -228,8 +228,8 @@ func checkCIWorkflow(tree fs.FS, layout ciLayout) error {
 			errs = append(errs, fmt.Errorf("%s: %w", name, err))
 			continue
 		}
-		// These settings change what a command builds, and a masked failure hides that it broke.
-		if found := regexp.MustCompile(`\b(GOFLAGS|GOOS|GOARCH|GOWORK|continue-on-error|secrets: inherit)\b`).Find(text); found != nil {
+		// These settings change what a command runs or builds, and a masked failure hides that it broke.
+		if found := regexp.MustCompile(`\b(BASH_ENV|GOFLAGS|GOOS|GOARCH|GOWORK|continue-on-error|secrets: inherit)\b`).Find(text); found != nil {
 			errs = append(errs, fmt.Errorf("%s: unsupported setting %s", name, found))
 		}
 	}
