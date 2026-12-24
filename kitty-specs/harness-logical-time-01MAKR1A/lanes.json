@@ -1,0 +1,178 @@
+{
+  "version": 1,
+  "mission_slug": "harness-logical-time-01MAKR1A",
+  "mission_id": "01MAKR1A3PARCXMN3HF72GCDAY",
+  "mission_branch": "kitty/mission-harness-logical-time-01MAKR1A",
+  "target_branch": "feat/harness-logical-time",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "internal/buildgate/vectorgate/main.go",
+        "internal/buildgate/vectorgate/record_test.go",
+        "internal/contracttest/run/record.go",
+        "internal/contracttest/run/record_test.go",
+        "internal/contracttest/run/run.go",
+        "internal/contracttest/run/server.go"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "internal/buildgate/harnessdiff/README.md",
+        "internal/buildgate/harnessdiff/compare.go",
+        "internal/buildgate/harnessdiff/compare_test.go",
+        "internal/buildgate/harnessdiff/main.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "internal/buildgate/harnessdiff/reference/**"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [
+        "lane-b"
+      ],
+      "parallel_group": 2
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        "internal/api/catchup_contractclock.go",
+        "internal/api/catchup_contractclock_test.go",
+        "internal/api/catchup_shipped.go",
+        "internal/api/run.go",
+        "internal/contracttest/clockwire/**",
+        "internal/storage/defersync_contractclock.go",
+        "internal/storage/defersync_contractclock_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "tracker-integration"
+      ],
+      "depends_on_lanes": [
+        "lane-b"
+      ],
+      "parallel_group": 2
+    },
+    {
+      "lane_id": "lane-e",
+      "wp_ids": [
+        "WP05"
+      ],
+      "write_scope": [
+        "internal/buildgate/catchup_isolation_test.go",
+        "internal/buildgate/gates_test.go",
+        "internal/storage/bolt_nosync_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "tracker-integration"
+      ],
+      "depends_on_lanes": [
+        "lane-d"
+      ],
+      "parallel_group": 3
+    },
+    {
+      "lane_id": "lane-f",
+      "wp_ids": [
+        "WP06"
+      ],
+      "write_scope": [
+        "internal/contracttest/run/catchup.go",
+        "internal/contracttest/run/catchup_diff_test.go",
+        "internal/contracttest/run/catchup_test.go",
+        "internal/contracttest/run/heartbeat.go",
+        "internal/contracttest/run/testdata/catchuppkg/**",
+        "internal/contracttest/run/timing.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-c",
+        "lane-e"
+      ],
+      "parallel_group": 4
+    },
+    {
+      "lane_id": "lane-g",
+      "wp_ids": [
+        "WP07"
+      ],
+      "write_scope": [
+        ".github/workflows/ci.yml",
+        ".github/workflows/equivalence.yml",
+        ".github/workflows/slice1-shard.yml",
+        "internal/buildgate/ci_workflow_test.go",
+        "internal/buildgate/ciroots.json",
+        "internal/buildgate/civerify/**",
+        "internal/buildgate/vectorgate/README.md",
+        "internal/buildgate/vectorgate/shard.go",
+        "internal/buildgate/vectorgate/shard_result.go",
+        "internal/buildgate/vectorgate/shard_test.go",
+        "internal/buildgate/vectorgate/vectorgate_test.go",
+        "internal/buildgate/vectorgate/weights.json"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [
+        "lane-f"
+      ],
+      "parallel_group": 5
+    },
+    {
+      "lane_id": "lane-planning",
+      "wp_ids": [
+        "WP08"
+      ],
+      "write_scope": [
+        "kitty-specs/harness-logical-time-01MAKR1A/research/receipt.md"
+      ],
+      "predicted_surfaces": [
+        "planning"
+      ],
+      "depends_on_lanes": [
+        "lane-g"
+      ],
+      "parallel_group": 6
+    }
+  ],
+  "computed_at": "2026-12-24T10:27:26.496515+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [
+    "WP08"
+  ],
+  "planning_commit_sha": "19dcf94ee8ff0faaee232040530b28360a05d8a1"
+}
