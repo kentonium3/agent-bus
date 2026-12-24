@@ -20,3 +20,16 @@ Each delta lands before its implementation (C-004). Paths are under `docs/design
 | CD-14 | Local `slice-5-contracts/schemas/local/log-line.schema.json` | (added 2026-12-23 after post-plan round 2, item 7) The `operation` enum (`:31`, seat entries near `:95`) gains `seat.adopt`, which the logger registers from the routed ops (`internal/api/run.go:92`, `observe.go:20-22`). The `code` enum (`:108`) gains `workspace_mismatch`. |
 | CD-15 | HTTP `slice-5-contracts/schemas/http/controller.status.response.schema.json` | (item 7) The change-name enum (seat entries near `:533`) gains `seat.adopt`. |
 | CD-16 | CD-8's vectors | (added 2026-12-23 after post-plan round 2, items 1–5) A `401` on a flagged replay presents no source bearer without a fresh declaration; a rejoined source (predecessor changed) restarts; the three publication-fault states recover; a refused adoption leaves no seat, wake file or new child profile; the deferred form refuses a changed workspace; a left or deliberately removed marked session starts `fresh`. |
+
+**Revisions (revised 2026-12-24 against slice 2 as built, PR #376, now main b00198d5).** These add to the rows above and replace none of them.
+
+| ID | Revision |
+|---|---|
+| CD-4 | The `source` guard's refusal is `could_not_check` with `data.reason: "provider_exit_unconfirmed"` (a new value of `common.schema.json` `refusal_data.reason`, `:2019-2331`) and the command `agent-bus start --seat S --provider-exited`. It is sent by `restartSeat` after slice 2's `fresh`/`recover` decision, so a check-only `seat.start` reports it too. It adds no `disposition` value: that enum stays `fresh\|recover` (D121). If the lead rules to keep "left → fresh" for a marked session, D122 notes that the D121 `not_member` branch of `seat.start.response` (a left session gets null data) is `fresh` for a marked seat. |
+| CD-5 | `seat add --conversation` also refuses `state_conflict` before staging when the seat's launch account doesn't hold the source session's agent (slice 2's launch-child `identity` check). |
+| CD-6 | Line numbers at PR #376: `refusal_data` `:2019`, closed `:2331`; envelope `workspace_mismatch` text `:2461`; client code list `internal/cli/client.go:189-195`, still without `workspace_mismatch`. The catalogue row (`:740-747`) is unchanged. |
+| CD-7 | The format number is **provisional** (lead ruling m-yx340ybl69mlptj1qt4co2ehx8, 2026-12-24): 8 if adoption merges before #354 (signals), otherwise 9. The number is written only in the places data-model.md lists under "Where the format number appears". Those include `storage-meta.schema.json:58`'s `format_version` const, which this delta moves from 7 to N. |
+| CD-9 | At PR #376 the lines are `surfaces.md:521-525` ("Adoption uses attended") and `:414-416`. The deferral sentences slice 2 added at `:517` and `:584-586` are replaced with the adoption text. |
+| CD-10 | D122 also covers the CD-4 reason value and the provisional store format N. It names the format through this ruling, not as a fixed 8. |
+| CD-13 | `if_conversation`'s refusal carries reason `conversation_changed`, already in the enum from D121. As built, `expected_conversation` also requires the old session to be fresh-eligible (`seats.go:376-394`), so the two members stay distinct and are never sent together. |
+| CD-15 | The controller-status seat names are now at `:712-718`. |

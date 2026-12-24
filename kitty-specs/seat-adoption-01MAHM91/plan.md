@@ -45,7 +45,7 @@ A live session is recorded and left running, and its credential step runs at the
 - contracts first (C-004);
 - the security property, C-003;
 - the review bar: fix only what normal operation can reach, or what is destructive.
-**Scale/Scope**: about 925 non-test Go lines and 1,930 test lines (revised 2026-12-23 after post-plan round 2; 780 and 1,700 after round 1, finding 12; 540 and 1,200 first), across `internal/api`, `internal/membership`, `internal/storage/migrate`, `internal/cli` and `internal/install` (research R-7).
+**Scale/Scope**: about 925 non-test Go lines and 1,930 test lines (revised 2026-12-23 after post-plan round 2; 780 and 1,700 after round 1, finding 12; 540 and 1,200 first), across `internal/api`, `internal/membership`, `internal/storage/migrate`, `internal/cli` and `internal/install` (research R-7). (Re-checked 2026-12-24 against slice 2 as built, PR #376. The changes net out, so the totals stay as they are.)
 
 **Base and order.** This plan is written against main 0e6b638b. The build waits for three things (C-002):
 - slice 2 (`seat-restart-01MAGJTN`) on main, which provides the resume decision and the launch-bound join first;
@@ -53,6 +53,20 @@ A live session is recorded and left running, and its credential step runs at the
 - a free join-code slot.
 
 The branch is rebased onto main when they land (lead ruling m-1sey3ugtvul93g8jz8fxf5ydg3).
+
+**Format number provisional (revised 2026-12-24 against slice 2 as built, PR #376; lead ruling m-yx340ybl69mlptj1qt4co2ehx8).** Mission #354 (signals) may also need a store format. Whichever of the two merges first takes 8, and the other takes 9. Every "format 8" in this plan and its contracts is provisional on that ruling. The number lives only in `storage.CurrentFormat` and the pins listed in data-model.md, "Where the format number appears" (format.go, the frozen-shape slot and step, the step test, `storage-meta.schema.json`, D122). Integration can then change 8 to 9 without touching anything else.
+
+**New base (revised 2026-12-24 against slice 2 as built, PR #376).** The plan is re-checked against PR #376 (main d72f2455, which includes #252, plus slice 2). PR #376 is now on main as b00198d5, with the same content. Store `CurrentFormat` there is 7 (`internal/storage/format.go:11`). Citations to code that moved are re-cited against PR #376 in research.md, each with the marker. What slice 2 actually built, and where this plan relied on it:
+- **The seat's session is found in one place**, `seatOwnSession` (`membership/seat_join.go:77-86`). `resumeSeat` (`:24-73`), `joinLaunch`'s resume principal check (`:231-245`) and the fresh start's fence `freshFence` (`membership/seats.go:376-394`) all call it. Adoption's selection hook therefore goes there, not into `resumeSeat` alone (AD-3).
+- **The server decides the restart path.** `restartSeat` (`seat_join.go:95-122`) returns B's refusal, `fresh` (`not_member`, `data.disposition: "fresh"`) or `recover` (`unauthenticated`, `data.disposition: "recover"`), and the CLI only follows it (`cli/start_decision.go:366-409`). The CLI computes no window (slice 2 deleted `resumeWindow`). So "Departure first" (R-4) is a server ordering inside `restartSeat`, not a CLI routing step (AD-4).
+- **A seat session that left is not fresh in D121.** `freshEligible` (`seat_join.go:130-159`) covers removed, past the window and revoked; a left session gets plain `not_member` with null data (`seat.start.response.schema.json`, description of the `not_member` branch). This plan's "left → fresh" for a marked session (round 2, item 5) therefore extends D121 for marked seats only. See "Needs a lead ruling" below.
+- **Launch-bound join first, as built**: attach sends the launch-bound join first whenever it has a launch id and a stored session (`wake/supervisor.go:140-147`), and falls back to a refresh only on the live-session refusal (`:166-173`). Adoption's first start relies on exactly that. The hand provider's own attach has no launch id and is unchanged.
+- **`expected_conversation`, as built**, requires the seat to record that conversation **and** its session to be fresh-eligible, in the writing transaction (`seats.go:304-308, 376-394`; reasons `conversation_changed` and `not_fresh_eligible`). Our `if_conversation` (unset or equal) stays a separate member; its refusal reuses reason `conversation_changed`.
+- **`session.stop`** still applies only to a seat with a launch (`seat_evidence.go:82`); `release: "restart"` is the CLI auto-stop's only. An adopted seat has no launch before its first start, so nothing changes for adoption.
+- **The launch account check**: slice 2 added `ChildInput.Agents` and the `identity` failure (`cli/launch_child.go:61-66`, `cli/seat.go:181-182`). Adoption reuses it to refuse, before staging, a seat whose launch account doesn't hold the source session's agent (slice 2's KL-3), instead of failing at first start.
+- **Format 7 is a row rewrite plus the admin settings file** (`storage/migrate/step7.go`, `settings.go:22`), not a widening, and every snapshot from format 7 on carries the settings file. Format 8 stays a widening of format 7 (data-model.md).
+
+**Needs a lead ruling (revised 2026-12-24 against slice 2 as built, PR #376).** The decided "Departure first" (round 2, item 5) sends a marked session that **left** to `fresh`. Slice 2's frozen D121 answers a seat session that left with plain `not_member` and no disposition. Keeping the decision costs about 3 lines (a marked-seat-only clause in `freshEligible`) and a D122 amendment of the `seat.start` response description. Aligning with D121 instead would leave a `seat`-marked seat whose session left with no way out, because removal is refused while the mark is `seat` (AD-3). The plan keeps the decision as written until the lead rules.
 
 **Implementation host**: Office4, with Go 1.27.4, tmux, and a live Claude Code for acceptance.
 
@@ -97,12 +111,15 @@ The credential design (AD-2) was pending Kent's decision. Kent decided 2026-12-2
   - (added 2026-12-23 after post-plan round 2, item 5) A marked session that left, was deliberately removed, or can no longer resume goes to slice 2's `fresh` before the source guard and the flag are considered. A rule-retired session that can still resume keeps the guard.
   - (revised 2026-12-23 after post-plan round 1, finding 4) It is monotonic: `seat` never returns to `source`, a repeat for the same session is idempotent, and nothing rotates twice. While it exists, the seat's C, scope and session are pinned: `seat.configure` cannot replace C, slice 2's `fresh` and competing fresh joins are refused, and the hand provider's continuity rejoin keeps working while `source`. Removal clears it while `source` and is refused while `seat`, naming `start --seat S`.
   - Slice 2's `resumeSeat` also selects the marked session once its credential is `seat`, waiving the launch-id intent requirement for that session only.
+  - (revised 2026-12-24 against slice 2 as built, PR #376) The selection lives in `seatOwnSession` (`membership/seat_join.go:77-86`), which also returns the marked session, in either credential state. That one change reaches `resumeSeat`, `joinLaunch`'s resume principal check (`:231-245`) and `freshFence` (`seats.go:376-394`). The launch-id waiver is in `resumeSeat`'s intent loop (`:53-55`). Resume while `source` is refused by the guard in `restartSeat` (AD-4). The mark is consumed in `bindSeat` (`seat_join.go:352-356`), which the launch-bound rejoin reaches through `join.go:589-592`. Slice 2's invariant "a seat resumes only the session whose `seat` is that seat" is widened for the marked session only.
+  - (revised 2026-12-24 against slice 2 as built, PR #376) A fresh start on a marked seat whose session has departed goes through slice 2's `freshStart` (`cli/start_decision.go:266-284`). Its `seat.configure` carries `expected_conversation`, and the mark is cleared in that configure, after `freshFence` passes.
   - It is store format 8: shape widening only, no row rewrite.
 - **AD-4 Exit proof first (research R-4; FR-006 amendment).**
   - A hand session's credential step always needs `--provider-exited`.
   - Without the flag, the seat is recorded with the adoption pending and the reply names the flag.
   - For a live session the flag refuses `session_live`. The provider keeps running, and `start --seat S` refuses `session_live` until it stops.
   - The flag is accepted only while the mark's credential is `source` and there's no reservation, so it can never bypass a launch fence or a live lease.
+  - (revised 2026-12-24 against slice 2 as built, PR #376) **Where the start guard sits.** A live session is already refused `session_live` twice: by the CLI's live-adoption branch (`cli/start_decision.go:72-74, 174-176`) and by `seat.start` itself (`membership/seat_start.go:91-101`). For a session that isn't live, the `source` guard sits in `restartSeat` (`seat_join.go:95-122`) **after** B's refusals and the `fresh`/`recover` switch, so departure answers first. It refuses `could_not_check` with `data.reason: "provider_exit_unconfirmed"` and the command `agent-bus start --seat S --provider-exited`. At `start` with a `source` mark, the CLI first sends a check-only `seat.start` (the `askDisposition` pattern, `cli/seat_attempt.go:407-420`, which reserves nothing and records no attempt). It follows a `fresh` or `recover` answer through `refusedResume` as slice 2 does. Only on the guard's refusal, and only with `--provider-exited`, does it send the deferred `seat.adopt` (`retry_keys[1]`) and then the ordinary start.
 - **AD-5 Ownership and workspace (research R-5).**
   - The server checks that:
     - the subject's session and agent match the body;
@@ -112,6 +129,7 @@ The credential design (AD-2) was pending Kent's decision. Kent decided 2026-12-2
     - the seat is terminal and vacant, with no reservation and no bound session;
     - the workspace reference matches the session's newest joined intent.
   - Every refusal uses an existing catalogued code with its next step. `workspace_mismatch` gains HTTP 409, the client admits it, and its next step is the exact corrected command (revised 2026-12-23, finding 9).
+  - (revised 2026-12-24 against slice 2 as built, PR #376) `seat add --conversation` also refuses, before staging, when the seat's launch account doesn't hold the source session's agent. It reuses slice 2's launch-account identity check (`ChildInput.Agents`, `cli/launch_child.go:61-66`) with the source base's agent. Otherwise the first start's resume preflight (`launch_child.go:148-159`) would refuse a seat whose credential had already moved.
 - **AD-6 Checkpoint and resume (research R-6).**
   - `provision.json` pins the adoption mode, session, conversation and flag, and never holds a bearer, a bearer's digest or the source proof. A legacy checkpoint without `mode` is a new-seat recipe (finding 10).
   - The adoption steps are `resolved → adopted → promoted → approved` (revised 2026-12-23 after post-plan round 1, finding 5; was `resolved → requested → workspace_ready → adopted → promoted → approved`). Wake configuration is published only after acceptance. A definite refusal of the first `seat.adopt` removes the checkpoint and adoption-owned staging, so the corrected command starts clean.
@@ -121,6 +139,7 @@ The credential design (AD-2) was pending Kent's decision. Kent decided 2026-12-2
 - **AD-7 Documentation (FR-010).**
   - `seat add` help and the guide describe adoption.
   - `surfaces.md:446-449`, which says adoption uses attended, and `:414-416` are corrected.
+  - (revised 2026-12-24 against slice 2 as built, PR #376) In PR #376 those are `surfaces.md:521-525` and `:414-416`. The two "adoption is deferred (agent-bus#338)" sentences slice 2 added (`:517` and `:584-586`) are replaced too.
 
 ```mermaid
 sequenceDiagram
@@ -166,7 +185,7 @@ sequenceDiagram
 | P12 Few dependencies | Standard library only. |
 | P15 Fix forward | Format 8 is a widening step on the existing migration path. |
 | Review rule | The post-plan review is Codex gpt-6.2-astra at high, with a named security lens. The build is by a different model from its reviewer. |
-| Lean rule | KL-1 to KL-7 are one-line known limits. |
+| Lean rule | KL-1 to KL-7 are one-line known limits. (revised 2026-12-24 against slice 2 as built, PR #376: KL-8 to KL-11 too.) |
 
 ## Implementation Concern Map
 
@@ -195,6 +214,7 @@ sequenceDiagram
 - **Affected surfaces**: `internal/membership/seats.go`, `seat_join.go`, `seat_start.go`, `shapes.go`, `api.go`; `internal/storage/migrate` (format 8); `internal/storage/format.go`
 - **Sequencing/depends-on**: IC-01, IC-02; slice 2's `resumeSeat` and #252's format 7 on main
 - **Risks**: the format number follows #252. The `resumeSeat` hook depends on slice 2's shape.
+- (revised 2026-12-24 against slice 2 as built, PR #376) Both dependencies are in PR #376. The hook is in `seatOwnSession`, the `source` guard is in `restartSeat` after its `fresh`/`recover` switch, and the mark is cleared in `bindSeat` and in a fenced fresh `seat.configure` (AD-3, AD-4). The departure ordering is checked against `freshEligible`; the left clause depends on the ruling above.
 
 ### IC-04 — Client adoption flow
 - **Purpose**: pin the attempt, reconcile first, read the source entry, save the source proof, validate the seat profile, stage, send, screen, reconcile, promote on a verified `moved` only, and compare-delete, with the bearer kept out of every record. Also the deferred move at `start` with its own key and attempt (revised 2026-12-23, findings 1, 2, 6 and 8).
@@ -202,6 +222,7 @@ sequenceDiagram
 - **Affected surfaces**: `internal/cli/secrets.go`, `renew.go`, `bearers.go`, `launch_child.go`, `start_decision.go`, `seat_attempt.go`
 - **Sequencing/depends-on**: IC-02, IC-03
 - **Risks**: the pending-entry sweep and `initializeProfile` must keep kind `adoption`. Fault injection is needed at each step.
+- (revised 2026-12-24 against slice 2 as built, PR #376) At `start` with a `source` mark, the CLI asks the server first with a check-only `seat.start` (`seat_attempt.go:407-420`) and follows `fresh`/`recover` through `refusedResume` (`start_decision.go:366-409`). It doesn't route departure itself. `initializeProfile` is now at `launch_child.go:161-181`.
 
 ### IC-05 — `seat add --conversation` and the FR-009 re-read
 - **Purpose**: the command, its recipe and checkpoint steps, the workspace checks, the initial-refusal release, wake after acceptance, and the resume re-read plus `if_conversation` for every `seat add`.
@@ -228,6 +249,8 @@ sequenceDiagram
 - **KL-7** (added 2026-12-23 after post-plan round 2, item 6; lead ruling m-9c75jzbbidsnefsw6atbafnrty, not fixed) A client upgraded between a legacy add's final `seat.configure` and its reply resends key 1 with `if_conversation`, and gets `retry_key_reused` if the old write committed (`internal/api/retry.go:64`).
 - **KL-8** (fold-check, 2026-12-23) A lost reply followed by the hand session leaving reconciles first and reports `credential_missing` instead of reaching `fresh`. `attempt discard` clears it.
 - **KL-9** (fold-check, 2026-12-23) Restoring an absent seat profile removes its directory under a lock file that lives inside it. That's fine on Linux (C-001), and may need rework for Windows.
+- **KL-10** (revised 2026-12-24 against slice 2 as built, PR #376) After a fresh start on an adopted seat, the new launch's `seat.start` reply omits `disposition: "fresh"`, because `newStartDisposition` (`membership/seat_start.go:199-205`) looks only for sessions whose `seat` is S, and the hand session never had one. `identity_resumed: false` is still printed by `freshStart`.
+- **KL-11** (revised 2026-12-24 against slice 2 as built, PR #376) A marked session whose agent's base is revoked would get slice 2's `fresh` or `recover` (`seat_join.go:130-149`) while it hasn't departed. The mark's pin refuses that with `state_conflict` (`seat status --seat S`), so the operator re-registers and adds a new seat. It needs a deliberate revocation, so it isn't normal operation.
 
 ## Project Structure
 
