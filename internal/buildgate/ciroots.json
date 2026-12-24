@@ -10,6 +10,7 @@
     {"family": "test", "kind": "program", "path": "cmd/hygiene", "tags": [], "os": ["linux"], "tree": "current"},
     {"family": "test", "kind": "program", "path": "cmd/hygiene", "tags": [], "os": ["linux"], "tree": "current"},
     {"family": "test", "kind": "test", "path": "./...", "tags": [], "os": ["darwin", "linux", "windows"], "tree": "current"},
+    {"family": "test", "kind": "test", "path": "internal/e2e", "tags": [], "os": ["darwin", "linux", "windows"], "tree": "current"},
     {"family": "test", "kind": "test", "path": "internal/cli", "tags": [], "os": ["windows"], "tree": "current"},
     {"family": "test", "kind": "test", "path": "internal/membership", "tags": [], "os": ["windows"], "tree": "current"},
     {"family": "test", "kind": "test", "path": "internal/platform", "tags": [], "os": ["windows"], "tree": "current"},

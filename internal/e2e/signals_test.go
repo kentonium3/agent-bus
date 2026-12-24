@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"maps"
 	"net/http"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -692,8 +693,14 @@ func TestSignalRestoreAndPolicy(t *testing.T) {
 //
 // Who hears: the 3 leads at the report, the 9 workers at the end of the lead
 // step. Who doesn't: no worker is woken before the lead step ends.
+//
+// The limit is for one test bus. Other test buses on the same small machine
+// slow this one down (on a Windows runner from 1.3 seconds to over 5), so CI
+// sets AGENT_BUS_WAKE_DELAY and runs this test alone, in its own step.
 func TestSignalWakeDelay(t *testing.T) {
-	t.Parallel()
+	if os.Getenv("AGENT_BUS_WAKE_DELAY") == "" {
+		t.Skip("set AGENT_BUS_WAKE_DELAY=1 and run this test alone")
+	}
 	bin, moduleRoot := buildBinarySuffixed(t)
 	b := setupSignalBus(t, bin, moduleRoot, map[string]adminsettings.SignalLevel{"urgent": {Deliver: "leads_then_seats", LeadStepSeconds: 30}},
 		[]signalProject{{"example-a", true, 3}, {"example-b", true, 3}, {"example-c", true, 3}})

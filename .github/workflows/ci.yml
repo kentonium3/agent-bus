@@ -60,6 +60,15 @@ jobs:
         run: go vet ./...
       - id: unit
         run: go test ./...
+      - name: Measure the signal wake delay (5-second limit, alone)
+        id: signal_wake_delay
+        shell: bash
+        env:
+          AGENT_BUS_WAKE_DELAY: "1"
+        run: |
+          out="$(go test -count=1 -v -run '^TestSignalWakeDelay$' ./internal/e2e)" || { printf '%s\n' "$out"; exit 1; }
+          printf '%s\n' "$out"
+          grep -Fq -- '--- PASS: TestSignalWakeDelay' <<<"$out"
       - name: Test hosted integration catalogue
         id: hosted_catalogue
         run: go test -count=1 -tags hostedintegration ./internal/contract
