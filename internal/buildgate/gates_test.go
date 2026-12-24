@@ -456,12 +456,17 @@ func TestEmbeddedContractImports(t *testing.T) {
 
 func TestCIWorkflowContract(t *testing.T) {
 	tree := os.DirFS(moduleRoot(t))
-	// Every run is full: the native jobs wait for select, but no job reads a decision from it.
-	layout := ciLayout{condition: "${{ !cancelled() }}", selector: nil}
+	// Every native row starts and decides for itself. A slice-1 call is not scheduled if select omitted slice 1.
+	layout := ciLayout{
+		condition: "${{ !cancelled() }}",
+		call:      "${{ !cancelled() && !(needs.select.result == 'success' && needs.select.outputs.slice1 == 'omit:slice1') }}",
+		selector:  []string{"internal/buildgate/ciselect"},
+	}
 	t.Run("shell", checkGoCommands)
 	if err := checkCIWorkflow(tree, layout); err != nil {
 		t.Fatal(err)
 	}
+	t.Run("scripts", func(t *testing.T) { checkSelectionScripts(t, tree) })
 	checkCIMutants(t, tree, layout)
 }
 
