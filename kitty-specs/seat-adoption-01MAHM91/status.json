@@ -266,7 +266,7 @@
     },
     "WP08": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": "claude::reviewer-renata",
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 0,
@@ -277,7 +277,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-24T14:30:15Z – claude – shell_pid=1055064 – Out-of-map edits in the WP08 commit, each the smallest that works. internal/cli/seat.go: the seat.start grammar row gains [provider-exited] (the expected one-line edit). internal/cli/adopt.go (WP06): AdoptRequest gains ReconcileOnly and Discard, 12 lines, so that start and --attempt finish or give up a recorded seat.adopt through Client.Adopt under its own lock order, and never begin a new attempt or replay seat.adopt generically. internal/cli/commands_test.go: the pinned option list of seat.start gains provider-exited (forced by the grammar row). Sanctioned shared files: internal/buildgate/gates_test.go (cli cap +238, measured), internal/contracttest/gates/testdata/slice4b-contract-pins.txt (regenerated: the lane-g side of the dependency merge was stale for WP05's vector edits, and this WP edits contract-tests.md and the vector note), docs/design/slice-4-contracts/contract-tests.md and vectors/seat-adoption.json (the Expected red until WP08 marker removed for adopt-recovery-start).",
-        "Ready for review: b619c7ce. start --seat finishes a pending adoption (reconcile both keys, check-only ask, fresh/recover followed, deferred move under retry_keys[1]); start --attempt A [--discard] hands a seat.adopt to the seat flow under the provision lock. All CI gates exit 0; slice-4 vectorgate red only for adopt-secret-scan (WP09)."
+        "Ready for review: b619c7ce. start --seat finishes a pending adoption (reconcile both keys, check-only ask, fresh/recover followed, deferred move under retry_keys[1]); start --attempt A [--discard] hands a seat.adopt to the seat flow under the provision lock. All CI gates exit 0; slice-4 vectorgate red only for adopt-secret-scan (WP09).",
+        "Review passed (reviewer-renata, Claude Opus 5.5, 2026-12-24; implementer Fable 5.2). b619c7ce: start order live -> provision lock -> reconcile both keys -> check-only ask -> fresh/recover via refusedResume -> guard -> deferred move only with --provider-exited under retry_keys[1]; seat.adopt sent only via Client.Adopt (replayThen -> recoverAdoption -> Adopt); flagged replay presents no source bearer (resend refuses could_not_check); discard refused when mark is seat; ReconcileOnly/Discard cannot begin an attempt or skip the screen. start --attempt A [--discard] is a faithful mapping of the slice-1 universal --attempt/--discard and slice-4 surfaces.md:288, no contract change. Pins pass, marker removed, cli cap 12173 = measured. Re-ran targeted tests with -race: ok. Known limits: no reply names a seat.adopt attempt ref; a reconcile ending in a definite refusal stops that start; retry_keys[1] reused after ErrAdoptionRestart (a server receipt may then answer retry_key_reused, leaving seat add rerun as the way out); discard refused while seat status is unreadable; one re-read in the start loop; provision.json keys rewritten alphabetically; two no-op reconcile calls per start of a marked seat leave lock files; a start from a profile without the checkpoint gets the server guard/state_conflict, not the local hint; test checkpoints written in schema shape (cli cannot import install); help line is WP09 T046; stale 'Expected red until WP08' note in seat-entry.json:654 belongs to the earlier seat-entry mission, not this WP."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
