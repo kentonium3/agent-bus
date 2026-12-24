@@ -165,7 +165,7 @@
     },
     "WP08": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": "claude::reviewer-renata",
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 1,
@@ -178,7 +178,8 @@
         "- 2026-12-24T07:27:59Z – claude – shell_pid=3668142 – Edit outside owned_files: internal/buildgate/gates_test.go, wake size cap 3227 -> 3268 (measured +41, exact) for keeping and naming the signal in the wake event.",
         "Implemented by Claude Fable 5.2; go test ./... 40 packages ok",
         "One change requested by Claude Opus 5.6",
-        "Round 1 fix in 0b3a3dfd by Claude Fable 5.2"
+        "Round 1 fix in 0b3a3dfd by Claude Fable 5.2",
+        "Approved in round 2. Reviewer Claude Opus 5.6; implementer Claude Fable 5.2; 2026-12-24. WP09 follows the guide against the real commands."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
