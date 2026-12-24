@@ -134,7 +134,7 @@ As a maintainer, I want the protection to survive changes by people who never re
 | FR-014 | New timers are noticed | As a maintainer, I want an ordinary test to fail when a controller package gains an unclassified real timer, or the harness starts a process or background work outside the one counted place. | High | Open | [build] | no |
 | FR-015 | The fast path stays in use | As a maintainer, I want the slice-1 gate to fail if none of its jumps used the fast path, on each operating system. | Medium | Open | [build] | no |
 | FR-016 | Old sleeps every night | As the project lead, I want slice 1 to run every night on Linux with the old sleeps, so that a kind of fault nobody thought of can still be caught by accident. | Medium | Open | [build] | no |
-| FR-017 | Time limit back to normal | As a maintainer, I want the limit per vector in the slice-1 gate back at the runner's default of 6 minutes instead of 15. | Medium | Open | [build] | no |
+| FR-017 | Time limit back to normal | As a maintainer, I want the limit per vector in the slice-1 and slice-5 gates back at the runner's default of 6 minutes instead of 15. | Medium | Open | [build] | no |
 | FR-018 | Permanent small comparison | As a maintainer, I want every PR to compare both ways on a small synthetic case with two beating sessions, one that lapses and one alert, including the seeded faults. | High | Open | [build] | no |
 | FR-019 | Shards stay balanced | As someone waiting for CI, I want the slice-1 shards divided by the new durations. | Medium | Open | [build] | no |
 

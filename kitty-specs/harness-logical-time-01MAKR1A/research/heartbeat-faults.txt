@@ -1,0 +1,12 @@
+fault-drop-last exit 1 wall 15.283002178 passed (5) harness gaps (0) product failures (1) 
+  batch rounds 26137 seconds 11.692 ms/round 0.4473
+fault-drop-mid exit 1 wall 15.367862003 passed (5) harness gaps (0) product failures (1) 
+  batch rounds 26137 seconds 11.830 ms/round 0.4526
+fault-extra exit 0 wall 18.167732436 passed (6) harness gaps (0) product failures (0) 
+  batch rounds 32636 seconds 14.535 ms/round 0.4454
+fault-late exit 0 wall 18.185447901 passed (6) harness gaps (0) product failures (0) 
+  batch rounds 32627 seconds 14.597 ms/round 0.4474
+fault-skip-sweep exit 1 wall 12.109257144 passed (2) harness gaps (0) product failures (4) 
+  batch rounds 19621 seconds 8.720 ms/round 0.4444
+fault-swap exit 0 wall 18.252584366 passed (6) harness gaps (0) product failures (0) 
+  batch rounds 32627 seconds 14.724 ms/round 0.4513

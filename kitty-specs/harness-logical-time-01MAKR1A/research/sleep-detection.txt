@@ -1,0 +1,50 @@
+## ready-late {'all': (4, 12), 'nogeneral': (5, 12), 'derived': (4, 12), 'none': (6, 12)}
+  lost without pause: ['attach-answer-stale']
+  lost with derived: []  extra derived: []
+  different reason derived: []
+  different reason nogeneral: [('attach-muted-replacement', '/vectors/7/steps/13: member missing', '/vectors/7/steps/9: member missing')]
+## leave-late {'all': (11, 12), 'nogeneral': (8, 12), 'derived': (11, 12), 'none': (8, 12)}
+  lost without pause: ['attach-answer-stale', 'attach-restart', 'attach-restart-expired']
+  lost with derived: []  extra derived: []
+  different reason derived: []
+  different reason nogeneral: [('attach-muted-replacement', '/vectors/7/steps/12: wait for attach refresh: context deadline exceede', '/vectors/7/steps/9: member missing'), ('attach-wake-hint', '/vectors/0/steps/14: member missing', '/vectors/0/steps/13: fake_provider_assert: notification_deliveries_inc'), ('attach-readiness-timing', '/vectors/8/steps/13: wait for attach refresh: context deadline exceede', '/vectors/8/steps/12: member missing'), ('attach-last-notified', '/vectors/9/steps/14: member missing', '/vectors/9/steps/10: fake_provider_assert: notification_deliveries_inc')]
+## ack-late {'all': (8, 12), 'nogeneral': (4, 12), 'derived': (8, 12), 'none': (4, 12)}
+  lost without pause: ['attach-channel-unconfirmed', 'attach-duplicate-refused', 'attach-restart', 'attach-restart-expired']
+  lost with derived: []  extra derived: []
+  different reason derived: []
+  different reason nogeneral: [('attach-wake-hint', '/vectors/0/steps/10: CLI exit code differs (expected 0, actual 2; code', '/vectors/0/steps/13: fake_provider_assert: notification_deliveries_inc'), ('attach-last-notified', '/vectors/9/steps/7: CLI exit code differs (expected 0, actual 2; code=', '/vectors/9/steps/10: fake_provider_assert: notification_deliveries_inc'), ('attach-readiness-timing', '/vectors/8/steps/10: CLI exit code differs (expected 0, actual 2; code', '/vectors/8/steps/12: member missing'), ('attach-muted-replacement', '/vectors/7/steps/7: CLI exit code differs (expected 0, actual 2; code=', '/vectors/7/steps/9: member missing')]
+## mute-late {'all': (6, 7), 'nogeneral': (5, 7), 'derived': (6, 7), 'none': (5, 7)}
+  lost without pause: ['wake-program-event']
+  lost with derived: []  extra derived: []
+  different reason derived: []
+  different reason nogeneral: []
+## hold-late {'all': (1, 4), 'nogeneral': (2, 4), 'derived': (1, 4), 'none': (2, 4)}
+  lost without pause: []
+  lost with derived: []  extra derived: []
+  different reason derived: []
+  different reason nogeneral: [('start-hint-held', '/vectors/14/steps/10: fake_provider_assert: notification_deliveries_ex', '/vectors/14/steps/14: fake_provider_assert: notification_deliveries_in')]
+## busy-late {'all': (2, 4), 'nogeneral': (2, 4), 'derived': (2, 4), 'none': (2, 4)}
+  lost without pause: ['start-overlap']
+  lost with derived: []  extra derived: []
+  different reason derived: []
+  different reason nogeneral: [('start-attempt-competing', '/vectors/15/steps/10: CLI exit code differs (expected 2, actual 3; cod', '/vectors/15/steps/6/harness/args/steps/0: CLI exit code differs (expec')]
+## retain-live {'all': (3, 6), 'nogeneral': (0, 6), 'derived': (3, 6), 'none': (0, 6)}
+  lost without pause: ['ret-away-kept', 'ret-live-replay', 'ret-protected']
+  lost with derived: []  extra derived: []
+  different reason derived: []
+  different reason nogeneral: []
+## idle-count {'all': (1, 4), 'nogeneral': (0, 4), 'derived': (1, 4), 'none': (0, 0)}
+  lost without pause: ['ret-idle']
+  lost with derived: []  extra derived: []
+  different reason derived: []
+  different reason nogeneral: []
+## retain-all {'all': (5, 51), 'nogeneral': (5, 51), 'derived': (5, 51), 'none': (0, 0)}
+  lost without pause: ['commitment-progress', 'lx-wake-stale', 'work-assign-override']
+  lost with derived: []  extra derived: []
+  different reason derived: []
+  different reason nogeneral: [('attach-muted-replacement', '/vectors/7/steps/13: string differs (len 10 vs 12)', '/vectors/7/steps/9: member missing')]
+## rule-late {'all': (19, 51), 'nogeneral': (5, 51), 'derived': (17, 51), 'none': (0, 0)}
+  lost without pause: ['attach-channel-unconfirmed', 'commitment-ladder', 'commitment-pause', 'commitment-progress', 'commitment-quiet', 'gov-exception-expiry', 'lead-absent', 'roster-available', 'st-g', 'work-assign-not-ready', 'work-assign-override', 'work-defer', 'work-inactive', 'work-lead-rejoin-alert', 'work-not-begun-alert', 'work-read-facts', 'work-wait']
+  lost with derived: ['roster-available', 'work-assign-not-ready']  extra derived: []
+  different reason derived: [('commitment-pause', '/vectors/2/steps/8: member missing', '/vectors/2/steps/12: member missing'), ('work-defer', '/vectors/0/steps/18: array length differs (1 vs 7)', '/vectors/0/steps/18: array length differs (1 vs 5)'), ('commitment-quiet', '/vectors/0/steps/6: HTTP status differs (expected 201, actual 409; cod', '/vectors/0/steps/10: array length differs (1 vs 5)'), ('commitment-progress', '/vectors/0/steps/2: member missing', '/vectors/0/steps/18: HTTP status differs (expected 201, actual 409; co'), ('work-wait', '/vectors/0/steps/9: HTTP status differs (expected 201, actual 409; cod', '/vectors/0/steps/12: array length differs (0 vs 3)')]
+  different reason nogeneral: [('commitment-wait', '/vectors/0/steps/8: member missing', '/vectors/0/steps/66: kind differs (string vs null)')]
