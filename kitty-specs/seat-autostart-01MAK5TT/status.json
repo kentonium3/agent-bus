@@ -86,7 +86,7 @@
     },
     "WP03": {
       "actor": "claude",
-      "agent": "claude:claude-opus-5-5:reviewer-renata",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -100,6 +100,7 @@
         "Review passed (Claude Opus 5.5, reviewer-renata, 2026-12-24; implementer Fable 5.2). Range b530b846..9ba522d0; 187 vs 312 non-test lines. Folded in cbacdcb8 by the orchestrator (Opus 5.5), following the reviewer's exact suggested fixes; not re-reviewed: finding 2 (ruling 1) leave a rule-retired seat whose base was replaced (replacement_agents non-empty), with a red-then-green subcase; finding 1 an incomplete dispatch writes one unit-log line. cli budget 11646 exact. All 7 deviations accepted. Known limitations (rare): each autostarted seat leaves one unsettled attempt and start-proof file per boot (no sweep; does not affect later starts); the endpoint wait can overshoot 5 min by about one interval plus one call timeout; autostart run's credential_missing exit 2 is covered only by the refusals vector (WP05 flips it to CI)."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/seat-autostart-01MAK5TT/tasks/WP03-autostart-run/review-cycle-2.md",
         "reference": "review-cycle://seat-autostart-01MAK5TT/WP03-autostart-run/review-cycle-2.md",
@@ -107,14 +108,14 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 1712429,
-      "shell_pid_created_at": "1798091743.06",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T008": "done",
-        "T009": "done",
-        "T010": "done",
-        "T011": "done",
-        "T012": "done"
+        "T008": "planned",
+        "T009": "planned",
+        "T010": "planned",
+        "T011": "planned",
+        "T012": "planned"
       }
     },
     "WP04": {
