@@ -34,6 +34,9 @@ type Options struct {
 	// StepOutcome receives a step's source pointer and redacted failure reason.
 	// Foreground and background steps can call it concurrently.
 	StepOutcome func(id, pointer, outcome, reason string)
+	// Recorder writes down what each vector shows. It changes no request or wait.
+	Recorder *Recorder
+	record   *vectorRecord
 }
 
 func Run(ctx context.Context, pkg *model.Package, opts Options) Report {
@@ -75,6 +78,7 @@ func runWithManager(ctx context.Context, pkg *model.Package, opts Options, reg *
 			if len(opts.Only) != 0 && !slices.Contains(opts.Only, v.ID) {
 				continue
 			}
+			opts.record = opts.Recorder.vector(v.ID, suite.File)
 			chain, outcome, reason := preflightVector(pkg, suite, v, i, mode, reg)
 			var allocation *serviceAllocation
 			if outcome == "" && RequiresService(chain, v) {
@@ -116,6 +120,7 @@ func runWithManager(ctx context.Context, pkg *model.Package, opts Options, reg *
 					return runVector(vectorCtx, pkg, v, i, chain, opts, format, schemas, reg, historical, allocation)
 				})
 			}
+			opts.record.finish(outcome, reason)
 			switch outcome {
 			case "pending", CapabilityAbsent:
 				report.Pending++
@@ -234,6 +239,7 @@ func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index i
 		pkgRoot: pkg.Root, catalogue: pkg.Catalogue, historical: historical, service: service,
 		groups: make(map[string]*backgroundGroup), heartbeats: make(map[string]heartbeat),
 		foregroundDone: make(chan struct{}),
+		record:         opts.record,
 		vectorID:       v.ID, stepOutcome: opts.StepOutcome, legacyChannelMeta: opts.LegacyChannelMeta,
 	}
 	if opts.LogicalTime {
@@ -249,6 +255,7 @@ func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index i
 		}
 		x.vars.now = x.clock.now
 	}
+	x.record.begin(x)
 	for _, fixture := range chain {
 		x.adminSettings = append(x.adminSettings, fixture.AdminSettings)
 	}
@@ -286,6 +293,7 @@ func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index i
 			x.closeHTTP()
 			relay()
 		}
+		x.record.atEnd(x)
 		if service != nil && service.cleanup(ctx) != nil && outcome == "passed" {
 			outcome, reason = "failed", "service vector cleanup failed"
 		}
@@ -364,6 +372,7 @@ func removeServiceWorkspace(path, goos string) error {
 
 type executor struct {
 	service       *serviceAllocation
+	record        *vectorRecord // Nil unless the run is recorded.
 	vectorID      string
 	stepOutcome   func(id, pointer, outcome, reason string)
 	ctx           context.Context
@@ -536,6 +545,11 @@ func (x *executor) runSteps(ctx context.Context, steps, originals []model.Step, 
 }
 
 func (x *executor) runStep(ctx context.Context, step model.Step, original []byte, pointer string) (stepErr error) {
+	recorded := x.record.step(ctx, x, step, original, pointer)
+	if recorded != nil {
+		ctx = recorded.context(ctx)
+		defer func() { recorded.end(x, stepErr) }()
+	}
 	doc, err := match.Decode(step.Raw)
 	if err != nil {
 		return errors.New("invalid step JSON")
@@ -563,6 +577,7 @@ func (x *executor) runStep(ctx context.Context, step model.Step, original []byte
 	if json.Unmarshal(wire, &exp) != nil {
 		return errors.New("invalid expectation")
 	}
+	recorded.request(step, exp.Expect.ElapsedMinSeconds)
 	if err := checkFormatBind(exp.Expect.Bind); err != nil {
 		return err
 	}
@@ -582,6 +597,7 @@ func (x *executor) runStep(ctx context.Context, step model.Step, original []byte
 			return err
 		}
 		response, err := x.sendVectorHTTP(ctx, step, query)
+		recorded.answerHTTP(x, query, response, err)
 		if err != nil {
 			return err
 		}
@@ -604,6 +620,7 @@ func (x *executor) runStep(ctx context.Context, step model.Step, original []byte
 			return err
 		}
 		response, err = x.runCLIWithBinary(ctx, binary, step.CLI, step.Label)
+		recorded.answerCLI(response)
 		if err != nil {
 			return err
 		}
