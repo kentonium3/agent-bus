@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/clockwire"
@@ -247,8 +248,12 @@ func (x *executor) waitLogical(ctx context.Context, delay time.Duration) error {
 		if err := x.advance(ctx, delay); err != nil {
 			return err
 		}
-		if err := pause(ctx, max(0, time.Until(deadline))); err != nil {
-			return err
+		// The signal vectors run no attach child and no heartbeat, and wait up
+		// to 962 s for a rule: only the logical clock and the sweep matter.
+		if !strings.HasPrefix(x.vectorID, "sig-") {
+			if err := pause(ctx, max(0, time.Until(deadline))); err != nil {
+				return err
+			}
 		}
 	}
 	return x.sweepClock(ctx)

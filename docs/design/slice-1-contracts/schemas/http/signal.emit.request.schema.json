@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.signal.emit.request:1",
+  "title": "signal.emit request body, version 1",
+  "description": "As a producer on the controller's own host, report one level of one signal type. deadline_seconds is required with urgent and refused with notice and clear; the deadline is observed_at plus that many seconds. The request carries no text and has no retry key: a repeat is the same type, level and observed_at.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "type": {
+      "enum": [
+        "power"
+      ]
+    },
+    "level": {
+      "enum": [
+        "notice",
+        "urgent",
+        "clear"
+      ]
+    },
+    "observed_at": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    },
+    "deadline_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3600
+    }
+  },
+  "required": [
+    "schema_version",
+    "type",
+    "level",
+    "observed_at"
+  ],
+  "additionalProperties": false,
+  "if": {
+    "properties": {
+      "level": {
+        "const": "urgent"
+      }
+    },
+    "required": [
+      "level"
+    ]
+  },
+  "then": {
+    "required": [
+      "deadline_seconds"
+    ]
+  },
+  "else": {
+    "properties": {
+      "deadline_seconds": false
+    }
+  }
+}

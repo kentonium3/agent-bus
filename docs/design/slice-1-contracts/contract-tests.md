@@ -850,3 +850,24 @@ File `vectors/work-wait.json`, surface `http`, setup `team`. It runs on the cont
 | Vector | What the test asserts | Behaviour owner |
 |---|---|---|
 | `cl-launch-seat-workspace` | Compare explicit paths against the bound workspace. | WP06 |
+
+## External signals (D128)
+
+File `vectors/signals.json`, surface `http`, setup `team`. The vectors run on the contract clock (`--logical-time` with a `contractclock` candidate): every lead step, settling time and expiry is passed by a logical `wait`, and each report's `observed_at` is a `set_time` stamp. A `wait` in these vectors moves the contract clock and sweeps without pausing in real time, because no attach child or heartbeat runs in them. Each vector sets a 3600 s session lease and stops the fixture heartbeats, so the three sessions stay live with no background requests, and names its own `signal_delivery`. The producer is the actor `producer` with the bearer `producer.bearer`, issued by `signal.issue` in the vector. Each inbox is read with `message.read` and `kind=alert`, and a session that must not hear holds no item. Cites are requirements of the external-signals mission. The restore case and the report from another host need an offline step or a second address, so they are Go tests.
+
+| Vector | Risk guarded | Results | Cites |
+|---|---|---|---|
+| `sig-lead-acks` | The lead's message lacks the deadline, what to do or when the bus tells the seats itself; the seats are told during the lead step, or after the lead acknowledged in time; status does not show the stage or who acknowledged. | `ok` | FR-001, FR-002, FR-007, FR-008, FR-022, D128 |
+| `sig-lead-silent` | A lead that never acknowledges leaves its seats untold; the seats are told before the lead step ends; the lead is sent the same level twice when its seats are told. | `ok` | FR-009, FR-023, SC-001, D128 |
+| `sig-no-lead` | With no live lead, the seats wait for a lead step that nobody can end. | `ok` | FR-009, D128 |
+| `sig-short-warning` | An `urgent` with less than 600 seconds is refused, or is not flagged in the answer and in status; a lead step runs although it would leave the seats under 300 seconds. | `ok` | FR-003, FR-010, SC-002, D128 |
+| `sig-policy-all` | The policy `all` still tells only the lead, or gives the lead a lead step; a rise from `notice` to `urgent` waits. | `ok` | FR-006, SC-004, D128 |
+| `sig-settle` | A drop is sent at once; a drop that reversed inside 120 seconds is sent anyway; a drop that held is never sent; a lead whose seats the bus did not tell is not asked to pass the clear on; a seat that was never told hears the clear. | `ok` | FR-005, FR-012, FR-013, NFR-002, D128 |
+| `sig-clear-reaches-told` | A told session never hears that the episode ended; a clear that fell due while the controller was stopped is lost, repeated or replaced by `unknown`; a lead whose seats the bus told is asked to pass it on. | `ok` | FR-013, FR-015, NFR-003, SC-003, D128 |
+| `sig-expired-then-clear` | A silent producer leaves sessions believing the last level; the expiry is sent more than once; the told list is dropped at expiry so the clear reaches nobody; a lead arriving after the expiry is told nothing, or does not hear the clear. | `ok` | FR-014, FR-016, FR-013, D128 |
+| `sig-clear-in-lead-step` | The lead step ends while a clear is settling and the seats are told of a level about to clear; the lead is not asked to pass the clear on. | `ok` | FR-012, FR-013, NFR-002, D128 |
+| `sig-out-of-date` | A report more than 120 seconds old, more than 60 seconds ahead, or older than the newest applied is applied; a repeat of the same type, level and observed time sends again; an `urgent` without a deadline or another level with one is accepted. | `ok`, `state_conflict`, `unchanged`, `request_invalid` | FR-002, FR-005, D128 |
+| `sig-producer-only-emits` | A producer credential is accepted on any other route that needs a credential; an operator, base or session bearer can report a signal. | `ok`, `forbidden`, `unauthenticated` | FR-018, FR-019, SC-005, D128 |
+| `sig-type-refusals` | A report for a type the settings do not turn on is applied, or its refusal does not say why. The `type_not_issued` refusal has no vector: `power` is the only type a credential can be issued for, so it is a Go test. | `ok`, `not_found` | FR-019, FR-006, D128 |
+| `sig-lockout-class` | A producer's failed logins lock out agents or the operator; a locked producer class still looks up credentials; the operator's signal routes stay open when the operator class is locked. | `ok`, `unauthenticated`, `busy` | FR-021, D128 |
+| `sig-revoked` | A revoked producer credential still reports; revoking one credential ends another of the same name; a registered secret can be registered again; status does not show which credentials are valid. | `ok`, `state_conflict`, `unchanged`, `not_found`, `unauthenticated` | FR-018, FR-022, D128 |

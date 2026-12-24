@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.signal.emit.response:1",
+  "title": "signal.emit result envelope, version 1",
+  "description": "The signal after the report. effect is sent when messages went out, settling when a lower level started to settle and none otherwise. The code is unchanged when the signal view is the same as before the report. short_warning is true when this report is urgent with fewer than 600 deadline seconds.",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "signal.emit"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "unchanged",
+            "forbidden",
+            "not_found",
+            "state_conflict",
+            "request_invalid",
+            "request_too_large",
+            "version_unsupported",
+            "method_not_allowed",
+            "unauthenticated",
+            "internal_error",
+            "busy"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "signal": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/signal_view"
+              },
+              "effect": {
+                "enum": [
+                  "sent",
+                  "settling",
+                  "none"
+                ]
+              },
+              "short_warning": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "signal",
+              "effect",
+              "short_warning"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    }
+  ]
+}
