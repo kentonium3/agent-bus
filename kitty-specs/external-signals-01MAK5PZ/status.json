@@ -1,7 +1,7 @@
 {
-  "event_count": 40,
-  "last_event_id": "01MAKFEQ5NX44965Z9N1EQ0C5E",
-  "materialized_at": "2026-12-24T07:32:38.709407+00:00",
+  "event_count": 43,
+  "last_event_id": "01MAKFFTTDFZ3Z468KJFVYPV64",
+  "materialized_at": "2026-12-24T07:33:15.124017+00:00",
   "mission_number": "",
   "mission_slug": "external-signals-01MAK5PZ",
   "mission_type": "software-dev",
@@ -13,8 +13,8 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 1,
-    "in_review": 1,
+    "in_progress": 2,
+    "in_review": 0,
     "planned": 4
   },
   "work_packages": {
@@ -166,26 +166,34 @@
     "WP08": {
       "actor": "claude",
       "agent": "claude",
-      "agent_profile": "reviewer-renata",
+      "agent_profile": "implementer-ivan",
       "agent_profile_version": "1.0",
-      "force_count": 0,
+      "force_count": 1,
       "implementer_of_record": "claude",
-      "lane": "in_review",
-      "last_event_id": "01MAKFEQ5NX44965Z9N1EQ0C5E",
-      "last_transition_at": "2026-12-24T07:32:38.709407+00:00",
+      "lane": "in_progress",
+      "last_event_id": "01MAKFFTTDFZ3Z468KJFVYPV64",
+      "last_transition_at": "2026-12-24T07:33:15.124017+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-24T07:27:59Z – claude – shell_pid=3668142 – Edit outside owned_files: internal/buildgate/gates_test.go, wake size cap 3227 -> 3268 (measured +41, exact) for keeping and naming the signal in the wake event.",
-        "Implemented by Claude Fable 5.2; go test ./... 40 packages ok"
+        "Implemented by Claude Fable 5.2; go test ./... 40 packages ok",
+        "One change requested by Claude Opus 5.6"
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "reviewer",
-      "shell_pid": 3865751,
-      "shell_pid_created_at": "1798097551.06",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/external-signals-01MAK5PZ/tasks/WP08-wake-event-skill-and-guide/review-cycle-1.md",
+        "reference": "review-cycle://external-signals-01MAK5PZ/WP08-wake-event-skill-and-guide/review-cycle-1.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "changes_requested"
+      },
+      "role": "implementer",
+      "shell_pid": 3875388,
+      "shell_pid_created_at": "1798097587.27",
       "subtasks": {
-        "T037": "done",
-        "T038": "done",
-        "T039": "done"
+        "T037": "planned",
+        "T038": "planned",
+        "T039": "planned"
       }
     },
     "WP09": {
