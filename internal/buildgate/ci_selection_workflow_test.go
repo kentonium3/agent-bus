@@ -166,11 +166,6 @@ var selectionMutants = []mutant{
 	{"call without the select result", mainWorkflow, "!(needs.select.result == 'success' && needs.select.outputs.slice1 ==", "!(needs.select.outputs.slice1 ==", "job s1_windows_1: definition"},
 	{"call that a failed select stops", mainWorkflow, "    if: ${{ !cancelled() && !(needs", "    if: ${{ !(needs", "job s1_windows_1: definition"},
 	{"unchecked omitted shard", mainWorkflow, ` and .manifest == ""`, "", "job s1_windows step reduce"},
-	{"gate without bash", shardWorkflow, "          SHARD: ${{ inputs.slot }}/${{ inputs.count }}\n        shell: bash\n", "          SHARD: ${{ inputs.slot }}/${{ inputs.count }}\n        shell: sh\n", "job gate step gate"},
-	{"verification without bash", shardWorkflow, "        id: sources\n        shell: bash\n", "        id: sources\n        shell: sh\n", "job gate step sources"},
-	{"empty source verification", shardWorkflow, "              exit 1\n            fi\n          }\n", "            fi\n          }\n", "job gate step sources"},
-	{"extended slice-4a gate", mainWorkflow, `tee "$RUNNER_TEMP/vectorgate-slice4a.txt"` + "\n", `tee "$RUNNER_TEMP/vectorgate-slice4a.txt"` + "\n          true\n", "job vectors-slice4a step gate"},
-	{"extended slice-5 gate", mainWorkflow, `tee "$RUNNER_TEMP/vectorgate-slice5.txt"` + "\n", `tee "$RUNNER_TEMP/vectorgate-slice5.txt"` + "\n          true\n", "job vectors-slice5 step gate"},
 }
 
 // stepRun is the result of one script.

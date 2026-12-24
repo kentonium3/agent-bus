@@ -391,6 +391,10 @@ func TestShardWeights(t *testing.T) {
 			"unknown field": {`"version":1`, `"version":1,"extra":0`},
 			"zero cost":     {`8.3`, `0`},
 			"hundredths":    {`8.3`, `8.35`},
+			"duplicate ID":  {`{"a":8.3}`, `{"a":8.3,"a":9}`},
+			"duplicate OS":  {`"windows":{}`, `"windows":{},"windows":{}`},
+			"huge cost":     {`8.3`, `6e17`},
+			"above an hour": {`8.3`, `3600.1`},
 			"trailing data": {`"windows":{}}}`, `"windows":{}}} {}`},
 		} {
 			if got, err := loadWeights([]byte(strings.Replace(valid, edit[0], edit[1], 1))); err == nil {

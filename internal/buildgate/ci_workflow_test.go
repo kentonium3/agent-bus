@@ -35,6 +35,7 @@ const (
 	rootsTable    = "internal/buildgate/ciroots.json"
 	gateReadme    = "internal/buildgate/vectorgate/README.md"
 	gateSource    = "internal/buildgate/vectorgate/main.go"
+	format4Vector = "docs/design/slice-1-contracts/vectors/store-reopen.json"
 )
 
 // ciLayout is the wiring that TestCIWorkflowContract expects.
@@ -286,6 +287,13 @@ func checkPins(tree fs.FS, main, shard *yamlNode) (map[string]string, error) {
 	}
 	if strings.Contains(string(text), "FORMAT4_PIN") || format4 == "" || strings.Contains(string(text), format4) {
 		return nil, fmt.Errorf("format-4 pin: only %s may set it", shardWorkflow)
+	}
+	vector, err := fs.ReadFile(tree, format4Vector)
+	if err != nil {
+		return nil, err
+	}
+	if !strings.Contains(string(vector), "format-4 binary pinned at "+format4+".") {
+		return nil, fmt.Errorf("format-4 pin: %s does not name %q", format4Vector, format4)
 	}
 	return pins, nil
 }
@@ -1273,6 +1281,13 @@ func checkCIMutants(t *testing.T, tree fs.FS, layout ciLayout) {
 		cancelGuard   = `          if ! jq -e 'all(.[]; .result != "cancelled")' <<<"$NEEDS"; then echo 'the run was cancelled' >&2; exit 1; fi` + "\n"
 	)
 	mutants := append(slices.Clone(selectionMutants), []mutant{
+		{"reducer without bash", mainWorkflow, "          WORK: ${{ steps.guard.outputs.work }}\n        shell: bash\n", "          WORK: ${{ steps.guard.outputs.work }}\n        shell: bash -n {0}\n", "job s1_windows step reduce"},
+		{"gate without bash", shardWorkflow, "          SHARD: ${{ inputs.slot }}/${{ inputs.count }}\n        shell: bash\n", "          SHARD: ${{ inputs.slot }}/${{ inputs.count }}\n        shell: sh\n", "job gate step gate"},
+		{"verification without bash", shardWorkflow, "        id: sources\n        shell: bash\n", "        id: sources\n        shell: sh\n", "job gate step sources"},
+		{"empty source verification", shardWorkflow, "              exit 1\n            fi\n          }\n", "            fi\n          }\n", "job gate step sources"},
+		{"extended slice-4a gate", mainWorkflow, `tee "$RUNNER_TEMP/vectorgate-slice4a.txt"` + "\n", `tee "$RUNNER_TEMP/vectorgate-slice4a.txt"` + "\n          true\n", "job vectors-slice4a step gate"},
+		{"extended slice-5 gate", mainWorkflow, `tee "$RUNNER_TEMP/vectorgate-slice5.txt"` + "\n", `tee "$RUNNER_TEMP/vectorgate-slice5.txt"` + "\n          true\n", "job vectors-slice5 step gate"},
+		{"other format-4 commit", shardWorkflow, "FORMAT4_PIN: 2", "FORMAT4_PIN: 3", "format-4 pin"},
 		{"workflow defaults", mainWorkflow, "\nenv:\n", "\ndefaults:\n  run:\n    working-directory: docs\nenv:\n", "ci.yml: defaults is"},
 		{"worker defaults", shardWorkflow, "\nenv:\n", "\ndefaults:\n  run:\n    working-directory: docs\nenv:\n", "slice1-shard.yml: defaults is"},
 		{"job defaults", mainWorkflow, "  native-tmux-slice4:\n", "  native-tmux-slice4:\n    defaults:\n      run:\n        working-directory: docs\n", "job native-tmux-slice4: sets defaults"},

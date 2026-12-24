@@ -51,10 +51,11 @@ func TestHintOnce(t *testing.T) {
 		}
 		items := []object{itemFixture(deliveryID, "pending", 1), itemFixture("d-00000000000000000000000003", "leased", 2),
 			itemFixture("d-00000000000000000000000004", "stalled", 3)}
-		if reads.Add(1) >= 3 {
+		after, _ := strconv.Atoi(req.Query.Get("after"))
+		if after == 0 && reads.Add(1) >= 3 {
 			items = append(items, itemFixture(anotherDelivery, "pending", 4))
 		}
-		f.page(w, req, false, items...)
+		f.page(w, req, false, items[min(after, len(items)):]...)
 	})
 	p := f.startPeer(t, 80*time.Millisecond)
 	p.handshake()
@@ -66,8 +67,13 @@ func TestHintOnce(t *testing.T) {
 	}
 	checkHint(t, p.next(), anotherDelivery)
 	reports := f.await("observation.report", "wake_notification", 2)
-	read := f.requestsFor("message.read", "")
-	if read[2].At.Sub(read[1].At) < 140*time.Millisecond {
+	var full []busRequest
+	for _, req := range f.requestsFor("message.read", "") {
+		if req.Query.Get("after") == "" {
+			full = append(full, req)
+		}
+	}
+	if full[2].At.Sub(full[1].At) < 140*time.Millisecond {
 		t.Fatal("hinted-only inbox was polled without a back-off")
 	}
 	p.input.Close()
@@ -195,6 +201,9 @@ func TestProgramDeliveryWake(t *testing.T) {
 	client := wakeTestClient{call: func(ctx context.Context, req cli.Request) (cli.Reply, error) {
 		switch req.Operation {
 		case "message.read":
+			if req.Query["after"] == "3" { // The wait for something newer.
+				return cli.Reply{Code: contract.CodeOK, Data: page()}, nil
+			}
 			if req.Query["wait_seconds"] != "30" {
 				data := rechecks[req.Query["after"]]
 				if data == nil || req.Query["limit"] != "1" || req.Query["wait_seconds"] != "0" || req.Conversation != conversation {
@@ -448,7 +457,7 @@ func TestPagingWithAfter(t *testing.T) {
 	p.handshake()
 	confirmation(t, p.next())
 	checkHint(t, p.next(), deliveryID, anotherDelivery)
-	read := f.await("message.read", "", 3)
+	read := f.await("message.read", "", 3)[:3]
 	if read[0].Query.Get("after") != "" || read[1].Query.Get("after") != "7" || read[2].Query.Get("after") != "" {
 		t.Fatal("paging did not use the last message sequence or reset after the cycle")
 	}

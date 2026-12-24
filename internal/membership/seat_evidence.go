@@ -23,11 +23,16 @@ func seatEvidenceShape(stop bool) *contract.Shape {
 		// The binding an unwitnessed stop decided on (a session, or none), and the
 		// launch proof that witnesses the attended launcher's foreground exit.
 		shape = versioned(seatMember, contract.RequiredMember("launch_id", launchIDShape), contract.RequiredMember("hold_epoch", epochShape), dispatch, process,
-			contract.Member{Name: "bound_session", Shape: nullable(sessionIDShape)}, contract.Member{Name: "launch_proof", Shape: contract.PatternedString(`^[A-Za-z0-9_-]{43}$`)})
+			contract.Member{Name: "bound_session", Shape: nullable(sessionIDShape)}, contract.Member{Name: "launch_proof", Shape: contract.PatternedString(`^[A-Za-z0-9_-]{43}$`)},
+			contract.Member{Name: "release", Shape: strEnum("restart")})
 	}
 	shape.Check = func(obj *contract.Object) *contract.Refusal {
 		if !obj.Has("dispatch") && !obj.Has("process") {
 			return invalidSeatField("/dispatch", "missing")
+		}
+		// The restart release (D121) is allowed only on proven absence.
+		if process, _ := obj.Get("process"); obj.Has("release") && process != "absent" {
+			return invalidSeatField("/process", "not_allowed")
 		}
 		return nil
 	}
@@ -46,8 +51,9 @@ func (s *Service) applySeatEvidence(c *op.Call, stop bool) (contract.Result, err
 	var body struct {
 		Seat string
 		core.SeatReport
-		Bound given[*string] `json:"bound_session"`
-		Proof string         `json:"launch_proof"`
+		Bound   given[*string] `json:"bound_session"`
+		Proof   string         `json:"launch_proof"`
+		Release string         `json:"release"`
 	}
 	if err := json.Unmarshal(c.Body, &body); err != nil {
 		return contract.Result{}, err
@@ -75,6 +81,11 @@ func (s *Service) applySeatEvidence(c *op.Call, stop bool) (contract.Result, err
 	witnessed := launch != nil && r.Backend == "attended" && launch.Launcher == c.Principal.CredentialID && body.Proof != "" && subtle.ConstantTimeCompare([]byte(launch.Proof), []byte(hex.EncodeToString(digest[:]))) == 1
 	body.Applied = launch != nil && launch.ID == body.LaunchID && r.HoldEpoch == body.HoldEpoch && (!stop || witnessed ||
 		body.Bound.Set && sameString(body.Bound.Value, r.BoundSession) || !body.Bound.Set && !s.seatLeaseCurrent(c, r))
+	// A restart decided on stale pins changes nothing (D121): its evidence
+	// must not replace the newer launch's seat observation.
+	if !body.Applied && body.Release == "restart" {
+		return contract.Result{}, contract.Refuse(contract.CodeStateConflict).Committing()
+	}
 	// The seat report format has no "unknown" dispatch enum. A stop without
 	// dispatch-end evidence records no dispatch fact.
 	report := body.SeatReport
@@ -104,7 +115,13 @@ func (s *Service) applySeatEvidence(c *op.Call, stop bool) (contract.Result, err
 	// uncertain seat (m-sctk3mp9fdeabejfta9ahz7120 must-fix 2).
 	if lostHandle || (process == "absent" && (dispatch == "completed" || dispatch == "abandoned") &&
 		(stop || r.State == "starting" || r.State == "uncertain" && r.Backend == "hosted" || !s.seatLeaseCurrent(c, r))) {
-		if err := s.releaseLaunch(c, &r, launch); err != nil {
+		// Only the start command's own stop carries the restart release
+		// (D121). Every other release ends the session as before.
+		end := s.stop
+		if body.Release == "restart" {
+			end = s.restartRelease
+		}
+		if err := s.releaseLaunchWith(c, &r, launch, end); err != nil {
 			return contract.Result{}, err
 		}
 	} else {
@@ -128,6 +145,12 @@ func (s *Service) applySeatEvidence(c *op.Call, stop bool) (contract.Result, err
 }
 
 func (s *Service) releaseLaunch(c *op.Call, r *seatRecord, launch *seatLaunch) error {
+	return s.releaseLaunchWith(c, r, launch, s.stop)
+}
+
+// releaseLaunchWith vacates the seat after end has settled its bound session
+// at the evidence time: stop, or restartRelease for a restart.
+func (s *Service) releaseLaunchWith(c *op.Call, r *seatRecord, launch *seatLaunch, end func(*storage.Tx, *sessionRecord, time.Time) error) error {
 	if r.BoundSession != nil {
 		session, _, err := s.loadSession(c.Tx, *r.BoundSession)
 		if err != nil {
@@ -136,7 +159,7 @@ func (s *Service) releaseLaunch(c *op.Call, r *seatRecord, launch *seatLaunch) e
 		// The stop judges the session as it stands at the evidence time, not
 		// as stored. A rule transition that ends the hold marks the seat
 		// uncertain first; the release below settles it in this transaction.
-		if err := s.stop(c.Tx, &session, c.Now); err != nil {
+		if err := end(c.Tx, &session, c.Now); err != nil {
 			return err
 		}
 	}
