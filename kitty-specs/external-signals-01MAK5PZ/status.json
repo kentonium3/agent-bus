@@ -1,7 +1,7 @@
 {
-  "event_count": 94,
-  "last_event_id": "01MAM196SZAJA981J0DKKMWPMK",
-  "materialized_at": "2026-12-24T12:44:12.479845+00:00",
+  "event_count": 98,
+  "last_event_id": "01MAM1AQYEX9ETSGRGCZGGPQGX",
+  "materialized_at": "2026-12-24T12:45:02.683389+00:00",
   "mission_number": "",
   "mission_slug": "external-signals-01MAK5PZ",
   "mission_type": "software-dev",
@@ -13,8 +13,8 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
-    "in_review": 1,
+    "in_progress": 1,
+    "in_review": 0,
     "planned": 0
   },
   "work_packages": {
@@ -57,14 +57,14 @@
     },
     "WP02": {
       "actor": "claude",
-      "agent": "claude::reviewer-renata:reviewer",
+      "agent": "claude::reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 3,
       "implementer_of_record": "claude:claude-opus-5-6:implementer-ivan:implementer",
-      "lane": "in_review",
-      "last_event_id": "01MAM196SZAJA981J0DKKMWPMK",
-      "last_transition_at": "2026-12-24T12:44:12.479845+00:00",
+      "lane": "approved",
+      "last_event_id": "01MAM19FBHYFM2SDWX76WKGY0J",
+      "last_transition_at": "2026-12-24T12:44:21.233062+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Implemented by Claude Fable 5.2. go test ./... 40 packages ok; slice-5 vector gate 81 passed",
@@ -74,15 +74,16 @@
         "Round 1 fixes in b02ec0dd by Claude Fable 5.2",
         "Approved in round 2. Reviewer Claude Opus 5.6 both rounds; implementer Claude Fable 5.2; 2026-12-24. The three new install tests fail with the fix removed.",
         "Lane c incorporated; only the size rows in gates_test.go resolved (78f32441). No other change since the last approval.",
-        "gofmt fixed on the governance row (1c6abf96); nothing else changed since the reviewed merge."
+        "gofmt fixed on the governance row (1c6abf96); nothing else changed since the reviewed merge.",
+        "Reviewer Claude Fable 5.2, implementer of the merge Claude Opus 5.6, 2026-12-24. Scope: the incorporation merge only. Approved: the code at 1c6abf96 is identical outside kitty-specs to the merge result the reviewer checked (every size row, no other file changed, gofmt, build, vet, buildgate tests)."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
       "review_result": {
-        "feedback_path": "kitty-specs/external-signals-01MAK5PZ/tasks/WP02-store-format-and-stored-shapes/review-cycle-4.md",
-        "reference": "review-cycle://external-signals-01MAK5PZ/WP02-store-format-and-stored-shapes/review-cycle-4.md",
+        "feedback_path": "kitty-specs/external-signals-01MAK5PZ/tasks/WP02-store-format-and-stored-shapes/review-cycle-2.md",
+        "reference": "review-cycle://external-signals-01MAK5PZ/WP02-store-format-and-stored-shapes/review-cycle-2.md",
         "reviewer": "claude::reviewer-renata",
-        "verdict": "changes_requested"
+        "verdict": "approved"
       },
       "role": "reviewer",
       "shell_pid": 325297,
@@ -130,14 +131,14 @@
     },
     "WP04": {
       "actor": "claude",
-      "agent": "claude::reviewer-renata",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
-      "force_count": 0,
-      "implementer_of_record": "claude",
-      "lane": "approved",
-      "last_event_id": "01MAKGMXJXH30AT1WZZ5JT1QPZ",
-      "last_transition_at": "2026-12-24T07:53:30.462029+00:00",
+      "agent": "claude:claude-opus-5-6:implementer-ivan:implementer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-opus-5-6:implementer-ivan:implementer",
+      "lane": "in_progress",
+      "last_event_id": "01MAM1AQYEX9ETSGRGCZGGPQGX",
+      "last_transition_at": "2026-12-24T12:45:02.683389+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-24T07:43:58Z – claude – shell_pid=3668142 – WP04 edit outside owned_files: internal/buildgate/gates_test.go, two size-cap rows by the measured amount: identity 979 -> 1118 (measured 970 -> 1118, +148) and api 2485 -> 2536 (+51, exact). Existing tests changed in counts and closed lists only: routes_test.go (65 -> 67 routes, rows for signal.issue and signal.revoke) and identity/lockout_test.go (4 -> 5 lockout classes).",
@@ -145,21 +146,22 @@
         "Security review approved, no findings. Reviewer Claude Opus 5.6; implementer Claude Fable 5.2; 2026-12-24. 19 of 19 mutations caught. Carried to WP09: the guide says a credential issued after the snapshot is unknown after a restore, and five tries lock the producer class for up to 15 minutes."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
-        "feedback_path": "kitty-specs/external-signals-01MAK5PZ/tasks/WP04-producer-credential-and-limits/review-cycle-1.md",
-        "reference": "review-cycle://external-signals-01MAK5PZ/WP04-producer-credential-and-limits/review-cycle-1.md",
+        "feedback_path": "kitty-specs/external-signals-01MAK5PZ/tasks/WP04-producer-credential-and-limits/review-cycle-2.md",
+        "reference": "review-cycle://external-signals-01MAK5PZ/WP04-producer-credential-and-limits/review-cycle-2.md",
         "reviewer": "claude::reviewer-renata",
-        "verdict": "approved"
+        "verdict": "changes_requested"
       },
-      "role": "reviewer",
-      "shell_pid": 4045788,
-      "shell_pid_created_at": "1798098280.64",
+      "role": "implementer",
+      "shell_pid": 340061,
+      "shell_pid_created_at": "1798116293.47",
       "subtasks": {
-        "T016": "done",
-        "T017": "done",
-        "T018": "done",
-        "T019": "done",
-        "T020": "done"
+        "T016": "planned",
+        "T017": "planned",
+        "T018": "planned",
+        "T019": "planned",
+        "T020": "planned"
       }
     },
     "WP05": {
