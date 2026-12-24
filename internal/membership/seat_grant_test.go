@@ -215,14 +215,15 @@ func TestSeatRoleApprovalGrant(t *testing.T) {
 				t.Fatal(err)
 			}
 			if expired {
-				f.at = f.at.Add(8 * 24 * time.Hour)
+				// Gone retires by rule after seven days; the resume window is seven more.
+				f.at = f.at.Add(15 * 24 * time.Hour)
 			}
 			session := op.Principal{Kind: op.Session, AgentID: f.base.AgentID, CredentialID: exampleID('c', 6), SessionID: bound}
 			result, err := f.call(session, f.s.join, map[string]any{"schema_version": 1, "bearer_sha256": exampleOtherHash,
 				"conversation_ref": resumed.Conversation, "launch_id": resumed.ID, "launch_proof": seatGrantProof})
 			grants := f.grants()
 			if expired {
-				if requireRefusal(t, err, contract.CodeStateConflict, false); len(grants) != 1 {
+				if requireRefusal(t, err, contract.CodeNotMember, true); len(grants) != 1 {
 					t.Fatalf("an identity past its window was granted: %+v", grants)
 				}
 				continue
@@ -258,12 +259,12 @@ func TestSeatRoleApprovalGrant(t *testing.T) {
 			session = sessions[0]
 			return f.s.retire(tx, &session, f.at.Add(8*24*time.Hour), true)
 		})
-		f.at = f.at.Add(8 * 24 * time.Hour)
+		f.at = f.at.Add(16 * 24 * time.Hour)
 		// The old identity neither resumes nor is replaced on the seat approval.
-		for _, mode := range []string{"resume", "new"} {
-			_, err := f.start(mode)
-			requireRefusal(t, err, contract.CodeStateConflict, false)
-		}
+		_, err := f.start("resume")
+		requireRefusal(t, err, contract.CodeNotMember, true)
+		_, err = f.start("new")
+		requireRefusal(t, err, contract.CodeStateConflict, false)
 		if len(f.grants()) != 1 {
 			t.Fatalf("a refused start issued a grant: %+v", f.grants())
 		}
