@@ -16,10 +16,12 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 )
 
-func (x *executor) advance(ctx context.Context, delay time.Duration) error {
+func (x *executor) advance(ctx context.Context, delay time.Duration) (err error) {
 	x.advanceMu.Lock()
 	defer x.advanceMu.Unlock()
-	target := x.clock.now().Add(delay)
+	start, beats := x.clock.now(), 0
+	target := start.Add(delay)
+	defer func() { x.record.jump(ctx, start, target, beats, err) }()
 	x.heartbeatMu.Lock()
 	defer x.heartbeatMu.Unlock()
 	for x.clock.wire == "" || x.serverRunning() {
@@ -43,6 +45,7 @@ func (x *executor) advance(ctx context.Context, delay time.Duration) error {
 		if err := x.heartbeatRound(ctx, nil, h.args); err != nil {
 			return fmt.Errorf("fixture heartbeat: %w", err)
 		}
+		beats++
 		h.next = x.clock.now().Add(h.every)
 		x.heartbeats[actor] = h
 	}
@@ -201,6 +204,13 @@ func (x *executor) releasePoll(ctx, waitCtx context.Context, id string, delay ti
 }
 
 func (x *executor) waitLogical(ctx context.Context, delay time.Duration) error {
+	var slept time.Duration
+	defer func() { x.record.wait(ctx, delay, slept) }()
+	pause := func(ctx context.Context, rest time.Duration) error {
+		started := time.Now()
+		defer func() { slept += time.Since(started) }()
+		return pause(ctx, rest)
+	}
 	if pulse := x.attachRefreshWitness(delay); pulse != "" {
 		// These vectors leave lease renewal to the real attach child.
 		// Each complete heartbeat interval needs a successful response.

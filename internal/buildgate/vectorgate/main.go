@@ -55,6 +55,8 @@ func gate(args []string, stdout, stderr io.Writer) int {
 	allowCapability := flags.String("allow-capability", "", "allow service-manager capability absence on macOS without a GUI domain")
 	shard := flags.String("shard", "", "run slot i of N (i/N) of slice-1 all-ci")
 	resultFile := flags.String("result-file", "", "publish a successful shard's outcomes to this new file")
+	record := flags.String("record", "", "write what each vector shows to this new or empty directory; the run is not a gate result")
+	only := flags.String("only", "", "with --record, run only these comma-separated vector IDs")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -76,6 +78,22 @@ func gate(args []string, stdout, stderr io.Writer) int {
 	// An empty value is still a request: it must not fall back to the whole gate.
 	given := map[string]bool{}
 	flags.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	// These rules keep a recording, and a narrowed run, from passing as a gate.
+	var refusal string
+	switch {
+	case given["only"] && !given["record"]:
+		refusal = "--only requires --record"
+	case given["record"] && *record == "":
+		refusal = "--record requires a directory"
+	case given["record"] && given["result-file"]:
+		refusal = "--record cannot be combined with --result-file"
+	case given["only"] && given["shard"]:
+		refusal = "--only cannot be combined with --shard"
+	}
+	if refusal != "" {
+		fmt.Fprintln(stderr, refusal)
+		return 2
+	}
 	var spec shardSpec
 	if given["shard"] {
 		var err error
@@ -130,7 +148,27 @@ func gate(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stdout, "shard owns st-migrate-format-2")
 		}
 	}
+	if given["only"] {
+		named := map[string]expectation{}
+		for _, id := range strings.Split(*only, ",") {
+			want, ok := expected[id]
+			if !ok {
+				fmt.Fprintf(stderr, "--only: unknown vector %q\n", id)
+				return 2
+			}
+			named[id] = want
+		}
+		expected = named
+	}
 	ids := selectedIDs(expected, runtime.GOOS)
+	var recorder *run.Recorder
+	if given["record"] {
+		if recorder, err = run.NewRecorder(*record, ids); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		fmt.Fprintln(stdout, "recording run: not a gate result")
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -139,7 +177,7 @@ func gate(args []string, stdout, stderr io.Writer) int {
 	if len(ids) > 0 {
 		var mu sync.Mutex
 		opts := run.Options{
-			CLI: *bin, SecondaryCLI: *secondary, SecondaryFormat4CLI: *secondary4, Only: ids, VectorTimeout: *timeout, LogicalTime: *logical, LegacyChannelMeta: *legacyMeta,
+			CLI: *bin, SecondaryCLI: *secondary, SecondaryFormat4CLI: *secondary4, Only: ids, VectorTimeout: *timeout, LogicalTime: *logical, LegacyChannelMeta: *legacyMeta, Recorder: recorder,
 			StepOutcome: func(id, pointer, outcome, reason string) {
 				if !*trace && outcome != "failed" {
 					return
@@ -154,6 +192,12 @@ func gate(args []string, stdout, stderr io.Writer) int {
 		}
 		report = runVectors(ctx, pkg, opts)
 	}
+	var recordErr error
+	if recorder != nil {
+		if recordErr = recorder.Close(); recordErr != nil {
+			fmt.Fprintln(stderr, recordErr)
+		}
+	}
 	out, err := classify(report, expected, runtime.GOOS, capabilityPolicy{*requireOptIn, *allowCapability == "service-manager"})
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -166,6 +210,9 @@ func gate(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	if *zeroExclusions && len(out.excluded) > 0 {
+		return 1
+	}
+	if recordErr != nil {
 		return 1
 	}
 	code := out.exitCode(*zeroGaps)
