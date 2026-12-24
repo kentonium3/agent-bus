@@ -21,6 +21,11 @@ type decision struct {
 }
 
 func main() {
+	// CI probe: the selector fails, but only inside the select job.
+	if os.Getenv("GITHUB_JOB") == "select" {
+		fmt.Fprintln(os.Stderr, "CI probe: a deliberately broken selector")
+		os.Exit(1)
+	}
 	os.Exit(run(".", os.Args[1:], os.Stdout, os.Stderr))
 }
 
