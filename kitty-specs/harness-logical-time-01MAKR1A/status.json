@@ -1,7 +1,7 @@
 {
-  "event_count": 15,
-  "last_event_id": "01MAKWNXZJYHE4WKC1MMCNFKT5",
-  "materialized_at": "2026-12-24T11:23:46.471297+00:00",
+  "event_count": 17,
+  "last_event_id": "01MAKXM34YY0KJMASE6Q3YQ9ZS",
+  "materialized_at": "2026-12-24T11:40:14.878333+00:00",
   "mission_number": "",
   "mission_slug": "harness-logical-time-01MAKR1A",
   "mission_type": "software-dev",
@@ -13,24 +13,25 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 1,
-    "in_review": 0,
+    "in_progress": 0,
+    "in_review": 1,
     "planned": 7
   },
   "work_packages": {
     "WP01": {
       "actor": "claude",
-      "agent": "claude:claude-opus-5-6:implementer-ivan:implementer",
+      "agent": "claude:claude-fable-5-2:reviewer-renata:reviewer",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
       "implementer_of_record": "claude:claude-opus-5-6:implementer-ivan:implementer",
-      "lane": "in_progress",
-      "last_event_id": "01MAKWNXZJYHE4WKC1MMCNFKT5",
-      "last_transition_at": "2026-12-24T11:23:46.471297+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAKXM34YY0KJMASE6Q3YQ9ZS",
+      "last_transition_at": "2026-12-24T11:40:14.878333+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Recorder ready at 960cac6f: 422 of 422 slice-1 vectors pass with recording, step results equal to a run without it; timing.go is the allowed out-of-map edit"
+        "Recorder ready at 960cac6f: 422 of 422 slice-1 vectors pass with recording, step results equal to a run without it; timing.go is the allowed out-of-map edit",
+        "Round 1 finding fixed at 124b0e25: every product ID is named, store order is free of random values, ties are listed; 422 of 422 slice-1 vectors pass and are complete"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
@@ -40,16 +41,16 @@
         "reviewer": "claude:claude-fable-5-2:reviewer-renata",
         "verdict": "changes_requested"
       },
-      "role": "implementer",
-      "shell_pid": 3373370,
-      "shell_pid_created_at": "1798111423.89",
+      "role": "reviewer",
+      "shell_pid": 3590619,
+      "shell_pid_created_at": "1798112412.57",
       "subtasks": {
-        "T001": "planned",
-        "T002": "planned",
-        "T003": "planned",
-        "T004": "planned",
-        "T005": "planned",
-        "T006": "planned"
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done",
+        "T006": "done"
       }
     },
     "WP02": {
