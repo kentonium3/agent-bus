@@ -220,10 +220,11 @@
       "title": "Decide start mode from conversation history",
       "cites": [
         "D110",
+        "D121",
         "C-3",
         "C-16"
       ],
-      "ci": false,
+      "ci": true,
       "setup": "",
       "steps": [
         {
@@ -247,21 +248,26 @@
                   "expect": "Resume through session join --conversation C. Session id is unchanged."
                 },
                 "expired": {
-                  "given": "The seat view serves session_retirement with cause rule, older than seven days",
+                  "given": "seat.start resume is refused with data.disposition fresh for a rule retirement past the resume window",
                   "when": "Start without flags",
-                  "expect": "New conversation on the same seat. No question. Report that the old identity could not resume."
+                  "expect": "New conversation on the same seat. No question. Report that the old identity could not resume. The CLI computes no window of its own."
                 },
-                "removed": {
-                  "given": "The session was deliberately removed, or is retired with no retirement served",
+                "removed-confirmed": {
+                  "given": "seat.start resume is refused with data.disposition fresh for a deliberately removed session",
                   "when": "Start without flags",
-                  "expect": "state_conflict. Next command is agent-bus seat questions --seat desk. No new conversation and no dispatch."
+                  "expect": "seat.configure with expected_conversation and a new conversation, then a new start on the same seat. identity_resumed is false. No question."
+                },
+                "removed-unknown-history": {
+                  "given": "seat.start resume is refused not_member with data.reason session_retired and no disposition. The vacant seat's view serves session_state retired and no session_retirement",
+                  "when": "Start without flags",
+                  "expect": "state_conflict. Next command is agent-bus seat questions --seat desk. No new conversation and no dispatch. The same refusal with session_retirement cause rule inside the window passes through unchanged with its own next step."
                 }
               }
             }
           }
         }
       ],
-      "note": "Run each named case through the public surface in an isolated fixture. WP04 owns the candidate check. Expected red until WP04."
+      "note": "Run each named case through the public surface in an isolated fixture. seat-restart-01MAGJTN WP05 owns the case subtests of TestStartSeatModeDecision."
     },
     {
       "id": "entry-pins",
@@ -649,13 +655,14 @@
     },
     {
       "id": "entry-restart",
-      "title": "Restart through the existing conversation join",
+      "title": "Restart a stopped seat on its recorded conversation",
       "cites": [
         "D110",
+        "D121",
         "C-16",
         "C-4"
       ],
-      "ci": false,
+      "ci": true,
       "setup": "",
       "steps": [
         {
@@ -663,42 +670,67 @@
             "action": "seat_entry_check",
             "args": {
               "cases": {
-                "within": {
-                  "given": "Recorded conversation C eligible within seven days",
-                  "when": "Restart and join through session join --conversation C",
-                  "expect": "Same session id, rotated credential, raised incarnation."
+                "killed-lease-live": {
+                  "given": "Terminal seat desk is ready on conversation C. Its bound session holds a current lease and a leased delivery. The provider is killed",
+                  "when": "Two probes read absent with a completed dispatch and matching pins. session.stop carries release restart. Then seat.start resume and the launch-bound join",
+                  "expect": "The stop is ok. The session is away, not gone. The same delivery is still leased to the same session. The seat is vacant and keeps C. seat.start is ok with disposition resume. The join keeps the session id and raises the incarnation by one."
                 },
-                "expired": {
-                  "given": "Rule retirement past seven days",
-                  "when": "Restart",
-                  "expect": "B returns not_member with data.reason session_retired. Fresh conversation on same seat, no approval question, no work transfer. Report that the old identity could not resume."
+                "away": {
+                  "given": "Seat desk is vacant and records C. Its session is away",
+                  "when": "seat.start resume, then session join --conversation C with the launch proof and the stored session bearer",
+                  "expect": "seat.start is ok with disposition resume. Same session id, rotated credential, incarnation raised by one. The seat binds the session."
+                },
+                "within-window": {
+                  "given": "The seat's session was retired by rule six days ago",
+                  "when": "seat.start resume, then the launch-bound join",
+                  "expect": "seat.start is ok with disposition resume. Same session id, rotated credential, incarnation raised by one."
+                },
+                "past-window": {
+                  "given": "The seat's session was retired by rule eight days ago",
+                  "when": "seat.start resume. Then seat.configure with expected_conversation C and a new conversation, and seat.start new",
+                  "expect": "The resume is refused not_member with data.reason session_retired and data.disposition fresh. Its next command is agent-bus start --seat desk. The new start is ok with disposition fresh on a new conversation of the same seat. The CLI reports identity_resumed false. No approval question and no work transfer."
                 },
                 "removed": {
-                  "given": "Session was deliberately removed",
-                  "when": "Restart",
-                  "expect": "Fresh conversation on the same seat. Never bind the old identity."
+                  "given": "The seat's session was deliberately removed",
+                  "when": "seat.start resume. Then seat.configure with expected_conversation C and a new conversation, and seat.start new",
+                  "expect": "The resume is refused with data.disposition fresh. The new start is ok with disposition fresh on a new conversation of the same seat. The old identity is never bound."
                 },
-                "adopt": {
-                  "given": "Requested attended seat has recorded unseated conversation C, now away",
-                  "when": "First resume with the correct profile",
-                  "expect": "Join with the launch proof. Seat binds the same session and C."
+                "revoked": {
+                  "given": "The base credential of the session's agent is revoked. No other agent is registered for the seat's machine and provider",
+                  "when": "seat.start resume",
+                  "expect": "Refused unauthenticated with data.disposition recover. The message and next_step.text are the fixed unauthenticated texts. next_step.command is agent-bus identity issue --max-registrations 1 --expires-in-seconds 3600 --secret-out <FILE>. The operator then runs agent-bus identity register on the seat's machine with that secret file. No reservation and no new conversation."
                 },
-                "pins": {
-                  "given": "A newer launch replaced the pinned launch or epoch",
-                  "when": "Run the old restart choice",
-                  "expect": "state_conflict. The newer provider is unchanged."
+                "revoked-replaced": {
+                  "given": "The base credential of the session's agent is revoked. Another unrevoked agent is registered for the seat's machine and provider",
+                  "when": "seat.start resume",
+                  "expect": "Refused not_member with data.disposition fresh and data.replacement_agents listing that agent. Its next command is agent-bus start --seat desk. No reservation and no new conversation: the CLI replaces the conversation only when the launch account's base is for a listed agent, and otherwise returns unauthenticated with disposition recover."
+                },
+                "stale-pins": {
+                  "given": "A newer launch replaced the pinned launch, hold epoch or bound session",
+                  "when": "session.stop with release restart and the old pins, then the old restart choice",
+                  "expect": "state_conflict. Nothing is released. The newer provider, its session and its claims are unchanged."
+                },
+                "fresh-no-overwrite": {
+                  "given": "A fresh start was decided on conversation C. The seat now records the newer conversation D",
+                  "when": "seat.configure with expected_conversation C and a new conversation",
+                  "expect": "state_conflict with data.reason conversation_changed. Its next command is agent-bus start --seat desk. The seat keeps D."
                 },
                 "retired-resume-slot-taken": {
-                  "given": "A rule-retired session whose released slot another session has taken, in a role with limit 1",
-                  "when": "The operator starts the seat to resume the retired session",
-                  "expect": "seat.start refuses not_member with reason session_retired, as the seat lifecycle mission ships it, with no limit, occupancy or source. Nothing is reserved."
+                  "given": "The seat's session was retired by rule inside the resume window. Another session took its role slot",
+                  "when": "seat.start resume",
+                  "expect": "Refused not_member with data.reason session_retired, as the seat lifecycle mission ships it, with no limit, occupancy or source. No disposition. The session stays retired by rule. Nothing is reserved."
+                },
+                "release-to-away": {
+                  "given": "A seat's bound live session holds a leased delivery. Its stored lease deadline is later than the evidence time",
+                  "when": "session.stop with process absent, dispatch completed, matching pins and release restart",
+                  "expect": "The session is away with away_since at the evidence time. Its claims stay with the same session. No session lease deadline key is left for it, at its stored deadline or at the evidence time. The seat is vacant and keeps its conversation. The same stop without release still makes the session gone."
                 }
               }
             }
           }
         }
       ],
-      "note": "Run each named case through the public surface in an isolated fixture. WP11 owns the candidate check. Expected red until WP11."
+      "note": "Run each named case through the real membership service in an isolated fixture. seat-restart-01MAGJTN WP06 owns the candidate check, TestSeatRestartUsesMissionB."
     },
     {
       "id": "entry-repo-unknown",
@@ -753,8 +785,7 @@
             }
           }
         }
-      ],
-      "note": "Expected red until WP06."
+      ]
     },
     {
       "id": "entry-foreign-directory",
@@ -1037,8 +1068,7 @@
             }
           }
         }
-      ],
-      "note": "Expected red until WP06."
+      ]
     },
     {
       "id": "entry-live-adoption",
@@ -1197,6 +1227,34 @@
         }
       ],
       "note": "adoption deferred to slice 2 (scope reset 12-22, FR-013)"
+    },
+    {
+      "id": "entry-adopt-attended",
+      "title": "Adopt a hand-joined conversation on an attended seat",
+      "cites": [
+        "D110",
+        "C-16",
+        "C-4"
+      ],
+      "ci": false,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "adopt": {
+                  "given": "Requested attended seat has recorded unseated conversation C, now away",
+                  "when": "First resume with the correct profile",
+                  "expect": "Join with the launch proof. Seat binds the same session and C."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Moved out of entry-restart by D121. Adoption is deferred to agent-bus#338, which owns the candidate check."
     },
     {
       "id": "entry-live-new",
@@ -1923,8 +1981,7 @@
             "/cli/argv/6": "root"
           }
         }
-      ],
-      "note": "Expected red until WP06."
+      ]
     },
     {
       "id": "entry-terminal-required",

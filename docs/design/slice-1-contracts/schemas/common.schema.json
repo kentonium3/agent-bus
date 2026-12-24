@@ -2062,8 +2062,26 @@
                 "renewal_limit",
                 "client_directory",
                 "unfinished_join",
-                "terminal_required"
+                "terminal_required",
+                "conversation_changed",
+                "not_fresh_eligible"
               ]
+            },
+            "disposition": {
+              "enum": [
+                "fresh",
+                "recover"
+              ],
+              "description": "Only on the slice-4 seat start refusal where the next path is decided (D121): fresh on the resume refusal of a fresh-eligible seat, recover on the unauthenticated refusal for a revoked base with no replacement, which the CLI also returns when the launch account holds none of replacement_agents. No other operation and no other refusal carries it."
+            },
+            "replacement_agents": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/agent_id"
+              },
+              "description": "Only beside disposition fresh on the slice-4 seat start refusal for a revoked base (D121): every unrevoked agent registered for the seat's machine and provider, in id order. The seat starts fresh only when the launch account's stored base is one of them."
             },
             "fresh_conversation": {
               "const": true,

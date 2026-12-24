@@ -143,6 +143,9 @@ var stubConformancePasses = map[string]struct{}{
 	"cl-run":            {},
 	"st-lockout-record": {},
 	"st-program-record": {},
+	// D121: a fixed wake test observes these two, whatever the target is.
+	"attach-reconnect-current-binding": {},
+	"attach-resume-launch-first":       {},
 }
 
 func gradeConformance(report Report, expected map[string]conformanceExpectation, goos string) []string {
