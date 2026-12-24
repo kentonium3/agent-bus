@@ -1,13 +1,11 @@
 package main
 
 import (
-	"bytes"
 	"cmp"
 	_ "embed"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"math"
 	"regexp"
@@ -28,13 +26,9 @@ type shardWeights struct {
 
 func loadWeights(data []byte) (shardWeights, error) {
 	var weights shardWeights
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&weights); err != nil {
+	// It also refuses duplicate names and data after the document.
+	if err := json.Unmarshal(data, &weights, json.RejectUnknownMembers(true)); err != nil {
 		return shardWeights{}, fmt.Errorf("shard weights: %w", err)
-	}
-	if _, err := decoder.Token(); err != io.EOF {
-		return shardWeights{}, errors.New("shard weights: data after the document")
 	}
 	if weights.Version != 1 || weights.DefaultSeconds != 2 {
 		return shardWeights{}, errors.New("shard weights: version must be 1 and default_seconds 2")
@@ -44,8 +38,8 @@ func loadWeights(data []byte) (shardWeights, error) {
 	}
 	for goos, costs := range weights.ByOS {
 		for id, seconds := range costs {
-			if seconds < 0.1 || math.Abs(seconds*10-math.Round(seconds*10)) > 1e-6 {
-				return shardWeights{}, fmt.Errorf("shard weights: %s %s must be a positive multiple of 0.1", goos, id)
+			if seconds < 0.1 || seconds > 3600 || math.Abs(seconds*10-math.Round(seconds*10)) > 1e-6 {
+				return shardWeights{}, fmt.Errorf("shard weights: %s %s must be a multiple of 0.1 between 0.1 and 3600", goos, id)
 			}
 		}
 	}

@@ -120,12 +120,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # The result is one line. Refuse more than 256 KiB, and a second line that could set another output.
+          # A reducer gets up to four results, JSON-escaped, in one variable, and Linux allows 128 KiB for it.
+          limit=15000
           result="$RUNNER_TEMP/shard-result.json"
           lines="$(wc -l < "$result")"
           bytes="$(wc -c < "$result")"
-          if [[ "$lines" -ne 1 || "$bytes" -gt 262145 ]]; then
-            echo "the shard result has $lines lines and $bytes bytes" >&2
+          last="$(tail -n 1 "$result" | wc -c)"
+          if [[ "$lines" -ne 1 || "$last" -ne "$bytes" ]]; then
+            echo 'the shard result is not one complete line, and other text could set another output' >&2
+            exit 1
+          fi
+          if [[ "$bytes" -gt "$limit" ]]; then
+            echo "the shard result has $bytes bytes, but the reducer can take only $limit from each shard" >&2
             exit 1
           fi
           printf 'manifest=%s\n' "$(cat "$result")" >> "$GITHUB_OUTPUT"
@@ -230,7 +236,8 @@ jobs:
               printf '\n%s\n' 'Vector gate evidence is incomplete.'
             fi
 
-            if [[ "$owner" == true ]]; then
+            # Without a gate log the owner is unknown, so every shard reports the missing evidence.
+            if [[ "$owner" == true || ! -s "$RUNNER_TEMP/vectorgate.txt" ]]; then
               printf '\n%s\n' '#### Format-2 evidence for st-migrate-format-2'
               if [[ "$MIGRATION_OUTCOME" == passed ]]; then
                 printf '%s\n' 'The passing managed vector confirms invocation of the pinned format-2 binary.'

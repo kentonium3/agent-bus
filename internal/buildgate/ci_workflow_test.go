@@ -35,6 +35,7 @@ const (
 	rootsTable    = "internal/buildgate/ciroots.json"
 	gateReadme    = "internal/buildgate/vectorgate/README.md"
 	gateSource    = "internal/buildgate/vectorgate/main.go"
+	format4Vector = "docs/design/slice-1-contracts/vectors/store-reopen.json"
 )
 
 // ciLayout is the wiring that TestCIWorkflowContract expects.
@@ -74,6 +75,7 @@ const (
 	migrationOwner  = "shard owns st-migrate-format-2"
 	vectorgateRoot  = "internal/buildgate/vectorgate"
 	releaseFixtures = "internal/contracttest/releasefixture/"
+	sameText        = "(nothing more)"
 )
 
 // contractRuns lists every direct contract-test run. pinnedRuns holds the gates.
@@ -83,13 +85,22 @@ var contractRuns = []string{
 }
 
 // pinnedRuns are scripts whose status decides a required check. Each must start with
-// one text and end with the other; the lines between them are not compared.
+// one text and end with the other; the lines between them are not compared. A script
+// with sameText as its end must be exactly the first text.
 var pinnedRuns = []struct{ file, job, step, start, end string }{
-	{shardWorkflow, "gate", "sources", "set -euo pipefail\n", `
+	{shardWorkflow, "gate", "sources", `set -euo pipefail
+verify() {
+  local head
+  head="$(git -C "$1" rev-parse HEAD)"
+  if [[ "$head" != "$2" ]]; then
+    echo "$1 is at $head, not $2" >&2
+    exit 1
+  fi
+}
 verify . "$GITHUB_SHA"
 verify format2-source "$FORMAT2_PIN"
 verify format4-source "$FORMAT4_PIN"
-`},
+`, sameText},
 	{shardWorkflow, "gate", "gate", `set -o pipefail
 log="$RUNNER_TEMP/vectorgate.txt"
 SECONDS=0
@@ -99,7 +110,7 @@ go run ./internal/buildgate/vectorgate --shard "$SHARD" --logical-time --bin "$R
 `, "\nexit \"$gate_status\"\n"},
 	{mainWorkflow, "vectors-slice4a", "gate", `set -o pipefail
 go run ./internal/buildgate/vectorgate --logical-time --bin "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" --select all-ci --require-zero-gaps docs/design/slice-4a-contracts | tee "$RUNNER_TEMP/vectorgate-slice4a.txt"
-`, ""},
+`, sameText},
 	{mainWorkflow, "vectors-slice4", "gate", `set -euo pipefail
 export AGENT_BUS_4C_BASE_BIN="$RUNNER_TEMP/agent-bus-format3"
 go run ./internal/buildgate/vectorgate --legacy-channel-meta --bin "$AGENT_BUS_4C_BASE_BIN" --secondary-bin "$RUNNER_TEMP/agent-bus-format2" --select all-ci --require-zero-gaps --require-zero-exclusions --trace-steps format3-source/docs/design/slice-4-contracts 2>&1 | tee "$RUNNER_TEMP/vectorgate-slice4-base.txt"
@@ -111,7 +122,7 @@ go run -mod=readonly ./internal/buildgate/vectorgate --logical-time --bin "$RUNN
 `, ""},
 	{mainWorkflow, "vectors-slice5", "gate", `set -o pipefail
 go run ./internal/buildgate/vectorgate --logical-time --bin "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" --select all-ci --require-zero-gaps --vector-timeout 15m docs/design/slice-5-contracts | tee "$RUNNER_TEMP/vectorgate-slice5.txt"
-`, ""},
+`, sameText},
 	{mainWorkflow, "vectors-slice6", "gate", `set -o pipefail
 extra=()
 if [[ "$RUNNER_OS" == macOS ]]; then extra+=(--allow-capability=service-manager); fi
@@ -272,6 +283,13 @@ func checkPins(tree fs.FS, main, shard *yamlNode) (map[string]string, error) {
 	if strings.Contains(string(text), "FORMAT4_PIN") || format4 == "" || strings.Contains(string(text), format4) {
 		return nil, fmt.Errorf("format-4 pin: only %s may set it", shardWorkflow)
 	}
+	vector, err := fs.ReadFile(tree, format4Vector)
+	if err != nil {
+		return nil, err
+	}
+	if !strings.Contains(string(vector), "format-4 binary pinned at "+format4+".") {
+		return nil, fmt.Errorf("format-4 pin: %s does not name %q", format4Vector, format4)
+	}
 	return pins, nil
 }
 
@@ -307,8 +325,10 @@ func checkLayout(main, shard *yamlNode, layout ciLayout) error {
 
 	pin := func(where string, job *yamlNode, id, start, end string) {
 		step := job.step(id)
-		if run := step.get("run").str(); step.get("if") != nil || !strings.HasPrefix(run, start) || !strings.HasSuffix(run, end) {
-			fail(where+" step "+id, "must run unconditionally, start with %q and end with %q", start, end)
+		rest, ok := strings.CutPrefix(step.get("run").str(), start)
+		if !ok || end == sameText && rest != "" || end != sameText && !strings.HasSuffix(rest, end) ||
+			step.get("if") != nil || step.get("shell").str() != "bash" {
+			fail(where+" step "+id, "must run unconditionally in bash, start with %q and end with %q", start, end)
 		}
 	}
 	for _, item := range pinnedRuns {
@@ -347,7 +367,7 @@ func checkLayout(main, shard *yamlNode, layout ciLayout) error {
 		errs = append(errs, checkStepIDs(where, job))
 		expect(where, "NEEDS", job.step("reduce").get("env", "NEEDS").str(), "${{ toJSON(needs) }}")
 		run := fmt.Sprintf(reducerRun, strings.Join(slots, ", "), runnerOS[reducer.runner], reducer.count)
-		pin(where, job, "reduce", run, run)
+		pin(where, job, "reduce", run, sameText)
 	}
 	slices.Sort(wantJobs)
 	if got := slices.Sorted(slices.Values(jobs.names())); !slices.Equal(got, wantJobs) {
@@ -1247,6 +1267,13 @@ func checkCIMutants(t *testing.T, tree fs.FS, layout ciLayout) {
 	)
 	type mutant struct{ name, file, from, to, want string }
 	mutants := []mutant{
+		{"reducer without bash", mainWorkflow, "          NEEDS: ${{ toJSON(needs) }}\n        shell: bash\n", "          NEEDS: ${{ toJSON(needs) }}\n        shell: bash -n {0}\n", "job s1_windows step reduce"},
+		{"gate without bash", shardWorkflow, "          SHARD: ${{ inputs.slot }}/${{ inputs.count }}\n        shell: bash\n", "          SHARD: ${{ inputs.slot }}/${{ inputs.count }}\n        shell: sh\n", "job gate step gate"},
+		{"verification without bash", shardWorkflow, "        id: sources\n        shell: bash\n", "        id: sources\n        shell: sh\n", "job gate step sources"},
+		{"empty source verification", shardWorkflow, "              exit 1\n            fi\n          }\n", "            fi\n          }\n", "job gate step sources"},
+		{"extended slice-4a gate", mainWorkflow, `tee "$RUNNER_TEMP/vectorgate-slice4a.txt"` + "\n", `tee "$RUNNER_TEMP/vectorgate-slice4a.txt"` + "\n          true\n", "job vectors-slice4a step gate"},
+		{"extended slice-5 gate", mainWorkflow, `tee "$RUNNER_TEMP/vectorgate-slice5.txt"` + "\n", `tee "$RUNNER_TEMP/vectorgate-slice5.txt"` + "\n          true\n", "job vectors-slice5 step gate"},
+		{"other format-4 commit", shardWorkflow, "FORMAT4_PIN: 2", "FORMAT4_PIN: 3", "format-4 pin"},
 		{"workflow defaults", mainWorkflow, "\nenv:\n", "\ndefaults:\n  run:\n    working-directory: docs\nenv:\n", "ci.yml: defaults is"},
 		{"worker defaults", shardWorkflow, "\nenv:\n", "\ndefaults:\n  run:\n    working-directory: docs\nenv:\n", "slice1-shard.yml: defaults is"},
 		{"job defaults", mainWorkflow, "  native-tmux-slice4:\n", "  native-tmux-slice4:\n    defaults:\n      run:\n        working-directory: docs\n", "job native-tmux-slice4: sets defaults"},
