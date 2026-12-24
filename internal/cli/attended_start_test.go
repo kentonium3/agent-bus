@@ -261,7 +261,7 @@ func (bus *seatBus) seedSeatSession(t *testing.T) {
 	}
 	if err := profile.updateBearers(func(st *bearerStore) error {
 		st.Origin, st.Hat, st.TrustRootSHA256, st.Base = operator.Origin, operator.Hat, operator.TrustRootSHA256, operator.Base
-		st.Sessions = []sessionEntry{{"recorded-conversation", "s-" + strings.Repeat("1", 26), "project", "worker", strings.Repeat("S", 43), ""}}
+		st.Sessions = []sessionEntry{{"recorded-conversation", "s-" + strings.Repeat("1", 26), "project", "worker", strings.Repeat("S", 43), "desk"}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -1046,6 +1046,9 @@ func TestAttendedSeatProfile(t *testing.T) {
 			out := attendedProvider(t, bus, "terminal")
 			noDetachedChild(t)
 			operator := bus.fixture.local
+			// Inherited variables that carry the operator bearer or name its store.
+			t.Setenv("DUMMY_OPERATOR_TOKEN", "Bearer example-operator")
+			t.Setenv("DUMMY_OPERATOR_STORE", "file:"+operator.bearerFile())
 			// Stale material for this launch id, left in the operator's profile.
 			stale := launchMaterial(operator, seatBusLaunch)
 			if err := os.MkdirAll(stale, 0700); err != nil {
@@ -1090,7 +1093,8 @@ func TestAttendedSeatProfile(t *testing.T) {
 				t.Errorf("mcp config env = %v (%v) in %s", document.Servers["agent-bus"].Env, err, mcp)
 			}
 			handed, _ := os.ReadFile(filepath.Join(out, "env"))
-			for _, named := range []string{operator.bearerFile(), filepath.Join(operator.configDir, "launches"), "stale-operator-material"} {
+			for _, named := range []string{operator.bearerFile(), filepath.Join(operator.configDir, "launches"), "stale-operator-material",
+				store.Operator.Bearer, "DUMMY_OPERATOR_TOKEN", "DUMMY_OPERATOR_STORE"} {
 				if strings.Contains(string(handed), named) || strings.Contains(string(args), named) || strings.Contains(string(mcp), named) {
 					t.Errorf("the provider was handed %s", named)
 				}
@@ -1113,11 +1117,13 @@ func TestAttendedSeatProfile(t *testing.T) {
 // config location. It must not fall back to the operator's profile.
 func TestRelativeClientDirRefused(t *testing.T) {
 	localFixture(t)
-	t.Setenv("AGENT_BUS_CLIENT_DIR", filepath.Join("relative", "profile"))
-	local, err := DefaultLocal()
-	refusal, _ := errors.AsType[*contract.Refusal](err)
-	if refusal == nil || refusal.Code != contract.CodeUnsafeLocation || !reflect.DeepEqual(refusal.Data, map[string]string{"role": "config"}) {
-		t.Fatalf("local %+v, refusal %+v, %v", local, refusal, err)
+	for _, value := range []string{filepath.Join("relative", "profile"), ""} {
+		t.Setenv("AGENT_BUS_CLIENT_DIR", value)
+		local, err := DefaultLocal()
+		refusal, _ := errors.AsType[*contract.Refusal](err)
+		if refusal == nil || refusal.Code != contract.CodeUnsafeLocation || !reflect.DeepEqual(refusal.Data, map[string]string{"role": "config"}) {
+			t.Errorf("%q: local %+v, refusal %+v, %v", value, local, refusal, err)
+		}
 	}
 }
 
@@ -1158,6 +1164,7 @@ func TestAttendedProfilePreflight(t *testing.T) {
 		"operator-bearer": {[]string{"start", "--seat", "desk"}, "insecure_endpoint"},
 		"resume-session":  {[]string{"start", "--seat", "desk", "--resume"}, "state_conflict"},
 		"no-base":         {[]string{"start", "--seat", "desk"}, "credential_missing"},
+		"resume-seat":     {[]string{"start", "--seat", "desk", "--resume"}, "state_conflict"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			bus := newSeatBus(t, "attended")
@@ -1179,6 +1186,15 @@ func TestAttendedProfilePreflight(t *testing.T) {
 				bus.seedSeatSession(t)
 				if err := profile.updateBearers(func(st *bearerStore) error {
 					st.Sessions[0].ConversationRef = "another-conversation"
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+			case "resume-seat":
+				// The right conversation, recorded for another seat.
+				bus.seedSeatSession(t)
+				if err := profile.updateBearers(func(st *bearerStore) error {
+					st.Sessions[0].Seat = "another-desk"
 					return nil
 				}); err != nil {
 					t.Fatal(err)
@@ -1221,5 +1237,56 @@ func TestAttendedSeatReplacesInheritedClientDir(t *testing.T) {
 	if got := providerEnvironment(t, out)["AGENT_BUS_CLIENT_DIR"]; len(got) != 1 || got[0] != profile || profile == own ||
 		strings.Contains(string(raw), "AGENT_BUS_CLIENT_DIR="+own+"\n") {
 		t.Fatalf("AGENT_BUS_CLIENT_DIR = %q, want only %q", got, profile)
+	}
+}
+
+// Risk guarded (#328 review): a fresh start must not leave another seat's
+// session in the profile it hands the provider.
+func TestAttendedFreshStartDropsForeignSeatSession(t *testing.T) {
+	bus := newSeatBus(t, "attended")
+	attendedProvider(t, bus, "terminal")
+	noDetachedChild(t)
+	bus.seedSeatSession(t)
+	profile := bus.seatProfile()
+	if err := profile.updateBearers(func(st *bearerStore) error {
+		foreign := st.Sessions[0]
+		foreign.ConversationRef, foreign.Seat = "another-conversation", "another-desk"
+		st.Sessions = append(st.Sessions, foreign)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if exit, stdout := bus.run("start", "--seat", "desk"); exit != 0 {
+		t.Fatalf("start: exit %d, output %s", exit, stdout)
+	}
+	seated, err := profile.loadBearers()
+	if err != nil || len(seated.Sessions) != 1 || seated.Sessions[0].Seat != "desk" {
+		t.Fatalf("seat profile sessions after a fresh start = %+v, %v", seated.Sessions, err)
+	}
+}
+
+// Risk guarded (#328 review): a relative operator config directory must not
+// give the provider a relative profile, which the seat's client refuses and
+// which the provider would read from its workspace instead.
+func TestAttendedProfileIsAbsolute(t *testing.T) {
+	bus := newSeatBus(t, "attended")
+	out := attendedProvider(t, bus, "terminal")
+	noDetachedChild(t)
+	root := filepath.Dir(os.Getenv("XDG_CONFIG_HOME"))
+	t.Chdir(root)
+	t.Setenv("XDG_CONFIG_HOME", "xdg-config")
+	local, err := DefaultLocal()
+	if err != nil || filepath.IsAbs(local.configDir) {
+		t.Fatalf("fixture: %+v, %v", local, err)
+	}
+	if exit, stdout := bus.run("start", "--seat", "desk"); exit != 0 {
+		t.Fatalf("start: exit %d, output %s, stderr %s", exit, stdout, bus.stderr.String())
+	}
+	args, _ := os.ReadFile(filepath.Join(out, "args"))
+	fields := strings.Split(string(args), "\n")
+	got := providerEnvironment(t, out)["AGENT_BUS_CLIENT_DIR"]
+	if len(got) != 1 || !filepath.IsAbs(got[0]) || !strings.HasSuffix(got[0], strings.TrimPrefix(bus.seatProfile().configDir, root)) ||
+		len(fields) < 5 || fields[4] != filepath.Join(got[0], "launches", seatBusLaunch, "mcp.json") {
+		t.Fatalf("AGENT_BUS_CLIENT_DIR = %q, args = %q", got, args)
 	}
 }

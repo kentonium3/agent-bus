@@ -98,7 +98,11 @@ func (a *launchAccount) attended(input launcher.ChildInput) (*Local, bearerStore
 	if err != nil {
 		return nil, store, err
 	}
-	dir := launcher.TerminalProfileDir(filepath.Join(a.local.configDir, "attended"), store.Origin, store.Hat, input.Title)
+	config, err := filepath.Abs(a.local.configDir) // The provider runs in the workspace, not here.
+	if err != nil {
+		return nil, store, unsafeLocation("config")
+	}
+	dir := launcher.TerminalProfileDir(filepath.Join(config, "attended"), store.Origin, store.Hat, input.Title)
 	profile := NewLocal(dir, dir)
 	return profile, store, checkProfile(profile, store, input)
 }
@@ -113,9 +117,11 @@ func (a *launchAccount) attendedLaunch(input launcher.ChildInput) (launcher.Laun
 	}
 	client := platform.ClientDirVariable
 	spec, err := a.provider(profile, store, input, a.config.ProviderProgram, map[string]string{client: profile.configDir})
+	// Nothing inherited may select a profile, carry the operator bearer or name its store.
 	inherited := slices.DeleteFunc(os.Environ(), func(entry string) bool { // Windows names ignore case.
-		name, _, _ := strings.Cut(entry, "=")
-		return name == client || runtime.GOOS == "windows" && strings.EqualFold(name, client)
+		name, value, _ := strings.Cut(entry, "=")
+		return name == client || runtime.GOOS == "windows" && strings.EqualFold(name, client) ||
+			strings.Contains(value, a.local.bearerFile()) || store.Operator != nil && strings.Contains(value, store.Operator.Bearer)
 	})
 	spec.Environment = append(inherited, client+"="+profile.configDir)
 	return spec, err
@@ -190,7 +196,7 @@ func checkLaunchProfile(child, store bearerStore, input launcher.ChildInput) err
 	}
 	if input.Mode == "resume" && (child.Base == nil || child.Base.Agent != store.Base.Agent ||
 		!slices.ContainsFunc(child.Sessions, func(entry sessionEntry) bool {
-			return (input.Conversation == "" || entry.ConversationRef == input.Conversation) && retryKey.Pattern.MatchString(entry.Bearer)
+			return entry.Seat == input.Seat && (input.Conversation == "" || entry.ConversationRef == input.Conversation) && retryKey.Pattern.MatchString(entry.Bearer)
 		})) {
 		return contract.Refuse(contract.CodeStateConflict)
 	}
@@ -210,7 +216,9 @@ func (a *launchAccount) initializeProfile(target *Local, store bearerStore, inpu
 		if err := target.WriteConfig(cfg, nil); err != nil {
 			return false, err
 		}
-		changed := child.Base == nil || *child.Base != *store.Base
+		foreign := func(entry sessionEntry) bool { return entry.Seat != "" && entry.Seat != input.Seat }
+		changed := child.Base == nil || *child.Base != *store.Base || slices.ContainsFunc(child.Sessions, foreign)
+		child.Sessions = slices.DeleteFunc(child.Sessions, foreign) // Another seat's session is never handed over.
 		if child.Base == nil || child.Base.Agent != store.Base.Agent {
 			child.Sessions, child.Pending = nil, nil
 		}

@@ -121,6 +121,7 @@ func localFixture(t *testing.T) *Local {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "xdg-config"))
 	t.Setenv("XDG_STATE_HOME", filepath.Join(dir, "xdg-state"))
 	t.Setenv("AGENT_BUS_CLIENT_DIR", "") // A test run inside an attended seat must not use the seat's profile.
+	os.Unsetenv("AGENT_BUS_CLIENT_DIR")
 	return local
 }
 
