@@ -30,7 +30,8 @@
       "last_transition_at": "2026-12-24T05:21:22.401442+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Ready for review"
+        "Ready for review",
+        "Review passed (Claude Opus 5.5, reviewer-renata, 2026-12-24; implementer Fable 5.2). Range 6499ad1e..19938ee4, plus 3e9c2726 folding finding 1 (plausible, cheap): ProcessType=Background dropped from the autostart launchd agent, so seats don't inherit macOS background throttling; service tests green. Overrun 306 vs 216 non-test lines accepted (two unit templates plus the enable/disable flows; NFR-004 recorded). Known limitations (rare): a WriteRecord failure after enable leaves an enabled unit with no record (disable then answers unchanged); a controller record with empty kind/argv/env reads as absent; machine-level uninstall does not disable autostart (per profile, by design); disable with the unit file already gone leaves a dangling wants symlink; After=network-online.target without Wants= has no effect in a user manager (the 5-minute poll is the guard)."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
