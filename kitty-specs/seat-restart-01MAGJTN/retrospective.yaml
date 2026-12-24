@@ -1,0 +1,158 @@
+schema_version: 1
+mission_id: 01MAGJTNNSDCY4V9P21JFNXANT
+mission_slug: seat-restart-01MAGJTN
+mission_number: 31
+friendly_name: Seat restart and adoption (vertical slice 2)
+mission_type: software-dev
+target_branch: feat/seat-restart
+created_at: '2026-12-23T23:07:55.967770+00:00'
+created_by:
+  kind: runtime
+  id: spec-kitty-generator
+  display: Spec Kitty Generator
+provenance:
+  kind: runtime_post_completion
+  invoked_at: '2026-12-23T23:07:55.967770+00:00'
+  policy_resolved_from:
+    enabled: <default>
+    timing: <default>
+    failure_policy: <default>
+    write_record: <default>
+    generate_proposals: <default>
+    apply_proposals: <default>
+    permissions.write_record: <default>
+    permissions.inspect_mission_artifacts: <default>
+    permissions.propose_glossary_changes: <default>
+    permissions.propose_drg_changes: <default>
+    permissions.propose_doctrine_changes: <default>
+    permissions.apply_low_risk_changes: <default>
+    permissions.apply_structural_changes: <default>
+    precedence: <default>
+    generator: <default>
+policy_source:
+  enabled: <default>
+  timing: <default>
+  failure_policy: <default>
+  write_record: <default>
+  generate_proposals: <default>
+  apply_proposals: <default>
+  permissions.write_record: <default>
+  permissions.inspect_mission_artifacts: <default>
+  permissions.propose_glossary_changes: <default>
+  permissions.propose_drg_changes: <default>
+  permissions.propose_doctrine_changes: <default>
+  permissions.apply_low_risk_changes: <default>
+  permissions.apply_structural_changes: <default>
+  precedence: <default>
+  generator: <default>
+findings_status: has_findings
+helped: []
+not_helpful:
+- id: n-007
+  category: doc
+  summary: analysis-report.md records 3 finding(s)
+  evidence_refs:
+  - e-018
+  details: The analysis-report.md artifact for this mission records 3 finding(s) in its structured frontmatter. Review
+    them to understand documented issues and decisions.
+- id: n-001
+  category: review_loop
+  summary: WP01 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-012
+  details: WP WP01 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-002
+  category: review_loop
+  summary: WP02 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-013
+  details: WP WP02 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-003
+  category: review_loop
+  summary: WP03 required 2 rejection cycle(s) before approval
+  evidence_refs:
+  - e-014
+  details: WP WP03 was sent back to an earlier lane with documented review feedback 2 time(s).
+- id: n-004
+  category: review_loop
+  summary: WP04 required 2 rejection cycle(s) before approval
+  evidence_refs:
+  - e-015
+  details: WP WP04 was sent back to an earlier lane with documented review feedback 2 time(s).
+- id: n-005
+  category: review_loop
+  summary: WP05 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-016
+  details: WP WP05 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-006
+  category: review_loop
+  summary: WP06 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-017
+  details: WP WP06 was sent back to an earlier lane with documented review feedback 1 time(s).
+gaps: []
+proposals: []
+evidence_refs:
+- id: e-001
+  kind: file
+  path: kitty-specs/seat-restart-01MAGJTN/meta.json
+- id: e-002
+  kind: file
+  path: kitty-specs/seat-restart-01MAGJTN/spec.md
+- id: e-003
+  kind: file
+  path: kitty-specs/seat-restart-01MAGJTN/plan.md
+- id: e-004
+  kind: file
+  path: kitty-specs/seat-restart-01MAGJTN/tasks.md
+- id: e-005
+  kind: file
+  path: kitty-specs/seat-restart-01MAGJTN/tasks/WP01-restart-contracts.md
+- id: e-006
+  kind: file
+  path: kitty-specs/seat-restart-01MAGJTN/tasks/WP02-restart-release-to-away.md
+- id: e-007
+  kind: file
+  path: kitty-specs/seat-restart-01MAGJTN/tasks/WP03-seat-start-disposition.md
+- id: e-008
+  kind: file
+  path: kitty-specs/seat-restart-01MAGJTN/tasks/WP04-wake-launch-join-first.md
+- id: e-009
+  kind: file
+  path: kitty-specs/seat-restart-01MAGJTN/tasks/WP05-cli-start-restart.md
+- id: e-010
+  kind: file
+  path: kitty-specs/seat-restart-01MAGJTN/tasks/WP06-restart-acceptance.md
+- id: e-011
+  kind: file
+  path: kitty-specs/seat-restart-01MAGJTN/status.events.jsonl
+- id: e-012
+  kind: event_range
+  path: kitty-specs/seat-restart-01MAGJTN/status.events.jsonl
+  range: 01MAHQBDPD3TP2ZK9KR0H02HMW
+- id: e-013
+  kind: event_range
+  path: kitty-specs/seat-restart-01MAGJTN/status.events.jsonl
+  range: 01MAHRZP8HTKYJNRQVP65PH031
+- id: e-014
+  kind: event_range
+  path: kitty-specs/seat-restart-01MAGJTN/status.events.jsonl
+  range: 01MAJ90QVQZM08QWD3TBFC2EW1..01MAJJEMY5BXD4R6K9NS0608TC
+- id: e-015
+  kind: event_range
+  path: kitty-specs/seat-restart-01MAGJTN/status.events.jsonl
+  range: 01MAHVYBKJ06RWQDCPXKFJZXM9..01MAJJ3T1XBMRQ4D4HNABF7WS9
+- id: e-016
+  kind: event_range
+  path: kitty-specs/seat-restart-01MAGJTN/status.events.jsonl
+  range: 01MAJC5KHPGBAM888641TDXX9D
+- id: e-017
+  kind: event_range
+  path: kitty-specs/seat-restart-01MAGJTN/status.events.jsonl
+  range: 01MAJF535F05Q95X6AGP5PB7B6
+- id: e-018
+  kind: file
+  path: kitty-specs/seat-restart-01MAGJTN/analysis-report.md
+generator_version: '1.0'
+provenance_history: []
