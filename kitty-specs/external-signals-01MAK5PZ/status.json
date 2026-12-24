@@ -295,7 +295,8 @@
         "Implemented by Claude Fable 5.2; go test ./... 40 packages ok",
         "One change requested by Claude Opus 5.6",
         "Round 1 fix in 0b3a3dfd by Claude Fable 5.2",
-        "Approved in round 2. Reviewer Claude Opus 5.6; implementer Claude Fable 5.2; 2026-12-24. WP09 follows the guide against the real commands."
+        "Approved in round 2. Reviewer Claude Opus 5.6; implementer Claude Fable 5.2; 2026-12-24. WP09 follows the guide against the real commands.",
+        "Lane d incorporated; only the size rows resolved."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
