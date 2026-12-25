@@ -157,6 +157,8 @@ func TestClaudeStart(t *testing.T) {
 	// credential reaches a file or output of the launcher, the per-run MCP
 	// config is readable by others, or the prune removes a file that is not the
 	// launcher's.
+	// Risk: the launcher's MCP config starts an attach that joins or offers a
+	// role before the operator runs /agent-bus (agent-bus#428).
 	b := newClaudeBench(t)
 	sentinels := map[string]string{
 		"operator bearer":     "example-bearer-7f3a91c2e5",
@@ -253,7 +255,7 @@ func TestClaudeStart(t *testing.T) {
 	}
 	// The command is the launcher as invoked: the link, never the file it points to (research.md R8).
 	command, _ := json.Marshal(b.entry)
-	want := fmt.Sprintf(`{"mcpServers":{"agent-bus":{"command":%s,"args":["attach","--conversation","%s"],"env":{}}}}`+"\n", command, ref)
+	want := fmt.Sprintf(`{"mcpServers":{"agent-bus":{"command":%s,"args":["attach","--conversation","%s","--wait-for-join"],"env":{}}}}`+"\n", command, ref)
 	if data, _ := os.ReadFile(mcpFile); string(data) != want {
 		t.Errorf("MCP config = %q, want %q", data, want)
 	}

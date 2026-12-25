@@ -51,7 +51,7 @@ func MainWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, ti
 func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, second time.Duration, timing AttachTiming) int {
 	answerDeadline := time.Now().Add(2 * second)
 	log := diagnostic{out: stderr}
-	conversation, launch, candidate, ok := attachArgs(args)
+	conversation, launch, candidate, waitForJoin, ok := attachArgs(args)
 	if !ok {
 		log.write("usage_invalid")
 		return 2
@@ -106,7 +106,7 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 	}()
 	s := supervisor{
 		local: local, client: client, conversation: conversation,
-		second: second, now: timing.Now, peer: peer, log: &log, launch: launch,
+		second: second, now: timing.Now, peer: peer, log: &log, launch: launch, waitForJoin: waitForJoin,
 		continuityPollFloor: timing.ContinuityPollFloor, onContinuityPoll: timing.OnContinuityPoll, onRefresh: timing.OnRefresh,
 		hinted: make(map[string]bool), dispatch: timing.Dispatch,
 	}
@@ -134,7 +134,11 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 		}
 		if end := s.run(ctx); end.code != "" {
 			exitOnce.Do(func() {
-				reportTerminal(ctx, peer, &log, end, s.terminalStep, second)
+				step := s.terminalStep
+				if waitForJoin {
+					end.command, step = "", operatorJoinStep(end.code)
+				}
+				reportTerminal(ctx, peer, &log, end, step, second)
 				finish(2)
 			})
 		}
@@ -188,24 +192,32 @@ func (p mcpPeer) handshakeExpired(exitOnce *sync.Once, log *diagnostic, finish f
 	return true
 }
 
-func attachArgs(args []string) (conversation, launch, nonce string, valid bool) {
-	if (len(args) != 3 && len(args) != 5) || args[0] != "attach" {
+// attachArgs reads the four attach forms. --wait-for-join is the launcher's
+// (`agent-bus claude`): that attach never starts a join (agent-bus#428).
+func attachArgs(args []string) (conversation, launch, nonce string, waitForJoin, valid bool) {
+	if len(args) < 3 || len(args) > 5 || args[0] != "attach" {
 		return
 	}
 	if len(args) == 5 && args[1] == "--launch-id" {
-		return args[4], args[2], "", args[3] == "--conversation" &&
+		return args[4], args[2], "", false, args[3] == "--conversation" &&
 			contract.ValidLaunchID(args[2]) && conversationRef.MatchString(args[4])
 	}
 	if args[1] != "--conversation" || !conversationRef.MatchString(args[2]) {
 		return
 	}
-	if len(args) == 5 {
+	switch len(args) {
+	case 4:
+		if args[3] != "--wait-for-join" {
+			return
+		}
+		waitForJoin = true
+	case 5:
 		if args[3] != "--channel-nonce" || !nonceForm.MatchString(args[4]) {
 			return
 		}
 		nonce = args[4]
 	}
-	return args[2], "", nonce, true
+	return args[2], "", nonce, waitForJoin, true
 }
 
 // terminalNoticeSeconds bounds the final notification write, so a provider
@@ -226,6 +238,16 @@ func stopped(reply cli.Reply, err error) terminal {
 		reply.Command = ""
 	}
 	return terminal{codeOf(reply, err), reply.Command}
+}
+
+// operatorJoinStep is the terminal next step of a launcher session: never a
+// command from the bus, which can be a runnable join or enrol command; a lost
+// session goes back to the operator (agent-bus#428). "" is the catalogue text.
+func operatorJoinStep(code contract.Code) string {
+	if code == contract.CodeNotMember || code == contract.CodeSessionExpired {
+		return "Ask the operator to run /agent-bus."
+	}
+	return ""
 }
 
 // reportTerminal sends the D100 terminal report: one final channel

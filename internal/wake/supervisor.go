@@ -30,6 +30,7 @@ type supervisor struct {
 	client         attachClient
 	conversation   string
 	launch         string
+	waitForJoin    bool                      // the launcher's attach: the operator's /agent-bus joins, never attach (agent-bus#428)
 	confirm        channelConfirmation       // process-local; survives rejoins (AD-9)
 	timers         atomic.Pointer[intervals] // the live binding's current timers (AD-10)
 	second         time.Duration
@@ -103,7 +104,11 @@ func (s *supervisor) run(ctx context.Context) terminal {
 	var launchFirst bool // the launch-bound join precedes the first refresh
 	var refused terminal // that join's refusal, after the fallback to a refresh
 	useCurrentChallenge := needsBind
-	if needsBind {
+	if needsBind && s.waitForJoin {
+		if session, err = s.awaitOperatorJoin(ctx); err != nil {
+			return terminal{code: codeOf(cli.Reply{}, err)}
+		}
+	} else if needsBind {
 		session, reply, policy, nonce = s.join(cli.WithLaunch(ctx, s.launch), state)
 	} else {
 		liveCtx, err = s.client.BindSession(ctx, s.conversation, state.Session)
@@ -614,6 +619,18 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 		}
 	}
 	return sessionView{}, cli.Reply{}, nil, ""
+}
+
+// awaitOperatorJoin waits for the session the operator's /agent-bus run saves
+// and adopts it. It makes no bus call and sends no notification, and it leaves
+// a saved pending intent to that run (agent-bus#428).
+func (s *supervisor) awaitOperatorJoin(ctx context.Context) (sessionView, error) {
+	for {
+		state, err := s.local.ReadConversation(s.conversation)
+		if err != nil || state.Session != "" || !wait(ctx, s.second) {
+			return sessionView{ID: state.Session, adopted: state.Session != ""}, err
+		}
+	}
 }
 
 func (s *supervisor) expiredJoin() cli.Reply {
