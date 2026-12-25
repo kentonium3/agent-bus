@@ -245,7 +245,7 @@ func stopped(reply cli.Reply, err error) terminal {
 // session goes back to the operator (agent-bus#428). "" is the catalogue text.
 func operatorJoinStep(code contract.Code) string {
 	if code == contract.CodeNotMember || code == contract.CodeSessionExpired {
-		return "Ask the operator to run /agent-bus."
+		return "Ask the operator to restart the session and run /agent-bus."
 	}
 	return ""
 }

@@ -3421,7 +3421,7 @@ does not combine with `--launch-id` or `--channel-nonce`; any other argv is
   handshake and the tools stay up while it waits.
 - **No bus command in the terminal report.** The final notification and its stderr
   line never carry a command from the bus. For `not_member` and `session_expired`
-  the next step is `Ask the operator to run /agent-bus.`; for any other code it is
+  the next step is `Ask the operator to restart the session and run /agent-bus.`; for any other code it is
   the catalogue text.
 
 With a session entry for `C` at start, everything below applies unchanged,
