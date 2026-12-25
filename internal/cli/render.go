@@ -222,6 +222,9 @@ func render(w io.Writer, operation string, reply Reply, err error, asJSON bool) 
 			human.WriteByte('\n')
 		}
 	}
+	if operation == "install.configure" && contract.Status(reply.Code) == "ok" {
+		writeAgents(&human, decoded.Data)
+	}
 	var confirm struct {
 		Digest string `json:"expected_digest"`
 	}
@@ -245,6 +248,45 @@ func render(w io.Writer, operation string, reply Reply, err error, asJSON bool) 
 		fmt.Fprintln(&human, reply.humanCommand)
 	}
 	return writeOutput(w, human.Bytes(), exit)
+}
+
+// writeAgents adds the lines of install configure --agents: the agent's
+// registration, one line for each skill, and the claude alias.
+func writeAgents(w io.Writer, raw json.RawMessage) {
+	var data struct {
+		Registration string `json:"registration"`
+		Command      string `json:"registration_command"`
+		Skills       []struct{ Provider, File, Result, Backup string }
+		Alias        *struct {
+			State, Line string
+			File        string `json:"rc_file"`
+		}
+	}
+	if json.Unmarshal(raw, &data) != nil || data.Registration == "" {
+		return
+	}
+	fmt.Fprintf(w, "agent: %s\n", data.Registration)
+	if data.Command != "" {
+		fmt.Fprintf(w, "To register it, run:\n  %s\n", data.Command)
+	}
+	for _, skill := range data.Skills {
+		fmt.Fprintf(w, "%s skill: %s %s", skill.Provider, skill.Result, skill.File)
+		if skill.Backup != "" {
+			fmt.Fprintf(w, " (backup: %s)", skill.Backup)
+		}
+		fmt.Fprintln(w)
+	}
+	switch alias := data.Alias; {
+	case alias == nil:
+	case alias.State == "unavailable":
+		fmt.Fprintln(w, "claude alias: not offered on Windows.")
+	case alias.State != "offered":
+		fmt.Fprintf(w, "claude alias: %s in %s:\n  %s\n", alias.State, alias.File, alias.Line)
+	case alias.File == "":
+		fmt.Fprintf(w, "claude alias: not applied. To use it, add this line to your shell's startup file:\n  %s\n", alias.Line)
+	default:
+		fmt.Fprintf(w, "claude alias: not applied. To use it, add this line to %s, or run again with --alias:\n  %s\n", alias.File, alias.Line)
+	}
 }
 
 func printWarning(w io.Writer, warning Warning) {

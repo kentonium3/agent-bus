@@ -227,7 +227,7 @@ var commands = slices.Concat([]command{
 		noBearer,
 		0,
 		false,
-		"origin:URL hat:H machine:M trust-root-file:F [operator-bearer-file:F] [connect:HOST:PORT] [wake-config:F] [provider-program:F] [terminal-program:P] [launch-account:A] [account-switch-program:P]",
+		"origin:URL hat:H machine:M trust-root-file:F [operator-bearer-file:F] [connect:HOST:PORT] [wake-config:F] [provider-program:F] [terminal-program:P] [launch-account:A] [account-switch-program:P] [agents:LIST] [alias] [registration-secret-file:F] [model:M]",
 		"",
 	),
 	define("install.plan", "", noBearer, 0, false, installSourceOptions, ""),

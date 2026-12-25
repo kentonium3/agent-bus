@@ -38,7 +38,7 @@ func TestCommandTable(t *testing.T) {
 		"controller.start root install-root wait-seconds restart",
 		"controller.status family after limit",
 		"controller.stop root install-root wait-seconds",
-		"install.configure origin hat machine trust-root-file operator-bearer-file connect wake-config provider-program terminal-program launch-account account-switch-program",
+		"install.configure origin hat machine trust-root-file operator-bearer-file connect wake-config provider-program terminal-program launch-account account-switch-program agents alias registration-secret-file model",
 		"install.plan source sha256 root install-root",
 		"install.apply source sha256 root install-root approve yes",
 		"install.register root install-root",
