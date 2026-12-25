@@ -25,8 +25,9 @@ var claudeTerminal = func() bool { return launcher.Interactive(os.Stdout) }
 // args is everything after `claude`. Only an attached start writes a file or
 // adds flags; every other start gives the provider exactly args. A bus fault
 // never stops the operator starting claude: an attach that fails says why in
-// one line and starts without the bus (lead ruling, 2026-12-24). It never
-// reads a bearer and prints nothing itself on a pass-through start.
+// one line and starts without the bus (lead ruling, 2026-12-24). It checks
+// that the agent's credential is there and never copies or prints one; it
+// prints nothing itself on a pass-through start.
 func ClaudeMain(args []string, _ io.Reader, _, stderr io.Writer) int {
 	plan := launcher.PlanPlain(args, claudeTerminal())
 	program, ref, mcpFile := "claude", plan.Ref, ""
@@ -38,6 +39,13 @@ func ClaudeMain(args []string, _ io.Reader, _, stderr io.Writer) int {
 	}
 	switch plan.Mode {
 	case launcher.Attached:
+		// A client with no agent credential cannot attach: say so before any file is written.
+		if err == nil {
+			var registered bool
+			if registered, err = local.HasBaseCredential(); err == nil && !registered {
+				err = contract.Refuse(contract.CodeCredentialMissing)
+			}
+		}
 		if err == nil {
 			if plan.Mint {
 				ref = contract.NewConversationRef()

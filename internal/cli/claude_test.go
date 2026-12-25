@@ -159,26 +159,41 @@ func TestClaudeStart(t *testing.T) {
 	b := newClaudeBench(t)
 	sentinels := map[string]string{
 		"operator bearer":     "example-bearer-7f3a91c2e5",
+		"base credential":     "example-base-2d6c40e9b7",
 		"trust root":          "example-trust-root-4b8d06af13",
 		"registration secret": "example-registration-9c2e75d0b4",
 	}
-	// A profile holds the three secrets; the launcher has no reason to open any of them.
-	profile := func(configured bool) string {
+	// A profile holds the secrets; the launcher has no reason to put any of
+	// them anywhere. "bare" was never configured. "configured" is what install
+	// configure leaves without a registration secret: the client config and the
+	// operator's entry, no base credential. "registered" also holds the agent's.
+	profile := func(state string) string {
 		dir := filepath.Join(t.TempDir(), "profile")
 		if err := os.Mkdir(dir, 0700); err != nil {
 			t.Fatal(err)
 		}
-		for name, secret := range map[string]string{"bearers.json": "operator bearer", "trust-root.crt": "trust root", "registration.secret": "registration secret"} {
+		for name, secret := range map[string]string{"trust-root.crt": "trust root", "registration.secret": "registration secret"} {
 			if err := os.WriteFile(filepath.Join(dir, name), []byte(sentinels[secret]+"\n"), 0600); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if configured {
-			cfg := configFixture()
-			cfg.TrustRootFile, cfg.ProviderProgram = filepath.Join(dir, "trust-root.crt"), "claude"
-			if err := NewLocal(dir, dir).WriteConfig(cfg, nil); err != nil {
-				t.Fatal(err)
-			}
+		if state == "bare" {
+			return dir
+		}
+		local, cfg := NewLocal(dir, dir), configFixture()
+		cfg.TrustRootFile, cfg.ProviderProgram = filepath.Join(dir, "trust-root.crt"), "claude"
+		err := local.WriteConfig(cfg, nil)
+		if err == nil {
+			_, err = local.InstallOperator(ProvisioningTuple{Origin: cfg.Origin, Hat: cfg.Hat, TrustRootSHA256: strings.Repeat("0", 64)}, sentinels["operator bearer"])
+		}
+		if err == nil && state == "registered" {
+			err = local.mutateBearers(func(st *bearerStore) (bool, error) {
+				st.Base = &baseEntry{wpBase, wpAgent, sentinels["base credential"]}
+				return true, nil
+			})
+		}
+		if registered, readErr := local.HasBaseCredential(); err != nil || readErr != nil || registered != (state == "registered") {
+			t.Fatalf("%s profile: base credential %t (%v, %v)", state, registered, err, readErr)
 		}
 		return dir
 	}
@@ -205,7 +220,7 @@ func TestClaudeStart(t *testing.T) {
 		}
 	}
 	const channel = "--dangerously-load-development-channels"
-	configured, bare := profile(true), profile(false)
+	configured, bare, unregistered := profile("registered"), profile("bare"), profile("configured")
 	mcpDir := filepath.Join(configured, "claude")
 
 	// Attached, new ref.
@@ -282,6 +297,18 @@ func TestClaudeStart(t *testing.T) {
 		t.Errorf("an unconfigured start wrote in the profile: %v", err)
 	}
 	noSecret("unconfigured", run)
+
+	// Configured, no base credential (install configure --agents without a
+	// registration secret): the same plain start, before any MCP file exists.
+	run = b.run(unregistered, true, "--model", "opus")
+	got = b.started("no credential", run, "agent-bus: bus not connected (credential_missing); starting claude without it.\n")
+	if !slices.Equal(got.Argv, []string{"--model", "opus"}) || got.Set {
+		t.Errorf("no credential: argv %q, variable set=%t", got.Argv, got.Set)
+	}
+	if _, err := os.Lstat(filepath.Join(unregistered, "claude")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a start with no credential wrote in the profile: %v", err)
+	}
+	noSecret("no credential", run)
 
 	// The provider is not on the path.
 	t.Setenv("PATH", t.TempDir())

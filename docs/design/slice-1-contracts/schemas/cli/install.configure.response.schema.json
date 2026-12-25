@@ -96,7 +96,7 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 300,
-                "description": "Only with registration missing: the identity register command to run."
+                "description": "Only with registration missing: the identity register command to run. It names the provider this run would register: claude_code when claude is named, otherwise codex."
               },
               "claude_config_dir": {
                 "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path",

@@ -15,8 +15,13 @@ import (
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
-// registerCommand is the hand-back seat add gives a profile with no agent.
-const registerCommand = "agent-bus identity register --registration-secret-file <FILE> --provider claude_code --model <MODEL>"
+// registerCommand is the hand-back for a profile with no agent. One profile
+// has one agent; its provider label is the first one named, in the printed
+// command as in the registration the run makes itself.
+func (p *agentsPlan) registerCommand() (provider, command string) {
+	provider = map[string]string{"claude": "claude_code", "codex": "codex"}[p.providers[0]]
+	return provider, "agent-bus identity register --registration-secret-file <FILE> --provider " + provider + " --model <MODEL>"
+}
 
 // agentsPlan is what install configure --agents will do, settled by checks
 // that write nothing: the skills, the alias and the registration inputs.
@@ -209,13 +214,12 @@ func (p *agentsPlan) apply(ctx context.Context, local *cli.Local, base map[strin
 		data[name] = value
 	}
 	changed := false
+	provider, command := p.registerCommand()
 	if registered, err := local.HasBaseCredential(); err != nil {
 		return nil, false, err
 	} else if !registered && p.secretFile == "" {
-		data["registration"], data["registration_command"] = "missing", registerCommand
+		data["registration"], data["registration_command"] = "missing", command
 	} else if !registered {
-		// One profile has one agent; its provider label is the first one named.
-		provider := map[string]string{"claude": "claude_code", "codex": "codex"}[p.providers[0]]
 		if err := cli.RegisterAgent(ctx, p.secretFile, provider, p.model); err != nil {
 			return nil, false, err
 		}

@@ -3305,7 +3305,7 @@ This also applies when `head` holds `--mcp-config=<value>` or `--dangerously-loa
 
 ### Attached start
 
-1. Read the client config. If it cannot be read, which includes a client that was never configured, the start falls back (below).
+1. Read the client config. If it cannot be read, which includes a client that was never configured, the start falls back (below). Then check, before anything is written, that the profile holds the agent's base credential. If it holds none (`credential_missing`, the state `install configure --agents` leaves without a registration secret), or the bearer store cannot be read, the start falls back.
 2. Write the per-run MCP config and prune old ones. The file is `<client state dir>/claude/<ref>.json`, mode 0600 in a directory of mode 0700, with the content `{"mcpServers":{"agent-bus":{"command":"<P>","args":["attach","--conversation","<ref>"],"env":{}}}}`, where `<P>` is the executable as invoked, made absolute without resolving symlinks. It holds no credential and is rewritten with the same bytes at every attached start of that ref. The prune first checks that the directory is the launcher's own (a real, owner-only directory, not a link), then removes only regular files named `<uuid>.json` whose modification time is older than 30 days. Errors while removing are ignored. If the file cannot be written, which includes an unsafe or unwritable client state directory, the start falls back (below).
 3. Build the argv: `head`, then the bus flags, then `--` and the rest when `args` had a `--`.
 
@@ -4012,8 +4012,9 @@ attempt record as `agent-bus identity register`.
 | Has none | not given | None | `missing`, with `registration_command` |
 
 `registration_command` is the existing hand-back: `agent-bus identity
-register --registration-secret-file <FILE> --provider claude_code --model
-<MODEL>`. The secret is read from the file by the existing operation. It is
+register --registration-secret-file <FILE> --provider <PROVIDER> --model
+<MODEL>`, where `<PROVIDER>` is the provider the run itself would register:
+`claude_code` when `claude` is named, otherwise `codex`. The secret is read from the file by the existing operation. It is
 never taken as an argument value, printed or copied. The operator bearer and
 the agent's base credential stay separate entries of the bearer store, and
 the installer copies neither. A refusal from `identity.register` is returned

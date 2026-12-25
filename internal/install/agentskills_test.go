@@ -32,7 +32,10 @@ type agentsProfile struct {
 	home, client, tree, rc string
 	opts                   map[string]string
 	duringRegistration     func() // runs while the bus answers identity.register
+	registered             []byte // the last identity.register request body
 }
+
+const claudeRegisterCommand = "agent-bus identity register --registration-secret-file <FILE> --provider claude_code --model <MODEL>"
 
 type agentsOut struct {
 	Executable   string `json:"executable"`
@@ -177,6 +180,7 @@ func (p *agentsProfile) serveRegistration(t *testing.T, status int, code contrac
 	maintenanceOK(t, err)
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		*requests++
+		p.registered, _ = io.ReadAll(r.Body)
 		if p.duringRegistration != nil {
 			p.duringRegistration()
 		}
@@ -203,6 +207,26 @@ func (p *agentsProfile) serveRegistration(t *testing.T, status int, code contrac
 	writeTestFile(t, p.opts["trust-root-file"], string(ca), 0600)
 	p.opts["connect"] = server.Listener.Addr().String()
 	return requests
+}
+
+// Risk: the printed registration names another provider than the run itself
+// would register, so a Codex agent is registered as Claude Code.
+func TestConfigureAgentsHandoffProvider(t *testing.T) {
+	for agents, provider := range map[string]string{"claude": "claude_code", "claude,codex": "claude_code", "codex": "codex"} {
+		p := agentsFixture(t)
+		p.opts["agents"] = agents
+		p.serveRegistration(t, http.StatusCreated, contract.CodeOK)
+		want := "agent-bus identity register --registration-secret-file <FILE> --provider " + provider + " --model <MODEL>"
+		if out := p.run(t, contract.CodeOK); out.Registration != "missing" || out.Command != want {
+			t.Errorf("--agents %s without a secret: %s with %q, want missing with %q", agents, out.Registration, out.Command, want)
+		}
+		writeTestFile(t, p.input("registration.secret"), "example-registration-0123456789abcdef\n", 0600)
+		p.opts["registration-secret-file"], p.opts["model"] = p.input("registration.secret"), "example-model"
+		var sent struct{ Provider string }
+		if out := p.run(t, contract.CodeOK); out.Registration != "registered" || json.Unmarshal(p.registered, &sent) != nil || sent.Provider != provider {
+			t.Errorf("--agents %s with a secret: %s as %q (%s), want registered as %q", agents, out.Registration, sent.Provider, p.registered, provider)
+		}
+	}
 }
 
 // Risk: a credential reaches a skill, a backup, the alias block or the output.
@@ -578,7 +602,7 @@ func TestConfigureAgents(t *testing.T) {
 	executable, err := cli.InvokedExecutable()
 	maintenanceOK(t, err)
 	if out.Executable != platform.ToContractPath(executable) || out.Tree != platform.ToContractPath(p.tree) ||
-		out.Registration != "missing" || out.Command != registerCommand {
+		out.Registration != "missing" || out.Command != claudeRegisterCommand {
 		t.Fatalf("result = %+v, want this executable, the default Claude tree and a missing registration", out)
 	}
 	for i, provider := range []string{"claude", "codex"} {
@@ -644,7 +668,7 @@ func TestConfigureAgentsRepeat(t *testing.T) {
 func TestConfigureAgentsRegisters(t *testing.T) {
 	p := agentsFixture(t)
 	requests := p.serveRegistration(t, http.StatusCreated, contract.CodeOK)
-	if out := p.run(t, contract.CodeOK); out.Registration != "missing" || out.Command != registerCommand || *requests != 0 {
+	if out := p.run(t, contract.CodeOK); out.Registration != "missing" || out.Command != claudeRegisterCommand || *requests != 0 {
 		t.Fatalf("no credential and no file: %+v after %d requests, want missing with the command", out, *requests)
 	}
 	secret := p.input("registration.secret")
