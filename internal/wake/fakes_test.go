@@ -472,7 +472,14 @@ func (f *fakeBus) startPeer(t *testing.T, second time.Duration) *testPeer {
 	return newTestPeer(t, second, f)
 }
 
-func newTestPeer(t *testing.T, second time.Duration, f *fakeBus) *testPeer {
+// startWaitingPeer starts attach as the launcher configures it (agent-bus#428).
+func (f *fakeBus) startWaitingPeer(t *testing.T, second time.Duration) *testPeer {
+	t.Helper()
+	f.second = second
+	return newTestPeer(t, second, f, "--wait-for-join")
+}
+
+func newTestPeer(t *testing.T, second time.Duration, f *fakeBus, extra ...string) *testPeer {
 	t.Helper()
 	in, input := io.Pipe()
 	output, out := io.Pipe()
@@ -488,7 +495,7 @@ func newTestPeer(t *testing.T, second time.Duration, f *fakeBus) *testPeer {
 		}
 	})
 	go func() {
-		args := []string{"attach", "--conversation", conversation}
+		args := append([]string{"attach", "--conversation", conversation}, extra...)
 		var code int
 		if second == time.Second {
 			code = Main(args, in, out, &p.stderr)

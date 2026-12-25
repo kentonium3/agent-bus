@@ -3306,7 +3306,7 @@ This also applies when `head` holds `--mcp-config=<value>` or `--dangerously-loa
 ### Attached start
 
 1. Read the client config. If it cannot be read, which includes a client that was never configured, the start falls back (below). Then check, before anything is written, that the profile holds the agent's base credential. If it holds none (`credential_missing`, the state `install configure --agents` leaves without a registration secret), or the bearer store cannot be read, the start falls back.
-2. Write the per-run MCP config and prune old ones. The file is `<client state dir>/claude/<ref>.json`, mode 0600 in a directory of mode 0700, with the content `{"mcpServers":{"agent-bus":{"command":"<P>","args":["attach","--conversation","<ref>"],"env":{}}}}`, where `<P>` is the executable as invoked, made absolute without resolving symlinks. It holds no credential and is rewritten with the same bytes at every attached start of that ref. The prune first checks that the directory is the launcher's own (a real, owner-only directory, not a link), then removes only regular files named `<uuid>.json` whose modification time is older than 30 days. Errors while removing are ignored. If the file cannot be written, which includes an unsafe or unwritable client state directory, the start falls back (below).
+2. Write the per-run MCP config and prune old ones. The file is `<client state dir>/claude/<ref>.json`, mode 0600 in a directory of mode 0700, with the content `{"mcpServers":{"agent-bus":{"command":"<P>","args":["attach","--conversation","<ref>","--wait-for-join"],"env":{}}}}`, where `<P>` is the executable as invoked, made absolute without resolving symlinks. `--wait-for-join` is the launcher's own attach form (agent-bus#428), described under [The wake channel](#the-wake-channel-agent-bus-attach). It holds no credential and is rewritten with the same bytes at every attached start of that ref. The prune first checks that the directory is the launcher's own (a real, owner-only directory, not a link), then removes only regular files named `<uuid>.json` whose modification time is older than 30 days. Errors while removing are ignored. If the file cannot be written, which includes an unsafe or unwritable client state directory, the start falls back (below).
 3. Build the argv: `head`, then the bus flags, then `--` and the rest when `args` had a `--`.
 
 Bus flags, appended in this order:
@@ -3407,6 +3407,25 @@ exiting acquires the lock once that listener exits. Attach with `--channel-nonce
 (one-shot channel confirmation) does not take the conversation lock. The lock
 covers only one machine and one client profile; it does not stop other CLI commands for `C`
 (agent-bus#227).
+
+**The launcher's form, `agent-bus attach --conversation C --wait-for-join` (agent-bus#428).**
+Only `agent-bus claude` writes it. It is exact: the flag is last, appears once, and
+does not combine with `--launch-id` or `--channel-nonce`; any other argv is
+`usage_invalid`. It differs from the plain form in two ways:
+
+- **No join.** With no session entry for `C`, attach sends no `session.join`, creates
+  no intent and sends no channel notification of any kind. It re-reads local state
+  once a second until the operator's /agent-bus run (`enroll advance`) saves a
+  session, then adopts that session and continues as a reconnect below, with the
+  one confirmation prompt. It never polls or shows an intent that run saved. The
+  handshake and the tools stay up while it waits.
+- **No bus command in the terminal report.** The final notification and its stderr
+  line never carry a command from the bus. For `not_member` and `session_expired`
+  the next step is `Ask the operator to restart the session and run /agent-bus.`; for any other code it is
+  the catalogue text.
+
+With a session entry for `C` at start, everything below applies unchanged,
+including the continuity rejoin.
 
 1. **MCP handshake.** To `initialize` it answers `{"protocolVersion":
    "2025-06-18", "capabilities": {"experimental": {"claude/channel": {}}},

@@ -22,21 +22,31 @@ import (
 
 const testLaunch = "l-" + zeroID
 
+// Risk: attach reads a malformed launcher argv as a plain attach, which joins,
+// or refuses the launcher's own --wait-for-join form (agent-bus#428).
 func TestLaunchAttachArgs(t *testing.T) {
 	nonce := strings.Repeat("a", 43)
+	const wait = "--wait-for-join"
 	for _, test := range []struct {
 		args          []string
 		launch, nonce string
-		valid         bool
+		wait, valid   bool
 	}{
-		{[]string{"attach", "--launch-id", testLaunch, "--conversation", conversation}, testLaunch, "", true},
-		{[]string{"attach", "--conversation", conversation}, "", "", true},
-		{[]string{"attach", "--conversation", conversation, "--channel-nonce", nonce}, "", nonce, true},
-		{[]string{"attach", "--launch-id", "invalid", "--conversation", conversation}, "", "", false},
-		{[]string{"attach", "--launch-id", testLaunch, "--conversation", conversation, "--channel-nonce", nonce}, "", "", false},
+		{[]string{"attach", "--launch-id", testLaunch, "--conversation", conversation}, testLaunch, "", false, true},
+		{[]string{"attach", "--conversation", conversation}, "", "", false, true},
+		{[]string{"attach", "--conversation", conversation, "--channel-nonce", nonce}, "", nonce, false, true},
+		{[]string{"attach", "--launch-id", "invalid", "--conversation", conversation}, "", "", false, false},
+		{[]string{"attach", "--launch-id", testLaunch, "--conversation", conversation, "--channel-nonce", nonce}, "", "", false, false},
+		{[]string{"attach", "--conversation", conversation, wait}, "", "", true, true},
+		{[]string{"attach", wait, "--conversation", conversation}, "", "", false, false},
+		{[]string{"attach", "--conversation", conversation, wait, wait}, "", "", false, false},
+		{[]string{"attach", "--conversation", conversation, "--channel-nonce", nonce, wait}, "", "", false, false},
+		{[]string{"attach", "--conversation", conversation, wait, "--channel-nonce", nonce}, "", "", false, false},
+		{[]string{"attach", "--launch-id", testLaunch, "--conversation", conversation, wait}, "", "", false, false},
+		{[]string{"attach", "--conversation", conversation, "--wait"}, "", "", false, false},
 	} {
-		got, launch, nonce, valid := attachArgs(test.args)
-		if valid != test.valid || valid && (got != conversation || launch != test.launch || nonce != test.nonce) {
+		got, launch, nonce, waits, valid := attachArgs(test.args)
+		if valid != test.valid || waits != test.wait || valid && (got != conversation || launch != test.launch || nonce != test.nonce) {
 			t.Errorf("unexpected attach argument result for %v", test.args)
 		}
 	}
@@ -427,7 +437,7 @@ func testLaunchRestartRetriesOrdinaryContinuity(t *testing.T, retained bool) {
 	defer stop()
 	ctx, cancel := context.WithCancel(testCtx)
 	defer cancel()
-	conversation, launch, _, valid := attachArgs([]string{"attach", "--launch-id", testLaunch, "--conversation", conversation})
+	conversation, launch, _, _, valid := attachArgs([]string{"attach", "--launch-id", testLaunch, "--conversation", conversation})
 	if !valid {
 		t.Fatal("generated launch arguments were refused")
 	}

@@ -96,9 +96,10 @@ func InvokedExecutable() (string, error) {
 
 var claudeConfigName = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\.json$`)
 
-// writeClaudeConfig writes the per-run MCP config of one attached start, in
-// the form `install configure --wake-config` writes, and prunes old ones. It
-// holds the executable, the conversation and nothing else: no credential.
+// writeClaudeConfig writes the per-run MCP config of one attached start and
+// prunes old ones. It is the wake-config form plus --wait-for-join: this attach
+// joins nothing until the operator runs /agent-bus (agent-bus#428). It holds
+// the executable, the conversation and nothing else: no credential.
 func (l *Local) writeClaudeConfig(ref string) (string, error) {
 	executable, err := InvokedExecutable()
 	if err != nil {
@@ -118,7 +119,7 @@ func (l *Local) writeClaudeConfig(ref string) (string, error) {
 		} `json:"mcpServers"`
 	}
 	entry := &cfg.Servers.AgentBus
-	entry.Command, entry.Args = executable, []string{"attach", "--conversation", ref}
+	entry.Command, entry.Args = executable, []string{"attach", "--conversation", ref, "--wait-for-join"}
 	if err := platform.WriteAtomic(path, append(jsonValue(cfg), '\n'), 0600); err != nil {
 		return "", err
 	}
