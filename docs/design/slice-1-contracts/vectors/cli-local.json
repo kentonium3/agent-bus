@@ -2449,6 +2449,8 @@
               "advance",
               "--conversation",
               "00000000-0000-4000-8000-000000000012",
+              "--role",
+              "worker",
               "--json"
             ]
           },
@@ -2477,7 +2479,7 @@
                 "choices": [
                   {
                     "label": "Acknowledge the presented instructions",
-                    "command": "agent-bus enroll advance --conversation 00000000-0000-4000-8000-000000000012 --project example-project --role worker --digest 0000000000000000000000000000000000000000000000000000000000000000",
+                    "command": "agent-bus enroll advance --conversation 00000000-0000-4000-8000-000000000012 --role worker --digest 0000000000000000000000000000000000000000000000000000000000000000",
                     "approver": "agent"
                   }
                 ],
@@ -2488,7 +2490,7 @@
                   "quoted": "agent-bus: your instructions as worker in example-project are quoted below, one \"> \" prefix per line.\n> Example worker instructions.\n\n(end of instructions)"
                 },
                 "waited_seconds": 0,
-                "next_command": "agent-bus enroll advance --conversation 00000000-0000-4000-8000-000000000012 --project example-project --role worker --digest 0000000000000000000000000000000000000000000000000000000000000000"
+                "next_command": "agent-bus enroll advance --conversation 00000000-0000-4000-8000-000000000012 --role worker --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [],
@@ -2501,8 +2503,8 @@
               "/data/instructions/digest": "worker.digest"
             },
             "templates": {
-              "/data/choices/0/command": "agent-bus enroll advance --conversation 00000000-0000-4000-8000-000000000012 --project example-project --role worker --digest {worker.digest}",
-              "/data/next_command": "agent-bus enroll advance --conversation 00000000-0000-4000-8000-000000000012 --project example-project --role worker --digest {worker.digest}"
+              "/data/choices/0/command": "agent-bus enroll advance --conversation 00000000-0000-4000-8000-000000000012 --role worker --digest {worker.digest}",
+              "/data/next_command": "agent-bus enroll advance --conversation 00000000-0000-4000-8000-000000000012 --role worker --digest {worker.digest}"
             },
             "ignore": []
           },

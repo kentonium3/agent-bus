@@ -346,9 +346,9 @@ func (x *enrollHold) command(args ...string) contract.Code {
 
 // heldAcknowledgement shows the instructions and acknowledges them. The
 // request never reaches the server, so the client keeps one record.
-func (x *enrollHold) heldAcknowledgement() (intent, digest string) {
+func (x *enrollHold) heldAcknowledgement(scope ...string) (intent, digest string) {
 	x.t.Helper()
-	shown := runEnrollAdvance(x.t, x.attachAcceptance, attachConversation)
+	shown := runEnrollAdvance(x.t, x.attachAcceptance, attachConversation, scope...)
 	requireEnrollBoundary(x.t, shown, "acknowledgement")
 	x.hold = acknowledgePath
 	lost := runEnrollAdvance(x.t, x.attachAcceptance, attachConversation, "--digest", shown.Data.Instructions.Digest)
@@ -498,11 +498,11 @@ func TestEnrollAdvanceReplaysEveryRecordOfOneJoin(t *testing.T) {
 	t.Run("an older join's record is never replayed", func(t *testing.T) {
 		x := newEnrollHold(t)
 		lead := func(text string) []core.RoleEntry {
-			return []core.RoleEntry{{Role: "lead", Limit: 2, Capacity: 1, Instructions: text, Grants: []string{"send", "observe"}},
+			return []core.RoleEntry{{Role: "lead", Limit: 1, Capacity: 1, Instructions: text, Grants: []string{"send", "observe"}},
 				{Role: attachRole, Limit: 4, Capacity: 1, Instructions: "Text one.", Grants: []string{"send", "observe"}}}
 		}
 		x.publishRoles(1, lead("Lead one.")...)
-		x.heldAcknowledgement()
+		whileLeadHeld(t, x.attachAcceptance, func() { x.heldAcknowledgement() })
 		// The agent moves on to a newer join. Its first reply is lost, and the
 		// saved reply doesn't say which join is open, so the older record stays.
 		x.clock.step.Add(1)
@@ -544,7 +544,9 @@ func TestEnrollAdvanceReplaysEveryRecordOfOneJoin(t *testing.T) {
 func TestEnrollAdvanceNamesTheJoinItDoesNotReplay(t *testing.T) {
 	x := newEnrollHold(t)
 	publishKeptRoles(t, x.attachAcceptance, 1)
-	requireEnrollBoundary(t, runEnrollAdvance(t, x.attachAcceptance, attachConversation), "acknowledgement")
+	whileLeadHeld(t, x.attachAcceptance, func() {
+		requireEnrollBoundary(t, runEnrollAdvance(t, x.attachAcceptance, attachConversation), "acknowledgement")
+	})
 	before := requestCount(x.attachAcceptance)
 	if code := x.command("session", "join", "--conversation", attachConversation, "--project", wiringProject, "--role", "lead"); code != contract.CodeOK {
 		t.Fatalf("the join as lead returned %s", code)
@@ -568,12 +570,12 @@ func TestEnrollAdvanceCleansUpWhenTheSessionIsLive(t *testing.T) {
 	for _, live := range []bool{true, false} {
 		t.Run(fmt.Sprintf("live=%t", live), func(t *testing.T) {
 			x := newEnrollHold(t)
-			x.publishRoles(1, core.RoleEntry{Role: "lead", Limit: 2, Capacity: 1, Instructions: "Lead text.", Grants: []string{"send", "observe"}},
+			x.publishRoles(1, core.RoleEntry{Role: "lead", Limit: 1, Capacity: 1, Instructions: "Lead text.", Grants: []string{"send", "observe"}},
 				core.RoleEntry{Role: attachRole, Limit: 4, Capacity: 1, Instructions: "Text one.", Grants: []string{"send", "observe"}})
 			// The acknowledgement of the worker join never arrives. The replies to two
 			// lead joins are lost. A saved reply shows the lead join's instructions,
 			// and doesn't say that the worker join is over.
-			x.heldAcknowledgement()
+			whileLeadHeld(t, x.attachAcceptance, func() { x.heldAcknowledgement() })
 			x.clock.step.Add(1)
 			join := []string{"session", "join", "--conversation", attachConversation, "--project", wiringProject, "--role", "lead"}
 			for range 2 {
@@ -632,7 +634,7 @@ func TestEnrollAdvanceRecoveryNeverReplacesAnotherClientsJoin(t *testing.T) {
 				x.command("session", "join", "--conversation", attachConversation)
 				x.command("session", "join", "--conversation", attachConversation, "--project", wiringProject, "--role", attachRole)
 			}
-			intent, _ := x.heldAcknowledgement()
+			intent, _ := x.heldAcknowledgement("--role", attachRole)
 			// Another client of the agent cancels our join and opens its own, with its own credential.
 			x.ok(x.post("session/cancel", wiringBase, "enroll-other-cancel", map[string]any{"intent": intent}), 200, nil)
 			other := x.postJoin("enroll-other-join", "lead", "example-other-join")

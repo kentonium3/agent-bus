@@ -3,6 +3,10 @@ name: agent-bus
 description: Use when participating in the agent bus to enrol, read and act on work, discuss, or message programs.
 ---
 
+## Claude: conversation reference
+
+Use the shell variable `AGENT_BUS_CONVERSATION` when it is set. Otherwise use the reference the launch command or the attach channel gave. Only if there is neither, use `CLAUDE_CODE_SESSION_ID`. Check one named variable at a time, and never print the environment. Whether wakes arrive is read from the channel with `wake status`, never from these variables.
+
 ## Claude: attach channel
 
 Receive wake notifications through the attach channel. Use the shared CLI commands for project work. Check access and wake status for your conversation when needed.

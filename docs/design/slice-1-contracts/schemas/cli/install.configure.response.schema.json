@@ -19,8 +19,28 @@
             "prerequisite_missing",
             "state_conflict",
             "usage_invalid",
-            "internal_error"
-          ]
+            "internal_error",
+            "request_invalid",
+            "request_too_large",
+            "version_unsupported",
+            "method_not_allowed",
+            "unauthenticated",
+            "retry_key_reused",
+            "forbidden",
+            "confirmation_required",
+            "interrupted",
+            "credential_missing",
+            "insecure_endpoint",
+            "root_not_found",
+            "outcome_unknown",
+            "bus_unreachable",
+            "response_invalid",
+            "redirect_refused",
+            "response_too_large",
+            "could_not_check",
+            "busy"
+          ],
+          "description": "The codes after internal_error are those identity.register can return; they occur only with --registration-secret-file (D133)."
         }
       }
     },
@@ -59,6 +79,132 @@
               "conversation_ref": {
                 "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref",
                 "description": "The conversation reference minted locally on first write and reused after (F4)"
+              },
+              "executable": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path",
+                "description": "With --agents (D133): the agent-bus executable as invoked, made absolute without resolving symlinks. The rendered skills, the alias and the per-run MCP configuration name it."
+              },
+              "registration": {
+                "enum": [
+                  "registered",
+                  "present",
+                  "missing"
+                ],
+                "description": "With --agents (D133): present when the profile already had a base credential, registered when this run registered the agent through identity.register, missing when it has none and no registration secret file was given."
+              },
+              "registration_command": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300,
+                "description": "Only with registration missing: the identity register command to run. It names the provider this run would register: claude_code when claude is named, otherwise codex."
+              },
+              "claude_config_dir": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path",
+                "description": "When claude is named in --agents: the one Claude configuration tree the run wrote to."
+              },
+              "skills": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 2,
+                "description": "With --agents (D133): one item per named provider, claude before codex.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "provider": {
+                      "enum": [
+                        "claude",
+                        "codex"
+                      ]
+                    },
+                    "file": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+                    },
+                    "result": {
+                      "enum": [
+                        "created",
+                        "unchanged",
+                        "repaired",
+                        "replaced"
+                      ]
+                    },
+                    "backup": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path",
+                      "description": "Only with result replaced: the verified copy of the replaced file, outside every skills tree."
+                    }
+                  },
+                  "required": [
+                    "provider",
+                    "file",
+                    "result"
+                  ],
+                  "if": {
+                    "properties": {
+                      "result": {
+                        "const": "replaced"
+                      }
+                    },
+                    "required": [
+                      "result"
+                    ]
+                  },
+                  "then": {
+                    "required": [
+                      "backup"
+                    ]
+                  },
+                  "else": {
+                    "properties": {
+                      "backup": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "alias": {
+                "type": "object",
+                "description": "When claude is named in --agents (D133): the claude alias. offered means not applied; unchanged means the block was already there; unavailable is Windows and carries no line.",
+                "properties": {
+                  "state": {
+                    "enum": [
+                      "offered",
+                      "applied",
+                      "unchanged",
+                      "unavailable"
+                    ]
+                  },
+                  "line": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8192
+                  },
+                  "rc_file": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+                  }
+                },
+                "required": [
+                  "state"
+                ],
+                "if": {
+                  "properties": {
+                    "state": {
+                      "const": "unavailable"
+                    }
+                  },
+                  "required": [
+                    "state"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "line": false
+                  }
+                },
+                "else": {
+                  "required": [
+                    "line"
+                  ]
+                },
+                "additionalProperties": false
               }
             },
             "required": [
@@ -69,7 +215,64 @@
             ],
             "dependentRequired": {
               "wake_config_file": ["conversation_ref"],
-              "conversation_ref": ["wake_config_file"]
+              "conversation_ref": ["wake_config_file"],
+              "executable": ["registration", "skills"],
+              "registration": ["executable", "skills"],
+              "skills": ["executable", "registration"],
+              "registration_command": ["registration"],
+              "claude_config_dir": ["skills", "alias"],
+              "alias": ["skills", "claude_config_dir"]
+            },
+            "dependentSchemas": {
+              "registration": {
+                "if": {
+                  "properties": {
+                    "registration": {
+                      "const": "missing"
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "registration_command"
+                  ]
+                },
+                "else": {
+                  "properties": {
+                    "registration_command": false
+                  }
+                }
+              },
+              "skills": {
+                "if": {
+                  "properties": {
+                    "skills": {
+                      "contains": {
+                        "properties": {
+                          "provider": {
+                            "const": "claude"
+                          }
+                        },
+                        "required": [
+                          "provider"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "claude_config_dir",
+                    "alias"
+                  ]
+                },
+                "else": {
+                  "properties": {
+                    "claude_config_dir": false,
+                    "alias": false
+                  }
+                }
+              }
             },
             "additionalProperties": false
           }
@@ -105,6 +308,23 @@
                   "required": [
                     "role",
                     "path"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "description": "With --agents (D133): a skill destination that fails containment, a backup that cannot be written or verified, or an rc file that is a link or not a regular file. No path is given.",
+                  "properties": {
+                    "role": {
+                      "enum": [
+                        "skill",
+                        "skill_backup",
+                        "rc_file"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "role"
                   ],
                   "additionalProperties": false
                 }
