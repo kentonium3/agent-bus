@@ -124,6 +124,7 @@ The operator re-runs the installer, or runs it on a machine where the skill was 
 - `claude --continue`, and `claude --resume` with no id, do not tell the launcher the conversation before the start. If the launcher cannot attach the bus in that case, the session still starts and the launcher says in one line that the bus is not attached. The plan decides whether attaching is cheap.
 - The operator already has their own MCP server named `agent-bus`: not handled.
 - The launcher is run on a machine where the client was never configured: it reports the error; it does not fall back to plain `claude`.
+  - *Correction, 2026-12-24 (lead rulings m-q878h6ryrg2fopgu7xhxejql6t and m-8bp62706r16vosoj5aoycgy8w7):* this is superseded. Any attach failure, including a never-configured client, starts plain `claude` unchanged, writes nothing, and prints one stderr line: `agent-bus: bus not connected (<code>); starting claude without it.` A bus fault never stops the operator starting `claude`.
 - The `--alias` flag writes only to the rc files of the shells the plan names. Other shells get the printed line only.
 - The bus cannot tell whether the operator or the agent picked lead (accepted in D1).
 

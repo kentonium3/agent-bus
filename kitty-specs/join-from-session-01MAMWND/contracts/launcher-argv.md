@@ -57,6 +57,7 @@ This also applies when `head` holds `--mcp-config=<value>` or `--dangerously-loa
 ## 5. Attached start
 
 1. Read the client config. If the client was never configured, report the existing refusal and exit non-zero. There is no fall-back to plain `claude`.
+   - *Correction, 2026-12-24 (lead rulings m-q878h6ryrg2fopgu7xhxejql6t and m-8bp62706r16vosoj5aoycgy8w7):* superseded. If reading the config, or any later attach step, fails (never configured, unsafe or unwritable state directory, missing credential), the launcher runs plain `claude` with the operator's arguments unchanged, writes nothing, and prints one stderr line: `agent-bus: bus not connected (<code>); starting claude without it.`
 2. Write the per-run MCP config (see [data-model.md](../data-model.md)) and prune old ones.
 3. Build the argv: `head`, then the bus flags, then `--` and the rest when `args` had a `--`.
 

@@ -11,6 +11,9 @@ requirement_refs:
 planning_base_branch: feat/join-from-session
 merge_target_branch: feat/join-from-session
 branch_strategy: Planning artifacts for this mission were generated on feat/join-from-session. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/join-from-session unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-join-from-session-01MAMWND
+base_commit: 059485177881ff0eeaed2d50e4d56f86913d9384
+created_at: '2026-12-24T22:53:28.174176+00:00'
 subtasks:
 - T023
 - T024
