@@ -201,6 +201,9 @@
       "last_event_id": "01MAN8M6YAXY8VAN56N8DXNQ2G",
       "last_transition_at": "2026-12-25T00:11:47.530342+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Commit a388b98e. Gates (all exit 0): gofmt -l .; go vet install+cli (linux, GOOS=windows, GOOS=darwin); go test -p 16 -count=1 install+cli (also with -tags hostedintegration,contractclock); buildgate TestSizeGate/TestLinkedModules/TestImportGraph; internal/wake; internal/contracttest/gates (no pin moved); contract-test validate slice-1 (errors=0); untagged go test -p 16 ./...; slice-1 real-binary vectorgate, 3 shards, contractclock build (cl-install-agents passed, 0 gaps, 0 product failures), script join12-wp06/build/gate1.sh. Caps measured: install +383 (10470->10853), cli +64 (12556->12620). Red-first evidence: join12-wp06/red-1-must-cover.txt (five must-cover tests on the base) and red-2-mutations.txt (each guard removed in turn). Out-of-map edits: install.configure option string in internal/cli/commands.go, its TestCommandTable row in commands_test.go, cap rows cli and install in internal/buildgate/gates_test.go. Deviation: verified backups are written as the last check before the client config, so a backup refusal leaves nothing else written. Windows tests not run here (cross-vet only)."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 2590426,
