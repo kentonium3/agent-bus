@@ -371,11 +371,17 @@ func (b *signalBus) restartController(t *testing.T) {
 	b.restart(t)
 }
 
+// rawRequestBound bounds one raw request of refusedAs. A request the bus
+// refuses still queues behind the store's single writer (agent-bus#149), so
+// the bound sits above the client's own response timeout, as clientDeadline
+// does for client commands (agent-bus#426).
+const rawRequestBound = clientDeadline
+
 // refusedAs sends a request with the given credential straight to the bus,
 // because the hook account's commands hold no credential the bus could refuse.
 func (b *signalBus) refusedAs(t *testing.T, bearer, route string) (int, contract.Code) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), rawRequestBound)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+b.listen+route, nil)
 	if err != nil {
@@ -383,9 +389,13 @@ func (b *signalBus) refusedAs(t *testing.T, bearer, route string) (int, contract
 	}
 	req.Host = strings.TrimPrefix(origin, "https://")
 	req.Header.Set("Authorization", "Bearer "+bearer)
-	resp, err := b.httpClient(t).Do(req)
+	client := b.httpClient(t) // a fresh client, so the shared 15 s default is untouched
+	client.Timeout = rawRequestBound
+	began := time.Now()
+	resp, err := client.Do(req)
 	if err != nil {
-		t.Fatalf("the request failed (%s)", sanitizedRehearsalHTTPError(err))
+		t.Fatalf("the request failed after %s of its %s bound (%s)",
+			time.Since(began).Round(time.Millisecond), rawRequestBound, sanitizedRehearsalHTTPError(err))
 	}
 	defer resp.Body.Close()
 	var reply envelope
