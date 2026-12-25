@@ -9,7 +9,6 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/kentonium3/agent-bus/internal/adminsettings"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -114,17 +113,16 @@ func TestSettingsRefusalsNameRepairsThatClearThem(t *testing.T) {
 // its next step names. A refused controller run also writes a log line first.
 func settingsReply(t *testing.T, a actor, step, operation string, exit int, code contract.Code, args ...string) string {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	cmd := a.command(ctx, args...)
-	out, err := cmd.Output()
-	if err != nil && cmd.ProcessState == nil {
+	result := a.client(context.Background(), clientDeadline, args...)
+	if !result.started {
 		t.Fatalf("%s %q: process could not start", step, args)
 	}
+	result.requireAnswered(t, step, args)
+	out := result.out
 	if lines := strings.Split(strings.TrimSpace(string(out)), "\n"); len(lines) > 1 {
 		out = []byte(lines[len(lines)-1])
 	}
-	checkReply(t, step, operation, args, out, cmd.ProcessState.ExitCode(), exit, code)
+	checkReply(t, step, operation, args, out, result.exit, exit, code)
 	var reply struct {
 		NextStep *struct{ Command string } `json:"next_step"`
 	}

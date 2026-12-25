@@ -80,6 +80,63 @@ func decodeData(t *testing.T, reply envelope, dst any) {
 	}
 }
 
+// clientDeadline bounds one client command a test runs. It sits above the
+// client's default response timeout of 30 s (internal/cli/config.go), so a
+// client that gets no answer replies with its own envelope before the test
+// kills it, and a test never mistakes its own kill for a client answer. It
+// must exceed that 30 s plus any --wait a call passes; no e2e call passes one
+// today. It covers one 30 s transport phase, not dial, write and read added
+// together.
+const clientDeadline = 45 * time.Second
+
+// clientResult is what one bounded client command left behind. killed is
+// read off the context and never off the exit code: a killed child exits 1 on
+// Windows and -1 elsewhere.
+type clientResult struct {
+	out               []byte
+	exit              int
+	started, killed   bool
+	deadline, elapsed time.Duration
+}
+
+// runClient runs the client command that prepare builds under deadline.
+// prepare gets the bounded context and may set fields such as Stderr; it must
+// leave Stdout unset.
+func runClient(parent context.Context, deadline time.Duration, prepare func(context.Context) *exec.Cmd) clientResult {
+	ctx, cancel := context.WithTimeout(parent, deadline)
+	defer cancel()
+	cmd := prepare(ctx)
+	began := time.Now()
+	out, err := cmd.Output()
+	result := clientResult{out: out, exit: -1, deadline: deadline, elapsed: time.Since(began)}
+	if cmd.ProcessState != nil {
+		result.started, result.exit = true, cmd.ProcessState.ExitCode()
+	}
+	result.killed = err != nil && ctx.Err() != nil
+	return result
+}
+
+// client runs one of the actor's commands under deadline.
+func (a actor) client(parent context.Context, deadline time.Duration, args ...string) clientResult {
+	return runClient(parent, deadline, func(ctx context.Context) *exec.Cmd { return a.command(ctx, args...) })
+}
+
+// killText is the failure for a command the test's own deadline ended. It
+// prints no command output, as checkReply prints none.
+func (result clientResult) killText(step string, args []string) string {
+	return fmt.Sprintf("%s %q: killed by the test at its %s client deadline after %s; the client had not answered",
+		step, args, result.deadline, result.elapsed.Round(time.Millisecond))
+}
+
+// requireAnswered fails the test when its deadline killed the command, so the
+// kill is never reported as a missing envelope.
+func (result clientResult) requireAnswered(t *testing.T, step string, args []string) {
+	t.Helper()
+	if result.killed {
+		t.Fatal(result.killText(step, args))
+	}
+}
+
 type actor struct {
 	bin, home string
 }
@@ -103,14 +160,12 @@ func (a actor) env() []string {
 
 func (a actor) run(t *testing.T, step string, exit int, code contract.Code, args ...string) envelope {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	cmd := a.command(ctx, args...)
-	out, err := cmd.Output()
-	if err != nil && cmd.ProcessState == nil {
+	result := a.client(context.Background(), clientDeadline, args...)
+	if !result.started {
 		t.Fatalf("%s %q: process could not start", step, args)
 	}
-	return checkReply(t, step, args[0]+"."+args[1], args, out, cmd.ProcessState.ExitCode(), exit, code)
+	result.requireAnswered(t, step, args)
+	return checkReply(t, step, args[0]+"."+args[1], args, result.out, result.exit, exit, code)
 }
 
 func runOK(t *testing.T, a actor, step string, args ...string) envelope {

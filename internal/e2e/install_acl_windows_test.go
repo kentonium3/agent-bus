@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -543,14 +544,15 @@ func auditWakeRefusals(t *testing.T, a *smokeAllocation, protected string) {
 						"--origin", origin, "--hat", hat, "--machine", "example-operator",
 						"--trust-root-file", filepath.Join(a.root, "trust-root.crt"), "--connect", a.listen}
 				}
-				ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
-				defer cancel()
-				cmd := a.command(ctx, a.head, append(args, "--json")...)
-				out, _ := cmd.Output()
-				if cmd.ProcessState == nil {
+				ran := runClient(t.Context(), clientDeadline, func(ctx context.Context) *exec.Cmd {
+					return a.command(ctx, a.head, append(args, "--json")...)
+				})
+				if !ran.started {
 					t.Fatal("wake command did not complete")
 				}
-				reply := checkReply(t, "wake ACL", args[0]+"."+args[1], nil, out, cmd.ProcessState.ExitCode(), contract.ExitCode(code), code)
+				ran.requireAnswered(t, "wake ACL", nil)
+				out := ran.out
+				reply := checkReply(t, "wake ACL", args[0]+"."+args[1], nil, out, ran.exit, contract.ExitCode(code), code)
 				if code == contract.CodeUnsafeLocation {
 					var data struct{ Role, Path string }
 					decodeData(t, reply, &data)
