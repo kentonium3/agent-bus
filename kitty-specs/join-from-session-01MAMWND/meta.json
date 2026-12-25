@@ -32,6 +32,7 @@
   "purpose_context": "Slices S1 and S2 of the join design (agent-bus Promised Outcomes 2,4,5,6,10). Kent approved 2026-12-24. S1: embedded skills, install configure --agents, agent-bus claude launcher, offered alias. S2: join menu asks project then role; lead offered only while vacant, else worker; D107 freeze amendment.",
   "purpose_tldr": "One install command sets up Claude and Codex for the bus, and /agent-bus joins a project through a project-then-role menu.",
   "slug": "join-from-session-01MAMWND",
+  "status_phase": "1",
   "target_branch": "feat/join-from-session",
   "topology": "lanes_with_coord",
   "topology_decision": {
