@@ -354,6 +354,44 @@ func TestConfigureAgentsBacksUp(t *testing.T) {
 		t.Fatalf("backup of a skill edited during registration holds %q, want the edited bytes", kept)
 	}
 
+	// The skill swapped for a link to a credential while the agent registers:
+	// the link is not followed, backed up or replaced, and the text says what stands.
+	const credential = "credential-sentinel-0123456789abcdef"
+	p = agentsFixture(t)
+	p.serveRegistration(t, http.StatusCreated, contract.CodeOK)
+	p.place(t, p.skill("claude"), old)
+	writeTestFile(t, p.input("registration.secret"), "registration-sentinel-0123456789abcdef\n", 0600)
+	writeTestFile(t, p.input("credential"), credential, 0600)
+	linked := true
+	p.duringRegistration = func() {
+		maintenanceOK(t, os.Remove(p.skill("claude")))
+		linked = os.Symlink(p.input("credential"), p.skill("claude")) == nil
+	}
+	var stdout bytes.Buffer
+	exit := cli.MainWithHandlers([]string{"install", "configure", "--origin", p.opts["origin"], "--hat", p.opts["hat"], "--machine", p.opts["machine"],
+		"--trust-root-file", p.opts["trust-root-file"], "--connect", p.opts["connect"], "--agents", "claude,codex", "--registration-secret-file",
+		p.input("registration.secret"), "--model", "example-model"}, nil, &stdout, io.Discard, cli.Handlers{"install.configure": Configure})
+	if !linked {
+		t.Skip("this account cannot make a symbolic link")
+	}
+	if exit != contract.ExitCode(contract.CodeUnsafeLocation) || !strings.Contains(stdout.String(), `"role": "skill"`) ||
+		!strings.Contains(stdout.String(), "The client config and the agent's registration are in place") ||
+		!strings.Contains(stdout.String(), "a re-run is safe") || strings.Contains(stdout.String(), "nothing was written") {
+		t.Errorf("a skill swapped for a link: exit %d, output:\n%s\nwant a skill refusal that says what is in place", exit, stdout.String())
+	}
+	if info, err := os.Lstat(p.skill("claude")); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Error("the link at the skill file was replaced")
+	}
+	if kept, _ := os.ReadFile(p.input("credential")); string(kept) != credential {
+		t.Error("the file the link points at changed")
+	}
+	backups, _ := filepath.Glob(filepath.Join(p.client, "skill-backups", "*"))
+	for _, backup := range backups {
+		if kept, _ := os.ReadFile(backup); strings.Contains(string(kept), credential) {
+			t.Errorf("the backup %s holds the linked file's bytes", filepath.Base(backup))
+		}
+	}
+
 	// A file with the backup's name and other bytes is kept, and the run refuses.
 	p = agentsFixture(t)
 	p.place(t, p.skill("claude"), old)

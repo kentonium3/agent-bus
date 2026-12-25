@@ -151,6 +151,13 @@ func planSkill(provider, root string, content []byte, protected []string) (*skil
 	return s, nil
 }
 
+// lateSkillRefusal refuses a skill after the client config and the
+// registration are written. Its command, the run to repeat, is what tells the
+// text output that this is not the refusal of the checks.
+func lateSkillRefusal() *contract.Refusal {
+	return unsafeLocation("skill").WithCommand("agent-bus install configure --origin <URL> --hat <HAT> --machine <MACHINE> --trust-root-file <FILE> --agents <LIST>")
+}
+
 // overlaps reports whether one path is the other or lies inside it.
 func overlaps(a, b string) bool {
 	inside := func(path, dir string) bool {
@@ -216,12 +223,26 @@ func (p *agentsPlan) apply(ctx context.Context, local *cli.Local, base map[strin
 	}
 	skills := make([]map[string]string, len(p.skills))
 	for i, s := range p.skills {
-		// The registration ran since the file was compared. A file edited in
-		// that time is backed up as it is now, before it is replaced.
-		if now, err := os.ReadFile(s.path()); err == nil && s.result != "unchanged" && !bytes.Equal(now, s.content) && !bytes.Equal(now, s.old) {
-			s.old, s.result = now, "replaced"
-			if err := p.backUpSkill(s); err != nil {
-				return nil, false, err
+		// The registration ran since the file was compared, so the entry is
+		// looked at again. A link or other non-regular entry, or a file that
+		// cannot be read, is refused and left alone. A file edited in that
+		// time is backed up as it is now, before it is replaced.
+		if s.result != "unchanged" {
+			var now []byte
+			info, err := os.Lstat(s.path())
+			if err == nil && info.Mode().IsRegular() {
+				now, err = os.ReadFile(s.path())
+			} else if err == nil {
+				err = os.ErrInvalid
+			}
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				return nil, false, lateSkillRefusal()
+			}
+			if err == nil && !bytes.Equal(now, s.content) && !bytes.Equal(now, s.old) {
+				s.old, s.result = now, "replaced"
+				if err := p.backUpSkill(s); err != nil {
+					return nil, false, err
+				}
 			}
 		}
 		skills[i] = map[string]string{"provider": s.provider, "file": platform.ToContractPath(s.path()), "result": s.result}
@@ -236,7 +257,7 @@ func (p *agentsPlan) apply(ctx context.Context, local *cli.Local, base map[strin
 			err = platform.WriteAtomic(s.path(), s.content, 0600)
 		}
 		if err != nil {
-			return nil, false, unsafeLocation("skill")
+			return nil, false, lateSkillRefusal()
 		}
 		changed = true
 	}
