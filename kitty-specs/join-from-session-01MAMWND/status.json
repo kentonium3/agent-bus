@@ -256,11 +256,11 @@
       "shell_pid": 3168177,
       "shell_pid_created_at": "1798164756.93",
       "subtasks": {
-        "T038": "planned",
-        "T039": "planned",
-        "T040": "planned",
-        "T041": "planned",
-        "T042": "planned"
+        "T038": "done",
+        "T039": "done",
+        "T040": "done",
+        "T041": "done",
+        "T042": "done"
       }
     }
   }
