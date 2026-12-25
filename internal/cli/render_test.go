@@ -190,3 +190,49 @@ func TestTextOutputKeepsWarningCommandOnStderr(t *testing.T) {
 		t.Fatalf("exit %d, stdout %q, stderr %q", exit, stdout.String(), stderr.String())
 	}
 }
+
+// Risk: the text output of install configure --agents hides a skill, the
+// registration state or the alias line, or says the alias was applied.
+func TestInstallAgentsText(t *testing.T) {
+	text := func(data map[string]any) string {
+		var out bytes.Buffer
+		result := contract.Result{Code: contract.CodeOK, Data: data}
+		if exit := render(&out, "install.configure", resultReply("install.configure", result), nil, false); exit != 0 {
+			t.Fatalf("exit = %d, want 0", exit)
+		}
+		_, lines, _ := strings.Cut(out.String(), "\n}\n")
+		return lines
+	}
+	got := text(map[string]any{
+		"registration": "registered",
+		"skills": []map[string]string{
+			{"provider": "claude", "file": "/example/.claude/skills/agent-bus/SKILL.md", "result": "created"},
+			{"provider": "codex", "file": "/example/.agents/skills/agent-bus/SKILL.md", "result": "replaced", "backup": "/example/state/skill-backups/codex-0123456789ab.md"},
+		},
+		"alias": map[string]string{"state": "offered", "line": "alias claude=example", "rc_file": "/example/.zshrc"},
+	})
+	want := "agent: registered\n" +
+		"claude skill: created /example/.claude/skills/agent-bus/SKILL.md\n" +
+		"codex skill: replaced /example/.agents/skills/agent-bus/SKILL.md (backup: /example/state/skill-backups/codex-0123456789ab.md)\n" +
+		"claude alias: not applied. To use it, add this line to /example/.zshrc, or run again with --alias:\n" +
+		"  alias claude=example\n"
+	if got != want {
+		t.Errorf("text output:\n%s\nwant:\n%s", got, want)
+	}
+	// A refused link says what the operator does instead.
+	for role, want := range map[string]string{
+		"rc_file": "add the alias line to the file the link points at",
+		"skill":   "run again without CLAUDE_CONFIG_DIR",
+	} {
+		var out bytes.Buffer
+		refusal := contract.Refuse(contract.CodeUnsafeLocation).WithData(map[string]string{"role": role})
+		render(&out, "install.configure", Reply{}, refusal, false)
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("refusal for role %s:\n%s\nwant it to say: %s", role, out.String(), want)
+		}
+	}
+	// Without --agents the text is what it was: the data and nothing after it.
+	if got := text(map[string]any{"config_file": "/example/client.json"}); got != "" {
+		t.Errorf("text output without --agents gained %q", got)
+	}
+}

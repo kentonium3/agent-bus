@@ -444,7 +444,7 @@ func TestEnrollAdvanceFollowsTheCurrentJoin(t *testing.T) {
 	lostRejoin := func(x *enrollHold) {
 		x.t.Helper()
 		roles(x)
-		requireEnrollBoundary(x.t, runEnrollAdvance(x.t, x.attachAcceptance, attachConversation), "acknowledgement")
+		requireEnrollBoundary(x.t, runEnrollAdvance(x.t, x.attachAcceptance, attachConversation, "--project", wiringProject, "--role", attachRole), "acknowledgement")
 		lostJoin(x, "--project", wiringProject, "--role", attachRole)
 	}
 	lead := core.RoleEntry{Role: "lead", Limit: 2, Capacity: 1, Instructions: "Lead text.", Grants: []string{"send", "observe"}}
@@ -469,7 +469,7 @@ func TestEnrollAdvanceFollowsTheCurrentJoin(t *testing.T) {
 			role := lead
 			role.NeedsApproval = state == "awaiting_approval"
 			x.publishRoles(1, role, core.RoleEntry{Role: attachRole, Limit: 4, Capacity: 1, Instructions: "Worker text.", Grants: []string{"send", "observe"}})
-			requireEnrollBoundary(x.t, runEnrollAdvance(x.t, x.attachAcceptance, attachConversation), "workspace")
+			requireEnrollBoundary(x.t, runEnrollAdvance(x.t, x.attachAcceptance, attachConversation, "--role", attachRole), "workspace")
 			body := map[string]any{"bearer_sha256": wiringHash("example-other-client")}
 			if state != "available" && state != "offered" {
 				body["project"], body["role"] = wiringProject, "lead"
@@ -554,7 +554,7 @@ func TestEnrollAdvanceFollowsTheCurrentJoin(t *testing.T) {
 		{"this client's join in the workspace step", func(x *enrollHold) *other {
 			firstClone(x)
 			roles(x)
-			requireEnrollBoundary(x.t, runEnrollAdvance(x.t, x.attachAcceptance, attachConversation), "workspace")
+			requireEnrollBoundary(x.t, runEnrollAdvance(x.t, x.attachAcceptance, attachConversation, "--role", attachRole), "workspace")
 			return nil
 		}, "workspace", attachRole},
 		{"another client's menu", theirs("available"), "", ""},
@@ -775,7 +775,7 @@ func TestEnrollAdvanceFollowsTheCurrentJoin(t *testing.T) {
 			}
 			return ctx.Err()
 		}
-		got := runEnrollAdvanceWithSleeper(t, x.attachAcceptance, attachConversation, sleep, "--wait", "2")
+		got := runEnrollAdvanceWithSleeper(t, x.attachAcceptance, attachConversation, sleep, "--role", attachRole, "--wait", "2")
 		joins := enrollJoins(t, x.attachAcceptance)
 		now := read(x, "enroll-other-state", map[string]any{"from_intent": made.id, "bearer_sha256": made.hash})
 		if made.id == "" || now.id != made.id || now.state != made.state || got.Code == contract.CodeOK {
@@ -804,7 +804,7 @@ func TestEnrollAdvanceFollowsTheCurrentJoin(t *testing.T) {
 			}
 			return ctx.Err()
 		}
-		requireEnrollBoundary(t, runEnrollAdvanceWithSleeper(t, x.attachAcceptance, attachConversation, sleep, "--wait", "5"), "acknowledgement")
+		requireEnrollBoundary(t, runEnrollAdvanceWithSleeper(t, x.attachAcceptance, attachConversation, sleep, "--role", attachRole, "--wait", "5"), "acknowledgement")
 		// The refused workspace poll, and one read of the same join without the choice.
 		if window := requestWindow(x.attachAcceptance, before); len(window) != 2 || window[1].body.Pin != window[0].body.Pin {
 			t.Fatalf("the run sent %d requests after the approval, want the refused poll and one read of the same join", len(window))

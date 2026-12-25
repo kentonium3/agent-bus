@@ -102,16 +102,20 @@ func TestHelpListsByClass(t *testing.T) {
 		listed, omitted []string
 	}{
 		{[]string{"--help"}, "Commands", everydayPaths,
-			[]string{"  controller status", "  message read", "  start", "  governance publish"},
+			[]string{"  controller status", "  message read", "  start", "  governance publish", "  claude"},
 			[]string{"  controller start", "  controller migrate", "  install apply", "  identity issue", "  hosted pair", "  example unclassed",
 				"  signal issue", "  signal revoke", "  signal emit", "  signal status"}},
 		{[]string{"--help", "admin"}, "Admin commands", adminPaths,
 			[]string{"  controller status", "  controller start", "  controller migrate", "  install apply", "  identity issue", "  hosted pair",
 				"  signal issue", "  signal revoke", "  signal emit", "  signal status"},
-			[]string{"  message read", "  start", "  governance publish", "  example unclassed"}},
+			[]string{"  message read", "  start", "  governance publish", "  example unclassed", "  claude"}},
 	} {
 		lines := helpLines(t, tc.args...)
 		want := append([]string{"Usage: agent-bus <command> [options]", "", tc.title}, tc.paths...)
+		if tc.title == "Commands" {
+			// Risk: the bus's one line for claude is lost; `claude --help` is the provider's own help.
+			want = append(want, "", "claude: Start Claude Code with the bus channel. Every other use of `claude` passes through unchanged.")
+		}
 		if !slices.Equal(lines, want) {
 			t.Errorf("%v printed %q, want %q", tc.args, lines, want)
 		}
