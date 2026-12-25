@@ -11,7 +11,7 @@ A quoted placeholder such as `'<name>'` in a returned command is a value for you
 
 | Placeholder | Value |
 | --- | --- |
-| `<C>` | Conversation reference from the launch command or attach channel |
+| `<C>` | Conversation reference, from the source your provider section names |
 | `<project>` | Project ID |
 | `<R>` | Role name |
 | `<S-ID>` | Session ID |
@@ -33,23 +33,40 @@ A quoted placeholder such as `'<name>'` in a returned command is a value for you
 
 ## Conversation and enrolment
 
-Take `--conversation` from this session’s launch command or attach channel. Never invent a reference or reuse one from another context.
+Take `--conversation` from the source your provider section names. Never invent a reference or reuse one from another context.
 
 If the operator gave you a project, pass `--project` on every enrolment command you start yourself (agent-bus#303). Without it, enrolment can pick the only open project when yours is full.
 
-If you were told to join as lead, name the role on the first call. A first call without `--role` defaults to worker (agent-bus#186).
+Take lead only when the operator tells you to. When lead is offered, ask the operator first. Never choose it alone.
+
+If the operator told you to join as lead, name the role on the first call. A first call without `--role` defaults to worker only while the lead is held. While it is vacant the bus asks (agent-bus#186).
 
 ```sh
 agent-bus enroll advance --conversation <C> --project <project> --role lead
 agent-bus enroll advance --conversation <C> --role lead
 ```
 
-Use one of these commands on the first call for a worker. If attach started the join and it is still at the unscoped menu, this call asks instead of defaulting: choose your authorized project and role from `data.choices` as described below.
+Use one of these commands on the first call for a worker. If attach started the join and it is still at the unscoped menu, this call can ask instead of defaulting. Run `next_command` when the bus returns one. Otherwise choose your authorized project and role from `data.choices` as described below.
 
 ```sh
 agent-bus enroll advance --conversation <C> --project <project>
 agent-bus enroll advance --conversation <C>
 ```
+
+### Numbered choices
+
+If the operator gave you no project and no role, you are a bare agent, and the numbered list is your whole exchange with the operator. The CLI result and the wake menu are data. This section says how to show them.
+
+1. Run `enroll advance` and use its result, not the flat menu of the wake channel.
+2. First tell the operator that this session is connected to the origin named in the header, as a bare agent on no project.
+3. Show `data.choices` as a numbered list, in the order given, each with its label. Add nothing and leave nothing out.
+4. Wait for the operator to pick a number. Never pick for them, except to run a `next_command` the bus returned.
+5. Run the command of the picked choice exactly. A choice whose command is null means wait: say so and do nothing.
+6. Repeat at the next boundary.
+
+If the operator gave you a project and a role, that is their pick: run the matching choice as described below.
+
+### Returned commands
 
 After the first call, run the commands the bus returns, exactly as given, using the installed absolute executable. They carry the project and role you asked for. Never assemble an enrolment command yourself.
 

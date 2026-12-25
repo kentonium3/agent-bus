@@ -22,7 +22,7 @@ var launchAccountShape = contract.PatternedString(`^[a-z_][a-z0-9_-]{0,31}$`)
 
 var bearerPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
 
-func Configure(_ context.Context, options map[string]string, _ io.Reader) (contract.Result, error) {
+func Configure(ctx context.Context, options map[string]string, _ io.Reader) (contract.Result, error) {
 	trustPath, err := filepath.Abs(options["trust-root-file"])
 	if err != nil || options["trust-root-file"] == "" || !pathShape.Pattern.MatchString(platform.ToContractPath(trustPath)) ||
 		!originShape.Pattern.MatchString(options["origin"]) || !slugShape.Pattern.MatchString(options["hat"]) ||
@@ -41,6 +41,10 @@ func Configure(_ context.Context, options map[string]string, _ io.Reader) (contr
 		hasEmptyOption(options, "operator-bearer-file") || hasEmptyOption(options, "provider-program") || hasEmptyOption(options, "terminal-program") ||
 		hasEmptyOption(options, "account-switch-program") {
 		return contract.Result{}, contract.Refuse(contract.CodeUsageInvalid)
+	}
+	agents, err := requestAgents(options)
+	if err != nil {
+		return contract.Result{}, err
 	}
 
 	local, err := cli.DefaultLocal()
@@ -126,6 +130,14 @@ func Configure(_ context.Context, options map[string]string, _ io.Reader) (contr
 		data["wake_config_file"], data["conversation_ref"] = platform.ToContractPath(wakePath), wakeFile.ref
 	}
 
+	// The last checks before the first write: the skill destinations, then
+	// the verified backups of the files the run replaces.
+	if agents != nil {
+		if err := agents.check(cfg, local, trustPath, options["operator-bearer-file"]); err != nil {
+			return contract.Result{}, err
+		}
+	}
+
 	// InstallOperator rechecks the tuple under the CLI's store lock.
 	if bearer != "" {
 		changed, err := local.InstallOperator(tuple, bearer)
@@ -147,6 +159,15 @@ func Configure(_ context.Context, options map[string]string, _ io.Reader) (contr
 			return contract.Result{}, err
 		}
 		result.Code = contract.CodeOK
+	}
+	if agents != nil {
+		full, changed, err := agents.apply(ctx, local, data)
+		if err != nil {
+			return contract.Result{}, err
+		}
+		if result.Data = full; changed {
+			result.Code = contract.CodeOK
+		}
 	}
 	return result, nil
 }

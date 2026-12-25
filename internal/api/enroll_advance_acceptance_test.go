@@ -150,9 +150,20 @@ func TestEnrollAdvanceBoundaries(t *testing.T) {
 		f := newAttachAcceptance(t)
 		publishEnrollRoles(t, f, true)
 		got := runEnrollAdvance(t, f, attachConversation)
-		requireEnrollBoundary(t, got, "acknowledgement")
-		if got.Data.Instructions.Role != "worker" {
-			t.Fatalf("automatic enrollment took a privileged role: %s", got)
+		// D133: while the lead is vacant nothing is defaulted. The role choice
+		// lists lead first, as a command that names it, and no join is sent.
+		requireRoleQuestion(t, got)
+		base := "agent-bus enroll advance --conversation " + attachConversation + " --project " + wiringProject + " --role "
+		if c := got.Data.Choices; len(c) != 3 || c[0].Label != "Lead "+wiringProject+" (vacant)" || *c[0].Command != base+"lead" ||
+			c[1].Label != "Join "+wiringProject+" as worker" || *c[1].Command != base+"worker" || c[2].Command != nil {
+			t.Fatalf("the role choice does not offer the vacant lead first: %s", got)
+		}
+		state, err := f.local.ReadConversation(attachConversation)
+		attachMust(t, err)
+		for _, r := range requestWindow(f, 0) {
+			if r.path == "/v1/session/join" && r.body.Role != "" || state.Session != "" {
+				t.Fatalf("automatic enrollment took a role: %s", got)
+			}
 		}
 	})
 	t.Run("b_explicit_lead_is_required_and_works", func(t *testing.T) {
@@ -753,6 +764,16 @@ func holdLead(t *testing.T, f *attachAcceptance, conversation string) {
 	requireEnrollBoundary(t, runBusCommand(t, f, *shown.Data.Next), "channel")
 }
 
+// whileLeadHeld runs first while another conversation holds the only lead
+// slot, and then frees the slot. A call in first that names no role defaults
+// to worker, which it does only while the lead is not vacant (D133).
+func whileLeadHeld(t *testing.T, f *attachAcceptance, first func()) {
+	t.Helper()
+	holdLead(t, f, "enroll-lead")
+	first()
+	requireBusOK(t, f, "agent-bus session leave --conversation enroll-lead")
+}
+
 // requireLeadFull asserts the role choice, with the reason lead is unavailable.
 func requireLeadFull(t *testing.T, got enrollOutput) string {
 	t.Helper()
@@ -871,6 +892,7 @@ func requireNamedRoleRefusal(t *testing.T, f *attachAcceptance, got enrollOutput
 func pendingWorkerThenLead(t *testing.T, f *attachAcceptance) enrollOutput {
 	t.Helper()
 	publishKeptRoles(t, f, 1)
+	holdLead(t, f, "enroll-lead")
 	shown := runEnrollAdvance(t, f, attachConversation)
 	requireEnrollBoundary(t, shown, "acknowledgement")
 	if conflict := runEnrollAdvance(t, f, attachConversation, "--role", "lead"); conflict.Code != contract.CodeStateConflict || len(conflict.Data.Choices) != 2 {
@@ -1104,6 +1126,7 @@ func TestEnrollKeepsTheRequestedRole(t *testing.T) {
 		// menu with the worker default and the old digest joins it.
 		f := newAttachAcceptance(t)
 		publishLeadAndWorker(t, f, 1, 1)
+		holdLead(t, f, "enroll-lead")
 		shown := runEnrollAdvance(t, f, attachConversation)
 		requireEnrollBoundary(t, shown, "acknowledgement")
 		holder := runEnrollAdvance(t, f, "enroll-holder", "--role", "worker")
@@ -1547,6 +1570,7 @@ func TestEnrollKeepsTheRequestedRole(t *testing.T) {
 		// before the caller sees continue or cancel.
 		f := newAttachAcceptance(t)
 		publishKeptRoles(t, f, 1)
+		holdLead(t, f, "enroll-lead")
 		shown := runEnrollAdvance(t, f, attachConversation)
 		requireEnrollBoundary(t, shown, "acknowledgement")
 		f.unreceived = func(r attachRequest) bool { return r.path == "/v1/governance/acknowledge" }
@@ -1573,6 +1597,7 @@ func TestEnrollKeepsTheRequestedRole(t *testing.T) {
 		// cancel or a lost file, defaults again for an agent that moved on.
 		f := newAttachAcceptance(t)
 		publishLeadAndWorkerApproval(t, f, 1, 4, true)
+		holdLead(t, f, "enroll-lead")
 		first := runEnrollAdvance(t, f, attachConversation)
 		requireEnrollBoundary(t, first, "approval")
 		named := " --project " + wiringProject + " --role worker"
@@ -1595,6 +1620,7 @@ func TestEnrollKeepsTheRequestedRole(t *testing.T) {
 		// that names no role looks like a first call and joins as worker.
 		f := newAttachAcceptance(t)
 		publishLeadAndWorkerApproval(t, f, 1, 4, true)
+		holdLead(t, f, "enroll-lead")
 		first := runEnrollAdvance(t, f, attachConversation)
 		requireEnrollBoundary(t, first, "approval")
 		conflict := runEnrollAdvance(t, f, attachConversation, "--role", "lead")
@@ -1616,6 +1642,7 @@ func TestEnrollKeepsTheRequestedRole(t *testing.T) {
 		// naming only the project sends a join scoped to it.
 		f := newAttachAcceptance(t)
 		publishKeptRoles(t, f, 1)
+		holdLead(t, f, "enroll-lead")
 		shown := runEnrollAdvance(t, f, attachConversation, "--project", wiringProject)
 		requireEnrollBoundary(t, shown, "acknowledgement")
 		f.unreceived = func(r attachRequest) bool { return r.path == "/v1/governance/acknowledge" }
@@ -1654,6 +1681,7 @@ func TestEnrollKeepsTheRequestedRole(t *testing.T) {
 		// a bare call replays the acknowledgement: the worker join completes.
 		f := newAttachAcceptance(t)
 		publishKeptRoles(t, f, 1)
+		holdLead(t, f, "enroll-lead")
 		shown := runEnrollAdvance(t, f, attachConversation)
 		requireEnrollBoundary(t, shown, "acknowledgement")
 		f.unreceived = func(r attachRequest) bool { return r.path == "/v1/governance/acknowledge" }
@@ -1674,6 +1702,7 @@ func TestEnrollKeepsTheRequestedRole(t *testing.T) {
 		// replays it: the worker join completes.
 		f := newAttachAcceptance(t)
 		publishKeptRoles(t, f, 1)
+		holdLead(t, f, "enroll-lead")
 		shown := runEnrollAdvance(t, f, attachConversation)
 		requireEnrollBoundary(t, shown, "acknowledgement")
 		f.unreceived = func(r attachRequest) bool { return r.path == "/v1/governance/acknowledge" }
@@ -1709,6 +1738,7 @@ func TestEnrollKeepsTheRequestedRole(t *testing.T) {
 		// a join scoped to it.
 		f := newAttachAcceptance(t)
 		publishKeptRoles(t, f, 1)
+		holdLead(t, f, "enroll-lead")
 		shown := runEnrollAdvance(t, f, attachConversation)
 		requireEnrollBoundary(t, shown, "acknowledgement")
 		f.unreceived = func(r attachRequest) bool { return r.path == "/v1/governance/acknowledge" }
@@ -1903,7 +1933,7 @@ func TestEnrollExplainsAnUnavailableRole(t *testing.T) {
 		// instructions changed, or replaces an older server's text with its own.
 		f := newAttachAcceptance(t)
 		publishKeptRoles(t, f, 1)
-		shown := runEnrollAdvance(t, f, attachConversation)
+		shown := runEnrollAdvance(t, f, attachConversation, "--role", "worker")
 		requireEnrollBoundary(t, runBusCommand(t, f, *shown.Data.Next), "channel")
 		publishKeptRoles(t, f, 2)
 		const received = "Text from an older server."

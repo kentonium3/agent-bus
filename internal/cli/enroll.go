@@ -180,6 +180,13 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 	if err != nil {
 		return contract.Result{}, err
 	}
+	// The worker shortcut (D133) is only for a fresh or demonstrably unscoped
+	// join: no --digest; no request file and no cancel marker, so no project or
+	// role was ever named (the last named scope lives in that file, and this
+	// run's flags are recorded only below); and no saved scope, so a known join
+	// is the unscoped menu that attach's first join opened. A marker keeps
+	// named_role: a worker command handed back over it would replace that role.
+	shortcut := opts["digest"] == "" && !started && state.Project == "" && state.Role == ""
 	if flags != (JoinScope{}) {
 		// Recorded even when this request is refused for a pending join in another scope.
 		if err := c.local.nameEnrollScope(conversation, flags); err != nil {
@@ -378,12 +385,9 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 			// --digest run never defaults (R2-1), and at a known intent a missing
 			// role was lost, so the caller chooses: no command would be safe to repeat.
 			first := opts["digest"] == "" && !known
-			scope, unpublished := enrollMenu(&data, joined, requested, first)
+			scope, unpublished := enrollMenu(&data, joined, requested, first, shortcut && joined.Intent.Scope == nil)
 			if unpublished {
 				warnings = []contract.Warning{{Code: contract.WarnScopeNotFound}}
-			}
-			if requested.Role == "" && !first {
-				data.Next = nil
 			}
 			if scope != nil && !changed && !menuSent {
 				// The menu may fill in a project the run did not name (D107).
@@ -632,11 +636,15 @@ func (c *Client) enrollSession(ctx context.Context, conversation, session string
 // enrollMenu fills the project or role boundary from the server's menu and
 // returns the scope to answer it with, if the requested one is open. It also
 // reports a named project or role that the server lists as neither open nor full.
-func enrollMenu(data *enrollData, joined enrollJoin, requested JoinScope, defaultWorker bool) (*JoinScope, bool) {
+// A project's lead is vacant while the menu offers it (D133): the project is
+// labelled so, its role choice lists lead first and nothing is defaulted. With
+// shortcut, a command handed back for a project whose lead is not vacant names
+// worker when worker is open; the run itself still sends no join for it.
+func enrollMenu(data *enrollData, joined enrollJoin, requested JoinScope, defaultWorker, shortcut bool) (*JoinScope, bool) {
 	matches := func(scope JoinScope) bool { return !scopeConflict(requested, &scope) }
 	var offers, waits []enrollChoice
 	var scopes []JoinScope
-	projects := map[string]bool{}
+	projects, open := map[string]bool{}, map[JoinScope]bool{}
 	known := false
 	for _, choice := range joined.Choices {
 		if choice.Command == nil {
@@ -655,7 +663,7 @@ func enrollMenu(data *enrollData, joined enrollJoin, requested JoinScope, defaul
 		}
 		scope := JoinScope{Project: inv.values["project"][0], Role: inv.values["role"][0]}
 		offers, scopes = append(offers, choice), append(scopes, scope)
-		projects[scope.Project] = true
+		projects[scope.Project], open[scope] = true, true
 		known = known || matches(scope)
 	}
 	full := []enrollFullRole{}
@@ -676,10 +684,20 @@ func enrollMenu(data *enrollData, joined enrollJoin, requested JoinScope, defaul
 	if project == "" {
 		data.Boundary = "project"
 	}
-	if role == "" && defaultWorker {
+	lead := func(p string) JoinScope { return JoinScope{Project: p, Role: "lead"} }
+	vacant := func(p string) bool { return open[lead(p)] }
+	worker := JoinScope{Project: project, Role: "worker"}
+	if role == "" && (!defaultWorker || data.Boundary == "role" && vacant(project)) {
+		data.Next = nil
+		if shortcut && data.Boundary == "role" && !vacant(project) && open[worker] {
+			command := enrollCommand(data.Conversation, worker)
+			data.Next = &command
+		}
+	} else if role == "" {
 		role = "worker"
 	}
 	var selected *JoinScope
+	var above []enrollChoice
 	seen := map[string]bool{}
 	for i, scope := range scopes {
 		// Only the requested scope is offered: another role's command would replace the request.
@@ -691,18 +709,31 @@ func enrollMenu(data *enrollData, joined enrollJoin, requested JoinScope, defaul
 			selected = &chosen
 		}
 		choice := enrollChoice{scope.Project, nil, "agent"}
+		top := false
 		if data.Boundary == "role" {
 			choice.Label = offers[i].Label
+			if top = requested.Role == "" && scope == lead(scope.Project); top {
+				choice.Label = "Lead " + scope.Project + " (vacant)"
+			}
 		} else {
-			scope.Role = requested.Role
+			if scope.Role = requested.Role; vacant(scope.Project) {
+				choice.Label += " (lead vacant)"
+			} else if scope.Role == "" && shortcut && open[JoinScope{Project: scope.Project, Role: "worker"}] {
+				scope.Role = "worker"
+			}
 		}
 		command := enrollCommand(data.Conversation, scope)
-		if choice.Command = &command; !seen[command] {
+		if choice.Command = &command; seen[command] {
+			continue
+		}
+		seen[command] = true
+		if top {
+			above = append(above, choice)
+		} else {
 			data.Choices = append(data.Choices, choice)
-			seen[command] = true
 		}
 	}
-	data.Choices, data.FullRoles = append(data.Choices, waits...), &full
+	data.Choices, data.FullRoles = append(append(above, data.Choices...), waits...), &full
 	named := requested != JoinScope{}
 	return selected, joined.FullRoles != nil && named && !known && len(full) == 0
 }

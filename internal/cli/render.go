@@ -222,6 +222,9 @@ func render(w io.Writer, operation string, reply Reply, err error, asJSON bool) 
 			human.WriteByte('\n')
 		}
 	}
+	if operation == "install.configure" && contract.Status(reply.Code) == "ok" {
+		writeAgents(&human, decoded.Data)
+	}
 	var confirm struct {
 		Digest string `json:"expected_digest"`
 	}
@@ -236,6 +239,24 @@ func render(w io.Writer, operation string, reply Reply, err error, asJSON bool) 
 			fmt.Fprintln(&human, decoded.NextStep.Command)
 		}
 	}
+	var refused struct{ Role string }
+	if operation == "install.configure" && reply.Code == contract.CodeUnsafeLocation && json.Unmarshal(decoded.Data, &refused) == nil {
+		switch refused.Role {
+		case "rc_file":
+			fmt.Fprintln(&human, "The shell startup file is a link or is not a regular file, or it changed during the run, so it was left as it is. "+
+				"Run again without --alias to see the alias line, then add the alias line to the file the link points at.")
+		case "skill":
+			if decoded.NextStep != nil && decoded.NextStep.Command != "" {
+				// Refused after the checks: the config and the registration are written.
+				fmt.Fprintln(&human, "A skill file became a link or could not be read or written, so it was left as it is. "+
+					"The client config and the agent's registration are in place. Fix the cause, then run the same command again: a re-run is safe.")
+				break
+			}
+			fmt.Fprintln(&human, "A skill folder or file is a link, or overlaps a file this run reads, so nothing was written. "+
+				"If CLAUDE_CONFIG_DIR names a tree whose skills folder is a link to another tree's, run again without CLAUDE_CONFIG_DIR: "+
+				"that tree already gets the skill through the link. Otherwise replace the link with a real folder.")
+		}
+	}
 	var attempt string
 	if (decoded.NextStep == nil || decoded.NextStep.Command == "") && json.Unmarshal(decoded.Attempt, &attempt) == nil && attempt != "" {
 		// No command carries the attempt id, so print it for the operator (D111).
@@ -245,6 +266,45 @@ func render(w io.Writer, operation string, reply Reply, err error, asJSON bool) 
 		fmt.Fprintln(&human, reply.humanCommand)
 	}
 	return writeOutput(w, human.Bytes(), exit)
+}
+
+// writeAgents adds the lines of install configure --agents: the agent's
+// registration, one line for each skill, and the claude alias.
+func writeAgents(w io.Writer, raw json.RawMessage) {
+	var data struct {
+		Registration string `json:"registration"`
+		Command      string `json:"registration_command"`
+		Skills       []struct{ Provider, File, Result, Backup string }
+		Alias        *struct {
+			State, Line string
+			File        string `json:"rc_file"`
+		}
+	}
+	if json.Unmarshal(raw, &data) != nil || data.Registration == "" {
+		return
+	}
+	fmt.Fprintf(w, "agent: %s\n", data.Registration)
+	if data.Command != "" {
+		fmt.Fprintf(w, "To register it, run:\n  %s\n", data.Command)
+	}
+	for _, skill := range data.Skills {
+		fmt.Fprintf(w, "%s skill: %s %s", skill.Provider, skill.Result, skill.File)
+		if skill.Backup != "" {
+			fmt.Fprintf(w, " (backup: %s)", skill.Backup)
+		}
+		fmt.Fprintln(w)
+	}
+	switch alias := data.Alias; {
+	case alias == nil:
+	case alias.State == "unavailable":
+		fmt.Fprintln(w, "claude alias: not offered on Windows.")
+	case alias.State != "offered":
+		fmt.Fprintf(w, "claude alias: %s in %s:\n  %s\n", alias.State, alias.File, alias.Line)
+	case alias.File == "":
+		fmt.Fprintf(w, "claude alias: not applied. To use it, add this line to your shell's startup file:\n  %s\n", alias.Line)
+	default:
+		fmt.Fprintf(w, "claude alias: not applied. To use it, add this line to %s, or run again with --alias:\n  %s\n", alias.File, alias.Line)
+	}
 }
 
 func printWarning(w io.Writer, warning Warning) {

@@ -198,6 +198,61 @@ func TestAgentInstructionReturnedCommands(t *testing.T) {
 	}
 }
 
+// Risk: The skill lets an agent take lead alone (FR-009, D1). The old sentence
+// "A first call without `--role` defaults to worker" must not stand
+// unqualified either, because the bus asks while the lead is vacant (D133).
+func TestAgentInstructionsAskBeforeLead(t *testing.T) {
+	shared := skillSourceText(t, "shared.md")
+	for _, phrase := range []string{
+		"Take lead only when the operator tells you to",
+		"When lead is offered, ask the operator first",
+		"Never choose it alone",
+		"defaults to worker only while the lead is held",
+		"While it is vacant the bus asks",
+	} {
+		if !strings.Contains(shared, phrase) {
+			t.Errorf("shared.md lacks %q", phrase)
+		}
+	}
+	for _, name := range []string{"shared.md", "claude.md", "codex.md"} {
+		text := skillSourceText(t, name)
+		if strings.Count(text, "defaults to worker") != strings.Count(text, "defaults to worker only while the lead is held") {
+			t.Errorf("%s says a call defaults to worker without the held-lead condition", name)
+		}
+	}
+}
+
+// Risk: The skill picks for the operator, or shows the wake menu in place of
+// the numbered list (D3). The six rules are those of the D133 menu contract.
+func TestAgentInstructionsNumberedExchange(t *testing.T) {
+	shared := skillSourceText(t, "shared.md")
+	for _, phrase := range []string{
+		"Run `enroll advance` and use its result, not the flat menu of the wake channel",
+		"connected to the origin named in the header, as a bare agent on no project",
+		"Show `data.choices` as a numbered list, in the order given",
+		"Wait for the operator to pick a number",
+		"Never pick for them",
+		"Run the command of the picked choice exactly",
+		"A choice whose command is null means wait",
+		"Repeat at the next boundary",
+	} {
+		if !strings.Contains(shared, phrase) {
+			t.Errorf("shared.md lacks %q", phrase)
+		}
+	}
+}
+
+// skillSourceText returns one skill source with every run of white space as
+// one space, so a phrase matches across a line break.
+func skillSourceText(t *testing.T, name string) string {
+	t.Helper()
+	doc, err := os.ReadFile(filepath.Join("../install/skills/agent-bus", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(strings.Fields(string(doc)), " ")
+}
+
 func checkInstructionCommands(t testing.TB, name string, doc []byte) (count int) {
 	t.Helper()
 	values := strings.NewReplacer(
