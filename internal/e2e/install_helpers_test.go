@@ -1,7 +1,6 @@
 package e2e
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -10,7 +9,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
-	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
@@ -240,15 +238,14 @@ func (j installJournal) requireAutomaticRollback(t *testing.T, mode string) {
 
 func sendInstallRehearsalMessage(t *testing.T, lead rehearsalSession, keyFile, bodyFile string, replayed bool) map[string]any {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
-	defer cancel()
-	cmd := lead.command(ctx, "message", "send", "--conversation", lead.ref, "--to", "role:worker",
+	ran := lead.client(t.Context(), clientDeadline, "message", "send", "--conversation", lead.ref, "--to", "role:worker",
 		"--kind", "question", "--body-file", bodyFile, "--retry-key-file", keyFile)
-	raw, err := cmd.Output()
-	if err != nil && cmd.ProcessState == nil {
+	if !ran.started {
 		t.Fatal("could not start the keyed message command")
 	}
-	reply := checkReply(t, "send keyed message", "message.send", nil, raw, cmd.ProcessState.ExitCode(), 0, contract.CodeOK)
+	ran.requireAnswered(t, "send keyed message", nil)
+	raw := ran.out
+	reply := checkReply(t, "send keyed message", "message.send", nil, raw, ran.exit, 0, contract.CodeOK)
 	var flags struct{ Replayed bool }
 	if json.Unmarshal(raw, &flags) != nil || flags.Replayed != replayed {
 		t.Fatalf("expected keyed message replayed=%t", replayed)

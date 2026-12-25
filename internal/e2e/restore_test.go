@@ -384,18 +384,20 @@ type restoreResult struct {
 func (r *rehearsal) activate(t *testing.T, snap rehearsalSnapshot, digest string, wantWork, wantAlerts int) restoreResult {
 	t.Helper()
 	old := readRehearsalFile(t, r.bearer)
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
-	defer cancel()
-	cmd := r.operator.command(ctx, append(r.restoreArgs(snap), "--confirm", digest)...)
 	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	stdout, err := cmd.Output()
-	if err != nil && cmd.ProcessState == nil {
+	ran := runClient(t.Context(), clientDeadline, func(ctx context.Context) *exec.Cmd {
+		cmd := r.operator.command(ctx, append(r.restoreArgs(snap), "--confirm", digest)...)
+		cmd.Stderr = &stderr
+		return cmd
+	})
+	if !ran.started {
 		t.Fatal("could not start restore")
 	}
+	ran.requireAnswered(t, "activate restore", nil)
+	stdout := ran.out
 	var result restoreResult
 	decodeData(t, checkReply(t, "activate restore", "controller.restore", nil, stdout,
-		cmd.ProcessState.ExitCode(), 0, contract.CodeOK), &result)
+		ran.exit, 0, contract.CodeOK), &result)
 	requireRehearsalOwnerFile(t, r.bearer)
 	raw := readRehearsalFile(t, r.bearer)
 	secret := bytes.TrimSpace(raw)
@@ -698,16 +700,15 @@ func (r *rehearsal) interruptedAssignment(t *testing.T) string {
 		read <- err == nil
 	}()
 	r.install(t, r.lead.actor, "example-lead", listener.Addr().String(), "")
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
-	defer cancel()
 	var reply struct{ Attempt string }
-	cmd := r.lead.command(ctx, r.assignmentArgs(t)...)
-	raw, err := cmd.Output()
-	if err != nil && cmd.ProcessState == nil {
+	ran := r.lead.client(t.Context(), clientDeadline, r.assignmentArgs(t)...)
+	if !ran.started {
 		t.Fatal("could not start interrupted assignment")
 	}
+	ran.requireAnswered(t, "interrupted assignment", nil)
+	raw := ran.out
 	code := contract.CodeOutcomeUnknown
-	checkReply(t, "interrupted assignment", "work.assign", nil, raw, cmd.ProcessState.ExitCode(), contract.ExitCode(code), code)
+	checkReply(t, "interrupted assignment", "work.assign", nil, raw, ran.exit, contract.ExitCode(code), code)
 	if !<-read || json.Unmarshal(raw, &reply) != nil || len(reply.Attempt) < 6 ||
 		strings.Trim(reply.Attempt, "abcdefghijklmnopqrstuvwxyz0123456789") != "" {
 		t.Fatal("interrupted assignment did not leave a valid attempt")
@@ -820,14 +821,13 @@ func rehearsalInterrupted(t *testing.T, r *rehearsal, _ rehearsalAssignment) {
 		"controller.compact":       {"controller", "compact", "--root", r.root},
 		"controller.settings.init": {"controller", "settings", "init", "--root", r.root},
 	} {
-		ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
-		cmd := r.operator.command(ctx, args...)
-		out, _ := cmd.Output()
-		cancel()
-		if cmd.ProcessState == nil {
+		ran := r.operator.client(t.Context(), clientDeadline, args...)
+		if !ran.started {
 			t.Fatalf("%s could not start", operation)
 		}
-		checkReply(t, "command during a pending restore", operation, args, out, cmd.ProcessState.ExitCode(), contract.ExitCode(conflict), conflict)
+		ran.requireAnswered(t, "command during a pending restore", args)
+		out := ran.out
+		checkReply(t, "command during a pending restore", operation, args, out, ran.exit, contract.ExitCode(conflict), conflict)
 		var reply struct {
 			Data     struct{ Pending string }
 			NextStep struct{ Command string } `json:"next_step"`
