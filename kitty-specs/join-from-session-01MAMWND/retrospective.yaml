@@ -1,0 +1,183 @@
+schema_version: 1
+mission_id: 01MAMWNDH0VDN2ADAECYXN1SCZ
+mission_slug: join-from-session-01MAMWND
+mission_number: 33
+friendly_name: 'Join from a session: installer, launcher and project-then-role menu'
+mission_type: software-dev
+target_branch: feat/join-from-session
+created_at: '2026-12-25T02:43:24.602173+00:00'
+created_by:
+  kind: runtime
+  id: spec-kitty-generator
+  display: Spec Kitty Generator
+provenance:
+  kind: runtime_post_completion
+  invoked_at: '2026-12-25T02:43:24.602173+00:00'
+  policy_resolved_from:
+    enabled: <default>
+    timing: <default>
+    failure_policy: <default>
+    write_record: <default>
+    generate_proposals: <default>
+    apply_proposals: <default>
+    permissions.write_record: <default>
+    permissions.inspect_mission_artifacts: <default>
+    permissions.propose_glossary_changes: <default>
+    permissions.propose_drg_changes: <default>
+    permissions.propose_doctrine_changes: <default>
+    permissions.apply_low_risk_changes: <default>
+    permissions.apply_structural_changes: <default>
+    precedence: <default>
+    generator: <default>
+policy_source:
+  enabled: <default>
+  timing: <default>
+  failure_policy: <default>
+  write_record: <default>
+  generate_proposals: <default>
+  apply_proposals: <default>
+  permissions.write_record: <default>
+  permissions.inspect_mission_artifacts: <default>
+  permissions.propose_glossary_changes: <default>
+  permissions.propose_drg_changes: <default>
+  permissions.propose_doctrine_changes: <default>
+  permissions.apply_low_risk_changes: <default>
+  permissions.apply_structural_changes: <default>
+  precedence: <default>
+  generator: <default>
+findings_status: has_findings
+helped:
+- id: h-001
+  category: implementation
+  summary: WP02 completed without rejection cycles
+  evidence_refs:
+  - e-012
+- id: h-002
+  category: implementation
+  summary: WP05 completed without rejection cycles
+  evidence_refs:
+  - e-012
+not_helpful:
+- id: n-007
+  category: doc
+  summary: analysis-report.md records 2 finding(s)
+  evidence_refs:
+  - e-020
+  details: The analysis-report.md artifact for this mission records 2 finding(s) in its structured frontmatter. Review
+    them to understand documented issues and decisions.
+- id: n-006
+  category: process
+  summary: WP06 required 2 --force override(s) during workflow
+  evidence_refs:
+  - e-018
+  details: WP WP06 required 2 operator-driven --force lane transition(s). Force overrides typically indicate the runtime
+    guard failed or the operator routed around it; investigate the underlying cause.
+- id: n-001
+  category: review_loop
+  summary: WP01 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-013
+  details: WP WP01 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-002
+  category: review_loop
+  summary: WP03 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-014
+  details: WP WP03 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-003
+  category: review_loop
+  summary: WP04 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-015
+  details: WP WP04 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-004
+  category: review_loop
+  summary: WP06 required 3 rejection cycle(s) before approval
+  evidence_refs:
+  - e-016
+  details: WP WP06 was sent back to an earlier lane with documented review feedback 3 time(s).
+- id: n-005
+  category: review_loop
+  summary: WP07 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-017
+  details: WP WP07 was sent back to an earlier lane with documented review feedback 1 time(s).
+gaps:
+- id: g-001
+  category: process
+  summary: Arbiter override needed for WP06 (2x)
+  evidence_refs:
+  - e-019
+  details: WP WP06 required 2 arbiter override(s). Arbiter overrides are an escape hatch. Recurring use suggests the
+    normal review path is blocked and the underlying policy/guard may need adjustment.
+proposals: []
+evidence_refs:
+- id: e-001
+  kind: file
+  path: kitty-specs/join-from-session-01MAMWND/meta.json
+- id: e-002
+  kind: file
+  path: kitty-specs/join-from-session-01MAMWND/spec.md
+- id: e-003
+  kind: file
+  path: kitty-specs/join-from-session-01MAMWND/plan.md
+- id: e-004
+  kind: file
+  path: kitty-specs/join-from-session-01MAMWND/tasks.md
+- id: e-005
+  kind: file
+  path: kitty-specs/join-from-session-01MAMWND/tasks/WP01-contract-deltas-d133.md
+- id: e-006
+  kind: file
+  path: kitty-specs/join-from-session-01MAMWND/tasks/WP02-skill-sources-renderer.md
+- id: e-007
+  kind: file
+  path: kitty-specs/join-from-session-01MAMWND/tasks/WP03-launcher-argv-planner.md
+- id: e-008
+  kind: file
+  path: kitty-specs/join-from-session-01MAMWND/tasks/WP04-claude-command.md
+- id: e-009
+  kind: file
+  path: kitty-specs/join-from-session-01MAMWND/tasks/WP05-enrol-menu-lead-vacancy.md
+- id: e-010
+  kind: file
+  path: kitty-specs/join-from-session-01MAMWND/tasks/WP06-installer-agents-alias.md
+- id: e-011
+  kind: file
+  path: kitty-specs/join-from-session-01MAMWND/tasks/WP07-integration-report.md
+- id: e-012
+  kind: file
+  path: kitty-specs/join-from-session-01MAMWND/status.events.jsonl
+- id: e-013
+  kind: event_range
+  path: kitty-specs/join-from-session-01MAMWND/status.events.jsonl
+  range: 01MAN38QRVZXAB5G2S0GN288G8
+- id: e-014
+  kind: event_range
+  path: kitty-specs/join-from-session-01MAMWND/status.events.jsonl
+  range: 01MANGQQDQPPAKPBCDCBZRHM37
+- id: e-015
+  kind: event_range
+  path: kitty-specs/join-from-session-01MAMWND/status.events.jsonl
+  range: 01MAN21G4MMKYSWBJF3KHTWD85
+- id: e-016
+  kind: event_range
+  path: kitty-specs/join-from-session-01MAMWND/status.events.jsonl
+  range: 01MAN8TDXBPBFESFGNCR20HVCJ..01MANH2QHAJS081XGH7K9JQARK
+- id: e-017
+  kind: event_range
+  path: kitty-specs/join-from-session-01MAMWND/status.events.jsonl
+  range: 01MANFGRH2GYQ2512C7PY8Y972
+- id: e-018
+  kind: event_range
+  path: kitty-specs/join-from-session-01MAMWND/status.events.jsonl
+  range: 01MANBEB0F14KCEY36Q7KWM5TW..01MANFYEDHWDPGB4YG3BKMHKFY
+- id: e-019
+  kind: event_range
+  path: kitty-specs/join-from-session-01MAMWND/status.events.jsonl
+  range: 01MANBEB0F14KCEY36Q7KWM5TW..01MANGE93A1ZS7TQ91HX36NXEX
+- id: e-020
+  kind: file
+  path: kitty-specs/join-from-session-01MAMWND/analysis-report.md
+generator_version: '1.0'
+provenance_history: []
