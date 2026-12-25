@@ -2,117 +2,117 @@
   "mission_slug": "join-from-session-01MAMWND",
   "mission_number": "",
   "mission_type": "software-dev",
-  "overall_verdict": "pending",
+  "overall_verdict": "pass",
   "criteria": [
     {
       "criterion_id": "FR-001",
-      "description": "Verify FR-001 is satisfied",
+      "description": "The binary embeds the shared, claude and codex skill sources and renders each SKILL.md as frontmatter, header (hat, origin, absolute executable), shared text, provider section; identical inputs give identical bytes",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "TestSkillRender (internal/install), TestConfigureAgents",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-5 (reviewer-renata)",
+      "verified_at": "2026-12-25T02:30:41Z",
+      "notes": "Go tests passed on Linux in lane-g d639125b (go test -count=1, go1.27.4). Windows and macOS count from GitHub CI. TestSkillRender rebuilds the expected bytes from the four parts in D91 order, renders twice and compares bytes, and shows each input changes only the header line. The executable comes from cli.InvokedExecutable (filepath.Abs, links not resolved, research R8). Also covers NFR-002 (render half)."
     },
     {
       "criterion_id": "FR-002",
-      "description": "Verify FR-002 is satisfied",
+      "description": "install configure --agents writes each named provider's SKILL.md (Claude under CLAUDE_CONFIG_DIR or ~/.claude, Codex under ~/.agents/skills), owner-only and atomically, names the one Claude tree, writes no commands/agent-bus.md, and leaves the command unchanged without --agents",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "vector cl-install-agents, TestConfigureAgents, TestConfigureAgentsModes, TestConfigureAgentsWritesOnlyTargets, TestConfigureAgentsLinkedLayout, TestInstallAgentsText",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-5 (reviewer-renata)",
+      "verified_at": "2026-12-25T02:30:41Z",
+      "notes": "Go tests passed on Linux in lane-g d639125b (go test -count=1, go1.27.4). Windows and macOS count from GitHub CI. Vector results from the WP07 real-binary vector gate on candidate 318d7b5c (vg-1: 439 passed, 0 product failures); 318d7b5c..d639125b changes only test sentinel strings in two test files. TestConfigureAgents checks both paths, the default ~/.claude tree, claude_config_dir in the output, and that no commands/ directory is made; TestConfigureAgentsWritesOnlyTargets pins the exact set of changed paths and leaves a hand-made commands/agent-bus.md alone. Without --agents, existing configure tests are unchanged since base 340b8e50 and pass; --alias or a secret without --agents is refused. Plan decision 1 / research R1: the skill alone gives /agent-bus, so no command file is written. Live part waiting on the operator: 'exactly one /agent-bus entry' in a signed-in Claude (clean and with a hand-made command file) and $agent-bus in Codex, quickstart section 3."
     },
     {
       "criterion_id": "FR-003",
-      "description": "Verify FR-003 is satisfied",
+      "description": "A repeat run changes no file and reports unchanged; a differing hand-made skill is backed up to <client state dir>/skill-backups/<provider>-<12hex>.md, outside every skills tree, before replacement and the backup path is reported; right bytes with a loose mode are rewritten owner-only as repaired",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "vector cl-install-agents, TestConfigureAgentsRepeat, TestConfigureAgentsBacksUp, TestConfigureAgentsModes, TestInstallAgentsText",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-5 (reviewer-renata)",
+      "verified_at": "2026-12-25T02:30:41Z",
+      "notes": "Go tests passed on Linux in lane-g d639125b (go test -count=1, go1.27.4). Windows and macOS count from GitHub CI. Vector results from the WP07 real-binary vector gate on candidate 318d7b5c (vg-1: 439 passed, 0 product failures); 318d7b5c..d639125b changes only test sentinel strings in two test files. TestConfigureAgentsRepeat compares a full listing (content hash and mtime) before and after the repeat. TestConfigureAgentsBacksUp checks the backup name, bytes, owner-only mode, that it is outside both skills trees, the skill edited or swapped for a link during registration, a taken backup name and an unwritable backup dir (refused before any write). Follows the 2026-12-24 correction to FR-003. Also covers NFR-002 (repeat half)."
     },
     {
       "criterion_id": "FR-004",
-      "description": "Verify FR-004 is satisfied",
+      "description": "agent-bus claude mints a conversation ref for an interactive start, writes an owner-only per-run MCP config under the client state dir naming only the bus server, and runs claude with --session-id <ref>, --mcp-config, the channel flags and the operator's args, never --strict-mcp-config; --resume <ref> attaches that conversation without minting",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "TestClaudeStart (internal/cli), TestPlainArgs (internal/launcher), TestDispatch (cmd/agent-bus)",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-5 (reviewer-renata)",
+      "verified_at": "2026-12-25T02:30:41Z",
+      "notes": "Go tests passed on Linux in lane-g d639125b (go test -count=1, go1.27.4). Windows and macOS count from GitHub CI. TestClaudeStart runs the real entry against a fake claude and checks the exact argv, AGENT_BUS_CONVERSATION, the exact MCP config bytes (agent-bus only, attach --conversation <ref>), file 0600 and dir 0700, and --resume <uuid> giving the same bytes twice. TestPlainArgs asserts no --strict-mcp-config and at most one session identifier on every row. Lead-ruling correction (2026-12-24) checked: a never-configured client and an unsafe state dir start plain claude with args unchanged, write nothing and print the one stderr line. Also covers NFR-001 for the MCP config."
     },
     {
       "criterion_id": "FR-005",
-      "description": "Verify FR-005 is satisfied",
+      "description": "The installer offers the claude alias with the exact line and rc file and never applies it silently; only --alias writes one marked block, and a repeat adds nothing",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "vector cl-install-agents, TestAliasOnlyWithFlag, TestAliasBlock, TestAliasBlockInShell, TestInstallAgentsText",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-5 (reviewer-renata)",
+      "verified_at": "2026-12-25T02:30:41Z",
+      "notes": "Go tests passed on Linux in lane-g d639125b (go test -count=1, go1.27.4). Windows and macOS count from GitHub CI. Vector results from the WP07 real-binary vector gate on candidate 318d7b5c (vg-1: 439 passed, 0 product failures); 318d7b5c..d639125b changes only test sentinel strings in two test files. Without --alias the rc file is byte- and mode-identical and the state is offered with the line and rc_file; with --alias exactly one block is appended and a repeat reports unchanged; an rc file edited during registration or a linked rc file is refused. TestAliasBlockInShell runs the block in a real interactive shell with a spaced path. Windows reports unavailable and refuses --alias (C-004)."
     },
     {
       "criterion_id": "FR-006",
-      "description": "Verify FR-006 is satisfied",
+      "description": "No credential (operator bearer, registration secret, base credential, trust root) reaches the skills, backups, alias block, per-run MCP config, provider argv or any text or JSON output of the installer or the launcher",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "TestConfigureAgentsHasNoSecrets, TestClaudeStart",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-5 (reviewer-renata)",
+      "verified_at": "2026-12-25T02:30:41Z",
+      "notes": "Go tests passed on Linux in lane-g d639125b (go test -count=1, go1.27.4). Windows and macOS count from GitHub CI. No-op passable, so paired with the same-fixture existence checks: TestConfigureAgentsHasNoSecrets first proves the registration, backup and alias block were written, then scans text and JSON output of a success and a refusal, the rc file, the backup name, both skills and every other changed file except bearers.json. TestClaudeStart scans stdout, stderr, the provider argv and the MCP config it proves exists. No command file is written (FR-002)."
     },
     {
       "criterion_id": "FR-007",
-      "description": "Verify FR-007 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "description": "At the enrol role boundary with a published, vacant lead the choices are 'Lead P (vacant)', then the other open roles, then 'Wait to be assigned', with no worker default on a first call; with lead held D107's first-call worker default stands and lead is not offered",
+      "proof_type": "vector",
+      "evidence": "vector cl-enroll-lead-vacant, vector cl-enroll-lead-held, vector cl-enroll-boundary, TestEnrollMenuLeadVacancy",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-5 (reviewer-renata)",
+      "verified_at": "2026-12-25T02:30:41Z",
+      "notes": "Go tests passed on Linux in lane-g d639125b (go test -count=1, go1.27.4). Windows and macOS count from GitHub CI. Vector results from the WP07 real-binary vector gate on candidate 318d7b5c (vg-1: 439 passed, 0 product failures); 318d7b5c..d639125b changes only test sentinel strings in two test files. TestEnrollMenuLeadVacancy rows 4 to 7 pin the exact choice lists and next_command for vacant and held lead, first call and started join, and assert no join is sent as worker by a command that does not name its role. cl-enroll-boundary step 5 now names --role worker as D133 records."
     },
     {
       "criterion_id": "FR-008",
-      "description": "Verify FR-008 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "description": "Project-boundary labels mark a vacant lead, e.g. 'P (lead vacant)'; a project whose lead is held or not published carries no note",
+      "proof_type": "vector",
+      "evidence": "vector cl-enroll-lead-vacant, vector cl-enroll-lead-held, TestEnrollMenuLeadVacancy",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-5 (reviewer-renata)",
+      "verified_at": "2026-12-25T02:30:41Z",
+      "notes": "Go tests passed on Linux in lane-g d639125b (go test -count=1, go1.27.4). Windows and macOS count from GitHub CI. Vector results from the WP07 real-binary vector gate on candidate 318d7b5c (vg-1: 439 passed, 0 product failures); 318d7b5c..d639125b changes only test sentinel strings in two test files. TestEnrollMenuLeadVacancy rows 1, 2, 3 and 9: vacant gives 'p (lead vacant)', held and not-published give the bare project name; the vector pins 'example-other (lead vacant)' beside unlabelled projects."
     },
     {
       "criterion_id": "FR-009",
-      "description": "Verify FR-009 is satisfied",
+      "description": "The skill tells the agent to ask the operator before taking lead and never to choose lead alone, and never states a worker default without the held-lead condition",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "TestAgentInstructionsAskBeforeLead (internal/cli)",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-5 (reviewer-renata)",
+      "verified_at": "2026-12-25T02:30:41Z",
+      "notes": "Go tests passed on Linux in lane-g d639125b (go test -count=1, go1.27.4). Windows and macOS count from GitHub CI. The wording test reads the embedded skill source shared.md for the ask-first and never-alone phrases, and checks all three sources say 'defaults to worker' only with 'only while the lead is held'."
     },
     {
       "criterion_id": "FR-010",
-      "description": "Verify FR-010 is satisfied",
+      "description": "Freeze row D133 amends D107, D91 and the slice-1 'Lead appears only' sentence, records install configure --agents/--alias and their output fields and the claude command, keeps install skill deferred; D107 and D91 say 'Amended by D133'; pins, schemas, vectors and size caps updated by the measured delta with the reason",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "TestFreezeRows and frozen-vector-id gates (internal/contracttest/gates), internal/buildgate size budgets, vector gate vg-1",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-5 (reviewer-renata)",
+      "verified_at": "2026-12-25T02:30:41Z",
+      "notes": "Go tests passed on Linux in lane-g d639125b (go test -count=1, go1.27.4). Windows and macOS count from GitHub CI. freeze.md row D133 present; D107 and D91 carry 'Amended by D133'; surfaces.md line 1322 holds the amended sentence; freeze-rows.txt pins D91, D107 and new D133; frozen-vector-ids.txt adds the three new vectors; install.configure response schema extended. Buildgate caps raised for cli (12641), launcher (1543) and install (10906), each with a measured-delta comment. Both gate packages pass."
     },
     {
       "criterion_id": "FR-011",
-      "description": "Verify FR-011 is satisfied",
+      "description": "With the alias in place the operator's args pass through unchanged; --resume, --continue and an explicit --session-id never get a minted ref or a second session identifier; subcommands and -p runs reach claude with exactly the operator's args and return its exit code",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "TestPlainArgs (internal/launcher), TestClaudeStart (internal/cli), TestDispatch (cmd/agent-bus), TestAliasBlockInShell",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-5 (reviewer-renata)",
+      "verified_at": "2026-12-25T02:30:41Z",
+      "notes": "Go tests passed on Linux in lane-g d639125b (go test -count=1, go1.27.4). Windows and macOS count from GitHub CI. TestPlainArgs covers every claude 2.1.358 subcommand name plus an invented word, -p/--print/-h/-v and short groups, piped output, --session-id with and without a UUID, --resume/-r, --continue/-c, --fork-session and '--', and asserts order kept, at most one session id and no outer AGENT_BUS_CONVERSATION. TestClaudeStart checks exact argv for 'mcp list' and '-p x', --continue unchanged with the one notice line, and the provider's exit code 7 returned. Known by design: a lone lowercase first word such as 'claude hello' is treated as a subcommand and passes through without the bus (contracts/launcher-argv.md: doubt resolves to pass-through). Live part waiting on the operator: passthrough with a signed-in claude and the operator's own MCP servers still present, quickstart section 3."
     }
   ],
   "negative_invariants": []
