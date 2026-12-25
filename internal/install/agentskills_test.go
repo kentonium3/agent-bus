@@ -739,28 +739,36 @@ func TestConfigureAgentsLinkedLayout(t *testing.T) {
 	}
 
 	// The default install writes nothing under a linked path, and succeeds.
+	// Windows has no rc file, so the alias is unavailable there (TestAliasOnlyWithFlag).
+	wantAlias := "offered"
+	if runtime.GOOS == "windows" {
+		wantAlias = "unavailable"
+	}
 	p, rcLink, rcTarget, requests := layout()
-	if out := p.run(t, contract.CodeOK); out.Registration != "registered" || out.Alias.State != "offered" || out.Skills[0].Result != "created" {
-		t.Fatalf("default install = %+v, want registered, both skills created and the alias offered", out)
+	if out := p.run(t, contract.CodeOK); out.Registration != "registered" || out.Alias == nil || out.Alias.State != wantAlias || out.Skills[0].Result != "created" {
+		t.Fatalf("default install = %+v (alias %+v), want registered, both skills created and the alias %s", out, out.Alias, wantAlias)
 	}
 	rcKept("default install", rcLink, rcTarget)
 
 	// --alias with a linked rc file refuses before anything is written or registered.
-	p, rcLink, rcTarget, requests = layout()
-	p.opts["alias"] = "true"
-	before := p.listing(t)
-	_, err := Configure(context.Background(), p.opts, nil)
-	requireRefusal(t, err, contract.CodeUnsafeLocation, map[string]string{"role": "rc_file"})
-	if changed := p.changed(t, before); len(changed) != 0 || *requests != 0 {
-		t.Errorf("--alias with a linked rc file changed %v after %d registration requests", changed, *requests)
+	// On Windows --alias is refused as usage (TestAliasOnlyWithFlag), so there is no rc case.
+	if runtime.GOOS != "windows" {
+		p, rcLink, rcTarget, requests = layout()
+		p.opts["alias"] = "true"
+		before := p.listing(t)
+		_, err := Configure(context.Background(), p.opts, nil)
+		requireRefusal(t, err, contract.CodeUnsafeLocation, map[string]string{"role": "rc_file"})
+		if changed := p.changed(t, before); len(changed) != 0 || *requests != 0 {
+			t.Errorf("--alias with a linked rc file changed %v after %d registration requests", changed, *requests)
+		}
+		rcKept("--alias", rcLink, rcTarget)
 	}
-	rcKept("--alias", rcLink, rcTarget)
 
 	// The work tree, whose skills folder is a link: refused whole, before registration.
 	p, rcLink, rcTarget, requests = layout()
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(p.home, ".claude-work"))
-	before = p.listing(t)
-	_, err = Configure(context.Background(), p.opts, nil)
+	before := p.listing(t)
+	_, err := Configure(context.Background(), p.opts, nil)
 	requireRefusal(t, err, contract.CodeUnsafeLocation, map[string]string{"role": "skill"})
 	if changed := p.changed(t, before); len(changed) != 0 || *requests != 0 {
 		t.Errorf("a linked skills folder changed %v after %d registration requests", changed, *requests)

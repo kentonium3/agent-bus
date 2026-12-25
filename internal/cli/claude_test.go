@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/launcher"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 const (
@@ -168,12 +169,19 @@ func TestClaudeStart(t *testing.T) {
 	// configure leaves without a registration secret: the client config and the
 	// operator's entry, no base credential. "registered" also holds the agent's.
 	profile := func(state string) string {
+		// Owner-only as the product makes them: on Windows a plain os.Mkdir
+		// keeps the inherited DACL, which the bearer-store check refuses.
 		dir := filepath.Join(t.TempDir(), "profile")
-		if err := os.Mkdir(dir, 0700); err != nil {
+		if err := platform.CreateOwnerOnlyDir(dir); err != nil {
 			t.Fatal(err)
 		}
 		for name, secret := range map[string]string{"trust-root.crt": "trust root", "registration.secret": "registration secret"} {
-			if err := os.WriteFile(filepath.Join(dir, name), []byte(sentinels[secret]+"\n"), 0600); err != nil {
+			f, err := platform.CreateOwnerOnly(filepath.Join(dir, name))
+			if err == nil {
+				_, err = f.WriteString(sentinels[secret] + "\n")
+				err = errors.Join(err, f.Close())
+			}
+			if err != nil {
 				t.Fatal(err)
 			}
 		}
