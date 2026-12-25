@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 )
 
@@ -119,4 +120,23 @@ func TestClientDeadlineLeavesTheClientItsOwnTimeout(t *testing.T) {
 		}
 	})
 	stopRehearsal(t, r.server)
+}
+
+// Risk: a raw request bounded below the client's response timeout fails as a
+// test timeout when the store writer stalls, where the product would still answer.
+func TestRawRequestBoundExceedsTheClientTimeout(t *testing.T) {
+	t.Parallel()
+	local := cli.NewLocal(filepath.Join(t.TempDir(), "config"), filepath.Join(t.TempDir(), "state"))
+	if err := local.WriteConfig(cli.Config{SchemaVersion: 1, Origin: origin, Hat: "example-hat", Machine: "example-machine",
+		TrustRootFile: "example-trust.pem", ProviderProgram: "example-provider"}, nil); err != nil {
+		t.Fatalf("could not write a client config with no response timeout: %v", err)
+	}
+	cfg, err := local.ReadConfig()
+	if err != nil {
+		t.Fatalf("could not read the client config back: %v", err)
+	}
+	// The default is whatever the product fills in for a config that names none.
+	if fallback := time.Duration(cfg.ResponseTimeoutSeconds) * time.Second; rawRequestBound <= fallback {
+		t.Fatalf("the raw request bound is %s, which does not exceed the client's default response timeout of %s", rawRequestBound, fallback)
+	}
 }

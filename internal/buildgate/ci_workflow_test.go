@@ -1293,7 +1293,7 @@ func checkCIMutants(t *testing.T, tree fs.FS, layout ciLayout) {
 		{"Go only after a failure", mainWorkflow, "        id: stopped_store\n", "        id: stopped_store\n        if: failure()\n", "job test step stopped_store: runs Go only after a failure"},
 		{"Go on fewer systems", mainWorkflow, "        id: stopped_store\n", "        id: stopped_store\n        if: ${{ runner.os != 'macOS' }}\n", "has no entry left for test test internal/storage/stoppedstore tags= os=linux,windows"},
 		{"deleted test", mainWorkflow, clockTests, "true", "entries without a command: test test internal/contracttest/clockwire tags=contractclock"},
-		{"deleted whole-tree test", mainWorkflow, "run: go test ./...", "run: true", "entries without a command: test test ./..."},
+		{"deleted whole-tree test", mainWorkflow, "run: go test -timeout=30m ./...", "run: true", "entries without a command: test test ./..."},
 		{"deleted vet", mainWorkflow, "run: go vet ./...", "run: true", "0 whole-tree vet commands"},
 		{"deleted gate", mainWorkflow, slice4aGate, "true", "job vectors-slice4a|entries without a command: slice4a program internal/buildgate/vectorgate"},
 		{"deleted command in a substitution", mainWorkflow, origin, `out="$(true)"`, "entries without a command: slice4 test internal/api tags=contractclock,hostedintegration"},
