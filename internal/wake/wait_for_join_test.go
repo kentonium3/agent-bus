@@ -5,12 +5,15 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/wake/instructions"
 )
 
 // editBearers rewrites the local bearer store the way another process on the
@@ -61,11 +64,31 @@ func TestWaitForJoinNeverEnrolledStaysSilent(t *testing.T) {
 
 // Risk: after the operator enrols through /agent-bus, the waiting attach never
 // adopts the saved session, joins on its own, prompts more than once, or does
-// not reach readiness and wake notifications (agent-bus#428).
+// not reach readiness and wake notifications, or a later policy change does
+// not present the instructions once on the channel (agent-bus#428).
 func TestWaitForJoinAdoptsOperatorEnrolment(t *testing.T) {
 	f := startBus(t, false)
 	f.policy(2, 4)
-	servePending(f)
+	// The project policy changes while the adopted session is live: the
+	// heartbeat expires and the continuity rejoin waits for acknowledgement.
+	var changed, acknowledged atomic.Bool
+	f.setHandler(func(w http.ResponseWriter, r *http.Request, req busRequest) {
+		switch {
+		case req.Operation == "message.read":
+			f.page(w, req, false, itemFixture(deliveryID, "pending", 1))
+		case req.Operation == "session.refresh" && changed.Load() && !acknowledged.Load():
+			f.reply(w, req, contract.CodeSessionExpired, nil)
+		case req.Operation == "session.join" && !changed.Load():
+			f.t.Error("attach joined before the policy changed")
+			w.WriteHeader(400)
+		case req.Operation == "session.join" && !acknowledged.Load():
+			f.reply(w, req, contract.CodeOK, policyWaitFixture(digest))
+		case req.Operation == "session.join":
+			f.reply(w, req, contract.CodeOK, joinFixture(scopedIntent, "joined", scopeFixture, []object{}, nil, sessionFixture()))
+		default:
+			f.normal(w, r, req)
+		}
+	})
 	const second = 40 * time.Millisecond
 	p := f.startWaitingPeer(t, second)
 	p.handshake()
@@ -83,10 +106,20 @@ func TestWaitForJoinAdoptsOperatorEnrolment(t *testing.T) {
 	runCandidate(t, nonce, accepted)
 	f.await("observation.report", "wake_readiness", 1)
 	p.quiet(p.quietWindow())
+	changed.Store(true)
+	notice := p.next()
+	if notice.Params.Content != instructions.Quote("worker", "example", instructionsText) ||
+		!reflect.DeepEqual(notice.Params.Meta, object{"intent": scopedIntent, "digest": digest}) {
+		t.Fatalf("the policy change did not present the instructions: %q %v", notice.Params.Content, notice.Params.Meta)
+	}
+	polls := len(f.await("session.join", "", 3)) // unchanged polls present nothing more
+	acknowledged.Store(true)                     // the agent acknowledges through the CLI
+	f.await("session.refresh", "", len(f.requestsFor("session.refresh", ""))+2)
+	p.quiet(p.quietWindow())
 	p.input.Close()
 	p.finish(0, f)
-	if len(f.requestsFor("session.join", "")) != 0 {
-		t.Fatal("the waiting attach joined on its own")
+	if strings.Count(p.stdout.String(), `"digest"`) != 1 || polls < 3 {
+		t.Fatal("the instructions were not presented exactly once")
 	}
 	if strings.Count(p.stdout.String(), `"channel_nonce"`) != 1 {
 		t.Fatal("the adopted session was not prompted exactly once")
