@@ -31,6 +31,7 @@ import (
 type agentsProfile struct {
 	home, client, tree, rc string
 	opts                   map[string]string
+	duringRegistration     func() // runs while the bus answers identity.register
 }
 
 type agentsOut struct {
@@ -57,13 +58,7 @@ func agentsFixture(t *testing.T) *agentsProfile {
 	maintenanceOK(t, err)
 	p := &agentsProfile{home: home, client: filepath.Join(home, "client"), tree: filepath.Join(home, "claude-tree"),
 		rc: filepath.Join(home, "zdot", ".zshrc")}
-	for name, value := range map[string]string{
-		"HOME": home, "USERPROFILE": home, platform.ClientDirVariable: p.client,
-		"XDG_CONFIG_HOME": filepath.Join(home, "xdg-config"), "XDG_STATE_HOME": filepath.Join(home, "xdg-state"),
-		"CLAUDE_CONFIG_DIR": p.tree, "ZDOTDIR": filepath.Dir(p.rc), "SHELL": "/bin/zsh",
-	} {
-		t.Setenv(name, value)
-	}
+	agentsFixtureEnv(t, p)
 	for _, dir := range []string{"inputs", "zdot"} {
 		maintenanceOK(t, os.Mkdir(filepath.Join(home, dir), 0700))
 	}
@@ -72,6 +67,18 @@ func agentsFixture(t *testing.T) *agentsProfile {
 	p.opts = map[string]string{"origin": testOrigin, "hat": "example-hat", "machine": "example-machine",
 		"trust-root-file": trust, "agents": "claude,codex"}
 	return p
+}
+
+// agentsFixtureEnv points every directory variable the command reads at the profile.
+func agentsFixtureEnv(t *testing.T, p *agentsProfile) {
+	t.Helper()
+	for name, value := range map[string]string{
+		"HOME": p.home, "USERPROFILE": p.home, platform.ClientDirVariable: p.client,
+		"XDG_CONFIG_HOME": filepath.Join(p.home, "xdg-config"), "XDG_STATE_HOME": filepath.Join(p.home, "xdg-state"),
+		"CLAUDE_CONFIG_DIR": p.tree, "ZDOTDIR": filepath.Dir(p.rc), "SHELL": "/bin/zsh",
+	} {
+		t.Setenv(name, value)
+	}
 }
 
 func (p *agentsProfile) input(name string) string { return filepath.Join(p.home, "inputs", name) }
@@ -170,7 +177,14 @@ func (p *agentsProfile) serveRegistration(t *testing.T, status int, code contrac
 	maintenanceOK(t, err)
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		*requests++
-		reply := contract.RefusalEnvelope("identity.register", contract.Refuse(code))
+		if p.duringRegistration != nil {
+			p.duringRegistration()
+		}
+		refusal := contract.Refuse(code)
+		if code == contract.CodeBusy {
+			refusal.RetryAfter = 7
+		}
+		reply := contract.RefusalEnvelope("identity.register", refusal)
 		if code == contract.CodeOK {
 			reply = contract.Envelope("identity.register", contract.Result{Code: contract.CodeOK, Data: map[string]any{
 				"agent": map[string]any{"id": "a-" + strings.Repeat("4", 26), "machine": p.opts["machine"], "provider": "claude_code",
@@ -325,6 +339,34 @@ func TestConfigureAgentsBacksUp(t *testing.T) {
 		t.Error("the differing skill was not replaced")
 	}
 
+	// A skill edited while the agent registers: the backup holds the bytes replaced.
+	const edited = "edited during the registration\n"
+	p = agentsFixture(t)
+	p.serveRegistration(t, http.StatusCreated, contract.CodeOK)
+	p.place(t, p.skill("claude"), old)
+	writeTestFile(t, p.input("registration.secret"), "registration-sentinel-0123456789abcdef\n", 0600)
+	p.opts["registration-secret-file"], p.opts["model"] = p.input("registration.secret"), "example-model"
+	p.duringRegistration = func() { writeTestFile(t, p.skill("claude"), edited, 0600) }
+	out = p.run(t, contract.CodeOK)
+	native, err := platform.FromContractPath(out.Skills[0].Backup)
+	maintenanceOK(t, err)
+	if kept, _ := os.ReadFile(native); out.Skills[0].Result != "replaced" || string(kept) != edited {
+		t.Fatalf("backup of a skill edited during registration holds %q, want the edited bytes", kept)
+	}
+
+	// A file with the backup's name and other bytes is kept, and the run refuses.
+	p = agentsFixture(t)
+	p.place(t, p.skill("claude"), old)
+	maintenanceOK(t, platform.CreateOwnerOnlyDir(p.client))
+	maintenanceOK(t, platform.CreateOwnerOnlyDir(filepath.Join(p.client, "skill-backups")))
+	writeTestFile(t, filepath.Join(p.client, "skill-backups", filepath.Base(want)), "an earlier file\n", 0600)
+	taken := p.listing(t)
+	_, err = Configure(context.Background(), p.opts, nil)
+	requireRefusal(t, err, contract.CodeUnsafeLocation, map[string]string{"role": "skill_backup"})
+	if changed := p.changed(t, taken); len(changed) != 0 {
+		t.Errorf("a taken backup name changed %v", changed)
+	}
+
 	// The backup cannot be written: the run refuses before it writes anything.
 	p = agentsFixture(t)
 	p.place(t, p.skill("claude"), old)
@@ -474,6 +516,19 @@ func TestAliasOnlyWithFlag(t *testing.T) {
 		t.Errorf("alias on a repeat = %s, want unchanged", out.Alias.State)
 	}
 	requireUnchanged(t, p.rc, before)
+
+	// An rc file edited while the agent registers is not replaced: the edit survives.
+	p = agentsFixture(t)
+	p.serveRegistration(t, http.StatusCreated, contract.CodeOK)
+	maintenanceOK(t, os.WriteFile(p.rc, []byte(old), 0644))
+	writeTestFile(t, p.input("registration.secret"), "registration-sentinel-0123456789abcdef\n", 0600)
+	p.opts["registration-secret-file"], p.opts["model"], p.opts["alias"] = p.input("registration.secret"), "example-model", "true"
+	p.duringRegistration = func() { maintenanceOK(t, os.WriteFile(p.rc, []byte(old+"export EDITED=1\n"), 0644)) }
+	_, err := Configure(context.Background(), p.opts, nil)
+	requireRefusal(t, err, contract.CodeUnsafeLocation, map[string]string{"role": "rc_file"})
+	if now, _ := os.ReadFile(p.rc); string(now) != old+"export EDITED=1\n" {
+		t.Errorf("the rc file edited during registration is now %q", now)
+	}
 }
 
 // Risk: a skill lands in the wrong tree, or a second /agent-bus entry is written (FR-002).
@@ -565,9 +620,88 @@ func TestConfigureAgentsRegisters(t *testing.T) {
 	if base, err := local.HasBaseCredential(); err != nil || !base {
 		t.Fatal("the registration left no base credential")
 	}
+	// A busy bus: the refusal keeps the delay the bus gave.
+	busy := agentsFixture(t)
+	busy.serveRegistration(t, http.StatusServiceUnavailable, contract.CodeBusy)
+	writeTestFile(t, busy.input("registration.secret"), "registration-sentinel-0123456789abcdef\n", 0600)
+	var stdout bytes.Buffer
+	exit := cli.MainWithHandlers([]string{"install", "configure", "--origin", busy.opts["origin"], "--hat", busy.opts["hat"], "--machine", busy.opts["machine"],
+		"--trust-root-file", busy.opts["trust-root-file"], "--connect", busy.opts["connect"], "--agents", "claude", "--registration-secret-file",
+		busy.input("registration.secret"), "--model", "example-model", "--json"}, nil, &stdout, io.Discard, cli.Handlers{"install.configure": Configure})
+	var reply struct {
+		Code  contract.Code
+		Delay int `json:"retry_after_seconds"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &reply); err != nil || exit != contract.ExitCode(contract.CodeBusy) || reply.Code != contract.CodeBusy || reply.Delay != 7 {
+		t.Errorf("a busy registration = exit %d, %s with delay %d, want busy with delay 7", exit, reply.Code, reply.Delay)
+	}
+	agentsFixtureEnv(t, p)
+
 	// With a credential the file is not read: it is gone, and the run succeeds.
 	maintenanceOK(t, os.Remove(secret))
 	if out := p.run(t, contract.CodeUnchanged); out.Registration != "present" || *requests != 1 {
 		t.Errorf("a credential present: %+v after %d requests, want present and no request", out, *requests)
 	}
+}
+
+// Risk: on a profile whose rc file and work-tree skills folder are links, the
+// installer replaces a link, writes through one, or registers the agent on a
+// run that then refuses.
+func TestConfigureAgentsLinkedLayout(t *testing.T) {
+	const rcText = "export EXAMPLE=1\n"
+	layout := func() (p *agentsProfile, rcLink, rcTarget string, requests *int) {
+		p = agentsFixture(t)
+		t.Setenv("CLAUDE_CONFIG_DIR", "")
+		t.Setenv("ZDOTDIR", "")
+		p.tree = filepath.Join(p.home, ".claude")
+		rcLink, rcTarget = filepath.Join(p.home, ".zshrc"), filepath.Join(p.home, "dotfiles", "core", "zshrc")
+		p.place(t, rcTarget, rcText)
+		maintenanceOK(t, os.MkdirAll(filepath.Join(p.tree, "skills"), 0700))
+		maintenanceOK(t, os.Mkdir(filepath.Join(p.home, ".claude-work"), 0700))
+		if os.Symlink(rcTarget, rcLink) != nil || os.Symlink(filepath.Join(p.tree, "skills"), filepath.Join(p.home, ".claude-work", "skills")) != nil {
+			t.Skip("this account cannot make a symbolic link")
+		}
+		requests = p.serveRegistration(t, http.StatusCreated, contract.CodeOK)
+		writeTestFile(t, p.input("registration.secret"), "registration-sentinel-0123456789abcdef\n", 0600)
+		p.opts["registration-secret-file"], p.opts["model"] = p.input("registration.secret"), "example-model"
+		return p, rcLink, rcTarget, requests
+	}
+	rcKept := func(name, rcLink, rcTarget string) {
+		t.Helper()
+		info, err := os.Lstat(rcLink)
+		linked, _ := os.ReadFile(rcLink)
+		target, _ := os.ReadFile(rcTarget)
+		if err != nil || info.Mode()&os.ModeSymlink == 0 || string(linked) != rcText || string(target) != rcText {
+			t.Errorf("%s: the rc link or its target changed", name)
+		}
+	}
+
+	// The default install writes nothing under a linked path, and succeeds.
+	p, rcLink, rcTarget, requests := layout()
+	if out := p.run(t, contract.CodeOK); out.Registration != "registered" || out.Alias.State != "offered" || out.Skills[0].Result != "created" {
+		t.Fatalf("default install = %+v, want registered, both skills created and the alias offered", out)
+	}
+	rcKept("default install", rcLink, rcTarget)
+
+	// --alias with a linked rc file refuses before anything is written or registered.
+	p, rcLink, rcTarget, requests = layout()
+	p.opts["alias"] = "true"
+	before := p.listing(t)
+	_, err := Configure(context.Background(), p.opts, nil)
+	requireRefusal(t, err, contract.CodeUnsafeLocation, map[string]string{"role": "rc_file"})
+	if changed := p.changed(t, before); len(changed) != 0 || *requests != 0 {
+		t.Errorf("--alias with a linked rc file changed %v after %d registration requests", changed, *requests)
+	}
+	rcKept("--alias", rcLink, rcTarget)
+
+	// The work tree, whose skills folder is a link: refused whole, before registration.
+	p, rcLink, rcTarget, requests = layout()
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(p.home, ".claude-work"))
+	before = p.listing(t)
+	_, err = Configure(context.Background(), p.opts, nil)
+	requireRefusal(t, err, contract.CodeUnsafeLocation, map[string]string{"role": "skill"})
+	if changed := p.changed(t, before); len(changed) != 0 || *requests != 0 {
+		t.Errorf("a linked skills folder changed %v after %d registration requests", changed, *requests)
+	}
+	rcKept("a linked skills folder", rcLink, rcTarget)
 }

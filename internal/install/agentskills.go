@@ -165,24 +165,32 @@ func overlaps(a, b string) bool {
 // first write of the run, so a refusal here leaves everything as it was.
 func (p *agentsPlan) backUp() error {
 	for _, s := range p.skills {
-		if s.result != "replaced" {
-			continue
+		if err := p.backUpSkill(s); err != nil {
+			return err
 		}
-		path := filepath.Join(p.backupsDir, s.provider+"-"+fmt.Sprintf("%x", sha256.Sum256(s.old))[:12]+".md")
-		kept, err := platform.ReadOwnerFile(path)
-		if err != nil || !bytes.Equal(kept, s.old) {
-			if err = makeParents(p.backupsDir); err == nil {
-				err = platform.WriteAtomic(path, s.old, 0600)
-			}
-			if err == nil {
-				kept, err = platform.ReadOwnerFile(path)
-			}
-			if err != nil || !bytes.Equal(kept, s.old) {
-				return unsafeLocation("skill_backup")
-			}
-		}
-		s.backup = path
 	}
+	return nil
+}
+
+// backUpSkill keeps s.old. The name comes from the content, so a file already
+// there with the same bytes is the backup; one with other bytes is never replaced.
+func (p *agentsPlan) backUpSkill(s *skillFile) error {
+	if s.result != "replaced" {
+		return nil
+	}
+	path := filepath.Join(p.backupsDir, s.provider+"-"+fmt.Sprintf("%x", sha256.Sum256(s.old))[:12]+".md")
+	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+		if err = makeParents(p.backupsDir); err == nil {
+			err = platform.WriteAtomic(path, s.old, 0600)
+		}
+		if err != nil {
+			return unsafeLocation("skill_backup")
+		}
+	}
+	if kept, err := platform.ReadOwnerFile(path); err != nil || !bytes.Equal(kept, s.old) {
+		return unsafeLocation("skill_backup")
+	}
+	s.backup = path
 	return nil
 }
 
@@ -208,6 +216,14 @@ func (p *agentsPlan) apply(ctx context.Context, local *cli.Local, base map[strin
 	}
 	skills := make([]map[string]string, len(p.skills))
 	for i, s := range p.skills {
+		// The registration ran since the file was compared. A file edited in
+		// that time is backed up as it is now, before it is replaced.
+		if now, err := os.ReadFile(s.path()); err == nil && s.result != "unchanged" && !bytes.Equal(now, s.content) && !bytes.Equal(now, s.old) {
+			s.old, s.result = now, "replaced"
+			if err := p.backUpSkill(s); err != nil {
+				return nil, false, err
+			}
+		}
 		skills[i] = map[string]string{"provider": s.provider, "file": platform.ToContractPath(s.path()), "result": s.result}
 		if s.backup != "" {
 			skills[i]["backup"] = platform.ToContractPath(s.backup)

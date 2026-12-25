@@ -1,6 +1,7 @@
 package install
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -18,7 +19,8 @@ const aliasOpen, aliasClose = "# >>> agent-bus claude alias >>>", "# <<< agent-b
 // bytes of the rc file. The states are offered, applied, unchanged and unavailable.
 type claudeAlias struct {
 	state, line, rcFile string
-	content             []byte // nil unless the rc file is to be written
+	old, content        []byte // the rc file as read, and its new bytes: nil unless it is to be written
+	absent              bool   // the rc file did not exist when it was read
 	mode                os.FileMode
 }
 
@@ -63,22 +65,31 @@ func planAlias(executable, home string, apply bool) (claudeAlias, error) {
 	if a.rcFile == "" {
 		return a, usage
 	}
-	var old []byte
-	info, err := os.Lstat(a.rcFile)
-	if err == nil && info.Mode().IsRegular() {
-		a.mode = info.Mode().Perm()
-		old, err = os.ReadFile(a.rcFile)
-	} else if err == nil {
-		err = os.ErrInvalid
-	}
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return a, unsafeLocation("rc_file")
+	if err := a.read(); err != nil {
+		return a, err
 	}
 	a.state = "unchanged"
-	if updated := withAliasBlock(string(old), a.line); err != nil || updated != string(old) {
+	if updated := withAliasBlock(string(a.old), a.line); a.absent || updated != string(a.old) {
 		a.state, a.content = "applied", []byte(updated)
 	}
 	return a, nil
+}
+
+// read takes the rc file's bytes and mode. A link, or anything else that is
+// not a regular file, is refused: the installer never replaces one.
+func (a *claudeAlias) read() error {
+	a.old, a.absent = nil, false
+	info, err := os.Lstat(a.rcFile)
+	if err == nil && info.Mode().IsRegular() {
+		a.mode = info.Mode().Perm()
+		a.old, err = os.ReadFile(a.rcFile)
+	} else if err == nil {
+		err = os.ErrInvalid
+	}
+	if a.absent = errors.Is(err, os.ErrNotExist); err != nil && !a.absent {
+		return unsafeLocation("rc_file")
+	}
+	return nil
 }
 
 // withAliasBlock puts the one marked block in an rc file's text: it replaces
@@ -106,6 +117,11 @@ func withAliasBlock(old, line string) string {
 // apply writes the rc file when the plan says so, and returns the response member.
 func (a claudeAlias) apply() (map[string]string, error) {
 	if a.content != nil {
+		// The registration ran since the file was read. An rc file edited in
+		// that time is not replaced; the operator runs the command again.
+		if was := a; a.read() != nil || a.absent != was.absent || !bytes.Equal(a.old, was.old) {
+			return nil, unsafeLocation("rc_file")
+		}
 		err := makeParents(filepath.Dir(a.rcFile))
 		if err == nil {
 			err = platform.WriteAtomic(a.rcFile, a.content, a.mode)

@@ -15,8 +15,11 @@ func RegisterAgent(ctx context.Context, secretFile, provider, model string) erro
 		return refusal
 	}
 	reply, err := inv.call(ctx, nil, nil, nil)
-	if err == nil && contract.Status(reply.Code) != "ok" {
-		err = contract.Refuse(reply.Code).WithCommand(reply.Command)
+	if err != nil || contract.Status(reply.Code) == "ok" {
+		return err
 	}
-	return err
+	// The code, the command and the retry delay are kept; the refusal's data is not.
+	refusal = contract.Refuse(reply.Code).WithCommand(reply.Command)
+	refusal.RetryAfter = reply.RetryAfter
+	return refusal
 }

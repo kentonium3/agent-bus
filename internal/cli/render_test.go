@@ -219,6 +219,18 @@ func TestInstallAgentsText(t *testing.T) {
 	if got != want {
 		t.Errorf("text output:\n%s\nwant:\n%s", got, want)
 	}
+	// A refused link says what the operator does instead.
+	for role, want := range map[string]string{
+		"rc_file": "add the alias line to the file the link points at",
+		"skill":   "run again without CLAUDE_CONFIG_DIR",
+	} {
+		var out bytes.Buffer
+		refusal := contract.Refuse(contract.CodeUnsafeLocation).WithData(map[string]string{"role": role})
+		render(&out, "install.configure", Reply{}, refusal, false)
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("refusal for role %s:\n%s\nwant it to say: %s", role, out.String(), want)
+		}
+	}
 	// Without --agents the text is what it was: the data and nothing after it.
 	if got := text(map[string]any{"config_file": "/example/client.json"}); got != "" {
 		t.Errorf("text output without --agents gained %q", got)

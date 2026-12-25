@@ -239,6 +239,18 @@ func render(w io.Writer, operation string, reply Reply, err error, asJSON bool) 
 			fmt.Fprintln(&human, decoded.NextStep.Command)
 		}
 	}
+	var refused struct{ Role string }
+	if operation == "install.configure" && reply.Code == contract.CodeUnsafeLocation && json.Unmarshal(decoded.Data, &refused) == nil {
+		switch refused.Role {
+		case "rc_file":
+			fmt.Fprintln(&human, "The shell startup file is a link or is not a regular file, or it changed during the run, so it was left as it is. "+
+				"Run again without --alias to see the alias line, then add the alias line to the file the link points at.")
+		case "skill":
+			fmt.Fprintln(&human, "A skill folder or file is a link, or overlaps a file this run reads, so nothing was written. "+
+				"If CLAUDE_CONFIG_DIR names a tree whose skills folder is a link to another tree's, run again without CLAUDE_CONFIG_DIR: "+
+				"that tree already gets the skill through the link. Otherwise replace the link with a real folder.")
+		}
+	}
 	var attempt string
 	if (decoded.NextStep == nil || decoded.NextStep.Command == "") && json.Unmarshal(decoded.Attempt, &attempt) == nil && attempt != "" {
 		// No command carries the attempt id, so print it for the operator (D111).
