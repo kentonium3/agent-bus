@@ -210,7 +210,7 @@ func TestConfigureAgentsHasNoSecrets(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the alias half needs a Unix rc file")
 	}
-	const operator, secret = "operator-sentinel-0123456789abcdef", "registration-sentinel-0123456789abcdef"
+	const operator, secret = "example-operator-0123456789abcdef", "example-registration-0123456789abcdef"
 	var outputs bytes.Buffer
 	var sentinels, paths []string
 	profile := func(status int, code contract.Code) (*agentsProfile, []string) {
@@ -344,7 +344,7 @@ func TestConfigureAgentsBacksUp(t *testing.T) {
 	p = agentsFixture(t)
 	p.serveRegistration(t, http.StatusCreated, contract.CodeOK)
 	p.place(t, p.skill("claude"), old)
-	writeTestFile(t, p.input("registration.secret"), "registration-sentinel-0123456789abcdef\n", 0600)
+	writeTestFile(t, p.input("registration.secret"), "example-registration-0123456789abcdef\n", 0600)
 	p.opts["registration-secret-file"], p.opts["model"] = p.input("registration.secret"), "example-model"
 	p.duringRegistration = func() { writeTestFile(t, p.skill("claude"), edited, 0600) }
 	out = p.run(t, contract.CodeOK)
@@ -356,11 +356,11 @@ func TestConfigureAgentsBacksUp(t *testing.T) {
 
 	// The skill swapped for a link to a credential while the agent registers:
 	// the link is not followed, backed up or replaced, and the text says what stands.
-	const credential = "credential-sentinel-0123456789abcdef"
+	const credential = "example-credential-0123456789abcdef"
 	p = agentsFixture(t)
 	p.serveRegistration(t, http.StatusCreated, contract.CodeOK)
 	p.place(t, p.skill("claude"), old)
-	writeTestFile(t, p.input("registration.secret"), "registration-sentinel-0123456789abcdef\n", 0600)
+	writeTestFile(t, p.input("registration.secret"), "example-registration-0123456789abcdef\n", 0600)
 	writeTestFile(t, p.input("credential"), credential, 0600)
 	linked := true
 	p.duringRegistration = func() {
@@ -504,11 +504,11 @@ func TestConfigureAgentsWritesOnlyTargets(t *testing.T) {
 	})
 	refused("the registration secret as a skill file", func(p *agentsProfile) {
 		p.opts["registration-secret-file"], p.opts["model"] = p.skill("claude"), "example-model"
-		p.place(t, p.skill("claude"), "registration-sentinel-0123456789abcdef\n")
+		p.place(t, p.skill("claude"), "example-registration-0123456789abcdef\n")
 	})
 	refused("the operator bearer in a skill directory", func(p *agentsProfile) {
 		p.opts["operator-bearer-file"] = filepath.Join(filepath.Dir(p.skill("claude")), "operator.bearer")
-		p.place(t, p.opts["operator-bearer-file"], "operator-sentinel-0123456789abcdef\n")
+		p.place(t, p.opts["operator-bearer-file"], "example-operator-0123456789abcdef\n")
 	})
 	refused("both skills in one directory", func(p *agentsProfile) {
 		t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(p.home, ".agents"))
@@ -559,7 +559,7 @@ func TestAliasOnlyWithFlag(t *testing.T) {
 	p = agentsFixture(t)
 	p.serveRegistration(t, http.StatusCreated, contract.CodeOK)
 	maintenanceOK(t, os.WriteFile(p.rc, []byte(old), 0644))
-	writeTestFile(t, p.input("registration.secret"), "registration-sentinel-0123456789abcdef\n", 0600)
+	writeTestFile(t, p.input("registration.secret"), "example-registration-0123456789abcdef\n", 0600)
 	p.opts["registration-secret-file"], p.opts["model"], p.opts["alias"] = p.input("registration.secret"), "example-model", "true"
 	p.duringRegistration = func() { maintenanceOK(t, os.WriteFile(p.rc, []byte(old+"export EDITED=1\n"), 0644)) }
 	_, err := Configure(context.Background(), p.opts, nil)
@@ -648,7 +648,7 @@ func TestConfigureAgentsRegisters(t *testing.T) {
 		t.Fatalf("no credential and no file: %+v after %d requests, want missing with the command", out, *requests)
 	}
 	secret := p.input("registration.secret")
-	writeTestFile(t, secret, "registration-sentinel-0123456789abcdef\n", 0600)
+	writeTestFile(t, secret, "example-registration-0123456789abcdef\n", 0600)
 	p.opts["registration-secret-file"], p.opts["model"] = secret, "example-model"
 	if out := p.run(t, contract.CodeOK); out.Registration != "registered" || out.Command != "" || *requests != 1 {
 		t.Fatalf("no credential and a file: %+v after %d requests, want registered by one request", out, *requests)
@@ -661,7 +661,7 @@ func TestConfigureAgentsRegisters(t *testing.T) {
 	// A busy bus: the refusal keeps the delay the bus gave.
 	busy := agentsFixture(t)
 	busy.serveRegistration(t, http.StatusServiceUnavailable, contract.CodeBusy)
-	writeTestFile(t, busy.input("registration.secret"), "registration-sentinel-0123456789abcdef\n", 0600)
+	writeTestFile(t, busy.input("registration.secret"), "example-registration-0123456789abcdef\n", 0600)
 	var stdout bytes.Buffer
 	exit := cli.MainWithHandlers([]string{"install", "configure", "--origin", busy.opts["origin"], "--hat", busy.opts["hat"], "--machine", busy.opts["machine"],
 		"--trust-root-file", busy.opts["trust-root-file"], "--connect", busy.opts["connect"], "--agents", "claude", "--registration-secret-file",
@@ -700,7 +700,7 @@ func TestConfigureAgentsLinkedLayout(t *testing.T) {
 			t.Skip("this account cannot make a symbolic link")
 		}
 		requests = p.serveRegistration(t, http.StatusCreated, contract.CodeOK)
-		writeTestFile(t, p.input("registration.secret"), "registration-sentinel-0123456789abcdef\n", 0600)
+		writeTestFile(t, p.input("registration.secret"), "example-registration-0123456789abcdef\n", 0600)
 		p.opts["registration-secret-file"], p.opts["model"] = p.input("registration.secret"), "example-model"
 		return p, rcLink, rcTarget, requests
 	}

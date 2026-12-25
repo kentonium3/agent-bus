@@ -158,9 +158,9 @@ func TestClaudeStart(t *testing.T) {
 	// launcher's.
 	b := newClaudeBench(t)
 	sentinels := map[string]string{
-		"operator bearer":     "sentinel-bearer-7f3a91c2e5",
-		"trust root":          "sentinel-trust-root-4b8d06af13",
-		"registration secret": "sentinel-registration-9c2e75d0b4",
+		"operator bearer":     "example-bearer-7f3a91c2e5",
+		"trust root":          "example-trust-root-4b8d06af13",
+		"registration secret": "example-registration-9c2e75d0b4",
 	}
 	// A profile holds the three secrets; the launcher has no reason to open any of them.
 	profile := func(configured bool) string {
