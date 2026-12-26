@@ -36,6 +36,7 @@ type codexMode struct {
 	ctx     context.Context
 	tools   *channelTools
 	release func() error
+	gated   func() // Test seam: runs between the gate and the capture.
 }
 
 func attachCodex(stdin io.Reader, stdout io.Writer, log *diagnostic, second time.Duration) int {
@@ -62,7 +63,7 @@ func (m *codexMode) serve(client codexClient, stdin io.Reader, stdout io.Writer,
 	finish := func(code int) { cancel(); result <- code }
 	exit := func(code int) { exitOnce.Do(func() { finish(code) }) }
 	peer := mcpPeer{out: make(chan outputLine), ready: make(chan struct{}), calls: new(toolCalls), tools: &channelTools{client: client}}
-	peer.tools.join = &joinTools{client: codexJoins{client, m.bind}, state: m.state, request: peer.request, formCapable: peer.formCapable}
+	peer.tools.join = &joinTools{client: codexJoins{client, func(session string) error { _, err := m.bind(session); return err }}, state: m.state, request: peer.request, formCapable: peer.formCapable}
 	m.ctx, m.tools = ctx, peer.tools
 	admitted, forward := io.Pipe()
 	done := make(chan struct{}, 3)
@@ -122,14 +123,18 @@ func (m *codexMode) admitLines(ctx context.Context, peer mcpPeer, stdin io.Reade
 		decoder := json.NewDecoder(bytes.NewReader(raw))
 		decoder.UseNumber()
 		if decoder.Decode(&request) == nil && request.ID != nil && request.Method == "tools/call" {
-			if refusal := m.admit(request.Params); refusal != nil {
+			if resolved, refusal := m.admit(request.Params); refusal != nil {
 				peer.send(ctx, outputLine{message: codexRefusal(request, refusal)})
 				raw = nil
 			} else if json.Valid(raw) && request.Version == "2.0" && validID(request.ID) {
+				if m.gated != nil {
+					m.gated()
+				}
 				// The peer runs exactly these lines. The call carries the
-				// binding it was admitted under to its worker; a value the
-				// client put under the key is replaced.
-				request.Params.(map[string]any)["_meta"].(map[string]any)[admissionKey] = m.tools.admitCall()
+				// binding its gate resolved to its worker, unbound included:
+				// a binding published since is not read. A value the client
+				// put under the key is replaced.
+				request.Params.(map[string]any)["_meta"].(map[string]any)[admissionKey] = m.tools.admitCall(resolved)
 				raw, _ = json.Marshal(request)
 				raw = append(raw, '\n')
 			}
@@ -153,27 +158,28 @@ func (m *codexMode) admitLines(ctx context.Context, peer mcpPeer, stdin io.Reade
 // refused from then on. Then the session saved for the thread is bound before
 // the call runs, every time: a thread that was already joined, a join made by
 // command, a session that replaced the bound one, and a resume that kept the
-// session id and rotated its bearer. admitLines then captures that binding for
-// the call, which runs on it or is refused (channelTools.boundFor).
-func (m *codexMode) admit(params any) error {
+// session id and rotated its bearer. It returns that binding, nil for a thread
+// with no session; admitLines captures exactly it for the call, which runs on
+// it or is refused (channelTools.boundFor).
+func (m *codexMode) admit(params any) (context.Context, error) {
 	top, _ := params.(map[string]any)
 	meta, _ := top["_meta"].(map[string]any)
 	thread, _ := meta["threadId"].(string)
 	switch {
 	case !conversationRef.MatchString(thread):
-		return errCodexNoThread
+		return nil, errCodexNoThread
 	case m.tools.conversation == "":
 		release, err := m.hold(thread)
 		if err != nil {
-			return err // Nothing is fixed, so a later call can try again.
+			return nil, err // Nothing is fixed, so a later call can try again.
 		}
 		m.release, m.tools.conversation, m.tools.join.conversation = release, thread, thread
 	case thread != m.tools.conversation:
-		return contract.Refuse(contract.CodeStateConflict)
+		return nil, contract.Refuse(contract.CodeStateConflict)
 	}
 	state, err := m.state(thread)
 	if err != nil || state.Session == "" {
-		return err
+		return nil, err
 	}
 	return m.bind(state.Session)
 }
@@ -182,12 +188,15 @@ func (m *codexMode) admit(params any) error {
 // one: BindSession reads that conversation's entry and refuses when session is
 // not its session. The binding carries the whole entry, so it is made again on
 // each call and never compared by id. A refusal changes nothing.
-func (m *codexMode) bind(session string) error {
+// It returns the binding it made, nil when refused.
+func (m *codexMode) bind(session string) (context.Context, error) {
 	live, err := m.session(m.ctx, m.tools.conversation, session)
-	if err == nil {
-		m.tools.bind(context.WithValue(live, codexSession{}, session))
+	if err != nil {
+		return nil, err
 	}
-	return err
+	live = context.WithValue(live, codexSession{}, session)
+	m.tools.bind(live)
+	return live, nil
 }
 
 // The envelope schema fixes next_step.text per code, so the frozen step rides

@@ -363,9 +363,10 @@ type codexSession struct{}
 
 const admissionKey = "agent-bus/admission"
 
-// admitCall captures the binding as it is at admission and returns the token
-// the call carries to its worker.
-func (t *channelTools) admitCall() string {
+// admitCall captures resolved, the binding the call's gate resolved (nil for
+// unbound), and returns the token the call carries to its worker. It does not
+// read the live binding, which another call may have published since the gate.
+func (t *channelTools) admitCall(resolved context.Context) string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.admitted == nil {
@@ -373,7 +374,7 @@ func (t *channelTools) admitCall() string {
 	}
 	t.admissions++
 	token := strconv.Itoa(t.admissions)
-	t.admitted[token] = t.live
+	t.admitted[token] = resolved
 	return token
 }
 

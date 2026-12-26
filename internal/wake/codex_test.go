@@ -495,28 +495,59 @@ func TestCodexModeSavedSession(t *testing.T) {
 	} {
 		t.Run(name+" held across a rejoin", func(t *testing.T) { codexHeldAcrossRejoin(t, held.tool, held.args) })
 	}
+	// Post-cap fix 1: the publication races the gate, before the capture.
+	for name, gateSaw := range map[string]cli.Conversation{
+		"the gate saw A":       {Session: sessionID, Project: "example-alpha", Role: "worker"},
+		"the gate saw unbound": {},
+	} {
+		t.Run(name+", B was published before the capture", func(t *testing.T) { codexPublishedBeforeCapture(t, gateSaw) })
+	}
 }
 
-// Risk (D8, post-merge review F2): a call admitted under session A runs as a
-// session bound later. Its worker is held between admission and execution
-// while the saved session becomes B and the server binds B; the held call must
-// be refused not_member and reach no client, as A or as B.
-//
-// The test stands in for the peer's worker: it takes each admitted line off
-// the pipe admitLines forwards to and runs it when it chooses.
-func codexHeldAcrossRejoin(t *testing.T, tool string, args object) {
-	const thread, sessionB = "example-thread-held", "s-00000000000000000000000009"
-	fake := &codexFake{fakeJoins: &fakeJoins{}, saved: cli.Conversation{Session: sessionID, Project: "example-alpha", Role: "worker"}}
+// Risk (D8, post-merge review round 2, F2): a call runs on a binding its gate
+// never resolved. join_acknowledge publishes session B after the gate resolved
+// the call's context (session A, or no session at all) and before the call's
+// admission is captured; the call must be refused not_member and reach no
+// client. An explicit unbound never becomes B.
+func codexPublishedBeforeCapture(t *testing.T, gateSaw cli.Conversation) {
+	const thread, sessionB = "example-thread-raced", "s-00000000000000000000000009"
+	fake := &codexFake{fakeJoins: &fakeJoins{}, saved: gateSaw}
+	h := holdCodexWorkers(t, fake, thread)
+	h.mode.gated = func() {
+		h.mode.gated = nil
+		fake.save(cli.Conversation{Session: sessionB, Project: "example-alpha", Role: "worker"})
+		_, err := h.mode.bind(sessionB) // As codexJoins does for a joined result.
+		must(t, err)
+	}
+	raced := h.admit(1, "message_send", object{"kind": "question", "to": []string{"role:lead"}, "body": "hello"})
+	if code := h.run(raced); code != string(contract.CodeNotMember) {
+		t.Errorf("the call whose gate resolved %q, captured after B was published = %s, want not_member", gateSaw.Session, code)
+	}
+	if reached := h.reached(); len(reached) != 0 {
+		t.Fatalf("the client was reached by %v: the call ran on a binding its gate did not resolve", reached)
+	}
+}
+
+// heldCodex is a Codex-mode server whose test stands in for the peer's worker:
+// it takes each admitted line off the pipe admitLines forwards to and runs it
+// when it chooses.
+type heldCodex struct {
+	mode    *codexMode
+	admit   func(id int, name string, args object) rpcMessage
+	run     func(rpcMessage) string
+	reached func() []string // The client calls and replays made so far.
+}
+
+func holdCodexWorkers(t *testing.T, fake *codexFake, thread string) heldCodex {
 	ctx, cancel := joinWait(t)
-	defer cancel()
+	t.Cleanup(cancel)
 	tools := &channelTools{client: fake, join: &joinTools{}}
 	mode := &codexMode{hold: fake.hold, state: fake.state, session: fake.bind, ctx: ctx, tools: tools}
 	peer := mcpPeer{out: make(chan outputLine, 4), tools: tools, calls: new(toolCalls)}
 	in, input := io.Pipe()
 	admitted, forward := io.Pipe()
 	go mode.admitLines(ctx, peer, in, forward)
-	defer input.Close()
-	defer admitted.Close()
+	t.Cleanup(func() { input.Close(); admitted.Close() })
 	lines := make(chan rpcMessage)
 	go func() {
 		decoder := json.NewDecoder(admitted)
@@ -533,36 +564,48 @@ func codexHeldAcrossRejoin(t *testing.T, tool string, args object) {
 			}
 		}
 	}()
-	admit := func(id int, name string, args object) rpcMessage {
+	return heldCodex{mode: mode, admit: func(id int, name string, args object) rpcMessage {
 		raw, err := json.Marshal(object{"jsonrpc": "2.0", "id": id, "method": "tools/call",
 			"params": object{"name": name, "arguments": args, "_meta": codexThread(thread)}})
 		must(t, err)
 		_, err = input.Write(append(raw, '\n'))
 		must(t, err)
 		return awaitEvent(t, ctx, lines, "the admitted "+name)
-	}
-	run := func(request rpcMessage) string {
+	}, run: func(request rpcMessage) string {
 		raw, err := json.Marshal(peer.respond(ctx, request).Result)
 		must(t, err)
 		var result struct{ StructuredContent struct{ Code string } }
 		must(t, json.Unmarshal(raw, &result))
 		return result.StructuredContent.Code
-	}
+	}, reached: func() (reached []string) {
+		for _, lookup := range fake.lookups() {
+			if strings.HasPrefix(lookup, "call ") || strings.HasPrefix(lookup, "replay ") {
+				reached = append(reached, lookup)
+			}
+		}
+		return reached
+	}}
+}
 
-	held := admit(1, tool, args) // Admitted under A; its worker has not run.
+// Risk (D8, post-merge review F2): a call admitted under session A runs as a
+// session bound later. Its worker is held between admission and execution
+// while the saved session becomes B and the server binds B; the held call must
+// be refused not_member and reach no client, as A or as B.
+//
+// The workers are held by holdCodexWorkers.
+func codexHeldAcrossRejoin(t *testing.T, tool string, args object) {
+	const thread, sessionB = "example-thread-held", "s-00000000000000000000000009"
+	fake := &codexFake{fakeJoins: &fakeJoins{}, saved: cli.Conversation{Session: sessionID, Project: "example-alpha", Role: "worker"}}
+	h := holdCodexWorkers(t, fake, thread)
+
+	held := h.admit(1, tool, args) // Admitted under A; its worker has not run.
 	fake.save(cli.Conversation{Session: sessionB, Project: "example-alpha", Role: "worker"})
-	next := admit(2, "work_read", object{"view": "assigned"}) // Its admission binds B.
-	if code := run(held); code != string(contract.CodeNotMember) {
+	next := h.admit(2, "work_read", object{"view": "assigned"}) // Its admission binds B.
+	if code := h.run(held); code != string(contract.CodeNotMember) {
 		t.Errorf("the call admitted under A, run after B was bound = %s, want not_member", code)
 	}
-	run(next)
-	var reached []string
-	for _, lookup := range fake.lookups() {
-		if strings.HasPrefix(lookup, "call ") || strings.HasPrefix(lookup, "replay ") {
-			reached = append(reached, lookup)
-		}
-	}
-	if want := []string{"call work.read " + thread + " as " + sessionB}; !slices.Equal(reached, want) {
+	h.run(next)
+	if reached, want := h.reached(), []string{"call work.read " + thread + " as " + sessionB}; !slices.Equal(reached, want) {
 		t.Fatalf("the client was reached by %v, want only %v: the held call ran on a later binding", reached, want)
 	}
 }
