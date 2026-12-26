@@ -181,8 +181,11 @@ func TestJoinFormCodexRehearsal(t *testing.T) {
 	client, err := os.ReadFile(f.local.ConfigFile())
 	attachMust(t, err)
 	decoy := filepath.Join(r.home, ".config", "agent-bus")
-	attachMust(t, os.MkdirAll(decoy, 0700))
-	attachMust(t, os.WriteFile(filepath.Join(decoy, filepath.Base(f.local.ConfigFile())), client, 0600))
+	// Owner-only as the product makes it: with a plain MkdirAll's inherited
+	// access Windows refuses the profile as unsafe_location before it is read.
+	attachMust(t, os.MkdirAll(filepath.Dir(decoy), 0700))
+	attachMust(t, platform.CreateOwnerOnlyDir(decoy))
+	attachMust(t, platform.WriteAtomic(filepath.Join(decoy, filepath.Base(f.local.ConfigFile())), client, 0600))
 
 	f.mapWorkspace()
 	digest := f.publishRole(1, false)
