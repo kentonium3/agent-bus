@@ -441,8 +441,11 @@ func TestCodexConfigEntry(t *testing.T) {
 		stamp := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 		codexNow = func() time.Time { return stamp }
 		t.Cleanup(func() { codexNow = time.Now })
+		// Owner-only as the product makes them: Windows refuses a plain MkdirAll's inherited access.
+		maintenanceOK(t, platform.CreateOwnerOnlyDir(p.client))
+		maintenanceOK(t, platform.CreateOwnerOnlyDir(p.codexBackups()))
 		earlier := filepath.Join(p.codexBackups(), "config.toml.20260102T030405Z")
-		p.place(t, earlier, "example-earlier backup\n")
+		writeTestFile(t, earlier, "example-earlier backup\n", 0600)
 		out, _ := p.codexRun(t)
 		native, err := platform.FromContractPath(out.Backup)
 		maintenanceOK(t, err)
@@ -459,7 +462,7 @@ func TestCodexConfigEntry(t *testing.T) {
 		p := codexFixture(t)
 		p.place(t, p.codexConfig(), newOld(p))
 		maintenanceOK(t, os.MkdirAll(filepath.Join(p.home, "example-synced"), 0700))
-		maintenanceOK(t, os.MkdirAll(p.client, 0700))
+		maintenanceOK(t, platform.CreateOwnerOnlyDir(p.client)) // owner-only on Windows too
 		if err := os.Symlink(filepath.Join(p.home, "example-synced"), p.codexBackups()); err != nil {
 			t.Skip("this account cannot make a symbolic link")
 		}
