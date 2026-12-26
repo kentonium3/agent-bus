@@ -126,9 +126,12 @@
           },
           "outputSchema": {
             "type": "object",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "urn:agent-bus:contract:cli.message.send.response:1"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:local.mcp-tools:1#/$defs/admission_refusal"
               }
             ]
           }
@@ -185,9 +188,12 @@
           },
           "outputSchema": {
             "type": "object",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "urn:agent-bus:contract:cli.message.reply.response:1"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:local.mcp-tools:1#/$defs/admission_refusal"
               }
             ]
           }
@@ -216,9 +222,12 @@
           },
           "outputSchema": {
             "type": "object",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "urn:agent-bus:contract:cli.message.reply.response:1"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:local.mcp-tools:1#/$defs/admission_refusal"
               }
             ]
           }
@@ -264,9 +273,12 @@
           },
           "outputSchema": {
             "type": "object",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "urn:agent-bus:contract:cli.message.read.response:1"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:local.mcp-tools:1#/$defs/admission_refusal"
               }
             ]
           }
@@ -349,9 +361,12 @@
           },
           "outputSchema": {
             "type": "object",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "urn:agent-bus:contract:cli.message.ack.response:1"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:local.mcp-tools:1#/$defs/admission_refusal"
               }
             ]
           }
@@ -375,9 +390,12 @@
           },
           "outputSchema": {
             "type": "object",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "urn:agent-bus:contract:cli.message.plan.response:1"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:local.mcp-tools:1#/$defs/admission_refusal"
               }
             ]
           }
@@ -401,9 +419,12 @@
           },
           "outputSchema": {
             "type": "object",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "urn:agent-bus:contract:cli.message.delivery.response:1"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:local.mcp-tools:1#/$defs/admission_refusal"
               }
             ]
           }
@@ -526,9 +547,12 @@
           },
           "outputSchema": {
             "type": "object",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "urn:agent-bus:contract:cli.message.reconcile.response:1"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:local.mcp-tools:1#/$defs/admission_refusal"
               }
             ]
           }
@@ -610,9 +634,12 @@
           },
           "outputSchema": {
             "type": "object",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "urn:agent-bus:contract:cli.work.assign.response:1"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:local.mcp-tools:1#/$defs/admission_refusal"
               }
             ]
           }
@@ -710,9 +737,12 @@
           },
           "outputSchema": {
             "type": "object",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "urn:agent-bus:contract:cli.work.begin.response:1"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:local.mcp-tools:1#/$defs/admission_refusal"
               }
             ]
           }
@@ -771,9 +801,12 @@
           },
           "outputSchema": {
             "type": "object",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "urn:agent-bus:contract:cli.work.defer.response:1"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:local.mcp-tools:1#/$defs/admission_refusal"
               }
             ]
           }
@@ -893,9 +926,12 @@
           },
           "outputSchema": {
             "type": "object",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "urn:agent-bus:contract:cli.work.finish.response:1"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:local.mcp-tools:1#/$defs/admission_refusal"
               }
             ]
           }
@@ -963,9 +999,12 @@
           },
           "outputSchema": {
             "type": "object",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "urn:agent-bus:contract:cli.work.cancel.response:1"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:local.mcp-tools:1#/$defs/admission_refusal"
               }
             ]
           }
@@ -991,9 +1030,12 @@
           },
           "outputSchema": {
             "type": "object",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "urn:agent-bus:contract:cli.work.read.response:1"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:local.mcp-tools:1#/$defs/admission_refusal"
               }
             ]
           }
@@ -1031,9 +1073,12 @@
           },
           "outputSchema": {
             "type": "object",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "urn:agent-bus:contract:cli.project.roster.response:1"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:local.mcp-tools:1#/$defs/admission_refusal"
               }
             ]
           }
@@ -1063,9 +1108,12 @@
           },
           "outputSchema": {
             "type": "object",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "urn:agent-bus:contract:cli.session.status.response:1"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:local.mcp-tools:1#/$defs/admission_refusal"
               }
             ]
           }
@@ -1097,9 +1145,12 @@
           },
           "outputSchema": {
             "type": "object",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "urn:agent-bus:contract:cli.governance.acknowledge.response:1"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:local.mcp-tools:1#/$defs/admission_refusal"
               }
             ]
           }
@@ -1126,9 +1177,12 @@
           },
           "outputSchema": {
             "type": "object",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "urn:agent-bus:contract:cli.governance.inspect.response:1"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:local.mcp-tools:1#/$defs/admission_refusal"
               }
             ]
           }
@@ -1149,9 +1203,12 @@
           },
           "outputSchema": {
             "type": "object",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "urn:agent-bus:contract:cli.governance.status.response:1"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:local.mcp-tools:1#/$defs/admission_refusal"
               }
             ]
           }
@@ -1174,9 +1231,12 @@
           },
           "outputSchema": {
             "type": "object",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "urn:agent-bus:contract:cli.program.status.response:1"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:local.mcp-tools:1#/$defs/admission_refusal"
               }
             ]
           }
@@ -1251,9 +1311,12 @@
           },
           "outputSchema": {
             "type": "object",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "urn:agent-bus:contract:cli.wake.configure.response:1"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:local.mcp-tools:1#/$defs/admission_refusal"
               }
             ]
           }
@@ -1280,9 +1343,12 @@
           },
           "outputSchema": {
             "type": "object",
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "urn:agent-bus:contract:cli.wake.status.response:1"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:local.mcp-tools:1#/$defs/admission_refusal"
               }
             ]
           }
@@ -1798,6 +1864,30 @@
         }
       },
       "additionalProperties": false
+    },
+    "admission_refusal": {
+      "description": "The refusal of a call at a Codex-mode server's admission, before the operation runs (D134): the call names another thread than the server's (state_conflict), or another server holds the thread's conversation (conversation_held). Every tool that needs a session admits it beside its operation's own result; the operation's CLI contract is unchanged.",
+      "allOf": [
+        {
+          "$ref": "urn:agent-bus:contract:envelope:1"
+        },
+        {
+          "properties": {
+            "status": {
+              "const": "refused"
+            },
+            "code": {
+              "enum": [
+                "state_conflict",
+                "conversation_held"
+              ]
+            },
+            "data": {
+              "type": "null"
+            }
+          }
+        }
+      ]
     }
   }
 }

@@ -1,6 +1,7 @@
 package wake
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
 // codexCall sends a tools/call the way Codex does: the thread id rides in
@@ -303,12 +305,9 @@ func TestCodexModeThreadIdentity(t *testing.T) {
 	}
 	// Another thread, or none, is refused before any lookup, and T stays fixed.
 	c.refused(codexCall(c, codexThread(threadU), "join_form", object{}), contract.CodeStateConflict)
-	// The 22 bound tools' output schemas do not list state_conflict, so this
-	// result is read without the schema check.
-	codexCall(c, codexThread(threadU), "message_read", object{})
-	if got := string(c.next("the other thread's read").Result); !strings.Contains(got, `"structuredContent":{"schema_version":1,"operation":"message.read","status":"refused","code":"state_conflict"`) {
-		t.Fatalf("another thread's message_read = %s, want state_conflict", got)
-	}
+	// A bound tool's output schema admits the admission refusal: refused
+	// checks the result against it.
+	c.refused(codexCall(c, codexThread(threadU), "message_read", object{}), contract.CodeStateConflict)
 	c.refused(codexCall(c, nil, "join_form", object{}), contract.CodeRequestInvalid)
 	if got := fake.lookups(); !slices.Equal(got, fixed) {
 		t.Fatalf("a call for another thread reached %v", got[len(fixed):])
@@ -319,6 +318,35 @@ func TestCodexModeThreadIdentity(t *testing.T) {
 	want := append(slices.Clone(fixed), "state "+threadT, "state "+threadT, "state "+threadT, "choices "+threadT)
 	if got := fake.lookups(); !slices.Equal(got, want) {
 		t.Fatalf("thread T's later calls reached %v, want %v", got, want)
+	}
+
+	// A second server for the open thread whose first call is a bound tool:
+	// the refusal is conversation_held, and it fits that tool's output schema.
+	second := startCodex(t, &codexFake{local: local})
+	second.refused(codexCall(second, codexThread(threadT), "message_read", object{}), contract.CodeConversationHeld)
+}
+
+// Risk (D134, post-merge review): a Codex-mode admission refusal of a bound
+// tool does not fit the tool's advertised output schema, so a validating
+// client drops it; or the alternative that admits it admits any refusal.
+func TestCodexAdmissionRefusalFitsEveryBoundTool(t *testing.T) {
+	bound := 0
+	for _, tool := range advertisedTools {
+		if tool.Operation == "join.form" || tool.Operation == "join.acknowledge" {
+			continue
+		}
+		bound++
+		schema := compileStandaloneToolSchema(t, tool.OutputSchema)
+		for code, fits := range map[contract.Code]bool{contract.CodeStateConflict: true, contract.CodeConversationHeld: true, contract.CodeJoinDeclined: false} {
+			instance, err := jsonschema.UnmarshalJSON(bytes.NewReader(contract.RefusalEnvelope(tool.Operation, contract.Refuse(code))))
+			must(t, err)
+			if err := schema.Validate(instance); (err == nil) != fits {
+				t.Errorf("%s: a %s refusal fits the output schema = %t, want %t (%v)", tool.Name, code, err == nil, fits, err)
+			}
+		}
+	}
+	if bound != 22 {
+		t.Fatalf("checked %d bound tools, want 22", bound)
 	}
 }
 

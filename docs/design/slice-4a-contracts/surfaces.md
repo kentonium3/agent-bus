@@ -319,7 +319,8 @@ Two tools let the operator, not the model, choose the project and role:
 `join.acknowledge`). Both operations are local to attach. With them
 `tools/list` holds 24 descriptors. Only these two carry `title` and
 `annotations`, which are optional descriptor members; all four annotation hints
-are false. The other 22 descriptors are unchanged.
+are false. The other 22 descriptors are unchanged, except that each output
+schema admits the admission refusal described under Identity below.
 
 **The model never chooses.** `join_form` takes no argument: its input is the
 empty closed object. The project and role come only from the operator's answer
@@ -338,7 +339,14 @@ from the unbound `not_member` rule above.
   refusal's step, `restart Codex; this call carried no thread id`, is in
   `next_step.command`: the envelope fixes `next_step.text` for each code, so
   the text stays the catalogue's. It is a step for the operator, not a
-  command to run.
+  command to run. A second server for a thread that another server holds
+  answers `conversation_held`. Both refusals are made at admission, before
+  the operation runs, whichever tool was called. So the output schema of each
+  of the other 22 tools admits, beside its operation's own result, the
+  `admission_refusal` definition of the tool descriptors: a refused envelope
+  whose code is `state_conflict` or `conversation_held`, with null data. The
+  operations' CLI and HTTP contracts are unchanged (post-merge review,
+  2026-12-26).
 
 **A server with no join tools wired.** Both tools then return
 `join_form_unavailable` and do nothing else. This was the interim hold of every
