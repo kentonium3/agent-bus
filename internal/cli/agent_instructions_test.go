@@ -281,6 +281,19 @@ func TestAgentInstructionsJoinFormResults(t *testing.T) {
 			t.Errorf("claude.md lacks %q", phrase)
 		}
 	}
+	// Post-merge review: after operator work, a shell rerun presents the
+	// digest outside the Codex server, so join_acknowledge has nothing to
+	// acknowledge (join_acknowledge_unexpected). The form is opened again.
+	codex := skillSourceText(t, "codex.md")
+	for _, phrase := range []string{
+		"When the result stops for the operator at `approval` or `workspace`",
+		"the operator invokes `$agent-bus` again and picks the same pair",
+		"Do not run the `enroll advance` rerun",
+	} {
+		if !strings.Contains(codex, phrase) {
+			t.Errorf("codex.md lacks %q", phrase)
+		}
+	}
 }
 
 // skillSourceText returns one skill source with every run of white space as

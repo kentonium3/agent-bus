@@ -11,6 +11,8 @@ Relay the result's code, message and next step to the operator as given.
 
 When the result stops at `acknowledgement`, read the quoted instructions, then call `join_acknowledge` with the digest the result names. When the result is `hand_polling`, the join is done: read the inbox with the `message_read` tool.
 
+When the result stops for the operator at `approval` or `workspace`, relay the operator's command and wait. After the operator has acted, the operator invokes `$agent-bus` again and picks the same pair. Do not run the `enroll advance` rerun the result names: a join continued from the shell cannot be acknowledged with `join_acknowledge`.
+
 If the `join_form` tool is not available in this session, the bus is not set up for Codex in this Codex home. Say so, ask the operator to set up Codex for the bus (the operator documentation says how), and join nothing.
 
 ## Codex: conversation reference
