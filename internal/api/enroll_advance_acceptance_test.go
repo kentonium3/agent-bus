@@ -225,6 +225,26 @@ func TestEnrollAdvanceBoundaries(t *testing.T) {
 			t.Fatalf("pinned polls=%d, want 10", polls)
 		}
 	})
+	t.Run("c2_the_approval_wait_is_a_status_entry", func(t *testing.T) {
+		// Risk (post-merge review F5, D134): the server's "Wait for approval"
+		// entry, which has no command and is the agent's, is dropped with the
+		// agent's commands, so neither the run nor the form says it waits; or
+		// it comes back as a choice. It is a wait, and the only choice is the
+		// operator's approval.
+		f := newAttachAcceptance(t)
+		f.publishRole(1, true)
+		got := runFirstEnroll(t, f)
+		requireEnrollBoundary(t, got, "approval")
+		if w, c := got.Data.Waits, got.Data.Choices; len(w) != 1 || w[0].Message != "Wait for approval" || len(c) != 1 || c[0].Command == nil ||
+			c[0].Approver != "operator" || strings.Contains(got.stdout, `"number"`) {
+			t.Fatalf("the approval boundary must carry the wait as an unnumbered status entry beside the operator's one choice: %s", got)
+		}
+		var stdout, stderr bytes.Buffer
+		cli.MainWithHandlers([]string{"enroll", "advance", "--conversation", attachConversation}, nil, &stdout, &stderr, cli.LocalHandlers(nil, nil, nil, nil, nil, nil))
+		if !strings.Contains(stdout.String(), "\nWait for approval\n") {
+			t.Fatalf("the text output has no status line for the wait:\n%s", stdout.String())
+		}
+	})
 	t.Run("d_unseen_policy_is_not_acknowledged", func(t *testing.T) {
 		f := newAttachAcceptance(t)
 		f.publishRole(1, false)

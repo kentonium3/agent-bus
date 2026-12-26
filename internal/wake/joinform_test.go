@@ -403,6 +403,35 @@ func TestJoinFormOutcomes(t *testing.T) {
 			t.Fatalf("not accepting result = %q %+v", out.Message, data.Pairs)
 		}
 	})
+	// Risk (post-merge review F5): a join that waits for the operator's
+	// approval does not say so, or offers the wait as a choice. The result
+	// carries the wait as a status entry: no command, no number, and the only
+	// choice is the operator's approval.
+	t.Run("the approval wait is a status entry", func(t *testing.T) {
+		const reviewer = "example-reviewer"
+		role := func(name string, approval bool) object {
+			return object{"role": name, "needs_approval": approval, "instructions": "Read the policy.", "grants": []string{"observe", "wake"}}
+		}
+		bus.publish(object{"schema_version": 3, "source": object{"name": "written-by-hand", "revision": "2"}, "project": candidateProject,
+			"roles": []object{role("lead", false), role("worker", false), role(reviewer, true)}})
+		c := start(t, "example-approval-wait", true)
+		id := c.call("join_form", object{})
+		c.answer(c.form("the form"), accept(candidateProject+"/"+reviewer))
+		out := c.outcome(id, "the join that waits for approval")
+		var data struct {
+			Boundary string
+			Choices  []struct {
+				Command  *string
+				Approver string
+			}
+			Waits []struct{ Message string }
+		}
+		must(t, json.Unmarshal(out.Data, &data))
+		if out.Code != "ok" || data.Boundary != "approval" || len(data.Waits) != 1 || data.Waits[0].Message != "Wait for approval" ||
+			len(data.Choices) != 1 || data.Choices[0].Command == nil || data.Choices[0].Approver != "operator" || strings.Contains(string(out.Data), `"number"`) {
+			t.Fatalf("approval result = %s %s, want the wait as a status entry beside the operator's one choice", out.Code, out.Data)
+		}
+	})
 }
 
 // TestJoinAcknowledge drives the built `agent-bus attach` against a real bus.

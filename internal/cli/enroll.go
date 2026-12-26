@@ -471,14 +471,11 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 		}
 		if data.Actor == "operator" {
 			for _, choice := range joined.Choices {
-				if choice.Approver != "operator" {
-					continue
-				}
-				if choice.Command == nil {
+				if choice.Command == nil { // A status entry, whoever it is for: the agent's "Wait for approval" too.
 					data.Waits = append(data.Waits, enrollWait{choice.Label})
-					continue
+				} else if choice.Approver == "operator" {
+					data.Choices = append(data.Choices, choice)
 				}
-				data.Choices = append(data.Choices, choice)
 			}
 		}
 		if (data.Boundary == "approval" || data.Boundary == "workspace") && !changed && seconds > 0 && c.clock.Now().Add(time.Second).Compare(deadline) <= 0 {
