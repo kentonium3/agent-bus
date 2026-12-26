@@ -170,15 +170,39 @@ func planCodexEntry(home, executable string, env [][2]string) (*codexEntry, erro
 }
 
 // legacyBusArgs reports whether Python itself is given -m agent_bus.cli, and
-// mcp after it. Python's options end at the first argument that is not one:
-// a -m after a script path belongs to the script.
+// mcp after it. The arguments are read by Python's own option rules. Its
+// options end at the first argument that is not one, and at -c or -m, which
+// take the rest of their argument or the next one: a -m after a script path
+// or after -c belongs to that program. Short options may share an argument.
+// -W, -X and --check-hash-based-pycs take a value; a long option has no
+// attached form, and every other long option prints and exits.
 func legacyBusArgs(args []string) bool {
-	for i := 0; i < len(args) && strings.HasPrefix(args[i], "-") && args[i] != "-" && args[i] != "-c"; i++ {
-		switch args[i] {
-		case "-m":
-			return i+1 < len(args) && args[i+1] == "agent_bus.cli" && slices.Contains(args[i+2:], "mcp")
-		case "-W", "-X":
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--check-hash-based-pycs" {
 			i++ // the option's value
+			continue
+		}
+		if len(arg) < 2 || arg[0] != '-' || arg[1] == '-' {
+			return false
+		}
+	cluster:
+		for j := 1; j < len(arg); j++ {
+			switch arg[j] {
+			case 'c':
+				return false
+			case 'm':
+				module, rest := arg[j+1:], args[i+1:]
+				if module == "" && len(rest) != 0 {
+					module, rest = rest[0], rest[1:]
+				}
+				return module == "agent_bus.cli" && slices.Contains(rest, "mcp")
+			case 'W', 'X':
+				if j+1 == len(arg) {
+					i++ // the value is the next argument
+				}
+				break cluster
+			}
 		}
 	}
 	return false

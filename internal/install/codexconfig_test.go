@@ -338,6 +338,18 @@ func TestCodexConfigEntry(t *testing.T) {
 		if text := stdout.String() + stderr.String(); exit != 0 || !strings.Contains(text, "replaced_legacy") || strings.Contains(text, codexOldMarker) {
 			t.Errorf("text output: exit %d; it must name replaced_legacy and show no value of the old entry", exit)
 		}
+
+		// Post-merge review F3: Python's own options before -m are read by
+		// Python's rules. An option that takes a value takes the next argument
+		// (--check-hash-based-pycs, -W and -X), or the rest of its own.
+		for _, args := range []string{`"--check-hash-based-pycs", "always", "-m", "agent_bus.cli", "example-old-flag", "mcp"`,
+			`"-Wignore", "-X", "example-old-dev", "-Bm", "agent_bus.cli", "mcp"`} {
+			p = codexFixture(t)
+			p.place(t, p.codexConfig(), "[mcp_servers.agent-bus]\ncommand = \"/example-old-venv/bin/python3\"\nargs = ["+args+"]\n")
+			if out, _ := p.codexRun(t); out.Case != "replaced_legacy" {
+				t.Errorf("python with the arguments %s: case %q, want replaced_legacy", args, out.Case)
+			}
+		}
 	})
 
 	// Risk: an entry the installer does not own, or one in a form it cannot
@@ -363,6 +375,9 @@ func TestCodexConfigEntry(t *testing.T) {
 			"an escaped quoted header": {"unsupported_form", "[mcp_servers.\"\\u0061gent-bus\"]\n" + python},
 			// -m after a script path is the script's own argument, not Python's module option (review r2, 1).
 			"python, a script before -m": {"foreign_entry", "[mcp_servers.agent-bus]\ncommand = \"/example-old-venv/bin/python3\"\nargs = [\"/example-old-router.py\", \"-m\", \"agent_bus.cli\", \"mcp\"]\n"},
+			// -c with its program in the same argument ends Python's options too: the -m after it
+			// is the program's own argument (post-merge review F3).
+			"python, -c with its text attached": {"foreign_entry", "[mcp_servers.agent-bus]\ncommand = \"/example-old-venv/bin/python3\"\nargs = [\"-cpass\", \"-m\", \"agent_bus.cli\", \"mcp\"]\n"},
 			// Four quotes in a row end a multi-line string in a way the scanner does not follow (review r2, 2).
 			"four quotes in a row":       {"unsupported_form", "example = [\"\"\"example-old-first\"\"\"\", \"\"\"example-old-second\n[mcp_servers.agent-bus]\n" + python + "[example-old-sample]\n\"\"\"]\n"},
 			"legacy, a table twice":      {"unsupported_form", "[mcp_servers.agent-bus]\n" + python + "[mcp_servers.agent-bus.env]\nA = \"example-old-1\"\n[mcp_servers.agent-bus.env]\nB = \"example-old-2\"\n"},
