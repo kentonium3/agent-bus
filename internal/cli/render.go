@@ -239,7 +239,7 @@ func render(w io.Writer, operation string, reply Reply, err error, asJSON bool) 
 			fmt.Fprintln(&human, decoded.NextStep.Command)
 		}
 	}
-	var refused struct{ Role string }
+	var refused struct{ Role, Reason, Backup string }
 	if operation == "install.configure" && reply.Code == contract.CodeUnsafeLocation && json.Unmarshal(decoded.Data, &refused) == nil {
 		switch refused.Role {
 		case "rc_file":
@@ -255,6 +255,16 @@ func render(w io.Writer, operation string, reply Reply, err error, asJSON bool) 
 			fmt.Fprintln(&human, "A skill folder or file is a link, or overlaps a file this run reads, so nothing was written. "+
 				"If CLAUDE_CONFIG_DIR names a tree whose skills folder is a link to another tree's, run again without CLAUDE_CONFIG_DIR: "+
 				"that tree already gets the skill through the link. Otherwise replace the link with a real folder.")
+		case "codex_config":
+			if refused.Reason == "unsupported_form" {
+				fmt.Fprintln(&human, "The installer stopped at the agent-bus server entry in Codex's config.toml. Either the entry is in a form the installer does not edit, "+
+					"or config.toml is a link (for example one managed by dotfiles) or cannot be read, the backup could not be made, "+
+					"the file changed during the install, or the write failed. The file may or may not have changed: check it. "+
+					"Fix the cause, then run the same command again: a re-run is safe.")
+			}
+			if refused.Backup != "" {
+				fmt.Fprintf(&human, "The copy of config.toml from before the write is %s\n", refused.Backup)
+			}
 		}
 	}
 	var attempt string
@@ -279,6 +289,7 @@ func writeAgents(w io.Writer, raw json.RawMessage) {
 			State, Line string
 			File        string `json:"rc_file"`
 		}
+		Codex *struct{ File, Case, Backup, Readback string } `json:"codex_config"`
 	}
 	if json.Unmarshal(raw, &data) != nil || data.Registration == "" {
 		return
@@ -304,6 +315,13 @@ func writeAgents(w io.Writer, raw json.RawMessage) {
 		fmt.Fprintf(w, "claude alias: not applied. To use it, add this line to your shell's startup file:\n  %s\n", alias.Line)
 	default:
 		fmt.Fprintf(w, "claude alias: not applied. To use it, add this line to %s, or run again with --alias:\n  %s\n", alias.File, alias.Line)
+	}
+	if codex := data.Codex; codex != nil { // D134: the case, the file, the backup when there is one, the readback
+		fmt.Fprintf(w, "codex server entry: %s %s", codex.Case, codex.File)
+		if codex.Backup != "" {
+			fmt.Fprintf(w, " (backup: %s)", codex.Backup)
+		}
+		fmt.Fprintf(w, ", readback: %s\n", codex.Readback)
 	}
 }
 

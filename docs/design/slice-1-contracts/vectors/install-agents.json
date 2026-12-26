@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "suite": "install-agents",
-  "title": "install configure --agents: the provider skills, the registration state and the alias offer (D133)",
+  "title": "install configure --agents: the provider skills, the registration state, the alias offer (D133) and the Codex server entry (D134)",
   "surface": "cli",
   "setup": "root",
   "vectors": [
     {
       "id": "cl-install-agents",
-      "title": "install configure --agents writes both provider skills once and reports unchanged on a repeat",
+      "title": "install configure --agents writes both provider skills and the Codex server entry once and reports unchanged on a repeat",
       "cites": [
         "CS-STATUS3",
         "join-from-session-01MAMWND FR-002",
@@ -15,6 +15,30 @@
         "join-from-session-01MAMWND FR-010"
       ],
       "steps": [
+        {
+          "harness": {
+            "action": "make_dir",
+            "args": {
+              "path": "/example/path",
+              "mode": "0700"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}.codex-home"
+          }
+        },
+        {
+          "harness": {
+            "action": "make_dir",
+            "args": {
+              "path": "/example/path",
+              "mode": "0700"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}.empty-bin"
+          }
+        },
         {
           "cli": {
             "actor": "operator",
@@ -37,12 +61,20 @@
               "--agents",
               "claude,codex",
               "--json"
-            ]
+            ],
+            "env": {
+              "CODEX_HOME": "/example/path",
+              "USERPROFILE": "/example/path",
+              "PATH": "/example/path"
+            }
           },
           "subst": {
             "/cli/argv/10": "trust_root_file",
             "/cli/argv/12": "operator_bearer_file",
-            "/cli/argv/14": "relay.connect"
+            "/cli/argv/14": "relay.connect",
+            "/cli/env/CODEX_HOME": "template:{root}.codex-home",
+            "/cli/env/USERPROFILE": "template:{root}.codex-home",
+            "/cli/env/PATH": "template:{root}.empty-bin"
           },
           "expect": {
             "exit": 0,
@@ -77,6 +109,11 @@
                 "alias": {
                   "state": "offered",
                   "line": "alias claude=example"
+                },
+                "codex_config": {
+                  "file": "/example/path",
+                  "case": "created",
+                  "readback": "could_not_check"
                 }
               },
               "next_step": null,
@@ -89,10 +126,11 @@
               "/data/claude_config_dir",
               "/data/skills/0/file",
               "/data/skills/1/file",
-              "/data/alias"
+              "/data/alias",
+              "/data/codex_config/file"
             ]
           },
-          "note": "Risk: the --agents output drifts from the schema (D133). Both skills are created under the actor's scratch home, claude before codex. The operator profile has no base credential and no registration secret is passed, so registration is missing with the identity register command. Every path and the alias member differ by platform (no alias on Windows) and are ignored; the schema still checks their shape."
+          "note": "Risk: the --agents output drifts from the schema (D133). Both skills are created under the actor's scratch home, claude before codex. The operator profile has no base credential and no registration secret is passed, so registration is missing with the identity register command. With codex named, the mcp_servers.agent-bus entry is created in the config.toml of the scratch home's Codex home: codex_config has case created and no backup (D134). Every path and the alias member differ by platform (no alias on Windows) and are ignored. The schema still checks their shape. The two steps before this one make a scratch Codex home and an empty directory; both runs get CODEX_HOME and USERPROFILE set to the first and PATH set to the second, so the run cannot reach a Codex home or a codex program of the machine, and readback is could_not_check."
         },
         {
           "cli": {
@@ -116,12 +154,20 @@
               "--agents",
               "claude,codex",
               "--json"
-            ]
+            ],
+            "env": {
+              "CODEX_HOME": "/example/path",
+              "USERPROFILE": "/example/path",
+              "PATH": "/example/path"
+            }
           },
           "subst": {
             "/cli/argv/10": "trust_root_file",
             "/cli/argv/12": "operator_bearer_file",
-            "/cli/argv/14": "relay.connect"
+            "/cli/argv/14": "relay.connect",
+            "/cli/env/CODEX_HOME": "template:{root}.codex-home",
+            "/cli/env/USERPROFILE": "template:{root}.codex-home",
+            "/cli/env/PATH": "template:{root}.empty-bin"
           },
           "expect": {
             "exit": 0,
@@ -156,6 +202,11 @@
                 "alias": {
                   "state": "offered",
                   "line": "alias claude=example"
+                },
+                "codex_config": {
+                  "file": "/example/path",
+                  "case": "unchanged",
+                  "readback": "could_not_check"
                 }
               },
               "next_step": null,
@@ -168,10 +219,11 @@
               "/data/claude_config_dir",
               "/data/skills/0/file",
               "/data/skills/1/file",
-              "/data/alias"
+              "/data/alias",
+              "/data/codex_config/file"
             ]
           },
-          "note": "Risk: a second run rewrites or backs up a skill it wrote itself (D133). The same command changes nothing: code unchanged, and both skills report unchanged."
+          "note": "Risk: a second run rewrites or backs up a skill it wrote itself (D133). Risk: a second run rewrites its own Codex server entry or backs the file up (D134). The same command changes nothing: code unchanged, both skills report unchanged, and codex_config has case unchanged and no backup."
         }
       ]
     }

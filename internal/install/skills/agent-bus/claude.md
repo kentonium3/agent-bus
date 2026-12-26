@@ -7,6 +7,12 @@ description: Use when participating in the agent bus to enrol, read and act on w
 
 Use the shell variable `AGENT_BUS_CONVERSATION` when it is set. Otherwise use the reference the launch command or the attach channel gave. Only if there is neither, use `CLAUDE_CODE_SESSION_ID`. Check one named variable at a time, and never print the environment. Whether wakes arrive is read from the channel with `wake status`, never from these variables.
 
+## Claude: joining
+
+If the `join_form` tool is not listed, this session has no bus server. Tell the operator to start it with `agent-bus claude`, and join nothing.
+
+After `join_acknowledge`, answer the wake-confirm prompt as the attach channel section below says.
+
 ## Claude: attach channel
 
 Receive wake notifications through the attach channel. Use the shared CLI commands for project work. Check access and wake status for your conversation when needed.

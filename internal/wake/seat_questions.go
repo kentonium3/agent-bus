@@ -10,15 +10,20 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 )
 
-// choiceLines renders one numbered choice (D107). An operator's command is
-// followed by who runs it (D126): the seat's agent relays it, never runs it.
-func choiceLines(number int, label, approver string, command *string) []string {
-	lines := []string{fmt.Sprintf("%d. %s (%s)", number, label, approver)}
-	if command != nil {
-		lines = append(lines, *command)
-		if approver == "operator" {
-			lines = append(lines, "The operator runs this with `!`.")
-		}
+const operatorRuns = "The operator runs this with `!`."
+
+// choiceLines renders one choice (D107). Only a choice with a command is
+// numbered, counted in number; one without is a status line (D134). No line
+// carries an approver tag. An operator's command is followed by who runs it
+// (D126): the seat's agent relays it, never runs it.
+func choiceLines(number *int, label, approver string, command *string) []string {
+	if command == nil {
+		return []string{label}
+	}
+	*number++
+	lines := []string{fmt.Sprintf("%d. %s", *number, label), *command}
+	if approver == "operator" {
+		lines = append(lines, operatorRuns)
 	}
 	return lines
 }
@@ -52,7 +57,12 @@ func (s *supervisor) relayQuestions(ctx context.Context, seat string, timing int
 			for _, question := range data.Questions {
 				lines = append(lines, fmt.Sprintf("%s (%s): %s", question.ID, question.Kind, question.Prompt))
 				for _, choice := range question.Choices {
-					lines = append(lines, choiceLines(choice.Number, choice.Label, choice.Approver, &choice.Command)...)
+					command := &choice.Command
+					if choice.Command == "" {
+						command = nil
+					}
+					number := choice.Number - 1 // A seat question keeps the bus's own number (D110).
+					lines = append(lines, choiceLines(&number, choice.Label, choice.Approver, command)...)
 				}
 			}
 			// An answered question is no longer relayed; nothing announces it.

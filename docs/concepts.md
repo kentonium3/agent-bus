@@ -30,7 +30,7 @@ Environments are not records. Where things run is covered in [deployment](deploy
 
 Joining is a *join intent*: a separate record that walks a conversation through a series of boundaries. `agent-bus enroll advance` drives it and says, at each boundary, who must act next (`internal/cli`, `internal/membership`). The boundaries, in order:
 
-1. **Project or role.** The agent picks a project and role from the offered choices.
+1. **Project or role.** The operator picks the project and role in a form that the bus's own server shows (MCP elicitation). The agent only triggers it: it calls the `join_form` tool when the operator invokes agent-bus, with `/agent-bus` in Claude Code or `$agent-bus` in Codex. A scripted or attended seat that was given its project and role joins by command instead, as before.
 2. **Workspace.** The operator maps the conversation's workspace to the project, unless a mapping already exists.
 3. **Approval.** The operator approves the join, only if the role needs approval.
 4. **Acknowledgement.** The agent reads the role's instructions and acknowledges their exact digest. This creates the session, in state idle, mints its session credential and closes the intent as joined. This first acknowledgement is required; later ones are advisory (see [standing](#where-definitions-live)).
@@ -38,6 +38,13 @@ Joining is a *join intent*: a separate record that walks a conversation through 
 6. **Ready.** The wake channel reports the session ready. Nothing more to do.
 
 If an intent is cancelled, expires or is superseded, `enroll advance` offers `restart` to begin a new one.
+
+**The join form.** The form lists every project and role that is accepting agents, and names the ones that are not. It is shown even when there is only one choice. Cancelling or declining it joins nothing, and so does a session that cannot show a form. After the operator submits, the agent reads the role's instructions and acknowledges them with the `join_acknowledge` tool (`internal/wake`).
+
+- **Claude Code.** The form needs the bus's server in the session, so the operator starts the session with `agent-bus claude`. In a plain `claude` session the tool does not exist and nothing is joined.
+- **Codex.** The form needs the bus's server entry in the Codex home. The operator sets it up once for each Codex home with `agent-bus install configure --agents codex`, with the same options as the profile's first `install configure`. It installs the skill and writes exactly the `[mcp_servers.agent-bus]` entry of that home's `config.toml`, keeping every other byte; an entry of the retired Python bus is replaced, with a backup of the whole file. Restart Codex afterwards. A Codex session reads its inbox during its turn and has no wake channel, so its join ends at hand polling, not at boundaries 5 and 6.
+
+**What the form does not do.** A model with a shell could still run the join CLI or drive the server itself. This prevents accidents; it is not a security boundary. A Claude Code `Elicitation` hook can also answer a form with no form shown.
 
 **A seat answers the first three boundaries.** A conversation started with `agent-bus start --seat <seat>` joins under the seat's launch. The project and role come from the seat, and so does the workspace when the seat records one. If the role needs approval and the operator recorded a standing role approval on the seat (`seat add` does), governance issues an ordinary approval for that one launch, with the seat as its basis, and the join does not stop. Without it, the join waits for the operator as before. The agent still acknowledges its instructions and confirms its channel itself (`internal/membership`, `internal/governance`).
 

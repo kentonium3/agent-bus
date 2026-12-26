@@ -273,7 +273,8 @@ A well-formed call returns one envelope in both text `content` and
 `structuredContent`. `isError` is true exactly when the envelope's
 `status` differs from `ok`, so `unchanged` is a success. Unknown tools and
 schema-mismatched calls return JSON-RPC error `-32602`. Before enrollment
-completes, the other tools return a local `not_member` envelope.
+completes, the other tools return a local `not_member` envelope. The two join
+tools are exempt ([The join form](#the-join-form-d134)).
 
 `governance_acknowledge` applies to enrollment only. Its required
 `intent`, `digest` and caller-supplied `channel_nonce` must match the
@@ -311,6 +312,123 @@ the `expiry` object a continuity join with a non-null session carries
 result or in refusal data (slice 1 D107), the existing join and acknowledge
 result shapes remain frozen.
 
+## The join form (D134)
+
+Two tools let the operator, not the model, choose the project and role:
+`join_form` (operation `join.form`) and `join_acknowledge` (operation
+`join.acknowledge`). Both operations are local to attach. With them
+`tools/list` holds 24 descriptors. Only these two carry `title` and
+`annotations`, which are optional descriptor members; all four annotation hints
+are false. The other 22 descriptors are unchanged.
+
+**The model never chooses.** `join_form` takes no argument: its input is the
+empty closed object. The project and role come only from the operator's answer
+to the form. The agent calls `join_form` only when the operator invokes
+agent-bus, and relays the result.
+
+**Before binding.** Both tools work before enrolment completes and are exempt
+from the unbound `not_member` rule above.
+
+**Identity.** No tool takes a conversation argument.
+
+- Claude Code: the conversation is the launcher's fixed conversation.
+- Codex (`agent-bus attach --provider codex`, slice 1): the client's
+  `_meta.threadId` on each call. A call without it is refused with
+  `request_invalid`; a call with another id, with `state_conflict`. The
+  refusal's step, `restart Codex; this call carried no thread id`, is in
+  `next_step.command`: the envelope fixes `next_step.text` for each code, so
+  the text stays the catalogue's. It is a step for the operator, not a
+  command to run.
+
+**A server with no join tools wired.** Both tools then return
+`join_form_unavailable` and do nothing else. This was the interim hold of every
+server while the tools were advertised and not yet served; that hold ended
+when the tools were served (2026-12-26), and only a server with nothing wired
+answers this way now.
+
+**Choices.** `join_form` reads slice 1's `join.choices`, which writes nothing.
+If the conversation already has a session it shows no form and returns
+`join_already_joined`, with the session status command in `next_step.command`.
+If no pair is accepting it shows no form and returns `join_not_accepting`:
+`data.pairs` holds every pair with its reason, in the order `join.choices`
+gave, and the message is the fixed catalogue text. The agent relays every row.
+
+**The form.** One `elicitation/create` request with one question, so there is
+one round and one submission:
+
+- `message`: `Choose the project and role for this session.` When any pair is
+  not accepting, a second paragraph follows, in list order: `Not accepting more
+  agents: P · lead (taken), Q · worker (full).` The words are `taken` for
+  `lead_taken`, `full` for `role_full` and `not open` for `not_open`.
+- `requestedSchema`:
+
+  ```json
+  {"type": "object", "required": ["scope"], "properties": {"scope": {"type": "string", "title": "Project and role", "oneOf": [{"const": "<project>/<role>", "title": "<project> · <role>"}]}}}
+  ```
+
+  One `oneOf` entry for each accepting pair, in list order. No title carries
+  ` (vacant)`: a lead is listed only while nobody holds it (orchestrator ruling,
+  2026-12-26, WP05). The separator is U+00B7. The `const` is
+  opaque to the operator; the server maps it back to the pair.
+
+The server sends the form only to a client that declared
+`capabilities.elicitation.form`, or an empty `elicitation` object, in
+`initialize`. The `initialize` result and the protocol version are unchanged.
+
+**Answer to outcome.**
+
+| Client answer | Result code | Joins |
+|---|---|---|
+| No form capability declared | `join_form_unavailable` | No |
+| `cancel`, or the tool call is cancelled before the commit point | `join_cancelled` | No |
+| `decline` | `join_declined` | No |
+| `accept` with a value that is not one of the listed consts | `join_choice_invalid` | No |
+| `accept` with a listed pair | The scoped enrol result, below | Yes, when that result says so |
+| A second `join_form` while a form is open in this server | `join_form_busy` | No |
+
+**The write.** Only a listed accept writes. The tool then runs slice 1's
+`enroll advance` code in the server process, scoped to the accepted pair
+(`--project P --role R`); it never runs an unscoped advance. The result is the
+enrol data, by boundary:
+
+| Enrol result | The tool returns |
+|---|---|
+| `acknowledgement` | Code `acknowledgement_required` with the instructions and their digest. The next step is `join_acknowledge` with that digest. |
+| `ready`, `channel`, `hand_polling` | The result as it is |
+| `approval`, `workspace` | The result as it is. The operator's command, in `choices`, is operator work. The only step for the model is `next_command`: the scoped rerun for the same accepted pair, which starts nothing new (orchestrator ruling, 2026-12-26, WP05). |
+| `role` (the pair filled meanwhile), or a conflict that names another scope | `join_choice_stale`. A command that would continue another scope is never handed to the model. |
+| A pending join in another scope that persists | `join_choice_conflict`: operator work, with the existing cancel command for the operator in `next_step.command`. Reopening the form does not loop on it. |
+
+A pending offer for exactly the accepted pair is accepted with the pair; the
+accept command is not handed to the model.
+
+**Commit point.** A listed accept and a cancel race once, under the
+conversation's join lock. If the cancel wins, the answer is dropped and nothing
+is written: `join_cancelled`. If the accept wins, the scoped advance starts and
+a later cancel does not stop it. A lost reply after that is reported by the
+existing `outcome_unknown` and its recovery, never as nothing joined.
+
+**The accepted pair.** After an accept that presents instructions, the server
+keeps `{project, role, intent_id, digest_presented}` in the process.
+`join_acknowledge` takes `digest` and succeeds only when a `join_form` accept
+in this server process presented that digest. It checks all four members and
+refuses a replacement intent. Otherwise it returns
+`join_acknowledge_unexpected` and nothing changes. Replacement instructions
+presented again on the same intent return the new digest and update the pair.
+On a match it runs the same scoped advance with `--digest D`. The result is the
+enrol result: `channel` for Claude Code, where the confirmation prompt follows,
+or `hand_polling` for Codex. A Claude channel command is never handed to a
+Codex session. `governance_acknowledge` and its nonce check are unchanged.
+
+**Result schemas.** A result of either tool is the envelope with the tool's
+operation. With `ok` or `acknowledgement_required`, `data` is the enrol data;
+with `join_not_accepting`, `{pairs}`; otherwise the common refusal data. The
+tools schema holds copies of slice 1's enrol data and pair shapes
+(`$defs.enroll_data`, `$defs.join_pair`), because a slice-1 response schema
+does not publish them under a name. A Go contract test keeps each copy equal
+to its source. The new codes are in slice 1's catalogue; this package's
+catalogue adds none.
+
 ## Seat notifications (D110)
 
 Append each repo, instructions path and optional charter after the quoted
@@ -318,8 +436,10 @@ instructions. The quote and acknowledgement digest do not include the pointers.
 
 Before enrolment, relay the numbered choices from the pending join's
 `choice_required` data. After enrolment, read the bound seat's questions.
-Keep the source id, numbers, authority and rendered commands. For an operator
-choice, say “the operator runs this with `!`”. The target operation enforces
+Keep the source id, the bus's own numbers and the rendered commands. Authority
+is not rendered as a tag (D134): a seat relay shows no `(agent)` or
+`(operator)` tag, and a choice without a command is a status line with no
+number. For an operator choice, say “the operator runs this with `!`”. The target operation enforces
 authority. No MCP tool answers a seat question.
 
 **Amended 2026-12-24 (D126).** The `!` line goes under each operator choice in

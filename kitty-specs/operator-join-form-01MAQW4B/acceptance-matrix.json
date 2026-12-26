@@ -1,0 +1,129 @@
+{
+  "mission_slug": "operator-join-form-01MAQW4B",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/api TestJoinFormClaudeRehearsal, TestJoinFormCodexRehearsal; internal/install TestCodexConfigEntry. untagged go test ./... green on af19ee4d; CI-faithful gates green on 8679d6ea. Real Claude/Codex clients: operator scratch-profile checklist, a PR merge gate",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-26T14:08:02.884995+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/wake TestJoinFormOperatorChooses; internal/cli TestEnrollMenuLeadVacancy. untagged go test ./... green on af19ee4d; CI-faithful gates green on 8679d6ea",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-26T14:08:05.017893+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/wake TestJoinFormOperatorChooses; internal/cli TestEnrollMenuLeadVacancy (single project still asks). untagged go test ./... green on af19ee4d; CI-faithful gates green on 8679d6ea",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-26T14:08:07.213841+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/membership TestJoinChoicesWritesNothing; internal/wake TestJoinFormOutcomes (delegated by coverage-delegation.json). untagged go test ./... green on af19ee4d; CI-faithful gates green on 8679d6ea",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-26T14:08:42.805516+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/wake TestJoinFormOperatorChooses; internal/cli TestAgentInstructionsLeadIsTheFormPick. untagged go test ./... green on af19ee4d; CI-faithful gates green on 8679d6ea",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-26T14:08:11.559127+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/api TestJoinFormClaudeRehearsal, TestJoinFormCodexRehearsal (form submit reaches ready). untagged go test ./... green on af19ee4d; CI-faithful gates green on 8679d6ea. Real Claude/Codex clients: operator scratch-profile checklist, a PR merge gate",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-26T14:08:13.769318+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/wake TestJoinFormOutcomes, TestJoinFormCancelThenLateAccept; TestCodexModeCancelLeavesUnbound (built binary); cancel/decline cases of TestJoinFormCodexRehearsal. untagged go test ./... green on af19ee4d; CI-faithful gates green on 8679d6ea",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-26T14:08:15.993292+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/cli TestAgentInstructionsJoinForm, TestAgentInstructionsJoinFormResults; no-capability case of TestJoinFormCodexRehearsal. untagged go test ./... green on af19ee4d; CI-faithful gates green on 8679d6ea",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-26T14:08:18.149828+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/cli TestRenderEnrollStatusLines; internal/wake TestChoiceLinesNumberOnlyCommands, TestJoinMenuStatusLines. untagged go test ./... green on af19ee4d; CI-faithful gates green on 8679d6ea",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-26T14:08:45.031050+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/cli TestEnrollMenuLeadVacancy, TestEnrollAdvanceBoundaries; slice 1/4/4a/5 vector gates zero product failures on 8679d6ea. untagged go test ./... green on af19ee4d; CI-faithful gates green on 8679d6ea",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-26T14:08:22.517683+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Verify FR-011 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/wake wait_for_join_test.go; quiet-before-the-call check in TestJoinFormClaudeRehearsal. untagged go test ./... green on af19ee4d; CI-faithful gates green on 8679d6ea",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-26T14:08:24.737622+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Verify FR-012 is satisfied",
+      "proof_type": "manual_review",
+      "evidence": "README.md and docs/concepts.md state the limit verbatim (WP08 review r1 check 5); slice-1 surfaces.md Join choices limits paragraph (WP01); TestLinks green",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-26T14:08:26.913899+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    }
+  ],
+  "negative_invariants": []
+}

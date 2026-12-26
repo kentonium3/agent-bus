@@ -45,6 +45,7 @@ type enrollOutput struct {
 			Command  *string
 			Approver string
 		}
+		Waits     []struct{ Message string }
 		FullRoles *[]struct {
 			Project, Role, Message, Command, Approver string
 			Limit, Holders                            int
@@ -60,6 +61,15 @@ type enrollOutput struct {
 // String keeps assertion failures self-diagnosing without exposing fixture secrets.
 func (o enrollOutput) String() string {
 	return fmt.Sprintf("code=%s reply=%s stderr=%s", o.Code, o.stdout, o.stderr)
+}
+
+// runFirstEnroll is a first call that names only its project. Risk (FR-010,
+// D134): a call that names nothing is asked for the project and joins
+// nothing, so a fixture that needs the first call's worker default (D107,
+// D133) names the project, and that default must still act.
+func runFirstEnroll(t *testing.T, f *attachAcceptance) enrollOutput {
+	t.Helper()
+	return runEnrollAdvance(t, f, attachConversation, "--project", wiringProject)
 }
 
 // runEnrollAdvance decodes exactly one JSON document; WP04 reuses this helper.
@@ -139,23 +149,25 @@ func TestEnrollAdvanceBoundaries(t *testing.T) {
 		}}
 		var stdout, stderr bytes.Buffer
 		exit := cli.MainWithHandlers([]string{"enroll", "advance", "--conversation", attachConversation}, nil, &stdout, &stderr, handlers)
-		want := "ok: approval\nRead these instructions.\nChoose worker (agent): " + rerun + " --role worker\n" +
-			"Approve worker (operator): agent-bus project configure --project example --approve-intent example\n" +
-			"Wait for operator (agent)\n" + rerun + "\n"
+		// D134: no approver tag; the operator's command says who runs it, and an
+		// entry without a command is a status line.
+		want := "ok: approval\nRead these instructions.\nChoose worker: " + rerun + " --role worker\n" +
+			"Approve worker: agent-bus project configure --project example --approve-intent example\nThe operator runs this with `!`.\n" +
+			"Wait for operator\n" + rerun + "\n"
 		if exit != 0 || stdout.String() != want || stderr.Len() != 0 {
-			t.Fatal("text output must show each choice with its approver and optional command before the rerun, without the digest")
+			t.Fatalf("text output must show each choice with its command, and who runs an operator's, before the rerun, without the digest:\n%s", stdout.String())
 		}
 	})
 	t.Run("a_lead_is_never_auto_selected", func(t *testing.T) {
 		f := newAttachAcceptance(t)
 		publishEnrollRoles(t, f, true)
-		got := runEnrollAdvance(t, f, attachConversation)
+		got := runFirstEnroll(t, f)
 		// D133: while the lead is vacant nothing is defaulted. The role choice
 		// lists lead first, as a command that names it, and no join is sent.
 		requireRoleQuestion(t, got)
 		base := "agent-bus enroll advance --conversation " + attachConversation + " --project " + wiringProject + " --role "
-		if c := got.Data.Choices; len(c) != 3 || c[0].Label != "Lead "+wiringProject+" (vacant)" || *c[0].Command != base+"lead" ||
-			c[1].Label != "Join "+wiringProject+" as worker" || *c[1].Command != base+"worker" || c[2].Command != nil {
+		if c := got.Data.Choices; len(c) != 2 || c[0].Label != "Lead "+wiringProject+" (vacant)" || *c[0].Command != base+"lead" ||
+			c[1].Label != "Join "+wiringProject+" as worker" || *c[1].Command != base+"worker" || len(got.Data.Waits) != 1 {
 			t.Fatalf("the role choice does not offer the vacant lead first: %s", got)
 		}
 		state, err := f.local.ReadConversation(attachConversation)
@@ -169,7 +181,7 @@ func TestEnrollAdvanceBoundaries(t *testing.T) {
 	t.Run("b_explicit_lead_is_required_and_works", func(t *testing.T) {
 		f := newAttachAcceptance(t)
 		publishEnrollRoles(t, f, false)
-		requireEnrollBoundary(t, runEnrollAdvance(t, f, attachConversation), "role")
+		requireEnrollBoundary(t, runFirstEnroll(t, f), "role")
 		got := runEnrollAdvance(t, f, attachConversation, "--role", "lead")
 		requireEnrollBoundary(t, got, "acknowledgement")
 		if got.Data.Instructions.Role != "lead" {
@@ -195,7 +207,7 @@ func TestEnrollAdvanceBoundaries(t *testing.T) {
 			}
 			return ctx.Err()
 		}
-		got := runEnrollAdvanceWithSleeper(t, f, attachConversation, sleep, "--wait", "30")
+		got := runEnrollAdvanceWithSleeper(t, f, attachConversation, sleep, "--project", wiringProject, "--wait", "30")
 		requireEnrollBoundary(t, got, "acknowledgement")
 		if got.Data.Waited != 10 {
 			t.Fatalf("waited=%d, want 10", got.Data.Waited)
@@ -216,7 +228,7 @@ func TestEnrollAdvanceBoundaries(t *testing.T) {
 	t.Run("d_unseen_policy_is_not_acknowledged", func(t *testing.T) {
 		f := newAttachAcceptance(t)
 		f.publishRole(1, false)
-		first := runEnrollAdvance(t, f, attachConversation)
+		first := runFirstEnroll(t, f)
 		requireEnrollBoundary(t, first, "acknowledgement")
 		before := requestCount(f)
 		mismatch := runEnrollAdvance(t, f, attachConversation, "--digest", strings.Repeat("0", 64))
@@ -253,7 +265,7 @@ func TestEnrollAdvanceBoundaries(t *testing.T) {
 	t.Run("e_three_commands_reach_fresh_readiness", func(t *testing.T) {
 		f := newAttachAcceptance(t)
 		f.publishRole(1, false)
-		shown := runEnrollAdvance(t, f, attachConversation) // A1
+		shown := runFirstEnroll(t, f) // A1
 		requireEnrollBoundary(t, shown, "acknowledgement")
 		joined := runEnrollAdvance(t, f, attachConversation, "--digest", shown.Data.Instructions.Digest) // A6
 		requireEnrollBoundary(t, joined, "channel")
@@ -282,7 +294,7 @@ func TestEnrollAdvanceBoundaries(t *testing.T) {
 		f := newAttachAcceptance(t)
 		attachMust(t, f.local.WriteNonce(attachConversation, enrollPlantedNonce))
 		f.publishRole(1, false)
-		runEnrollAdvance(t, f, attachConversation)
+		runFirstEnroll(t, f)
 		raw, err := platform.ReadFile(filepath.Join(filepath.Dir(f.local.ConfigFile()), "bearers.json"))
 		attachMust(t, err)
 		if !bytes.Contains(raw, []byte(wiringBase)) {
@@ -305,7 +317,7 @@ func TestEnrollAdvanceBoundaries(t *testing.T) {
 		// pending intent once (review round 3) and sends nothing else.
 		f := newAttachAcceptance(t)
 		f.publishRole(1, false)
-		shown := runEnrollAdvance(t, f, attachConversation)
+		shown := runFirstEnroll(t, f)
 		before := requestCount(f)
 		got := runEnrollAdvance(t, f, attachConversation, "--project", wiringProject, "--role", "lead")
 		keep := "agent-bus enroll advance --conversation " + attachConversation + " --project " + wiringProject + " --role worker"
@@ -893,7 +905,7 @@ func pendingWorkerThenLead(t *testing.T, f *attachAcceptance) enrollOutput {
 	t.Helper()
 	publishKeptRoles(t, f, 1)
 	holdLead(t, f, "enroll-lead")
-	shown := runEnrollAdvance(t, f, attachConversation)
+	shown := runFirstEnroll(t, f)
 	requireEnrollBoundary(t, shown, "acknowledgement")
 	if conflict := runEnrollAdvance(t, f, attachConversation, "--role", "lead"); conflict.Code != contract.CodeStateConflict || len(conflict.Data.Choices) != 2 {
 		t.Fatalf("asking for lead over the pending worker join: %s", conflict)
@@ -1127,7 +1139,7 @@ func TestEnrollKeepsTheRequestedRole(t *testing.T) {
 		f := newAttachAcceptance(t)
 		publishLeadAndWorker(t, f, 1, 1)
 		holdLead(t, f, "enroll-lead")
-		shown := runEnrollAdvance(t, f, attachConversation)
+		shown := runFirstEnroll(t, f)
 		requireEnrollBoundary(t, shown, "acknowledgement")
 		holder := runEnrollAdvance(t, f, "enroll-holder", "--role", "worker")
 		requireEnrollBoundary(t, runBusCommand(t, f, *holder.Data.Next), "channel")
@@ -1150,7 +1162,8 @@ func TestEnrollKeepsTheRequestedRole(t *testing.T) {
 			}
 		}
 		// Risk (review 2): its next command is the bare one, which defaults to worker.
-		if got.Data.Next != nil || got.NextStep != nil && got.NextStep.Command != "" || len(got.Data.Choices) < 2 {
+		// D134: the wait is a status entry, so the open worker role is the one choice.
+		if got.Data.Next != nil || got.NextStep != nil && got.NextStep.Command != "" || len(got.Data.Choices) < 1 || len(got.Data.Waits) != 1 {
 			t.Fatalf("a --digest run that named no role must stop for an explicit choice: %s", got)
 		}
 	})
@@ -1412,9 +1425,11 @@ func TestEnrollKeepsTheRequestedRole(t *testing.T) {
 		}
 		before := requestCount(f)
 		got := runEnrollAdvance(t, f, attachConversation)
-		requireEnrollBoundary(t, got, "role")
-		if got.Data.Next != nil || got.NextStep != nil && got.NextStep.Command != "" || len(got.Data.Choices) != 3 {
-			t.Fatalf("a bare run at a known intent must stop for an explicit role: %s", got)
+		// D134: a run that names nothing, with nothing remembered, is asked for
+		// the project first, also at a known intent and with one project open.
+		requireEnrollBoundary(t, got, "project")
+		if got.Data.Next != nil || got.NextStep != nil && got.NextStep.Command != "" || len(got.Data.Choices) != 1 || len(got.Data.Waits) != 1 {
+			t.Fatalf("a bare run at a known intent must stop for an explicit project and role: %s", got)
 		}
 		for _, r := range requestWindow(f, before) {
 			if r.path == "/v1/session/join" && (r.body.Role != "" || r.body.Pin == "") {
@@ -1571,7 +1586,7 @@ func TestEnrollKeepsTheRequestedRole(t *testing.T) {
 		f := newAttachAcceptance(t)
 		publishKeptRoles(t, f, 1)
 		holdLead(t, f, "enroll-lead")
-		shown := runEnrollAdvance(t, f, attachConversation)
+		shown := runFirstEnroll(t, f)
 		requireEnrollBoundary(t, shown, "acknowledgement")
 		f.unreceived = func(r attachRequest) bool { return r.path == "/v1/governance/acknowledge" }
 		if killed := runBusCommand(t, f, *shown.Data.Next); killed.Code != contract.CodeOutcomeUnknown {
@@ -1598,7 +1613,7 @@ func TestEnrollKeepsTheRequestedRole(t *testing.T) {
 		f := newAttachAcceptance(t)
 		publishLeadAndWorkerApproval(t, f, 1, 4, true)
 		holdLead(t, f, "enroll-lead")
-		first := runEnrollAdvance(t, f, attachConversation)
+		first := runFirstEnroll(t, f)
 		requireEnrollBoundary(t, first, "approval")
 		named := " --project " + wiringProject + " --role worker"
 		if saved := rememberedScopes(t); !strings.HasSuffix(*first.Data.Next, named) || len(saved) != 1 || !strings.Contains(saved[0], `"role":"worker"`) {
@@ -1621,7 +1636,7 @@ func TestEnrollKeepsTheRequestedRole(t *testing.T) {
 		f := newAttachAcceptance(t)
 		publishLeadAndWorkerApproval(t, f, 1, 4, true)
 		holdLead(t, f, "enroll-lead")
-		first := runEnrollAdvance(t, f, attachConversation)
+		first := runFirstEnroll(t, f)
 		requireEnrollBoundary(t, first, "approval")
 		conflict := runEnrollAdvance(t, f, attachConversation, "--role", "lead")
 		if conflict.Code != contract.CodeStateConflict || len(conflict.Data.Choices) != 2 || conflict.Data.Choices[1].Command == nil {
@@ -1682,7 +1697,7 @@ func TestEnrollKeepsTheRequestedRole(t *testing.T) {
 		f := newAttachAcceptance(t)
 		publishKeptRoles(t, f, 1)
 		holdLead(t, f, "enroll-lead")
-		shown := runEnrollAdvance(t, f, attachConversation)
+		shown := runFirstEnroll(t, f)
 		requireEnrollBoundary(t, shown, "acknowledgement")
 		f.unreceived = func(r attachRequest) bool { return r.path == "/v1/governance/acknowledge" }
 		if killed := runBusCommand(t, f, *shown.Data.Next); killed.Code != contract.CodeOutcomeUnknown {
@@ -1703,7 +1718,7 @@ func TestEnrollKeepsTheRequestedRole(t *testing.T) {
 		f := newAttachAcceptance(t)
 		publishKeptRoles(t, f, 1)
 		holdLead(t, f, "enroll-lead")
-		shown := runEnrollAdvance(t, f, attachConversation)
+		shown := runFirstEnroll(t, f)
 		requireEnrollBoundary(t, shown, "acknowledgement")
 		f.unreceived = func(r attachRequest) bool { return r.path == "/v1/governance/acknowledge" }
 		killed := runBusCommand(t, f, "agent-bus governance acknowledge --conversation "+attachConversation+" --intent "+shown.Data.Intent.ID+" --digest "+shown.Data.Instructions.Digest)
@@ -1739,7 +1754,7 @@ func TestEnrollKeepsTheRequestedRole(t *testing.T) {
 		f := newAttachAcceptance(t)
 		publishKeptRoles(t, f, 1)
 		holdLead(t, f, "enroll-lead")
-		shown := runEnrollAdvance(t, f, attachConversation)
+		shown := runFirstEnroll(t, f)
 		requireEnrollBoundary(t, shown, "acknowledgement")
 		f.unreceived = func(r attachRequest) bool { return r.path == "/v1/governance/acknowledge" }
 		if killed := runBusCommand(t, f, *shown.Data.Next); killed.Code != contract.CodeOutcomeUnknown {
@@ -1897,11 +1912,11 @@ func TestEnrollExplainsAnUnavailableRole(t *testing.T) {
 		publishKeptRoles(t, f, 1)
 		got := runEnrollAdvance(t, f, attachConversation, "--role", "example-unpublished")
 		requireEnrollBoundary(t, got, "role")
-		wait := got.Data.Choices[len(got.Data.Choices)-1]
+		// D134: the wait is a status entry, in waits, and no choice is left.
 		if len(got.Warnings) != 1 || got.Warnings[0].Code != contract.WarnScopeNotFound || got.Data.FullRoles == nil || len(*got.Data.FullRoles) != 0 ||
-			wait.Label != "Wait to be assigned" || wait.Command != nil ||
+			len(got.Data.Choices) != 0 || len(got.Data.Waits) != 1 || got.Data.Waits[0].Message != "Wait to be assigned" ||
 			got.Data.Next == nil || *got.Data.Next != "agent-bus enroll advance --conversation "+attachConversation+" --role example-unpublished" {
-			t.Fatalf("an unpublished role must be reported as not available, with the waiting choice: %s", got)
+			t.Fatalf("an unpublished role must be reported as not available, with the wait entry: %s", got)
 		}
 	})
 	t.Run("an_old_server_without_the_list_is_not_read_as_unpublished", func(t *testing.T) {
@@ -1959,15 +1974,16 @@ func TestEnrollExplainsAnUnavailableRole(t *testing.T) {
 		handlers := cli.Handlers{"enroll.advance": func(context.Context, map[string]string, io.Reader) (contract.Result, error) {
 			return contract.Result{Code: contract.CodeOK, Warnings: []contract.Warning{{Code: contract.WarnAcknowledgementStale, Command: "agent-bus governance inspect --conversation example"}},
 				Data: map[string]any{"boundary": "role", "next_command": rerun,
-					"choices":    []map[string]any{{"label": "Wait to be assigned", "approver": "agent", "command": nil}},
+					"choices":    []map[string]any{},
+					"waits":      []map[string]any{{"message": "Wait to be assigned"}},
 					"full_roles": []map[string]any{{"message": "All slots for lead in example are held (1 of 1). The limit is an admin setting.", "command": "agent-bus session status --project example", "approver": "operator"}},
 				}}, nil
 		}}
 		var stdout, stderr bytes.Buffer
 		exit := cli.MainWithHandlers([]string{"enroll", "advance", "--conversation", attachConversation}, nil, &stdout, &stderr, handlers)
 		want := "ok: role\nagent-bus: acknowledgement_stale: " + contract.Message(contract.WarnAcknowledgementStale) + "\nagent-bus governance inspect --conversation example\n" +
-			"Wait to be assigned (agent)\n" +
-			"All slots for lead in example are held (1 of 1). The limit is an admin setting. (operator): agent-bus session status --project example\n" + rerun + "\n"
+			"Wait to be assigned\n" + // D134: a status line, and no approver tag anywhere.
+			"All slots for lead in example are held (1 of 1). The limit is an admin setting.: agent-bus session status --project example\nThe operator runs this with `!`.\n" + rerun + "\n"
 		if exit != 0 || stdout.String() != want || stderr.Len() != 0 {
 			t.Fatalf("text output must show warnings and full roles:\n%s", stdout.String())
 		}

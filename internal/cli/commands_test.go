@@ -47,7 +47,7 @@ func TestCommandTable(t *testing.T) {
 		"install.status install-root",
 		"install.verify install-root",
 		"install.rollback install-root approve yes",
-		"attach conversation channel-nonce launch-id",
+		"attach conversation channel-nonce launch-id provider", // Risk: the Codex form (D134) is missing from the grammar, or gains an option of its own.
 		"claude", // Risk: the registry declares an option for claude and so claims one of the provider's own.
 		"launch.print wake-config resume workspace",
 		"identity.issue max-registrations expires-in-seconds secret-out",
@@ -63,6 +63,7 @@ func TestCommandTable(t *testing.T) {
 		"project.configure project create approve-intent approve-workspace role",
 		"session.join conversation project role from-intent choice launch-id workspace-ref",
 		"enroll.advance conversation project role digest wait",
+		"join.choices", // Risk: the read gains an option, and so a way to name a scope or a conversation (C-006).
 		"governance.acknowledge conversation intent digest scope channel-nonce",
 		"session.refresh conversation presence",
 		"session.leave conversation",
@@ -143,8 +144,8 @@ func TestCommandTable(t *testing.T) {
 			t.Errorf("%s options = %v, want %v", c.operation, names, expect)
 		}
 	}
-	if len(resultShapes) != 69 {
-		t.Errorf("got %d result shape rows, want 69", len(resultShapes))
+	if len(resultShapes) != 70 {
+		t.Errorf("got %d result shape rows, want 70", len(resultShapes))
 	}
 }
 

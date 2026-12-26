@@ -785,3 +785,6 @@ sig-type-refusals
 cl-enroll-lead-held
 cl-enroll-lead-vacant
 cl-install-agents
+# D134 operator join form
+jc-choices-busy
+jc-choices-read

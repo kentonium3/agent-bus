@@ -90,3 +90,17 @@ const (
 	CodeControllerUnmanaged       Code = "controller_unmanaged"
 	CodeSourceUnreachable         Code = "source_unreachable"
 )
+
+// The outcomes of the operator join form (D134). None of them joins.
+const (
+	CodeJoinFormUnavailable       Code = "join_form_unavailable"
+	CodeJoinCancelled             Code = "join_cancelled"
+	CodeJoinDeclined              Code = "join_declined"
+	CodeJoinNotAccepting          Code = "join_not_accepting"
+	CodeJoinChoiceInvalid         Code = "join_choice_invalid"
+	CodeJoinChoiceStale           Code = "join_choice_stale"
+	CodeJoinChoiceConflict        Code = "join_choice_conflict"
+	CodeJoinFormBusy              Code = "join_form_busy"
+	CodeJoinAlreadyJoined         Code = "join_already_joined"
+	CodeJoinAcknowledgeUnexpected Code = "join_acknowledge_unexpected"
+)

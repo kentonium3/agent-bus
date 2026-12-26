@@ -89,7 +89,7 @@ func TestStaleCommandsRestoreOnlyTheInspectedScope(t *testing.T) {
 	f := newAttachAcceptance(t)
 	const program, programScope = "example-program", "program:example-program"
 	oldProject := f.publishRole(1, false)
-	shown := runEnrollAdvance(t, f, attachConversation)
+	shown := runFirstEnroll(t, f)
 	requireEnrollBoundary(t, shown, "acknowledgement")
 	joined := runEnrollAdvance(t, f, attachConversation, "--digest", shown.Data.Instructions.Digest)
 	requireEnrollBoundary(t, joined, "channel")

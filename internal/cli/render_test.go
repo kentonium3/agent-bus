@@ -219,6 +219,14 @@ func TestInstallAgentsText(t *testing.T) {
 	if got != want {
 		t.Errorf("text output:\n%s\nwant:\n%s", got, want)
 	}
+	// The Codex server entry is one line: the case, the file, the backup when there is one, the readback (D134).
+	got = text(map[string]any{"registration": "present", "skills": []map[string]string{},
+		"codex_config": map[string]string{"file": "/example/codex/config.toml", "case": "replaced_legacy",
+			"backup": "/example/state/codex-config-backups/config.toml.20260101T000000Z", "readback": "could_not_check"}})
+	if want := "agent: present\ncodex server entry: replaced_legacy /example/codex/config.toml " +
+		"(backup: /example/state/codex-config-backups/config.toml.20260101T000000Z), readback: could_not_check\n"; got != want {
+		t.Errorf("text output:\n%s\nwant:\n%s", got, want)
+	}
 	// A refused link says what the operator does instead.
 	for role, want := range map[string]string{
 		"rc_file": "add the alias line to the file the link points at",
@@ -230,6 +238,26 @@ func TestInstallAgentsText(t *testing.T) {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("refusal for role %s:\n%s\nwant it to say: %s", role, out.String(), want)
 		}
+	}
+	// A refused Codex entry names the causes the one reason covers and says a re-run is safe. It does
+	// not say the file is unchanged: a refusal can follow the write. It names the backup when there is one.
+	codexRefused := func(data map[string]string) string {
+		var out bytes.Buffer
+		render(&out, "install.configure", Reply{}, contract.Refuse(contract.CodeUnsafeLocation).WithData(data), false)
+		return out.String()
+	}
+	hint := codexRefused(map[string]string{"role": "codex_config", "reason": "unsupported_form"})
+	for _, want := range []string{"config.toml is a link", "managed by dotfiles", "cannot be read", "backup could not be made", "changed during the install", "write failed",
+		"may or may not have changed", "check it", "a re-run is safe"} {
+		if !strings.Contains(hint, want) {
+			t.Errorf("refusal for codex_config, unsupported_form:\n%s\nwant it to say: %s", hint, want)
+		}
+	}
+	if strings.Contains(hint, "was not written") {
+		t.Errorf("refusal for codex_config says the entry was not written:\n%s", hint)
+	}
+	if hint := codexRefused(map[string]string{"role": "codex_config", "reason": "readback_mismatch", "backup": "/example/state/codex-config-backups/config.toml.20260101T000000Z"}); !strings.Contains(hint, "before the write is /example/state/codex-config-backups/config.toml.20260101T000000Z") {
+		t.Errorf("refusal for codex_config with a backup does not name it:\n%s", hint)
 	}
 	// Without --agents the text is what it was: the data and nothing after it.
 	if got := text(map[string]any{"config_file": "/example/client.json"}); got != "" {

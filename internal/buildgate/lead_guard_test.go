@@ -82,7 +82,7 @@ func leadChecks(filename string, source []byte) ([]token.Position, error) {
 
 func isLeadDecisionDeclaration(decl *ast.FuncDecl) bool {
 	switch decl.Name.Name {
-	case "leadCandidate", "leadEligible":
+	case "leadCandidate", "leadEligible", "isLeadRole":
 		return decl.Recv == nil
 	case "LeadStanding", "leadPublished":
 		if decl.Recv == nil || len(decl.Recv.List) != 1 {

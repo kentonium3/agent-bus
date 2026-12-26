@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.join.choices.request:1",
+  "title": "join.choices request query, version 1",
+  "description": "Read the join choices of the calling agent: every published role of every project the agent may see, with whether it is accepting. Read-only: it starts no join, changes no intent and adds no waiting-pool entry (D134).",
+  "type": "object",
+  "properties": {},
+  "required": [],
+  "additionalProperties": false
+}

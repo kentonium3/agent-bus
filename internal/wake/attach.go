@@ -51,6 +51,9 @@ func MainWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, ti
 func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, second time.Duration, timing AttachTiming) int {
 	answerDeadline := time.Now().Add(2 * second)
 	log := diagnostic{out: stderr}
+	if codexArgs(args) {
+		return attachCodex(stdin, stdout, &log, second)
+	}
 	conversation, launch, candidate, waitForJoin, ok := attachArgs(args)
 	if !ok {
 		log.write("usage_invalid")
@@ -93,6 +96,8 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 	client := cli.NewClient(local, nil)
 	peer := mcpPeer{out: make(chan outputLine), ready: make(chan struct{}), calls: new(toolCalls),
 		tools: &channelTools{client: client, conversation: conversation}}
+	// The join tools send the operator's form through this peer (D134).
+	peer.tools.join = &joinTools{client: client, state: local.ReadConversation, conversation: conversation, request: peer.request, formCapable: peer.formCapable}
 	var workers sync.WaitGroup
 	writerDone := make(chan struct{})
 	go func() {

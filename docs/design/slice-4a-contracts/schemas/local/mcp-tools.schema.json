@@ -1286,6 +1286,250 @@
               }
             ]
           }
+        },
+        {
+          "operation": "join.form",
+          "name": "join_form",
+          "title": "Agent bus join form",
+          "description": "Shows the operator a form to choose this session's project and role, then joins the chosen pair. Call it only when the operator invokes agent-bus. The operator answers the form; you cannot. Relay the result.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": false
+          },
+          "outputSchema": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "urn:agent-bus:contract:envelope:1"
+              },
+              {
+                "properties": {
+                  "operation": {
+                    "const": "join.form"
+                  },
+                  "code": {
+                    "enum": [
+                      "ok",
+                      "state_conflict",
+                      "choice_required",
+                      "not_found",
+                      "request_invalid",
+                      "request_too_large",
+                      "version_unsupported",
+                      "method_not_allowed",
+                      "unauthenticated",
+                      "session_expired",
+                      "not_member",
+                      "internal_error",
+                      "retry_key_reused",
+                      "forbidden",
+                      "usage_invalid",
+                      "confirmation_required",
+                      "interrupted",
+                      "credential_missing",
+                      "insecure_endpoint",
+                      "root_not_found",
+                      "unsafe_location",
+                      "outcome_unknown",
+                      "bus_unreachable",
+                      "response_invalid",
+                      "redirect_refused",
+                      "response_too_large",
+                      "could_not_check",
+                      "prerequisite_missing",
+                      "busy",
+                      "acknowledgement_required",
+                      "unsupported",
+                      "conversation_held",
+                      "join_form_unavailable",
+                      "join_cancelled",
+                      "join_declined",
+                      "join_not_accepting",
+                      "join_choice_invalid",
+                      "join_choice_stale",
+                      "join_choice_conflict",
+                      "join_form_busy",
+                      "join_already_joined"
+                    ]
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "ok",
+                        "acknowledgement_required"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "code"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "data": {
+                      "$ref": "urn:agent-bus:contract:local.mcp-tools:1#/$defs/enroll_data"
+                    }
+                  }
+                },
+                "else": {
+                  "if": {
+                    "properties": {
+                      "code": {
+                        "const": "join_not_accepting"
+                      }
+                    },
+                    "required": [
+                      "code"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "pairs": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "urn:agent-bus:contract:local.mcp-tools:1#/$defs/join_pair"
+                            }
+                          }
+                        },
+                        "required": [
+                          "pairs"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "else": {
+                    "properties": {
+                      "data": {
+                        "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+          }
+        },
+        {
+          "operation": "join.acknowledge",
+          "name": "join_acknowledge",
+          "title": "Acknowledge the join instructions",
+          "description": "Acknowledges the instructions join_form presented, after you have read them. Pass the digest the join_form result names.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "digest": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+              }
+            },
+            "required": [
+              "digest"
+            ],
+            "additionalProperties": false
+          },
+          "outputSchema": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "urn:agent-bus:contract:envelope:1"
+              },
+              {
+                "properties": {
+                  "operation": {
+                    "const": "join.acknowledge"
+                  },
+                  "code": {
+                    "enum": [
+                      "ok",
+                      "state_conflict",
+                      "choice_required",
+                      "not_found",
+                      "request_invalid",
+                      "request_too_large",
+                      "version_unsupported",
+                      "method_not_allowed",
+                      "unauthenticated",
+                      "session_expired",
+                      "not_member",
+                      "internal_error",
+                      "retry_key_reused",
+                      "forbidden",
+                      "usage_invalid",
+                      "confirmation_required",
+                      "interrupted",
+                      "credential_missing",
+                      "insecure_endpoint",
+                      "root_not_found",
+                      "unsafe_location",
+                      "outcome_unknown",
+                      "bus_unreachable",
+                      "response_invalid",
+                      "redirect_refused",
+                      "response_too_large",
+                      "could_not_check",
+                      "prerequisite_missing",
+                      "busy",
+                      "acknowledgement_required",
+                      "unsupported",
+                      "conversation_held",
+                      "join_form_unavailable",
+                      "join_acknowledge_unexpected"
+                    ]
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "ok",
+                        "acknowledgement_required"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "code"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "data": {
+                      "$ref": "urn:agent-bus:contract:local.mcp-tools:1#/$defs/enroll_data"
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "data": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
+          }
         }
       ]
     }
@@ -1293,5 +1537,267 @@
   "required": [
     "tools"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "$defs": {
+    "enroll_data": {
+      "description": "The data of an enroll advance result. A copy of the data member of cli.enroll.advance.response (slice 1), kept equal to it by a Go contract test.",
+      "type": "object",
+      "properties": {
+        "conversation_ref": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref"
+        },
+        "boundary": {
+          "enum": [
+            "project",
+            "role",
+            "workspace",
+            "approval",
+            "acknowledgement",
+            "restart",
+            "channel",
+            "ready",
+            "hand_polling",
+            "awaiting_prompt"
+          ]
+        },
+        "actor": {
+          "enum": [
+            "agent",
+            "operator",
+            "none"
+          ]
+        },
+        "intent": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/intent_id"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "scope": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "project": {
+                          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                        },
+                        "role": {
+                          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                        }
+                      },
+                      "required": [
+                        "project",
+                        "role"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "state",
+                "scope"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "session": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+            }
+          ]
+        },
+        "choices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "command": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "approver": {
+                "enum": [
+                  "agent",
+                  "operator"
+                ]
+              }
+            },
+            "required": [
+              "label",
+              "command",
+              "approver"
+            ],
+            "additionalProperties": false
+          },
+          "description": "The entries the caller can run: each has a command (D134). A status entry without a command is in waits. Until every producer follows D134, a reader also accepts an entry whose command is null."
+        },
+        "waits": {
+          "type": "array",
+          "description": "Status entries that carry no command, such as the server's wait entry, moved out of choices in this projection only (D134). They are shown as status lines and are never numbered. Absent when there is none.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "full_roles": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/full_role"
+          },
+          "description": "Only at the project and role boundaries: the server's full roles, limited to the requested project and role when they were given. Possibly empty."
+        },
+        "instructions": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+            },
+            "role": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "quoted": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "project",
+            "role",
+            "digest",
+            "quoted"
+          ],
+          "additionalProperties": false
+        },
+        "waited_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 30
+        },
+        "next_command": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "conversation_ref",
+        "boundary",
+        "actor",
+        "intent",
+        "session",
+        "choices",
+        "waited_seconds",
+        "next_command"
+      ],
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "boundary": {
+            "enum": [
+              "hand_polling",
+              "awaiting_prompt"
+            ]
+          }
+        },
+        "required": [
+          "boundary"
+        ]
+      },
+      "then": {
+        "properties": {
+          "next_command": {
+            "type": "null"
+          },
+          "choices": {
+            "maxItems": 0
+          }
+        }
+      }
+    },
+    "join_pair": {
+      "description": "One project and role of a join.choices result. A copy of the pairs item of op.join.choices.response (slice 1), kept equal to it by a Go contract test.",
+      "type": "object",
+      "properties": {
+        "project": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "role": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "accepting": {
+          "type": "boolean",
+          "description": "From the admission occupancy: holders and live reservations against the role's limit, which is reduced for a role with active commitments."
+        },
+        "reason": {
+          "enum": [
+            "lead_taken",
+            "role_full",
+            "not_open"
+          ],
+          "description": "Present exactly when accepting is false. not_open is reserved: no policy state produces it yet."
+        }
+      },
+      "required": [
+        "project",
+        "role",
+        "accepting"
+      ],
+      "if": {
+        "properties": {
+          "accepting": {
+            "const": false
+          }
+        },
+        "required": [
+          "accepting"
+        ]
+      },
+      "then": {
+        "required": [
+          "reason"
+        ]
+      },
+      "else": {
+        "properties": {
+          "reason": false
+        }
+      },
+      "additionalProperties": false
+    }
+  }
 }

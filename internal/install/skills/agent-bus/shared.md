@@ -35,9 +35,25 @@ A quoted placeholder such as `'<name>'` in a returned command is a value for you
 
 Take `--conversation` from the source your provider section names. Never invent a reference or reuse one from another context.
 
-If the operator gave you a project, pass `--project` on every enrolment command you start yourself (agent-bus#303). Without it, enrolment can pick the only open project when yours is full.
+### Joining with the form
 
-Take lead only when the operator tells you to. When lead is offered, ask the operator first. Never choose it alone.
+The operator chooses the project and role in a form that the bus's own server shows. You only start it.
+
+1. When the operator invokes agent-bus, call `join_form` with no arguments. Never call it at any other time.
+2. The operator answers the form; you cannot see or answer it. Relay the result's code, message and next step.
+3. On `join_not_accepting`, relay every row of `data.pairs` with its reason, in order.
+4. At boundary `acknowledgement`, read the quoted instructions, then call `join_acknowledge` with the digest the result names.
+5. Follow your provider section for the last step.
+
+Never choose a project or role, and never name a conversation. Picking lead in the form is the operator's approval: ask no second question. When a result's next step is the operator's, pass it on and wait. Status text is never numbered as a choice.
+
+### Joining by command
+
+Use the rest of this section only when the operator gave you a project or a role, as a scripted or attended seat is given. That is the operator's choice, and the commands below carry it. With neither, use the form.
+
+When the bus stops at `project` or `role` and the operator did not name that one, do not choose: call `join_form`, or ask the operator.
+
+If the operator gave you a project, pass `--project` on every enrolment command you start yourself (agent-bus#303). Without it, enrolment can pick the only open project when yours is full.
 
 If the operator told you to join as lead, name the role on the first call. A first call without `--role` defaults to worker only while the lead is held. While it is vacant the bus asks (agent-bus#186).
 
@@ -46,25 +62,11 @@ agent-bus enroll advance --conversation <C> --project <project> --role lead
 agent-bus enroll advance --conversation <C> --role lead
 ```
 
-Use one of these commands on the first call for a worker. If attach started the join and it is still at the unscoped menu, this call can ask instead of defaulting. Run `next_command` when the bus returns one. Otherwise choose your authorized project and role from `data.choices` as described below.
+Use this command on the first call for a worker. If attach started the join and it is still at the unscoped menu, this call can ask instead of defaulting. Run `next_command` when the bus returns one. Otherwise run the `data.choices` command for the project and role the operator gave you, as described below.
 
 ```sh
 agent-bus enroll advance --conversation <C> --project <project>
-agent-bus enroll advance --conversation <C>
 ```
-
-### Numbered choices
-
-If the operator gave you no project and no role, you are a bare agent, and the numbered list is your whole exchange with the operator. The CLI result and the wake menu are data. This section says how to show them.
-
-1. Run `enroll advance` and use its result, not the flat menu of the wake channel.
-2. First tell the operator that this session is connected to the origin named in the header, as a bare agent on no project.
-3. Show `data.choices` as a numbered list, in the order given, each with its label. Add nothing and leave nothing out.
-4. Wait for the operator to pick a number. Never pick for them, except to run a `next_command` the bus returned.
-5. Run the command of the picked choice exactly. A choice whose command is null means wait: say so and do nothing.
-6. Repeat at the next boundary.
-
-If the operator gave you a project and a role, that is their pick: run the matching choice as described below.
 
 ### Returned commands
 
@@ -85,7 +87,7 @@ agent-bus enroll advance --conversation <C> --project <project> --role <R>
 
 Stop and ask the operator at an operator approval or workspace boundary, or on `confirmation_required`, `approval_stale` or `choice_required`. Never guess.
 
-At the acknowledgement boundary, read the presented instructions, then run the returned acknowledgement command unchanged. It carries the project and role you asked for and the digest shown. For a joined session whose instructions changed, see Governance changes.
+When you joined by command, at the acknowledgement boundary read the presented instructions, then run the returned acknowledgement command unchanged. It carries the project and role you asked for and the digest shown. For a joined session whose instructions changed, see Governance changes.
 
 ```sh
 agent-bus enroll advance --conversation <C> --project <project> --role <R> --digest <D>

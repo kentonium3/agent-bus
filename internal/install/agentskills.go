@@ -31,6 +31,8 @@ type agentsPlan struct {
 	secretFile, model, backupsDir string
 	skills                        []*skillFile
 	alias                         claudeAlias
+	codexHome                     string      // with codex: the Codex home whose config.toml gets the server entry (D134)
+	codex                         *codexEntry // settled by check
 }
 
 // skillFile is one provider's SKILL.md: its directory, the rendered bytes and
@@ -90,6 +92,9 @@ func requestAgents(options map[string]string) (*agentsPlan, error) {
 	}
 	if codex {
 		p.providers = append(p.providers, "codex")
+		if p.codexHome = codexHome(p.home); !filepath.IsAbs(p.codexHome) {
+			return nil, usage
+		}
 	}
 	return p, nil
 }
@@ -117,7 +122,16 @@ func (p *agentsPlan) check(cfg cli.Config, local *cli.Local, inputs ...string) e
 		p.skills = append(p.skills, skill)
 		protected = append(protected, skill.dir)
 	}
-	return p.backUp()
+	if p.codexHome != "" {
+		var err error
+		if p.codex, err = planCodexEntry(p.codexHome, p.executable, codexEnv()); err != nil {
+			return err
+		}
+	}
+	if err := p.backUp(); err != nil || p.codex == nil {
+		return err
+	}
+	return p.codex.backUp(filepath.Join(client[1], "codex-config-backups"))
 }
 
 func planSkill(provider, root string, content []byte, protected []string) (*skillFile, error) {
@@ -273,6 +287,13 @@ func (p *agentsPlan) apply(ctx context.Context, local *cli.Local, base map[strin
 		}
 		data["claude_config_dir"], data["alias"] = platform.ToContractPath(p.tree), alias
 		changed = changed || p.alias.state == "applied"
+	}
+	if p.codex != nil { // the last step: the Codex server entry, then its readback
+		entry, wrote, err := p.codex.apply(ctx)
+		if err != nil {
+			return nil, false, err
+		}
+		data["codex_config"], changed = entry, changed || wrote
 	}
 	return data, changed, nil
 }

@@ -96,7 +96,9 @@ func (c *Client) launchEvidence(id string) string {
 }
 
 // questionsText is the plain output: each question, then its numbered
-// choices in the join menu's format with the exact command to run.
+// choices in the join menu's format with the exact command to run. A choice
+// without a command is a status line with no number, and no line carries an
+// approver tag: an operator's command says who runs it (D134).
 func questionsText(envelope []byte) string {
 	var reply struct{ Data seatQuestions }
 	if json.Unmarshal(envelope, &reply) != nil || len(reply.Data.Questions) == 0 {
@@ -106,9 +108,13 @@ func questionsText(envelope []byte) string {
 	for _, question := range reply.Data.Questions {
 		fmt.Fprintf(&text, "%s (%s): %s\n", question.ID, question.Kind, question.Prompt)
 		for _, choice := range question.Choices {
-			fmt.Fprintf(&text, "%d. %s (%s)\n%s\n", choice.Number, choice.Label, choice.Approver, choice.Command)
+			if choice.Command == "" {
+				fmt.Fprintln(&text, choice.Label)
+				continue
+			}
+			fmt.Fprintf(&text, "%d. %s\n%s\n", choice.Number, choice.Label, choice.Command)
 			if choice.Approver == "operator" {
-				fmt.Fprintf(&text, "Runs on %s\n", choice.RunsOn)
+				fmt.Fprintf(&text, "%s\nRuns on %s\n", operatorRunsLine, choice.RunsOn)
 			}
 			if choice.Local != nil {
 				fmt.Fprintf(&text, "%s\nRuns on %s\n", choice.Local.Command, choice.Local.RunsOn)

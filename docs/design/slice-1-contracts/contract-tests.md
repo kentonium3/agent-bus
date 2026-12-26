@@ -146,7 +146,7 @@ File `vectors/cli-join.json`, surface `cli`, setup `team_cli`.
 |---|---|---|---|
 | `cli-join-menu-verbatim` | A fresh base runs the displayed join command verbatim with its derived first-use workspace reference and receives the policy | `ok` | D6-L-01, R-13 |
 | `cli-join-launch-id-unsupported` | A CLI join with a launch id reaches the server refusal | `unsupported` | F2, FR-018 |
-| `cli-enroll-keeps-requested-role` | Enrolment for a full role stays at the role choice with the full role's reason and the waiting choice; its next command repeats the requested role and, run verbatim, starts no other join | `ok` | SM-join, d6-foundations-01MAD2JM FR-006, d6-foundations-01MAD2JM FR-009 |
+| `cli-enroll-keeps-requested-role` | Enrolment for a full role stays at the role choice with the full role's reason and the wait entry in `waits`, not in `choices` (D134); its next command repeats the requested role and, run verbatim, starts no other join | `ok` | SM-join, d6-foundations-01MAD2JM FR-006, d6-foundations-01MAD2JM FR-009 |
 | `cli-enroll-scope-conflict` | Asking for another role while a join is pending starts no join and refuses with two numbered choices, continue the named join or cancel it, and no single command | `ok`, `state_conflict` | SM-join, d6-foundations-01MAD2JM FR-009 |
 
 ## Session refresh, status and removal
@@ -394,7 +394,7 @@ File `vectors/install-agents.json`, surface `cli`, setup `root`.
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `cl-install-agents` | `install configure --agents claude,codex` in the actor's scratch home creates both provider skills, claude before codex, and reports the registration as missing with the `identity register` command; the same command again changes nothing and reports both skills unchanged. Paths and the alias member differ by platform and are checked by the schema only | `ok`, `unchanged` | CS-STATUS3, join-from-session-01MAMWND FR-002, join-from-session-01MAMWND FR-003, join-from-session-01MAMWND FR-010 |
+| `cl-install-agents` | `install configure --agents claude,codex` in the actor's scratch home creates both provider skills, claude before codex, and reports the registration as missing with the `identity register` command; with `codex` named it also creates the Codex server entry (`codex_config` case `created`, D134); the same command again changes nothing and reports both skills and the entry unchanged. Both runs get a scratch `CODEX_HOME` (and `USERPROFILE`) and a `PATH` that is one empty scratch directory, so no Codex home or `codex` program of the machine is reached and `codex_config.readback` is `could_not_check`. Paths and the alias member differ by platform and are checked by the schema only | `ok`, `unchanged` | CS-STATUS3, join-from-session-01MAMWND FR-002, join-from-session-01MAMWND FR-003, join-from-session-01MAMWND FR-010 |
 
 ## Enrolment menu with a vacant or a held lead (D133)
 
@@ -402,7 +402,7 @@ File `vectors/enroll-lead.json`, surface `cli`, setup `team_cli`; `cl-enroll-lea
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `cl-enroll-lead-vacant` | With two open projects, the one whose lead nobody holds is labelled `(lead vacant)` and its command names no role, while the one whose lead is held hands back the `--role worker` command. Naming the vacant-lead project stops at the role choice: `Lead P (vacant)` first, the other open roles in the server's order, then the waiting choice, and a null next command. A first call in a new conversation stops at the same choice and joins nothing | `ok` | SM-join, join-from-session-01MAMWND FR-007, join-from-session-01MAMWND FR-008, join-from-session-01MAMWND FR-010 |
+| `cl-enroll-lead-vacant` | With two open projects, the one whose lead nobody holds is labelled `(lead vacant)` and its command names no role, while the one whose lead is held hands back the `--role worker` command. Naming the vacant-lead project stops at the role choice: `Lead P (vacant)` first, the other open roles in the server's order, the wait entry in `waits` and not in `choices` (D134), and a null next command. A first call in a new conversation stops at the same choice and joins nothing | `ok` | SM-join, join-from-session-01MAMWND FR-007, join-from-session-01MAMWND FR-008, join-from-session-01MAMWND FR-010 |
 | `cl-enroll-lead-held` | With every lead held, no project label is marked and each project choice of a fresh, unscoped join carries `--role worker` | `ok` | SM-join, join-from-session-01MAMWND FR-007, join-from-session-01MAMWND FR-010 |
 
 ## The per-conversation wake channel: agent-bus attach
@@ -888,3 +888,32 @@ File `vectors/signals.json`, surface `http`, setup `team`. The vectors run on th
 | `sig-type-refusals` | A report for a type the settings do not turn on is applied, or its refusal does not say why. The `type_not_issued` refusal has no vector: `power` is the only type a credential can be issued for, so it is a Go test. | `ok`, `not_found` | FR-019, FR-006, D128 |
 | `sig-lockout-class` | A producer's failed logins lock out agents or the operator; a locked producer class still looks up credentials; the operator's signal routes stay open when the operator class is locked. | `ok`, `unauthenticated`, `busy` | FR-021, D128 |
 | `sig-revoked` | A revoked producer credential still reports; revoking one credential ends another of the same name; a registered secret can be registered again; status does not show which credentials are valid. | `ok`, `state_conflict`, `unchanged`, `not_found`, `unauthenticated` | FR-018, FR-022, D128 |
+
+## Join choices (D134)
+
+File `vectors/join-choices.json`, surface `http`, setup `project`; `jc-choices-busy` uses `team`. The vectors were frozen before the route was served, and the served route passes them unamended. The membership test `TestJoinChoicesWritesNothing` owns what the fixture cannot show: a role that is not accepting, a reserved last place, the reduced limit of a role with commitments, and that the read writes nothing.
+
+| Vector | Risk guarded | Results | Cites |
+|---|---|---|---|
+| `jc-choices-read` | The wire shape drifts from the frozen schema, a pair that can be joined is not accepting, or a project's lead is not listed first. | `ok` | FR-001, C-006, D134 |
+| `jc-choices-busy` | The read answers a peer that is locked out of the agent class. | `unauthenticated`, `busy` | FR-001, D40, D134 |
+
+### Join outcome codes covered by Go tests (D134)
+
+No vector step can call an MCP tool, and the ten join outcome codes are returned only by the `join_form` and `join_acknowledge` tools. So `coverage-delegation.json` delegates each of them to slice 4a with a `go_test` member, `<package directory>.<TestName>`, in place of a vector. The delegation gate (`TestCoverageDelegation`) allows `go_test` only for these ten codes, which it holds as a list; any other code with a `go_test` fails.
+
+| Code | Go test |
+|---|---|
+| `join_form_unavailable`, `join_declined`, `join_not_accepting`, `join_choice_invalid`, `join_choice_stale`, `join_choice_conflict`, `join_form_busy`, `join_already_joined` | `internal/wake.TestJoinFormOutcomes` |
+| `join_cancelled` | `internal/wake.TestCodexModeCancelLeavesUnbound` |
+| `join_acknowledge_unexpected` | `internal/wake.TestJoinAcknowledge` |
+
+The named test drives a built `agent-bus attach` over stdio as a scripted MCP client and calls no internal function. The gate reads the test's source and fails when:
+
+- the test is not a top-level function in a `_test.go` file of the named directory;
+- its file has a build constraint, so the untagged CI job may not run it;
+- its body calls `Skip`, `Skipf` or `SkipNow`, or reads the environment (`os.Getenv`, `os.LookupEnv`, `os.Environ`);
+- its body has no string literal equal to the code;
+- its body does not call the attach harness helper (`startCandidateBus`) or has no `"attach"` literal.
+
+Limits. The gate reads source and runs nothing. A literal present in a test does not prove that the test asserts it. The gate also cannot prove that the executable was built from this tree, that the test calls no internal function, that a helper the test calls does not skip, or that a file name ending in an operating system or architecture does not keep the file out of a build. The gate fails until the named tests exist.

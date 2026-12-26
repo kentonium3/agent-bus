@@ -230,11 +230,12 @@ func TestAttachPollsOffer(t *testing.T) {
 			if outcome == "accepted" && !strings.HasPrefix(next(), fixtureInstructionsPrompt+"\n") {
 				t.Fatal("did not show the original policy before slot loss")
 			}
-			const waitingMenu = "1. Join example as worker (agent)\n" + choiceCommand + "\n2. Wait to be assigned (agent)"
+			// Risk (FR-009, D134): the wait is numbered, or a line carries a tag.
+			const waitingMenu = "1. Join example as worker\n" + choiceCommand + "\nWait to be assigned"
 			if _, choices, _ := strings.Cut(next(), "\n"); choices != waitingMenu {
 				t.Fatal("waiting menu changed its choices")
 			}
-			if _, choices, _ := strings.Cut(next(), "\n"); choices != "1. Accept the offer (agent)\n"+accept+"\n2. Decline the offer (agent)\n"+decline {
+			if _, choices, _ := strings.Cut(next(), "\n"); choices != "1. Accept the offer\n"+accept+"\n2. Decline the offer\n"+decline {
 				t.Fatalf("offer changed its choices: %q", choices)
 			}
 			switch outcome {
@@ -1383,8 +1384,45 @@ func allFullFixture(workerHolders, workerLimit int) object {
 	return data
 }
 
+// Risk (FR-009, D134, agent-bus#430 items 1 and 2): the wake menu numbers a
+// wait as a choice, shows an internal tag, or drops who runs an operator's
+// command. Risk (FR-011): what decides a repeat changes on every poll, or does
+// not change when a command does.
+func TestJoinMenuStatusLines(t *testing.T) {
+	const approve, status = "agent-bus project configure --project example --approve-intent " + intentID + " --role worker", "agent-bus session status --project example"
+	menu := func(command string, holders int) (string, string) {
+		raw, err := json.Marshal(object{"intent": intentFixture(intentID, "available", nil), "choices": []object{
+			{"number": 1, "label": "Join example as worker", "command": command, "approver": "agent"},
+			{"number": 2, "label": "Wait to be assigned", "command": nil, "approver": "agent"},
+			{"number": 3, "label": "Operator approves this join", "command": approve, "approver": "operator"},
+		}, "full_roles": []object{fullRoleFixture("lead", holders, 1)}})
+		must(t, err)
+		var joined joinResult
+		must(t, json.Unmarshal(raw, &joined))
+		return joinMenu(joined)
+	}
+	text, shown := menu(choiceCommand, 1)
+	want := strings.Join([]string{"agent-bus: choose a role by running one of these commands.",
+		"1. Join example as worker", choiceCommand, "Wait to be assigned", "2. Operator approves this join", approve, operatorRunsLine,
+		"All slots for lead in example are held (1 of 1). The limit is an admin setting.", status, operatorRunsLine}, "\n")
+	if text != want {
+		t.Fatalf("the menu is:\n%s\nwant:\n%s", text, want)
+	}
+	if _, again := menu(choiceCommand, 1); again != shown {
+		t.Fatal("the same menu must not be sent again")
+	}
+	if _, held := menu(choiceCommand, 2); held != shown {
+		t.Fatal("a changed holder count alone must not send the menu again")
+	}
+	if _, changed := menu(choiceCommand+" --choice other", 1); changed == shown {
+		t.Fatal("a changed command must send the menu again")
+	}
+}
+
 // Risk (FR-010, SC-005): a seat joining through the wake channel sees fewer
-// choices, approvers or reasons than the raw session join reply holds.
+// choices, reasons or operator instructions than the raw session join reply
+// holds. Risk (FR-009, D134): a status entry is numbered, or a line shows an
+// internal approver tag.
 func TestWakeMenuMatchesRawJoinReply(t *testing.T) {
 	const answer = choiceCommand + " --choice "
 	open := joinFixture(intentID, "available", nil, menuFixture(), nil, nil)
@@ -1425,17 +1463,21 @@ func TestWakeMenuMatchesRawJoinReply(t *testing.T) {
 			}
 			must(t, json.Unmarshal(raw, &reply))
 			want := []string{state.title}
+			number := 0
 			for _, choice := range reply.Choices {
-				want = append(want, fmt.Sprintf("%v. %v (%v)", choice["number"], choice["label"], choice["approver"]))
-				if command, ok := choice["command"].(string); ok {
-					want = append(want, command)
-					if choice["approver"] == "operator" {
-						want = append(want, operatorRunsLine) // D126
-					}
+				command, ok := choice["command"].(string)
+				if !ok {
+					want = append(want, choice["label"].(string)) // A status line.
+					continue
+				}
+				number++
+				want = append(want, fmt.Sprintf("%d. %v", number, choice["label"]), command)
+				if choice["approver"] == "operator" {
+					want = append(want, operatorRunsLine) // D126
 				}
 			}
 			for _, role := range reply.FullRoles {
-				want = append(want, fmt.Sprintf("%v (%v)", role["message"], role["approver"]), role["command"].(string))
+				want = append(want, role["message"].(string), role["command"].(string), operatorRunsLine)
 			}
 			ctx, cancel := testContext(t, t.Context())
 			defer cancel()
@@ -1483,7 +1525,7 @@ func TestMenuRepeatsOnlyWhenChoicesChange(t *testing.T) {
 	ctx, cancel := testContext(t, t.Context())
 	defer cancel()
 	sent := runMenuPolls(t, ctx, local, 5*time.Millisecond, contract.CodeOK, allFullFixture(2, 2), allFullFixture(3, 2), allFullFixture(3, 2), opened).sent
-	if len(sent) != 2 || !strings.Contains(sent[0], "(2 of 2)") || !strings.Contains(sent[1], "1. Join example as worker (agent)\n"+choiceCommand) {
+	if len(sent) != 2 || !strings.Contains(sent[0], "(2 of 2)") || !strings.Contains(sent[1], "1. Join example as worker\n"+choiceCommand+"\nWait to be assigned\n") {
 		t.Fatalf("attach sent %d notifications, want the full menu once and the opened slot once:\n%s", len(sent), strings.Join(sent, "\n---\n"))
 	}
 }
