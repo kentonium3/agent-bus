@@ -80,6 +80,9 @@ func (c *Client) enrollRecover(ctx context.Context, conversation, rerun string, 
 			if state.Session == "" {
 				return contract.Result{}, true, contract.Refuse(contract.CodeResponseInvalid)
 			}
+			if !producedBy(reply, state) {
+				return contract.Result{}, true, contract.Refuse(contract.CodeStateConflict).WithCommand(rerun)
+			}
 			result, err := c.enrollSession(ctx, conversation, state.Session, 0)
 			return result, true, err
 		case contract.CodeChoiceRequired, contract.CodeStateConflict:

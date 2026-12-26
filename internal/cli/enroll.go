@@ -379,7 +379,7 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 			if err != nil {
 				return contract.Result{}, err
 			}
-			if state.Session == "" {
+			if state.Session == "" || !producedBy(reply, state) {
 				return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithCommand(rerun)
 			}
 			return c.enrollSession(ctx, conversation, state.Session, waited)
@@ -591,6 +591,18 @@ func enrollRefusal(reply Reply, rerun string) *contract.Refusal {
 	}
 	refusal.RetryAfter = reply.RetryAfter
 	return refusal
+}
+
+// producedBy reports whether saved is the session that the joined reply names:
+// its id, project and role. The saved entry is read after the reply was
+// stored, and another actor can have left that session and joined another
+// project or role since; that session is not this run's to return.
+func producedBy(reply Reply, saved Conversation) bool {
+	var view membershipView
+	if json.Unmarshal(reply.Data, &view) != nil || view.Session == nil {
+		return false
+	}
+	return saved.Session == view.Session.ID && saved.Project == view.Session.Project && saved.Role == view.Session.Role
 }
 
 func (c *Client) enrollSession(ctx context.Context, conversation, session string, waited int) (contract.Result, error) {
