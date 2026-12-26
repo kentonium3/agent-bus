@@ -11,6 +11,7 @@ There is no new stored state. These are in-memory and wire shapes.
 
 - `message`: "Choose the project and role for this session." When anything is not accepting, a second paragraph follows: "Not accepting more agents: P · lead (taken), Q · worker (full)."
 - `requestedSchema`: `{type: object, required: [scope], properties: {scope: {type: string, title: "Project and role", oneOf: [{const: "<project>/<role>", title: "<project> · <role>[ (vacant)]"}]}}}`
+  - Note (2026-12-26): no form title carries ` (vacant)` (orchestrator ruling, WP05). Correction from the post-merge Codex review (F6): a lead is listed while it accepts another holder, so with a lead limit above 1 a lead that has a holder can still be listed; the slice-4a `surfaces.md` text says so.
 - `const` is opaque to the operator. The server maps it back, and an unknown value is refused (`join_choice_invalid`).
 
 ## Form answer to outcome

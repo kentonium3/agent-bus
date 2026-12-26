@@ -172,6 +172,7 @@ Each new test is written before the code it guards and seen to fail first; the h
 4. Build the elicitation request (data-model "Form request"):
    - `message`: "Choose the project and role for this session." When anything is not accepting, a second paragraph: "Not accepting more agents: P <middle dot> lead (taken), Q <middle dot> worker (full)." (the product text uses U+00B7; take the exact wording WP01 froze in the surfaces text).
    - `requestedSchema`: `{type: object, required: [scope], properties: {scope: {type: string, title: "Project and role", oneOf: [{const: "<project>/<role>", title: "<project> U+00B7 <role>[ (vacant)]"}]}}}`. `(vacant)` marks a vacant lead.
+     - Note (2026-12-26): no form title carries ` (vacant)` (orchestrator ruling, WP05). Correction from the post-merge Codex review (F6): a lead is listed while it accepts another holder, so with a lead limit above 1 a lead that has a holder can still be listed; the slice-4a `surfaces.md` text says so.
    - Keep a map from each const to its pair. The const is opaque to the operator; the server maps it back.
 5. Mark the form open (for `join_form_busy`) before sending, and clear it on every exit path.
 

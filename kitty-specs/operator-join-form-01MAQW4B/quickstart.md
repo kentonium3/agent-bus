@@ -23,3 +23,16 @@ Every command below runs with `HOME=<SCRATCH>/home`, `CLAUDE_CONFIG_DIR=<SCRATCH
    - After submit, expect `join_acknowledge` without an approval prompt, then `hand_polling`. A later bus tool, for example `message_read`, asks for Codex's normal approval.
 6. **Legacy entry.** Place a copy of a legacy-shaped entry with `example-` values in the scratch `config.toml`, then rerun the install. Expect `codex_config.case` = `replaced_legacy`, a backup under the client state dir, and no `example-` value in the output.
 7. **Single choice.** With one project and one open role, the form still appears (FR-003).
+
+## Amendments (2026-12-26)
+
+Added after the WP08 rehearsals; the steps above are unchanged and are read with these.
+
+1. **Safety.** Put `env -u AGENT_BUS_CLIENT_DIR` in front of every command, before the variables above. `AGENT_BUS_CLIENT_DIR` takes precedence over the XDG variables, so an operator shell that has it set would run the install against that profile and not the scratch one.
+2. Step 1 names `<SCRATCH>/client`. With the split XDG profile there is no such directory: the profile is `<SCRATCH>/config/agent-bus` and `<SCRATCH>/state/agent-bus`.
+3. Step 1 says to map `<SCRATCH>/work` as each project's workspace. There is no separate step: the first join from a directory maps it for that project.
+4. The prefix needs the directory of the real `claude` on PATH too, for `<BIN> claude`.
+5. Both providers start signed out in the scratch profile; the operator signs in there.
+6. Step 7 needs its own scratch bus with one open pair.
+7. Also check: picking lead joins as lead with no second question; Codex `/new`; two Codex windows on one thread; an unmapped directory; resume after the away hold.
+8. Step 5's "nothing else in the file changed" has no earlier file to compare in a fresh scratch home; the legacy step (6) is where it shows.

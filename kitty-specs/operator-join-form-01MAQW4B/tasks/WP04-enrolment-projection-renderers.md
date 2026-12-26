@@ -150,6 +150,7 @@ One owning test per behaviour. The API acceptance file is not an owning layer he
 1. In `enrollMenu` (`internal/cli/enroll.go:643`), the auto-pick is at `:677-683`: with `requested.Project == ""` and one project in `projects`, `project` is set to it and the boundary becomes `role`.
 2. The condition belongs to the caller, because only `enrollAdvance` knows whether the run is wholly unscoped: neither `--project` nor `--role` was given on this run, no `--digest`, and no remembered request or named scope from an earlier run (`known` and the saved request file read before `:387`). Pass that as one boolean (for example `ask`) into `enrollMenu`, or compute it next to `first`. Keep the signature change small and update every caller.
 3. When it holds, skip the auto-pick: boundary `project`, the project choice listed with its command (including `--role worker` when the D133 shortcut applies, as today), `next_command` null, and the result code `choice_required`, as a multi-project fresh run returns today.
+   - Note (2026-12-26, post-merge Codex review): the result code named here is not what the contract or the code gives. The frozen CLI code table gives `ok` for a reached boundary, and the merged CLI returns `ok` at the `project` boundary with no auto-pick. That behaviour is correct; read `ok` for `choice_required` in this step.
 4. Do not touch the D133 shortcut rules, the vacant-lead labels or the `--role` handling. A run that named `--project` still gets the D107/D133 conditional worker default.
 
 **Files**: `internal/cli/enroll.go` (~10 lines).
