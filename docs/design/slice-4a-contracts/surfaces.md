@@ -367,8 +367,10 @@ one round and one submission:
   ```
 
   One `oneOf` entry for each accepting pair, in list order. No title carries
-  ` (vacant)`: a lead is listed only while nobody holds it (orchestrator ruling,
-  2026-12-26, WP05). The separator is U+00B7. The `const` is
+  ` (vacant)`: a lead is listed while it accepts another holder (orchestrator
+  ruling, 2026-12-26, WP05; reworded after the post-merge review, F6: with a
+  lead limit above 1 a lead that has a holder can still be listed, which is
+  slice 1's admission capacity). The separator is U+00B7. The `const` is
   opaque to the operator; the server maps it back to the pair.
 
 The server sends the form only to a client that declared

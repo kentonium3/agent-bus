@@ -37,6 +37,7 @@ func joinChoicesStore(t *testing.T) (*Service, *storage.Store, op.Principal) {
 		{Project: "example-orchard", Role: "auditor", Limit: 1},
 		{Project: "example-orchard", Role: "lead", Limit: 1},
 		{Project: "example-orchard", Role: "steward", Limit: 2},
+		{Project: "example-pier", Role: "lead", Limit: 2},
 	}
 	policies := s.deps.Policies.(*fakePolicies)
 	policies.RolesFunc = func(*storage.Tx) ([]core.ProjectRole, error) { return published, nil }
@@ -57,6 +58,7 @@ func joinChoicesStore(t *testing.T) (*Service, *storage.Store, op.Principal) {
 			{Project: "example-meadow", Role: "lead"},
 			{Project: "example-meadow", Role: "worker"},
 			{Project: "example-orchard", Role: "steward"},
+			{Project: "example-pier", Role: "lead"},
 		} {
 			id, conversation := exampleID('s', n+1), fmt.Sprintf("example-holder-%d", n+1)
 			r := sessionRecord{RecordMeta: storage.RecordMeta{ID: id}, Agent: p.AgentID, ConversationRef: conversation,
@@ -112,6 +114,10 @@ func intentBytes(t *testing.T, s *Service, store *storage.Store) (generation uin
 // The reserved auditor (no holder, limit 1) and the steward (one holder,
 // setting 2, held at 1) are open by the join menu's holder count, so both rows
 // fail if the read copies the menu.
+//
+// Post-merge review F6: example-pier's lead has one holder and a limit of 2.
+// It accepts another holder, so it is listed as accepting (slice 1's admission
+// capacity); the row fails if "lead" is read as "taken once anyone holds it".
 func TestJoinChoicesWritesNothing(t *testing.T) {
 	s, store, p := joinChoicesStore(t)
 	generationBefore, intentsBefore := intentBytes(t, s, store)
@@ -136,7 +142,7 @@ func TestJoinChoicesWritesNothing(t *testing.T) {
 		t.Errorf("join intents changed:\nbefore %s\nafter  %s", intentsBefore, intentsAfter)
 	}
 	mustView(t, store, func(tx *storage.Tx) error {
-		for _, project := range []string{"example-harbor", "example-meadow", "example-orchard"} {
+		for _, project := range []string{"example-harbor", "example-meadow", "example-orchard", "example-pier"} {
 			// One waiting agent: the other conversation's intent, which names no project.
 			if waiting, err := s.Waiting(tx, project); err != nil || len(waiting) != 1 {
 				t.Errorf("waiting for %s = %+v, %v; want only the fixture's entry", project, waiting, err)
@@ -153,6 +159,7 @@ func TestJoinChoicesWritesNothing(t *testing.T) {
 		{Project: "example-orchard", Role: "lead", Accepting: true},
 		{Project: "example-orchard", Role: "auditor", Reason: "role_full"},
 		{Project: "example-orchard", Role: "steward", Reason: "role_full"},
+		{Project: "example-pier", Role: "lead", Accepting: true},
 	}
 	data, _ := result.Data.(map[string]any)
 	if got, _ := data["pairs"].([]joinPair); result.Code != contract.CodeOK || !reflect.DeepEqual(got, want) {
