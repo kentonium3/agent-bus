@@ -111,7 +111,9 @@ func define(operation, method string, bearer bearerKind, status int, keyed bool,
 				o.kind += " (required with --approve-intent)"
 			}
 		case "provider": // #186 F9: help names the frozen contract's provider values
-			o.kind = strings.Join(resultDefs["provider"].Enum, "|")
+			if operation != "attach" { // attach has one provider form, --provider codex (D134).
+				o.kind = strings.Join(resultDefs["provider"].Enum, "|")
+			}
 		case "delivery":
 			if repeat {
 				o.member = "deliveries"
@@ -161,7 +163,7 @@ var classes = map[string]string{
 		"identity.issue identity.revoke identity.list signal.issue signal.revoke signal.emit signal.status",
 	operator: "claude controller.status launch.print governance.plan governance.publish governance.convert project.configure program.configure " +
 		"seat.add seat.configure seat.pause seat.report seat.status seat.questions seat.list seat.attach seat.start session.stop commitment.pause commitment.resume",
-	everyday: "attach status.line enroll.advance identity.register identity.renew governance.acknowledge governance.inspect governance.status " +
+	everyday: "attach status.line enroll.advance join.choices identity.register identity.renew governance.acknowledge governance.inspect governance.status " +
 		"session.join session.refresh session.leave session.status session.remove session.offer session.cancel " +
 		"message.send message.reply message.read message.ack message.plan message.delivery message.reconcile " +
 		"work.assign work.begin work.defer work.finish work.cancel work.read capacity.request capacity.read " +
@@ -238,7 +240,8 @@ var commands = slices.Concat([]command{
 	define("install.status", "", noBearer, 0, false, installRootOption, ""),
 	define("install.verify", "", noBearer, 0, false, installRootOption, ""),
 	define("install.rollback", "", noBearer, 0, false, installRootOption+installApprovalOptions, ""),
-	define("attach", "", noBearer, 0, false, "conversation:C [channel-nonce:NONCE] [launch-id:L]", ""),
+	// --provider codex is the Codex form: it takes no conversation, nonce or launch id (D134).
+	define("attach", "", noBearer, 0, false, "[conversation:C] [channel-nonce:NONCE] [launch-id:L] [provider:codex]", "conversation provider"),
 	// Pre-dispatched: everything after `claude` is the provider's, so no option is declared.
 	define("claude", "", noBearer, 0, false, "", ""),
 	define("launch.print", "", noBearer, 0, false, "wake-config:F [resume] [workspace:P]", ""),
@@ -279,6 +282,8 @@ var commands = slices.Concat([]command{
 		"",
 	),
 	define("enroll.advance", "", noBearer, 0, false, "conversation:C [project:P] [role:R] [digest:D] [wait:S]", ""),
+	// Read-only, called by attach for the join form; it takes no option (D134).
+	define("join.choices", get, joinBearer, 200, false, "", ""),
 	define(
 		"governance.acknowledge",
 		post,

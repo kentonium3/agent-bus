@@ -430,11 +430,10 @@
                   "scope": null
                 },
                 "session": null,
-                "choices": [
+                "choices": [],
+                "waits": [
                   {
-                    "label": "Wait to be assigned",
-                    "command": null,
-                    "approver": "agent"
+                    "message": "Wait to be assigned"
                   }
                 ],
                 "full_roles": [
@@ -459,7 +458,7 @@
               "/data/intent/id": "asked.intent"
             }
           },
-          "note": "Lead is full, so nothing is joined. The full role is limited to the requested role, no choice starts a join in another role, the waiting choice is kept, and next_command repeats the requested role (AD-8, AD-9)."
+          "note": "Lead is full, so nothing is joined. The full role is limited to the requested role, no choice starts a join in another role, the server's wait entry is kept in waits and not among the choices (D134), and next_command repeats the requested role (AD-8, AD-9)."
         },
         {
           "cli": {
@@ -494,11 +493,10 @@
                   "scope": null
                 },
                 "session": null,
-                "choices": [
+                "choices": [],
+                "waits": [
                   {
-                    "label": "Wait to be assigned",
-                    "command": null,
-                    "approver": "agent"
+                    "message": "Wait to be assigned"
                   }
                 ],
                 "full_roles": [

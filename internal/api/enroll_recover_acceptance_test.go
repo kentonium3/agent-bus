@@ -148,7 +148,7 @@ func TestEnrollAdvanceKeepsRecoveryRecord(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newAttachAcceptance(t)
 			f.publishRole(1, false)
-			shown := runEnrollAdvance(t, f, attachConversation)
+			shown := runFirstEnroll(t, f)
 			requireEnrollBoundary(t, shown, "acknowledgement")
 			session := ""
 			once(f, func(w http.ResponseWriter) {
@@ -213,7 +213,7 @@ func TestEnrollAdvanceKeepsRecoveryRecord(t *testing.T) {
 	t.Run("refused_replay_keeps_the_attempt_and_shows_new_instructions", func(t *testing.T) {
 		f := newAttachAcceptance(t)
 		f.publishRole(1, false)
-		shown := runEnrollAdvance(t, f, attachConversation)
+		shown := runFirstEnroll(t, f)
 		requireEnrollBoundary(t, shown, "acknowledgement")
 		// The policy changes after the read, so the acknowledgement mints no session; its refusal is lost.
 		// That refusal presented the new digest, so the replay of the old one gets state_conflict.
@@ -348,6 +348,10 @@ func (x *enrollHold) command(args ...string) contract.Code {
 // request never reaches the server, so the client keeps one record.
 func (x *enrollHold) heldAcknowledgement(scope ...string) (intent, digest string) {
 	x.t.Helper()
+	if len(scope) == 0 {
+		// D134: a first call that names nothing is asked for the project.
+		scope = []string{"--project", wiringProject}
+	}
 	shown := runEnrollAdvance(x.t, x.attachAcceptance, attachConversation, scope...)
 	requireEnrollBoundary(x.t, shown, "acknowledgement")
 	x.hold = acknowledgePath
@@ -545,7 +549,7 @@ func TestEnrollAdvanceNamesTheJoinItDoesNotReplay(t *testing.T) {
 	x := newEnrollHold(t)
 	publishKeptRoles(t, x.attachAcceptance, 1)
 	whileLeadHeld(t, x.attachAcceptance, func() {
-		requireEnrollBoundary(t, runEnrollAdvance(t, x.attachAcceptance, attachConversation), "acknowledgement")
+		requireEnrollBoundary(t, runFirstEnroll(t, x.attachAcceptance), "acknowledgement")
 	})
 	before := requestCount(x.attachAcceptance)
 	if code := x.command("session", "join", "--conversation", attachConversation, "--project", wiringProject, "--role", "lead"); code != contract.CodeOK {

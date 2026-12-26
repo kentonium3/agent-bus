@@ -663,14 +663,18 @@ func joinMenu(joined joinResult) (menu, shown string) {
 		title = "agent-bus: this join is waiting for operator approval."
 	}
 	lines := []string{title}
+	number := 0
 	for _, choice := range joined.Choices {
-		lines = append(lines, choiceLines(choice.Number, choice.Label, choice.Approver, choice.Command)...)
+		lines = append(lines, choiceLines(&number, choice.Label, choice.Approver, choice.Command)...)
 	}
 	shown = strings.Join(append([]string{joined.Intent.ID, joined.Intent.State, scope.Project, scope.Role}, lines[1:]...), "\n")
 	for _, role := range joined.FullRoles {
-		lines = append(lines, role.Message+" ("+role.Approver+")")
+		lines = append(lines, role.Message) // A status line: no number, no tag (D134).
 		if role.Command != "" {
 			lines = append(lines, role.Command)
+			if role.Approver == "operator" {
+				lines = append(lines, operatorRuns)
+			}
 		}
 	}
 	return strings.Join(lines, "\n"), shown

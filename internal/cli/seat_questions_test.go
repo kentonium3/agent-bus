@@ -182,14 +182,14 @@ func TestSeatQuestionsLocalFormsAndPlainOutput(t *testing.T) {
 	team := "XDG_CONFIG_HOME=/team/config XDG_STATE_HOME=/team/state "
 	want := strings.Join([]string{
 		"j-1 (approval): A join for this seat is waiting for the operator's approval.",
-		"1. Approve the join (operator)", team + approve, "Runs on node", localApprove, "Runs on example",
+		"1. Approve the join", team + approve, operatorRunsLine, "Runs on node", localApprove, "Runs on example",
 		"j-2 (workspace): A join for this seat is waiting for a workspace.",
-		"1. Map this clone (operator)", team + mapClone, "Runs on node", localMap, "Runs on example",
-		"3. Cancel (seat)", "agent-bus session cancel --intent j-2",
+		"1. Map this clone", team + mapClone, operatorRunsLine, "Runs on node", localMap, "Runs on example",
+		"3. Cancel", "agent-bus session cancel --intent j-2",
 		"desk:" + seatBusLaunch + " (late_launch): " + latePrompt,
-		"1. Open the seat's terminal (operator)", team + "agent-bus seat attach --seat desk", "Runs on node",
-		"2. Restart the seat (operator)", team + "agent-bus start" + pins, "Runs on node",
-		"3. Stop the seat's session (operator)", team + "agent-bus session stop" + pins, "Runs on node", "",
+		"1. Open the seat's terminal", team + "agent-bus seat attach --seat desk", operatorRunsLine, "Runs on node",
+		"2. Restart the seat", team + "agent-bus start" + pins, operatorRunsLine, "Runs on node",
+		"3. Stop the seat's session", team + "agent-bus session stop" + pins, operatorRunsLine, "Runs on node", "",
 	}, "\n")
 	if exit != 0 || plain != want {
 		t.Fatalf("plain questions exited %d:\n%s\nwant:\n%s", exit, plain, want)
@@ -226,5 +226,22 @@ func TestSeatQuestionsLocalFormsAndPlainOutput(t *testing.T) {
 	}
 	if bus.writes != 0 {
 		t.Fatalf("reading questions sent %d requests that are not reads (S2)", bus.writes)
+	}
+}
+
+// Risk (FR-009, D134, agent-bus#430 items 1 and 2): the seat questions text
+// shows an internal approver tag, numbers an entry that has no command, or
+// loses who runs an operator's command when the tag goes.
+func TestQuestionsTextStatusLines(t *testing.T) {
+	envelope := `{"data":{"questions":[{"id":"example-q","seat":"example-seat","kind":"approval","prompt":"Example prompt.","choices":[
+		{"number":1,"label":"Approve the join","approver":"operator","command":"agent-bus project configure --project example-p","runs_on":"example-node"},
+		{"number":2,"label":"Wait for approval","approver":"agent","command":""},
+		{"number":3,"label":"Cancel","approver":"seat","command":"agent-bus session cancel --intent example-i","runs_on":"example-node"}]}]}}`
+	want := strings.Join([]string{"example-q (approval): Example prompt.",
+		"1. Approve the join", "agent-bus project configure --project example-p", operatorRunsLine, "Runs on example-node",
+		"Wait for approval",
+		"3. Cancel", "agent-bus session cancel --intent example-i", ""}, "\n")
+	if got := questionsText([]byte(envelope)); got != want {
+		t.Fatalf("seat questions text:\n%s\nwant:\n%s", got, want)
 	}
 }

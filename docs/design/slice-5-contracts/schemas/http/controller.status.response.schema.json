@@ -717,6 +717,7 @@
             "seat.configure",
             "seat.pause",
             "seat.questions",
+            "join.choices",
             "seat.report",
             "seat.renew",
             "seat.start",

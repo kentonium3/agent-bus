@@ -88,6 +88,11 @@ func TestLoadCoverageDelegations(t *testing.T) {
 		{"path", `[{"code":"sample","owner":"../next"}]`, "invalid owner package id"},
 		{"long owner", `[{"code":"sample","owner":"` + strings.Repeat("x", 64) + `"}]`, "invalid owner package id"},
 		{"duplicate code", `[{"code":"sample","owner":"next"},{"code":"sample","owner":"other"}]`, "duplicate delegation"},
+		{"go test", `[{"code":"sample","owner":"next","go_test":"internal/wake.TestSample"}]`, ""},
+		{"empty go test", `[{"code":"sample","owner":"next","go_test":""}]`, "non-empty strings"},
+		{"go test path", `[{"code":"sample","owner":"next","go_test":"../wake.TestSample"}]`, "invalid go_test"},
+		{"go test without a test name", `[{"code":"sample","owner":"next","go_test":"internal/wake.sample"}]`, "invalid go_test"},
+		{"go test and extra key", `[{"code":"sample","owner":"next","go_test":"internal/wake.TestSample","extra":"value"}]`, "exactly code and owner"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()

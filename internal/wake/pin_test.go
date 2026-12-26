@@ -271,7 +271,8 @@ func TestAttachNotifiesReofferAfterAcceptance(t *testing.T) {
 	ctx, cancel := testContext(t, t.Context())
 	defer cancel()
 	const accept = choiceCommand + " --choice accept_offer"
-	const menu = "agent-bus: accept or decline the offer of worker in example.\n1. Accept the offer (agent)\n" + accept
+	// Risk (FR-009, D134): the offer line carries an internal approver tag.
+	const menu = "agent-bus: accept or decline the offer of worker in example.\n1. Accept the offer\n" + accept
 	offer := []object{{"number": 1, "label": "Accept the offer", "command": accept, "approver": "agent"}}
 	policy := object{"digest": digest, "policy": object{"project": "example", "expiry": policyFixture(1, 2),
 		"role": object{"role": "worker", "instructions": instructionsText}}}

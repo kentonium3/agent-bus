@@ -38,7 +38,9 @@ func TestEnrollAdvanceOneJoinPerConversation(t *testing.T) {
 			}
 			return false
 		}
-		lost := runEnrollAdvance(t, f, attachConversation)
+		// D134: a call that names nothing joins nothing. The first call names its
+		// project and role, and the retry repeats what was remembered.
+		lost := runEnrollAdvance(t, f, attachConversation, "--project", wiringProject, "--role", attachRole)
 		if lost.Code != contract.CodeOutcomeUnknown {
 			t.Fatalf("lost join returned %s", lost)
 		}
@@ -49,7 +51,7 @@ func TestEnrollAdvanceOneJoinPerConversation(t *testing.T) {
 	t.Run("b_attach_resumes_pending_enrollment_without_unpinned_join", func(t *testing.T) {
 		f := newAttachAcceptance(t)
 		f.publishRole(1, false)
-		shown := runEnrollAdvance(t, f, attachConversation)
+		shown := runFirstEnroll(t, f)
 		requireEnrollBoundary(t, shown, "acknowledgement")
 		before := requestCount(f)
 		p := f.start()
@@ -76,7 +78,7 @@ func TestEnrollAdvanceOneJoinPerConversation(t *testing.T) {
 			state, err := f.local.ReadConversation(attachConversation)
 			return err == nil && state.Intent == menu.data.Intent.ID
 		})
-		requireEnrollBoundary(t, runEnrollAdvance(t, f, attachConversation), "role")
+		requireEnrollBoundary(t, runFirstEnroll(t, f), "role")
 		shown := runEnrollAdvance(t, f, attachConversation, "--role", "worker")
 		requireEnrollBoundary(t, shown, "acknowledgement")
 		p.instructions(shown.Data.Intent.ID, shown.Data.Instructions.Digest)
@@ -199,7 +201,7 @@ func TestEnrollAdvanceOneJoinPerConversation(t *testing.T) {
 	t.Run("e_lost_acknowledgement_recovers_same_session_without_join", func(t *testing.T) {
 		f := newAttachAcceptance(t)
 		f.publishRole(1, false)
-		shown := runEnrollAdvance(t, f, attachConversation)
+		shown := runFirstEnroll(t, f)
 		requireEnrollBoundary(t, shown, "acknowledgement")
 		var session string
 		var once sync.Once
@@ -455,7 +457,7 @@ func TestEnrollAdvanceFollowsTheCurrentJoin(t *testing.T) {
 	lostChoice := func(x *enrollHold) {
 		x.t.Helper()
 		x.publishRoles(1, lead)
-		requireEnrollBoundary(x.t, runEnrollAdvance(x.t, x.attachAcceptance, attachConversation), "role")
+		requireEnrollBoundary(x.t, runFirstEnroll(x.t, x.attachAcceptance), "role")
 		x.lose, x.pass = joinPath, 1
 		if got := runEnrollAdvance(x.t, x.attachAcceptance, attachConversation, "--role", "lead"); got.Code != contract.CodeOutcomeUnknown {
 			x.t.Fatalf("the role choice whose reply is lost returned %s", got)
@@ -534,7 +536,7 @@ func TestEnrollAdvanceFollowsTheCurrentJoin(t *testing.T) {
 			x.command("session", "join", "--conversation", attachConversation, "--project", wiringProject, "--role", "lead")
 			lostJoin(x)
 			return nil
-		}, "role", ""},
+		}, "project", ""}, // D134: nothing named and nothing remembered, so the run asks for the project.
 		{"a lost join for another role, with a new credential", func(x *enrollHold) *other {
 			roles(x)
 			x.command("session", "join", "--conversation", attachConversation, "--project", wiringProject, "--role", attachRole)
@@ -720,7 +722,7 @@ func TestEnrollAdvanceFollowsTheCurrentJoin(t *testing.T) {
 	t.Run("a run that follows a menu stays within 5 requests", func(t *testing.T) {
 		x := newEnrollHold(t)
 		x.publishRoles(1, lead)
-		requireEnrollBoundary(t, runEnrollAdvance(t, x.attachAcceptance, attachConversation), "role")
+		requireEnrollBoundary(t, runFirstEnroll(t, x.attachAcceptance), "role")
 		x.clock.step.Add(1801) // a menu lasts 30 minutes
 		attachMust(t, x.h.app.Sweeper.Sweep(x.clock.Now()))
 		digest := x.publishText(2, "Text one.", false)

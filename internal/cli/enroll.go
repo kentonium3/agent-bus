@@ -82,10 +82,17 @@ type enrollData struct {
 	Intent       *enrollIntent       `json:"intent"`
 	Session      *string             `json:"session"`
 	Choices      []enrollChoice      `json:"choices"`
+	Waits        []enrollWait        `json:"waits,omitempty"`
 	FullRoles    *[]enrollFullRole   `json:"full_roles,omitempty"`
 	Instructions *enrollInstructions `json:"instructions,omitempty"`
 	Waited       int                 `json:"waited_seconds"`
 	Next         *string             `json:"next_command"`
+}
+
+// enrollWait is a status entry of the server's menu: it has no command, so it
+// is not a choice (D134).
+type enrollWait struct {
+	Message string `json:"message"`
 }
 
 type enrollInstructions struct {
@@ -372,7 +379,7 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 			if err != nil {
 				return contract.Result{}, err
 			}
-			if state.Session == "" {
+			if state.Session == "" || !producedBy(reply, state) {
 				return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithCommand(rerun)
 			}
 			return c.enrollSession(ctx, conversation, state.Session, waited)
@@ -385,7 +392,10 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 			// --digest run never defaults (R2-1), and at a known intent a missing
 			// role was lost, so the caller chooses: no command would be safe to repeat.
 			first := opts["digest"] == "" && !known
-			scope, unpublished := enrollMenu(&data, joined, requested, first, shortcut && joined.Intent.Scope == nil)
+			// D134: a run that names nothing, with no --digest and no remembered
+			// request or marker, is asked for the project, even the only open one.
+			ask := opts["digest"] == "" && flags == (JoinScope{}) && !started
+			scope, unpublished := enrollMenu(&data, joined, requested, first, shortcut && joined.Intent.Scope == nil, ask)
 			if unpublished {
 				warnings = []contract.Warning{{Code: contract.WarnScopeNotFound}}
 			}
@@ -461,7 +471,9 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 		}
 		if data.Actor == "operator" {
 			for _, choice := range joined.Choices {
-				if choice.Approver == "operator" {
+				if choice.Command == nil { // A status entry, whoever it is for: the agent's "Wait for approval" too.
+					data.Waits = append(data.Waits, enrollWait{choice.Label})
+				} else if choice.Approver == "operator" {
 					data.Choices = append(data.Choices, choice)
 				}
 			}
@@ -581,6 +593,18 @@ func enrollRefusal(reply Reply, rerun string) *contract.Refusal {
 	return refusal
 }
 
+// producedBy reports whether saved is the session that the joined reply names:
+// its id, project and role. The saved entry is read after the reply was
+// stored, and another actor can have left that session and joined another
+// project or role since; that session is not this run's to return.
+func producedBy(reply Reply, saved Conversation) bool {
+	var view membershipView
+	if json.Unmarshal(reply.Data, &view) != nil || view.Session == nil {
+		return false
+	}
+	return saved.Session == view.Session.ID && saved.Project == view.Session.Project && saved.Role == view.Session.Role
+}
+
 func (c *Client) enrollSession(ctx context.Context, conversation, session string, waited int) (contract.Result, error) {
 	before, err := c.local.loadBearers()
 	if err != nil {
@@ -640,16 +664,19 @@ func (c *Client) enrollSession(ctx context.Context, conversation, session string
 // labelled so, its role choice lists lead first and nothing is defaulted. With
 // shortcut, a command handed back for a project whose lead is not vacant names
 // worker when worker is open; the run itself still sends no join for it.
-func enrollMenu(data *enrollData, joined enrollJoin, requested JoinScope, defaultWorker, shortcut bool) (*JoinScope, bool) {
+// With ask, the only open project is not taken for the caller (D134): the run
+// stops at project, with one project or several, and selects nothing. The server's entries that have no
+// command are status entries: they go to data.Waits, never to the choices.
+func enrollMenu(data *enrollData, joined enrollJoin, requested JoinScope, defaultWorker, shortcut, ask bool) (*JoinScope, bool) {
 	matches := func(scope JoinScope) bool { return !scopeConflict(requested, &scope) }
-	var offers, waits []enrollChoice
+	var offers []enrollChoice
 	var scopes []JoinScope
 	projects, open := map[string]bool{}, map[JoinScope]bool{}
 	known := false
 	for _, choice := range joined.Choices {
 		if choice.Command == nil {
 			if choice.Approver == "agent" {
-				waits = append(waits, choice)
+				data.Waits = append(data.Waits, enrollWait{choice.Label})
 			}
 			continue
 		}
@@ -675,7 +702,8 @@ func enrollMenu(data *enrollData, joined enrollJoin, requested JoinScope, defaul
 		}
 	}
 	project, role := requested.Project, requested.Role
-	if project == "" && len(projects) == 1 {
+	asked := ask && project == ""
+	if project == "" && len(projects) == 1 && !asked {
 		for p := range projects {
 			project = p
 		}
@@ -687,7 +715,7 @@ func enrollMenu(data *enrollData, joined enrollJoin, requested JoinScope, defaul
 	lead := func(p string) JoinScope { return JoinScope{Project: p, Role: "lead"} }
 	vacant := func(p string) bool { return open[lead(p)] }
 	worker := JoinScope{Project: project, Role: "worker"}
-	if role == "" && (!defaultWorker || data.Boundary == "role" && vacant(project)) {
+	if role == "" && (asked || !defaultWorker || data.Boundary == "role" && vacant(project)) {
 		data.Next = nil
 		if shortcut && data.Boundary == "role" && !vacant(project) && open[worker] {
 			command := enrollCommand(data.Conversation, worker)
@@ -733,10 +761,15 @@ func enrollMenu(data *enrollData, joined enrollJoin, requested JoinScope, defaul
 			data.Choices = append(data.Choices, choice)
 		}
 	}
-	data.Choices, data.FullRoles = append(append(above, data.Choices...), waits...), &full
+	// Never nil: with the wait gone, a menu can hold no choice at all (D134).
+	data.Choices, data.FullRoles = append(append([]enrollChoice{}, above...), data.Choices...), &full
 	named := requested != JoinScope{}
 	return selected, joined.FullRoles != nil && named && !known && len(full) == 0
 }
+
+// operatorRunsLine follows a command that only the operator may run (D126),
+// in the same words as the wake menu.
+const operatorRunsLine = "The operator runs this with `!`."
 
 func renderEnroll(w io.Writer, reply Reply, exit int) int {
 	var decoded struct {
@@ -757,16 +790,27 @@ func renderEnroll(w io.Writer, reply Reply, exit int) int {
 	if decoded.Data.Instructions != nil {
 		fmt.Fprintln(&text, decoded.Data.Instructions.Quoted)
 	}
-	for _, choice := range decoded.Data.Choices {
-		fmt.Fprintf(&text, "%s (%s)", choice.Label, choice.Approver)
-		if choice.Command != nil {
-			fmt.Fprintf(&text, ": %s", *choice.Command)
+	// D134: no line carries an approver tag. A line with a command names who
+	// runs it when that is the operator; a line without one is a status line.
+	line := func(label, approver string, command *string) {
+		if command == nil {
+			fmt.Fprintln(&text, label)
+			return
 		}
-		fmt.Fprintln(&text)
+		fmt.Fprintf(&text, "%s: %s\n", label, *command)
+		if approver == "operator" {
+			fmt.Fprintln(&text, operatorRunsLine)
+		}
+	}
+	for _, choice := range decoded.Data.Choices {
+		line(choice.Label, choice.Approver, choice.Command)
+	}
+	for _, wait := range decoded.Data.Waits {
+		line(wait.Message, "", nil)
 	}
 	if full := decoded.Data.FullRoles; full != nil {
 		for _, role := range *full {
-			fmt.Fprintf(&text, "%s (%s): %s\n", role.Message, role.Approver, role.Command)
+			line(role.Message, role.Approver, &role.Command)
 		}
 	}
 	if decoded.Data.Next != nil {

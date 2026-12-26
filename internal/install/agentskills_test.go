@@ -30,6 +30,7 @@ import (
 // directory the command can reach is under one temporary home.
 type agentsProfile struct {
 	home, client, tree, rc string
+	codexHome              string // CODEX_HOME: not <home>/.codex, so a fall back to HOME shows
 	opts                   map[string]string
 	duringRegistration     func() // runs while the bus answers identity.register
 	registered             []byte // the last identity.register request body
@@ -60,9 +61,9 @@ func agentsFixture(t *testing.T) *agentsProfile {
 	home, err := filepath.EvalSymlinks(t.TempDir())
 	maintenanceOK(t, err)
 	p := &agentsProfile{home: home, client: filepath.Join(home, "client"), tree: filepath.Join(home, "claude-tree"),
-		rc: filepath.Join(home, "zdot", ".zshrc")}
+		rc: filepath.Join(home, "zdot", ".zshrc"), codexHome: filepath.Join(home, "codex-home")}
 	agentsFixtureEnv(t, p)
-	for _, dir := range []string{"inputs", "zdot"} {
+	for _, dir := range []string{"inputs", "zdot", "bin"} {
 		maintenanceOK(t, os.Mkdir(filepath.Join(home, dir), 0700))
 	}
 	trust := p.input("trust-root.crt")
@@ -78,7 +79,9 @@ func agentsFixtureEnv(t *testing.T, p *agentsProfile) {
 	for name, value := range map[string]string{
 		"HOME": p.home, "USERPROFILE": p.home, platform.ClientDirVariable: p.client,
 		"XDG_CONFIG_HOME": filepath.Join(p.home, "xdg-config"), "XDG_STATE_HOME": filepath.Join(p.home, "xdg-state"),
+		"CODEX_HOME":        p.codexHome, // with HOME: no test reaches a real Codex home (R2-new1)
 		"CLAUDE_CONFIG_DIR": p.tree, "ZDOTDIR": filepath.Dir(p.rc), "SHELL": "/bin/zsh",
+		"PATH": filepath.Join(p.home, "bin"), // the readback finds no codex but one a test puts here
 	} {
 		t.Setenv(name, value)
 	}
@@ -479,10 +482,12 @@ func TestConfigureAgentsWritesOnlyTargets(t *testing.T) {
 	p.place(t, command, "a hand-made command\n")
 	before := p.listing(t)
 	p.run(t, contract.CodeOK)
+	// With codex named, the config.toml of the selected Codex home is a target (D134).
+	// A run that replaces an entry also writes client/codex-config-backups (TestCodexConfigEntry).
 	want := []string{
 		".agents", ".agents/skills", ".agents/skills/agent-bus", ".agents/skills/agent-bus/SKILL.md",
 		"claude-tree/skills", "claude-tree/skills/agent-bus", "claude-tree/skills/agent-bus/SKILL.md",
-		"client", "client/client.json",
+		"client", "client/client.json", "codex-home", "codex-home/config.toml",
 	}
 	if changed := p.changed(t, before); !slices.Equal(changed, want) {
 		t.Fatalf("new or changed paths = %v, want %v", changed, want)
@@ -635,6 +640,7 @@ func TestConfigureAgents(t *testing.T) {
 		"the alias without claude":      func(p *agentsProfile) { p.opts["agents"], p.opts["alias"] = "codex", "true" },
 		"the alias for another shell":   func(p *agentsProfile) { t.Setenv("SHELL", "/bin/example"); p.opts["alias"] = "true" },
 		"a relative Claude tree":        func(*agentsProfile) { t.Setenv("CLAUDE_CONFIG_DIR", "relative") },
+		"a relative Codex home":         func(*agentsProfile) { t.Setenv("CODEX_HOME", "example-relative") },
 		"a secret file without a model": func(p *agentsProfile) { p.opts["registration-secret-file"] = p.input("secret") },
 		"a model without a secret file": func(p *agentsProfile) { p.opts["model"] = "example-model" },
 		"the alias without --agents":    func(p *agentsProfile) { delete(p.opts, "agents"); p.opts["alias"] = "true" },

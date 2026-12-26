@@ -16,6 +16,10 @@ const (
 	currentLead
 )
 
+// isLeadRole names the lead role for code that orders or labels roles and
+// has no session to judge.
+func isLeadRole(role string) bool { return role == "lead" }
+
 func leadCandidate(r sessionRecord, project string) bool {
 	return r.Project == project && r.live() && r.Role == "lead"
 }

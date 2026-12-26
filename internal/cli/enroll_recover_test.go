@@ -728,3 +728,85 @@ func TestEnrollPinnedSendsNothingWhenItsSourceIsGone(t *testing.T) {
 		t.Fatalf("the check returned %v", err)
 	}
 }
+
+// Risk (D8, post-merge review round 2, F1): enrolment returns a session that
+// the acknowledgement did not produce. After the acknowledgement saved its
+// session, a second actor leaves it and joins another project or role in the
+// same conversation; the run then reads the saved entry again and hands out
+// the replacement, which Codex binds. Both return paths refuse instead, and a
+// replay whose saved session is the acknowledged one still succeeds.
+func TestEnrollReturnsOnlyTheAcknowledgedSession(t *testing.T) {
+	const replacement = "s-00000000000000000000000009"
+	digest := strings.Repeat("a", 64)
+	policy := map[string]any{"digest": digest, "policy": map[string]any{"schema_version": 1, "project": "project",
+		"expiry": core.Expiry{SessionLeaseSeconds: 90, HeartbeatSeconds: 2, RetirementSeconds: 300, ObservationIntervalSeconds: 4,
+			HandoverLeaseSeconds: 30, JoinIntentSeconds: 90, LaunchJoinSeconds: 90, StallNotBegunSeconds: 180},
+		"role": core.RoleEntry{Role: "worker", Limit: 2, Capacity: 1, Instructions: "Read the example policy.", Grants: []string{"observe"}}}}
+	for _, tc := range []struct {
+		name          string
+		replay        bool
+		project, role string // Where the second actor joined; empty when there is none.
+	}{
+		{"the joined path, replaced by a session in another project", false, "other", "worker"},
+		{"the replay path, replaced by a session in another role", true, "project", "lead"},
+		{"an honest replay", true, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bus := &overBus{}
+			bus.tlsFixture = wpFake(t, func(r *http.Request) (int, []byte) {
+				if r.Method == http.MethodGet {
+					return 200, wpOK("wake.status", map[string]any{"sessions": []any{}})
+				}
+				return bus.reply(r.URL.Path, wpBody(t, r))
+			})
+			previous := readDial
+			readDial = writeDial
+			t.Cleanup(func() { readDial, crashPoint = previous, nil })
+			wpSetBase(t, bus.local, false)
+			if tc.replay {
+				bus.unfinished(t)
+			}
+			bus.reply = func(path string, _ map[string]json.RawMessage) (int, []byte) {
+				if path == "/v1/session/join" {
+					return 200, wpOK("session.join", wpJoinResult("awaiting_acknowledgement", &JoinScope{Project: "project", Role: "worker"}, nil, policy))
+				}
+				return 200, wpOK("governance.acknowledge", wpAckResult(wpSessionView(wpSession, "idle")))
+			}
+			if tc.project != "" {
+				crashPoint = func(step string) {
+					if step != "session_entry" {
+						return
+					}
+					// The acknowledged session is saved. The second actor's leave and join:
+					if err := bus.local.mutateBearers(func(st *bearerStore) (bool, error) {
+						st.Sessions = []sessionEntry{{ConversationRef: wpConversation, Session: replacement, Project: tc.project, Role: tc.role, Bearer: strings.Repeat("R", 43)}}
+						return true, nil
+					}); err != nil {
+						t.Error(err)
+					}
+				}
+			}
+			c := NewClient(bus.local, nil)
+			var result contract.Result
+			var err error
+			if tc.replay {
+				result, _, err = c.enrollRecover(t.Context(), wpConversation, "rerun", JoinScope{}, new(Reply))
+			} else {
+				result, err = c.EnrollAdvance(t.Context(), map[string]string{"conversation": wpConversation, "project": "project", "role": "worker", "digest": digest}, nil)
+			}
+			data, _ := result.Data.(enrollData)
+			if tc.project == "" {
+				if err != nil || data.Session == nil || *data.Session != wpSession {
+					t.Fatalf("the honest replay did not return the acknowledged session: %+v, %v", data, err)
+				}
+				return
+			}
+			if data.Session != nil {
+				t.Errorf("the run returned session %s in %s/%s, which the acknowledgement of project/worker did not produce", *data.Session, tc.project, tc.role)
+			}
+			if refusal, ok := errors.AsType[*contract.Refusal](err); !ok || refusal.Code != contract.CodeStateConflict {
+				t.Fatalf("the run ended with %v, want state_conflict", err)
+			}
+		})
+	}
+}

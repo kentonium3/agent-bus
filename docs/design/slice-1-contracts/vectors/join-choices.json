@@ -1,0 +1,323 @@
+{
+  "schema_version": 1,
+  "suite": "join-choices",
+  "title": "Read-only join choices for the operator's join form (D134)",
+  "surface": "http",
+  "setup": "project",
+  "vectors": [
+    {
+      "id": "jc-choices-read",
+      "title": "An agent with its base credential reads every published project and role, and whether each is accepting",
+      "cites": [
+        "FR-001",
+        "C-006",
+        "D134"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/join/choices",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.join.choices.request:1",
+          "note": "Risk: the wire shape drifts from the frozen schema, or the read lists a role in another order than lead first. Nobody holds a role in this fixture, so every pair is accepting and none has a reason.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.join.choices.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "join.choices",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "pairs": [
+                  {
+                    "project": "example-project",
+                    "role": "lead",
+                    "accepting": true
+                  },
+                  {
+                    "project": "example-project",
+                    "role": "reviewer",
+                    "accepting": true
+                  },
+                  {
+                    "project": "example-project",
+                    "role": "worker",
+                    "accepting": true
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "jc-choices-busy",
+      "title": "The read answers busy to a peer locked out of the agent class",
+      "cites": [
+        "FR-001",
+        "D134",
+        "D40"
+      ],
+      "setup": "team",
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/identity/renew",
+            "auth": {
+              "bearer": "unregistered.bearer1"
+            },
+            "idempotency_key": "example-lockout-renew",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.renew.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker4.base_bearer"
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.renew",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          },
+          "note": "A failed agent-class authentication from this peer; the fifth locks the class."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/identity/renew",
+            "auth": {
+              "bearer": "unregistered.bearer2"
+            },
+            "idempotency_key": "example-lockout-renew",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.renew.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker4.base_bearer"
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.renew",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          },
+          "note": "A failed agent-class authentication from this peer; the fifth locks the class."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/identity/renew",
+            "auth": {
+              "bearer": "unregistered.bearer3"
+            },
+            "idempotency_key": "example-lockout-renew",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.renew.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker4.base_bearer"
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.renew",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          },
+          "note": "A failed agent-class authentication from this peer; the fifth locks the class."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/identity/renew",
+            "auth": {
+              "bearer": "unregistered.bearer4"
+            },
+            "idempotency_key": "example-lockout-renew",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.renew.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker4.base_bearer"
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.renew",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          },
+          "note": "A failed agent-class authentication from this peer; the fifth locks the class."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/identity/renew",
+            "auth": {
+              "bearer": "unregistered.bearer5"
+            },
+            "idempotency_key": "example-lockout-renew",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.renew.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker4.base_bearer"
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.renew",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          },
+          "note": "A failed agent-class authentication from this peer; the fifth locks the class."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/join/choices",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.join.choices.request:1",
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.join.choices.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "join.choices",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          },
+          "note": "Risk: the read answers a locked-out peer, so it becomes the one agent route that skips the lockout."
+        }
+      ]
+    }
+  ]
+}

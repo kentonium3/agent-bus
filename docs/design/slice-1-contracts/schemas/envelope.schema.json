@@ -105,7 +105,17 @@
         "admin_settings_invalid",
         "admin_settings_missing",
         "admin_setting_in_export",
-        "role_owner_ambiguous"
+        "role_owner_ambiguous",
+        "join_form_unavailable",
+        "join_cancelled",
+        "join_declined",
+        "join_not_accepting",
+        "join_choice_invalid",
+        "join_choice_stale",
+        "join_choice_conflict",
+        "join_form_busy",
+        "join_already_joined",
+        "join_acknowledge_unexpected"
       ]
     },
     "message": {

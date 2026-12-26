@@ -145,6 +145,7 @@ Every CLI result under `--json` and every HTTP response body uses
 | `program.read` | `GET /v1/program/read` | session | | 200 |
 | `session.offer` | `POST /v1/session/offer` | operator or current lead of the target project | yes | 200 |
 | `session.cancel` | `POST /v1/session/cancel` | base (own intent) | yes | 200 |
+| `join.choices` | `GET /v1/join/choices` | base (or the session's own bearer, as `session.join`) | | 200 |
 | `signal.issue` | `POST /v1/signal/issue` | operator | yes | 201 |
 | `signal.revoke` | `POST /v1/signal/revoke` | operator | yes | 200 |
 | `signal.emit` | `POST /v1/signal/emit` | producer, from the controller's own host only ([External signals](#external-signals-d128)) | no | 200 |
@@ -1223,7 +1224,8 @@ agent-bus enroll advance --conversation C [--project P] [--role R] [--digest D] 
 - **Requested scope.** Each of project and role is taken from its flag, else from the **remembered request** for `C`.
 - **Remembered request.** One owner-only file per conversation, `$XDG_STATE_HOME/agent-bus/enroll-request/<C>.json` (`urn:agent-bus:contract:local.enroll-request:1`), holds the project and role the caller last named, or the worker default a first call chose. It holds no credential and is not part of `bearers.json`. It is read, written and removed under the bearer-store lock, and it survives a lost slot, a killed run, an expiry and a new process. Step 0 specifies when the requested scope is saved. Naming a different scope while no join is pending replaces it. Looking at an offer, or at a join in another scope, never replaces it. It is removed once a session exists for `C`, and on `session leave`.
 - **Named default.** Only a first call for `C`, with no pending intent known and no remembered-request file, defaults a missing role to `worker` (agent-bus#186; kept by Kent's decision on agent-bus#292, relayed by the lead on 2026-12-22), and only while the project's lead is held or not published (D133, below). The first join on the wire stays unscoped. The default is saved as the remembered request before the scoped menu answer that selects an open worker slot, so every command handed back for that join says `--role worker`. When no worker slot is open no worker default is saved: a project the caller named is still saved, the result's `next_command` repeats only what the caller named (the bare command when it named nothing), and a later call falls under the fallback below and asks for the role.
-- **Fallback.** Once a join has started for `C` (an intent is known, as after attach's first join, or the file exists) and on any `--digest` run, a missing role is never defaulted. At an unscoped menu the run stops at `role` (or at `project` when no project was named and none or several are open) with `data.next_command` null, and the caller picks the `data.choices` entry for its authorized project, then the one for its authorized role. If no entry matches, the caller stops and asks the operator. A lost request costs one question. **D133** adds two cases. While the lead of the project is vacant, no call defaults a missing role to worker, a first call included: the run stops at `role` with `data.next_command` null. And a join that attach opened and that was never scoped (the worker shortcut below applies) gets the `--role worker` command as `data.next_command` when the project's lead is held or not published and `worker` is open; the run itself still sends no join. Every other started join keeps this fallback: no default, and `next_command` null.
+- **A fresh run that names nothing asks for the project (D134).** A run with neither `--project` nor `--role`, no `--digest` and no remembered request for `C` never picks the project for the caller, also when only one project offers an open role. It stops at `project` with that project as a choice and `data.next_command` null, which is the result a run that finds several open projects already gets: code `ok`, boundary `project`, the menu, and no join. It is not `choice_required`. It selects no role and sends no menu answer, so the named default above does not act on that run. Unchanged: a command that names only a role; a remembered project or role; a `--digest` continuation; a retry; and a command that names only a project, with its worker default while the project's lead is held or not published (D107, D133).
+- **Fallback.** Once a join has started for `C` (an intent is known, as after attach's first join, or the file exists) and on any `--digest` run, a missing role is never defaulted. At an unscoped menu the run stops at `role` (or at `project` when no project was named and none or several are open; a run that names nothing stops at `project` also when exactly one is open, D134) with `data.next_command` null, and the caller picks the `data.choices` entry for its authorized project, then the one for its authorized role. If no entry matches, the caller stops and asks the operator. A lost request costs one question. **D133** adds two cases. While the lead of the project is vacant, no call defaults a missing role to worker, a first call included: the run stops at `role` with `data.next_command` null. And a join that attach opened and that was never scoped (the worker shortcut below applies) gets the `--role worker` command as `data.next_command` when the project's lead is held or not published and `worker` is open; the run itself still sends no join. Since D134 this sentence applies only when a project is named on the run: a run that names nothing asks at `project` with `data.next_command` null, whether one or several projects are open. Every other started join keeps this fallback: no default, and `next_command` null.
 - **Vacant lead and the worker shortcut (D133).** The lead of project `P` is **vacant** while the server's menu for this join holds a join choice for `P`'s `lead` role, which is the existing occupancy rule: the role is published and its holders are below its limit. The change is in `enroll advance` only. The server's join menu (`session.join`), its labels and the wake menu are unchanged. The **worker shortcut** is the bus naming `--role worker` for the caller on a command it hands back. It applies only to a fresh or demonstrably unscoped join. All of these must hold:
   - the run has no `--digest`;
   - no remembered-request file and no cancel marker exists for the conversation;
@@ -1249,6 +1251,7 @@ Every join uses the shared first-join writer `Client.EnrollJoin(ctx, C, scope, f
    - The same check runs on the scope of every non-terminal intent a reply returns, before that reply is passed on, so no success or refusal for a join in another scope reaches the caller. A `cancelled`, `expired` or `superseded` intent is not scope-checked: it reaches `restart`.
    - **Saving the request.** The requested scope is saved before the first request when no intent is known, or when nothing was remembered and the request does not conflict with the recorded scope. A request that would replace a remembered one while an intent is known is saved only after the pinned read, and only when the reply is not an offer, a scope conflict or a refusal that is passed on.
    - **An offer** (`offered`) is never accepted or declined for the caller, and never replaces the remembered request. The run refuses with `state_conflict` when the offered scope differs from the requested one, which takes precedence over the server's code; otherwise with the server's own code when its reply was a refusal; otherwise with `choice_required`. In each case it carries `next_step.command` null, and `data` `{"intent": <the intent as received>, "choices": [...]}`: 1, label `Accept the offer of <P> as <R>`; 2, label `Decline the offer of <P> as <R>`; each with the `session join … --choice` command built from the offered project and role. A first request is saved before this refusal, so declining keeps it.
+   - **The join form (D134).** The join tools of attach ([slice-4a, the join form](../slice-4a-contracts/surfaces.md#the-join-form-d134)) run this command's own code with the project and role the operator accepted in the form. Only there, a pending offer for exactly that project and role is accepted with the pair, because the operator has just chosen it; the accept command is not handed to the model. A pending join or offer in another scope is never continued, cancelled or declined for the operator: the tool returns `join_choice_conflict` as operator work, with the existing cancel command for the operator. `enroll advance` itself is unchanged and still never accepts or declines an offer.
    - A pending unscoped (menu) entry matches any requested scope.
    - The last-named-scope guard ([Requested scope](#requested-scope-d107)) runs before the read, after the local pending-scope check. It compares the named project and role with the recorded pending scope, or with the requested scope when none is recorded or the recorded one may be an offer. At a menu (step 5) it runs again on the selected project and role, so a project the run worked out as the only open one is refused when another was last named, and no menu answer is sent.
    - **After the replays (D117).** A replay of step 2 can change the saved state, so the pending-scope check and the guard run again on the state that is read after it, before anything else is sent. A session that the replays saved in another scope is refused like a live session.
@@ -1258,7 +1261,7 @@ Every join uses the shared first-join writer `Client.EnrollJoin(ctx, C, scope, f
 3. **No pending entry:** send the **unscoped** first join `EnrollJoin(C, nil, "")`. This is the same request attach's first join sends. It is never scoped, even when `--project` and `--role` are both given (F-04). Under the bearer-store lock, `prepareSecret` reuses an existing unscoped entry's prospective bearer for `C`. So whichever of attach and `enroll advance` prepares second carries the same bearer hash, and the server returns the existing pending menu intent for that hash.
 4. **Pending entry and its intent:** send the pinned read. **Pending entry with no intent** (lost reply): re-send `EnrollJoin` with the entry's scope, which reuses its bearer. **The pinned read is refused and names another open join `J`** of the conversation (D117, agent-bus#298): read the bearer store again and check once that `J` is ours, with a read that is pinned to `J`. It carries `choice: use_approved_clone` if `J` is `choosing_workspace`, and the credential of the first of these entries that exists: (i) an entry that names `J`; (ii) the entry of the newest unanswered first `session.join` of the conversation, which has no intent and no `replaces_session`, with the same scope as `J` (both without a scope counts as the same), because a lost join can have a new credential; an acknowledgement's copy is never used; (iii) the refused entry. For (ii) and (iii) the entry is found again by its attempt reference under the store lock; if it is gone by then, nothing is sent and the first refusal is returned. If no matching entry remains for (i) by then, the request goes out with a new credential, and the bus refuses it because it is pinned. The same check is sent when the refused read names the polled join itself in `choosing_workspace`. Every such request is pinned to `J` through `from_intent`, so it never starts a first join and never replaces another client's join. From a different clone, the workspace choice can replace this client's own join with a new intent, as the workspace step does. On `ok`, the entry takes the intent id that the reply returns and the run goes on with it. If the check is refused with `choice_required` or `state_conflict`, return the first refusal. Any other reply to the check that isn't `ok`, for example `busy` or `outcome_unknown`, ends the run as that reply. This happens once per run and counts towards the 5 requests of step 5, as do the automatic steps that follow it. The replays of step 2 don't count towards them. **Scope (D107):** a join `J` in another scope than the requested one is neither checked nor followed: the run refuses with the choices of step 0 for `J`, without the cancel choice unless the reply was `ok` or `J` is the join that was read, because `J` can be another client's. If it differs only from the last named scope, the guard's refusal is returned. If the read is refused with a `state_conflict` that names no join, and the saved join is in another scope than the requested one, the run refuses with the choices of step 0 for the saved join, because its acknowledgement was not replayed and it can have a session (D117).
 5. Loop while the boundary is automatic (at most 5 requests per run):
-   - **Menu (`available`):** choose the project: the requested project, else the only project offering an open role, else stop at `project`. Choose the role: the requested role; else, while the project's lead is vacant, none: stop at `role` with `next_command` null, also on a first call (D133); else `worker` on a first call only ([Requested scope](#requested-scope-d107)); else stop at `role`, with `next_command` the `--role worker` command when the worker shortcut applies and `worker` is open, and null otherwise. If that project and role is an open choice, answer the menu with `EnrollJoin(C, {P, R}, menuIntent)`. That answer reuses the menu entry's bearer through `from_intent`, and attach adopts the scoped candidate through its existing pinned-resume path. If it is not open, stop at `role` (or `project`) with the server's `full_roles`: no other role is joined. `next_command` repeats the requested scope; when a role was requested, running it again continues the join in the same conversation once a slot opens (D107). After a first call that named no role and found no open worker slot, a retry asks for the role. When the server sent `full_roles` and a named project or role is neither an open choice nor a full role, the result carries the warning `scope_not_found`. A menu of another join than this run's own can be another client's: the run never answers it (D117). When such a menu refuses this run's own menu answer, it is shown like any other menu, for the requested role only (D107); in every other case the refusal is returned as it is.
+   - **Menu (`available`):** choose the project: the requested project, else the only project offering an open role, else stop at `project`. A run that names neither a project nor a role, with no `--digest` and no remembered request, never takes the only open project: it stops at `project` (D134, [Requested scope](#requested-scope-d107)). Choose the role: the requested role; else, while the project's lead is vacant, none: stop at `role` with `next_command` null, also on a first call (D133); else `worker` on a first call only ([Requested scope](#requested-scope-d107)); else stop at `role`, with `next_command` the `--role worker` command when the worker shortcut applies and `worker` is open, and null otherwise. If that project and role is an open choice, answer the menu with `EnrollJoin(C, {P, R}, menuIntent)`. That answer reuses the menu entry's bearer through `from_intent`, and attach adopts the scoped candidate through its existing pinned-resume path. If it is not open, stop at `role` (or `project`) with the server's `full_roles`: no other role is joined. `next_command` repeats the requested scope; when a role was requested, running it again continues the join in the same conversation once a slot opens (D107). After a first call that named no role and found no open worker slot, a retry asks for the role. When the server sent `full_roles` and a named project or role is neither an open choice nor a full role, the result carries the warning `scope_not_found`. A menu of another join than this run's own can be another client's: the run never answers it (D117). When such a menu refuses this run's own menu answer, it is shown like any other menu, for the requested role only (D107); in every other case the refusal is returned as it is.
    - **Menu labels, order and commands (D133).** These are the `data.choices` of a run that stops at `project` or `role`. The server's join menu, its labels and the wake menu are unchanged. No command the menu hands back sends a join unless it names its role.
      - At `project`: one choice per open project, in the server's order, then the server's `Wait to be assigned`. A role the caller named is kept on every command, as before.
 
@@ -1310,7 +1313,8 @@ Success `data`:
   "actor": "agent | operator | none",
   "intent": {"id": "j-…", "state": "…", "scope": {"project": "…", "role": "…"} },
   "session": "<session id> | null",
-  "choices": [{"label": "…", "command": "<exact command or null>", "approver": "agent | operator"}],
+  "choices": [{"label": "…", "command": "<exact command>", "approver": "agent | operator"}],
+  "waits": [{"message": "…"}],
   "full_roles": [{"project": "…", "role": "…", "limit": 0, "holders": 0, "message": "…", "command": "…", "approver": "operator"}],
   "instructions": {"project": "…", "role": "…", "digest": "<64 hex>", "quoted": "<instructions.Quote text>"},
   "next_command": "<exact next enroll advance command or null>",
@@ -1319,13 +1323,14 @@ Success `data`:
 ```
 
 - `instructions` appears only at `acknowledgement`. `quoted` uses `internal/wake/instructions.Quote`, the same rendering attach uses.
-- At `project` and `role`, `choices[].command` holds `enroll advance` commands for the requested scope. Lead appears as a choice only while it is vacant, or as an explicit `--role lead` command (D133). The server's `Wait to be assigned` choice follows them, with a null command (D107).
+- At `project` and `role`, `choices[].command` holds `enroll advance` commands for the requested scope. Lead appears as a choice only while it is vacant, or as an explicit `--role lead` command (D133). The server's `Wait to be assigned` entry has no command (D107), so it is in `waits`, not in `choices` (D134).
 - `full_roles` appears only at `project` and `role` (D107): the server's [full roles](#join-flow), limited to the requested project and role when they were given, and possibly empty. It is absent at every other boundary.
+- **Status entries are not choices (D134).** In this projection only, an entry of the server's menu that has no command is a status entry: it moves from `choices` to `waits` as `{"message": <its label>}`, an object with no other member. `choices` then holds only entries with a command. `waits` is absent when there is none. The server's join menu, its labels, the wake menu's source and the supervisor's all-full detection are unchanged. The schema still accepts a null `command` in `choices`, so a result from a client older than D134 validates.
 - `warnings` may carry `scope_not_found` at a menu, and at `channel` or `ready` the `acknowledgement_stale` warnings of the session's own status read, each passed on as received with its `command` (D107).
 - At `approval` and `workspace`, `choices` repeats the server's operator commands verbatim, with `approver` `operator`.
 - For a joined seat the recorded provider selects the boundary (D110). Codex returns `hand_polling`. Claude Code before its first prompt returns `awaiting_prompt`. Both return a null next command. Only a real channel prompt supplies a confirmation command.
 - For `ok`, `next_step` is null and `data.next_command` is the agent's next `enroll advance` command, or null when none exists. Refusals, `outcome_unknown` and other envelope-allowed boundary codes retain `next_step.command`.
-- Human output: one status line; each warning as `agent-bus: <code>: <message>` with its command, when present, on the next line; the quoted instructions when present; each choice as `<label> (<approver>)`, followed by `: <command>` when it has one; each full role as `<message> (<approver>): <command>`; and the next command.
+- Human output: one status line; each warning as `agent-bus: <code>: <message>` with its command, when present, on the next line; the quoted instructions when present; each choice as `<label>: <command>`; each `waits` entry as a status line, its message alone; each full role as `<message>: <command>`; and the next command. D134: no line carries an `(agent)` or `(operator)` tag. A command only the operator may run is followed by the line ``The operator runs this with `!`.`` A renderer that numbers choices, as the wake menu does, numbers only entries with a command; a status line is never numbered.
 
 ### Known limitations (D107)
 
@@ -1353,6 +1358,30 @@ Recorded under the lean rule after the WP03 and WP04 reviews (freeze row D107). 
 ### Secrets (FR-005, I-7)
 
 No bearer, prospective secret, registration secret, launch proof or channel nonce appears on stdout or stderr. Digests and intent IDs aren't secrets.
+
+
+## Join choices: agent-bus join choices (D134)
+
+```text
+agent-bus join choices [--json]
+```
+
+- **Operation.** `join.choices`, `GET /v1/join/choices`. Everyday class. It is internal: `agent-bus attach` calls it to build the operator's join form ([slice-4a, the join form](../slice-4a-contracts/surfaces.md#the-join-form-d134)), and no command the bus hands to an agent or an operator names it. It takes no option of its own. `agent-bus --help` lists it, because the default list holds every everyday and operator command by class.
+- **Credential.** The agent credential, selected as for `session.join`: the base credential while the agent has no session.
+- **Request.** No query member and no body ([`op.join.choices.request`](schemas/http/join.choices.request.schema.json)).
+- **Result.** `data.pairs`, one item for every published role of every project the agent may see ([HTTP](schemas/http/join.choices.response.schema.json), [CLI](schemas/cli/join.choices.response.schema.json)):
+
+  ```json
+  {"pairs": [{"project": "…", "role": "…", "accepting": true}, {"project": "…", "role": "…", "accepting": false, "reason": "lead_taken | role_full | not_open"}]}
+  ```
+
+  `reason` is present exactly when `accepting` is false. `lead_taken`: the `lead` role has no free place. `role_full`: another role has no free place. `not_open` is reserved; no policy state produces it yet.
+- **Accepting.** The answer admission would give. It comes from the admission occupancy (`roleOccupancy` in `internal/membership/occupancy.go`): the role's holders and live reservations against its limit, with the reduced limit of a role that has active commitments. It is not the join menu's holder count, so a role whose last place is reserved is not accepting.
+- **Order.** Projects in the operator's project order. Within a project `lead` first, then the other roles in the server's order.
+- **It writes nothing.** No join starts, no intent is created, changed or superseded, and no waiting-pool entry appears. The store revision and every intent are the same after the read as before it.
+- **Codes.** `ok`; `busy` for a locked-out peer, as on every authenticated route; and the shared request and credential refusals in the schemas.
+
+**Limits of the join form (D134).** The join form prevents accidents. It is not a security boundary. In normal use the operator, not the model, picks the project and role. A model with a shell could still run the join command (`agent-bus enroll advance --conversation C --project P --role R`) or drive the server itself, and a Claude Code `Elicitation` hook can answer a form with no form shown. No requirement claims otherwise.
 
 
 ## Sessions
@@ -2714,7 +2743,7 @@ any JSON, with or without `--json` (OI-47 retired, F12).
 | `agent-bus controller migrate` | `controller.migrate` | `--root P` |
 | `agent-bus install configure` | `install.configure` | `--origin URL --hat H --machine M --trust-root-file F [--operator-bearer-file F] [--connect HOST:PORT] [--wake-config F] [--provider-program F] [--terminal-program P] [--launch-account A] [--account-switch-program P] [--agents LIST] [--alias] [--registration-secret-file F] [--model M]`. The last four are D133; see [Local operations](#local-operations). |
 | `agent-bus claude [args...]` | (none: starts the provider, below) | Operator class (D133). No options of its own: everything after `claude` belongs to the provider and is not parsed by the command registry. See [Plain session launch](#plain-session-launch-agent-bus-claude). |
-| `agent-bus attach` | (none: MCP listener or local channel answer, below) | `--conversation C [--channel-nonce N]` |
+| `agent-bus attach` | (none: MCP listener or local channel answer, below) | One of five forms: `--conversation C`; `--conversation C --channel-nonce N`; `--launch-id L --conversation C`; `--conversation C --wait-for-join` (the launcher's, agent-bus#428); `--provider codex` (the Codex form, D134), which takes no conversation, nonce or launch id. |
 | `agent-bus identity issue` | `identity.issue` | `--max-registrations N --expires-in-seconds S --secret-out F` |
 | `agent-bus identity register` | `identity.register` | `--registration-secret-file F --provider P --model M [--capability C]...` |
 | `agent-bus identity revoke` | `identity.revoke` | one of `--agent A`, `--registration-key K` |
@@ -2722,6 +2751,7 @@ any JSON, with or without `--json` (OI-47 retired, F12).
 | `agent-bus governance publish` | `governance.publish` | `--export-file F --digest D --expected-revision N` |
 | `agent-bus project configure` | `project.configure` | `--project P` and one of `--create`, `--approve-intent J --role R`, `--approve-workspace J` |
 | `agent-bus session join` | `session.join` | `--conversation C [--project P --role R] [--from-intent J] [--choice accept_offer\|decline_offer] [--launch-id L] [--workspace-ref REF]` |
+| `agent-bus join choices` | `join.choices` | None. Internal: called by attach for the join form (D134). See [Join choices](#join-choices-agent-bus-join-choices-d134). |
 | `agent-bus governance acknowledge` | `governance.acknowledge` | Join with `--conversation C --intent J --digest D [--channel-nonce N]`. Acknowledge as a session with `--conversation C --digest D [--scope SCOPE]`. |
 | `agent-bus session refresh` | `session.refresh` | `--conversation C [--presence idle\|working]` |
 | `agent-bus session leave` | `session.leave` | `--conversation C` |
@@ -3427,6 +3457,29 @@ does not combine with `--launch-id` or `--channel-nonce`; any other argv is
 With a session entry for `C` at start, everything below applies unchanged,
 including the continuity rejoin.
 
+**The Codex form, `agent-bus attach --provider codex` (D134).** Only the Codex
+entry that `install configure --agents codex` writes starts it. It is exact: it
+takes no conversation, nonce or launch id, and any other argv is `usage_invalid`.
+
+- **The conversation is the Codex thread.** The server starts with no
+  conversation. Each `tools/call` carries the client-supplied `_meta.threadId`.
+  The first call with a valid thread id fixes the conversation for the process
+  and takes the conversation lock above (D92). A call without the id is refused
+  with `request_invalid` before any credential lookup, with the step
+  `restart Codex; this call carried no thread id` in `next_step.command`
+  (`next_step.text` stays the catalogue's text for the code; the step is for
+  the operator and is not a command to run). A call with another id is
+  refused with `state_conflict`. No tool takes a conversation argument.
+- **No join at start.** The server starts unbound and sends no `session.join`.
+  It binds a session after `join_acknowledge`, or on the first call for a
+  conversation that already has a saved session, and then serves the existing
+  tools, each with Codex's normal approval. A cancelled form leaves it unbound.
+- **Hand polling.** Readiness is `hand_polling`. No channel notification is
+  sent to Codex, and a Claude channel command is never handed to it.
+
+The join tools this form serves are in
+[slice-4a, the join form](../slice-4a-contracts/surfaces.md#the-join-form-d134).
+
 1. **MCP handshake.** To `initialize` it answers `{"protocolVersion":
    "2025-06-18", "capabilities": {"experimental": {"claude/channel": {}}},
    "serverInfo": {"name": "agent-bus", "version": <release>}}`; it accepts
@@ -3494,11 +3547,16 @@ including the continuity rejoin.
      (`offered`), `agent-bus: choose a workspace.` (`choosing_workspace`) or
      `agent-bus: this join is waiting for operator approval.`
      (`awaiting_approval`);
-   - for each choice, `<number>. <label> (<approver>)`, then its command
-     verbatim on the next line when it has one. A choice without a command
-     (`Wait to be assigned`, `Wait for approval`) keeps its line;
-   - for each full role beside a menu, `<message> (<approver>)`, then its
-     command on the next line.
+   - for each choice with a command, `<number>. <label>`, then its command
+     verbatim on the next line, then ``The operator runs this with `!`.``
+     when only the operator may run it; the numbers count only these choices
+     (D134);
+   - for each choice without a command (`Wait to be assigned`, `Wait for
+     approval`), its label alone, with no number (D134);
+   - for each full role beside a menu, `<message>`, then on the next lines
+     its command, when it has one, and the operator line for an operator
+     command. No line carries an `(agent)` or
+     `(operator)` tag (D134).
 
    Attach sends the notification again only when the intent ID, its state,
    its project and role, or the ordered choice lines change. A changed
@@ -4148,10 +4206,15 @@ claude alias: not applied. To use it, add this line to /abs/.zshrc, or run again
 *Never.* No operator bearer, trust-root content, registration secret, base
 credential or credential path appears in any skill, backup name, alias
 block or output, on success or refusal. No provider authentication or
-settings file is read or written. Nothing is written outside
+settings file is read or written, except the selected `CODEX_HOME`'s
+`config.toml` (D134): the installer changes only its `[mcp_servers.agent-bus]`
+entry, it reads the whole file to find it, and a backup copies the whole file
+(mode 0600, in the client state dir). Nothing is written outside
 `<tree>/skills/agent-bus/`, `<home>/.agents/skills/agent-bus/`,
-`<client state dir>/skill-backups/`, the one rc file under `--alias`, and
-the files `install configure` and `identity register` already write.
+`<client state dir>/skill-backups/`, the one rc file under `--alias`, that
+`config.toml` and `<client state dir>/codex-config-backups/` when `codex` is
+named (D134), and the files `install configure` and `identity register`
+already write.
 
 *Known limits (D133).*
 
@@ -4159,6 +4222,84 @@ the files `install configure` and `identity register` already write.
 - `--alias` supports zsh and bash rc files that are regular files; other shells and symlinked rc files get the printed line.
 - Backups of replaced skills are never removed.
 - One profile has one registered agent; its provider label is the first of `claude`, `codex` named at install.
+
+**The Codex server entry (`--agents` with `codex`, D134).** When `codex` is
+named, the installer also registers the bus's own MCP server with Codex, so
+`$agent-bus` can show the join form. In a provider settings file it changes
+only the `[mcp_servers.agent-bus]` entry of `config.toml` in the selected Codex
+home. It reads the whole file to find the entry, and a backup copies the whole
+file (mode 0600, in the client state dir). The selected home is `$CODEX_HOME` when set, otherwise
+`<home>/.codex`. No other Codex home is read or written. The order of work
+gains a step 6: the entry, then its readback.
+
+*Preflight.* It is one of the checks of step 1, so a refusal here means the run
+wrote nothing. Read `config.toml` and find every line that belongs to
+`mcp_servers.agent-bus`: the table `[mcp_servers.agent-bus]` and each of its
+subtables, `[mcp_servers.agent-bus.<x>]` and `[mcp_servers.agent-bus.tools.<t>]`.
+
+| Case | The file holds | Action | `case` |
+|---|---|---|---|
+| 1 | No entry | Append the entry | `created` |
+| 2 | The entry this installer writes: its `command` is the installing executable or a program named `agent-bus` by the host's own rules (exact on Unix; on Windows without regard to case, with or without `.exe`), and its `args` are exactly `["attach", "--provider", "codex"]` | Identical: change nothing, so a second install is a no-op. Different: rewrite it, as *Reinstall* says. | `unchanged` or `replaced` |
+| 3 | The legacy Python-bus entry: its `command` runs a Python interpreter and its `args` give Python itself `-m agent_bus.cli` (before any argument that is not a Python option), and later `mcp` | Replace the whole entry, subtables included | `replaced_legacy` |
+| 4 | Anything else, including another program with the same arguments, and an inline-table or dotted-key definition of the entry | Refuse; nothing changes | none |
+
+*The entry.*
+
+| Key | Value |
+|---|---|
+| `command` | The executable, as `data.executable` |
+| `args` | `["attach", "--provider", "codex"]` |
+| `env` | Only the variables the install itself resolved its profile through: `AGENT_BUS_CLIENT_DIR` when it resolved through that; otherwise `XDG_CONFIG_HOME` and `XDG_STATE_HOME` as resolved, and only those that are set; otherwise none, since `HOME` passes through. So the server opens the config and state directories the install used. These are directories, never a token path. |
+| `tool_timeout_sec` | `900` |
+| `approval_mode` in `[mcp_servers.agent-bus.tools.join_form]` and in `[mcp_servers.agent-bus.tools.join_acknowledge]` | `"approve"`. Every other tool keeps Codex's normal approval. |
+
+*Reinstall.* When the installer rewrites its own entry, it rewrites only
+`command`, `args`, `env` and `tool_timeout_sec`. An `approval_mode` already in
+one of the entry's `tools.*` subtables stays as the operator left it. An entry
+that is otherwise the installer's but has a key the installer does not write is
+refused as `unsupported_form`.
+
+*Backup.* Before any write that changes an existing `config.toml`, the
+installer copies the whole file to `<client state dir>/codex-config-backups/config.toml.<UTC stamp>`,
+mode 0600. The directory is owner-only and is never a link. A backup is never
+replaced: when the name is taken, `-<n>` is added to it. That is the cases `replaced` and `replaced_legacy`. `created` and
+`unchanged` make no backup. `backup` is present in the result, and in a
+refusal after the write, whenever a backup was made.
+
+*Write.* Atomic: a temporary file, then a rename. The file keeps its mode. Every
+byte outside the entry is preserved.
+
+*Readback.* With `codex` on `PATH`, `codex mcp get agent-bus --json` must show
+the command and args: `readback` is `verified`. `readback` is `could_not_check`
+when the readback shows nothing to compare: there is no `codex` on `PATH`, the
+`codex` run fails, or its reply shows no command. The install stands, and
+`could_not_check` is never reported as `verified`. A readback that shows
+another command or args is refused, below.
+
+*Result.* `data.codex_config` is `{file, case, backup?, readback}`, with no
+other member: `file` is the `config.toml`, `case` is one closed value from the
+table, `backup` is present with `replaced` and `replaced_legacy`, and `readback` is
+`verified` or `could_not_check` (`mismatch` is the refusal). There is no
+separate `replaced_legacy` boolean: the value of `case` says it. Text output
+adds one line that names the case, the file, the backup when there is one, and
+the readback. No output, in text or JSON, on success or refusal, shows a value
+of the entry that was there before: no env value, path or token path.
+
+*Refusals.* In this command's own schema, like the roles above.
+
+| Condition | Code | `data` | State |
+|---|---|---|---|
+| The entry is neither the installer's nor the legacy one | `unsafe_location` | `{"role": "codex_config", "reason": "foreign_entry"}` | Nothing changed |
+| The entry is an inline-table or dotted-key definition, or the installer's own with a key the installer does not write | `unsafe_location` | `{"role": "codex_config", "reason": "unsupported_form"}` | Nothing changed |
+| `config.toml` is a link (for example one managed by dotfiles) or cannot be read; a table or key of the entry is given twice; a name in the entry is written with an escape or as a quoted string that is not a bare key (another server's quoted names are left alone); a line has four or more quotes in a row; the backup cannot be made; the file or its mode changed during the install; or the write failed | `unsafe_location` | `{"role": "codex_config", "reason": "unsupported_form"}` | `config.toml` may or may not have changed: a failed write can have reached the rename (below). The text output names these causes, says to check the file, and names the backup when the refusal has one. A re-run is safe. |
+| The readback shows another command or args | `unsafe_location` | `{"role": "codex_config", "reason": "readback_mismatch"}`, and `backup` when this run made one | Found after the write, so the file holds the new entry. When the run changed an existing file, `backup` always names the copy from before the write, so the operator can restore it. After `created` there was no file before and there is no backup. |
+
+*Known limits (D134).*
+
+- A credential input (`--operator-bearer-file`, `--registration-secret-file`, `--trust-root-file`) that names the Codex `config.toml` itself is not refused as an overlap.
+- A refusal can follow a committed write: a readback mismatch, or an error syncing the directory after the rename. The file then holds the new entry. Recovery is the named backup; after `created` on a file that existed, it is removing the appended entry.
+- An editor that saves `config.toml` between the installer's last compare and its rename loses that save.
 
 ## Stored records
 

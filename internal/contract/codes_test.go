@@ -3,6 +3,7 @@ package contract
 import (
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -11,6 +12,7 @@ func TestCatalogueCodes(t *testing.T) {
 		CodeRestartRequired, CodeApprovalRequired, CodeDowngradeRefused, CodeNoPreviousRelease, CodePreviousReleaseIncomplete, CodeProtectedPathUnsafe, CodeReleaseInvalid, CodeReleaseUntrusted, CodeStagingFailed, CodeStagingIOFailed, CodeUpdateIncomplete, CodePostSwitchCheckFailed, CodeRollbackUnverified, CodeSourceUnreachable, CodeServiceUnavailable, CodeServiceUnverified, CodeControllerUnmanaged,
 		CodeLeaseNotHeld, WarnScopeNotFound, WarnKindSynonym, WarnWakeNotObserved, WarnSeatStateChanged, WarnNoEligibleCandidate, WarnAcknowledgementStale, WarnWorkspaceUnverified}
 	expected = append(expected, CodeRePairRequired, CodeAcknowledgementUnsettled)
+	expected = append(expected, joinOutcomeCodes...)
 	slices.Sort(expected)
 	actual := slices.Sorted(maps.Keys(catalogue))
 	if !slices.Equal(expected, actual) {
@@ -60,5 +62,28 @@ func TestHostedRefusalCatalogue(t *testing.T) {
 	}
 	if ExitCode(CodeUnsafeLocation) != 2 || !slices.Equal(lookup(CodeUnsafeLocation).HTTP, []int{500}) {
 		t.Error("unsafe_location must use CLI exit 2 and explicit HTTP 500")
+	}
+}
+
+// The ten outcomes of the operator join form (D134).
+var joinOutcomeCodes = []Code{CodeJoinFormUnavailable, CodeJoinCancelled, CodeJoinDeclined, CodeJoinNotAccepting, CodeJoinChoiceInvalid,
+	CodeJoinChoiceStale, CodeJoinChoiceConflict, CodeJoinFormBusy, CodeJoinAlreadyJoined, CodeJoinAcknowledgeUnexpected}
+
+// Risk: a join outcome reaches the model without a fixed message or next
+// step, or reads as success, so the model has to decide what happened (NFR-001).
+func TestJoinOutcomeCatalogue(t *testing.T) {
+	if len(joinOutcomeCodes) != 10 {
+		t.Fatalf("got %d join outcome codes, want 10", len(joinOutcomeCodes))
+	}
+	for _, code := range joinOutcomeCodes {
+		row := lookup(code)
+		if row.Status != "refused" || row.Exit != 2 || row.HTTP != nil || row.Owner != "lifecycle" ||
+			row.Message == "" || NextStepText(code) == "" || !strings.HasPrefix(string(code), "join_") {
+			t.Errorf("unexpected catalogue row for %s: %+v", code, row)
+		}
+	}
+	// The envelope allows 300 characters, so the list of pairs goes in data.pairs.
+	if Message(CodeJoinNotAccepting) != "No project is accepting more agents." {
+		t.Errorf("join_not_accepting message = %q", Message(CodeJoinNotAccepting))
 	}
 }

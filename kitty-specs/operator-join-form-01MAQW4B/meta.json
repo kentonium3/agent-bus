@@ -1,0 +1,51 @@
+{
+  "accept_commit": "dadd90ba803eade1e85a41251300798fc587f71a",
+  "acceptance_history": [
+    {
+      "accept_commit": "dadd90ba803eade1e85a41251300798fc587f71a",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-26T14:08:48.101639+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "a6a07e1836d04b5ef17bc15e860a273017f6154a",
+      "path_conventions_waived": {
+        "reason": "Go layout (internal/, cmd/); known false positive spec-kitty#2330, registry workaround"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-26T14:08:48.101639+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "a6a07e1836d04b5ef17bc15e860a273017f6154a",
+  "baseline_merge_commit": "d89fa892f1607b22a0fd16a1d5b043f087719a59",
+  "create_return_branch": "feat/operator-join-form",
+  "created_at": "2026-12-26T00:31:07.890216+00:00",
+  "flattened": true,
+  "friendly_name": "Operator join form",
+  "merged_at": "2026-12-26T15:07:10.548024+00:00",
+  "merged_commit": "1dbae940af8fe151944020545d0eaa943c53754c",
+  "mid8": "01MAQW4B",
+  "mission_base_sha": "d89fa892f1607b22a0fd16a1d5b043f087719a59",
+  "mission_branch": "kitty/mission-operator-join-form-01MAQW4B",
+  "mission_id": "01MAQW4B2DR8ZA4Z2GMXPJT9WC",
+  "mission_number": 34,
+  "mission_slug": "operator-join-form-01MAQW4B",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Today a bare agent joining the bus is offered project and role choices that the model relays and can pick itself, and a sole project is joined by default. The operator ruled that /agent-bus is the entry point and that the operator answers the join questions in a form served by the bus's own server, so the model only triggers the join and relays the result.",
+  "purpose_tldr": "A bare agent joins a project from /agent-bus, with the operator choosing project and role in a form the model cannot answer.",
+  "slug": "operator-join-form-01MAQW4B",
+  "status_phase": "1",
+  "target_branch": "feat/operator-join-form",
+  "topology_decision": {
+    "code_lane_count": 8,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 8
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-26T01:19:55.368934+00:00"
+}

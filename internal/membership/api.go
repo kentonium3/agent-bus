@@ -133,7 +133,7 @@ func New(owned *storage.Owned, clock platform.Clock, deps Deps) *Service {
 	return &Service{owned: owned, clock: clock, deps: deps}
 }
 func (s *Service) Ops() []op.Op {
-	return slices.Concat(s.joinOps(), s.sessionOps(), s.offerOps(), s.cancelOps(), s.programOps(), s.seatOps(), []op.Op{s.wakeConfigureOp()})
+	return slices.Concat(s.joinOps(), s.sessionOps(), s.offerOps(), s.cancelOps(), s.programOps(), s.seatOps(), []op.Op{s.wakeConfigureOp(), s.joinChoicesOp()})
 }
 func Families() []storage.Family              { return membershipFamilies() }
 func (s *Service) Families() []storage.Family { return Families() }

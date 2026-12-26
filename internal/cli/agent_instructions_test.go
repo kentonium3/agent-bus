@@ -198,17 +198,18 @@ func TestAgentInstructionReturnedCommands(t *testing.T) {
 	}
 }
 
-// Risk: The skill lets an agent take lead alone (FR-009, D1). The old sentence
-// "A first call without `--role` defaults to worker" must not stand
-// unqualified either, because the bus asks while the lead is vacant (D133).
-func TestAgentInstructionsAskBeforeLead(t *testing.T) {
+// Risk: the skill asks the operator a second question after they picked lead
+// in the form, or lets an agent take lead from a command the operator did not
+// give (FR-005, ruling 5). The sentence "A first call without `--role` defaults
+// to worker" must not stand unqualified on the join-by-command path either,
+// because the bus asks while the lead is vacant (D133, FR-010).
+func TestAgentInstructionsLeadIsTheFormPick(t *testing.T) {
 	shared := skillSourceText(t, "shared.md")
 	for _, phrase := range []string{
-		"Take lead only when the operator tells you to",
-		"When lead is offered, ask the operator first",
-		"Never choose it alone",
+		"Picking lead in the form is the operator's approval",
+		"ask no second question",
+		"If the operator told you to join as lead, name the role on the first call",
 		"defaults to worker only while the lead is held",
-		"While it is vacant the bus asks",
 	} {
 		if !strings.Contains(shared, phrase) {
 			t.Errorf("shared.md lacks %q", phrase)
@@ -216,28 +217,81 @@ func TestAgentInstructionsAskBeforeLead(t *testing.T) {
 	}
 	for _, name := range []string{"shared.md", "claude.md", "codex.md"} {
 		text := skillSourceText(t, name)
+		if strings.Contains(text, "ask the operator first") {
+			t.Errorf("%s still asks the operator before lead; the form is the approval", name)
+		}
 		if strings.Count(text, "defaults to worker") != strings.Count(text, "defaults to worker only while the lead is held") {
 			t.Errorf("%s says a call defaults to worker without the held-lead condition", name)
 		}
 	}
 }
 
-// Risk: The skill picks for the operator, or shows the wake menu in place of
-// the numbered list (D3). The six rules are those of the D133 menu contract.
-func TestAgentInstructionsNumberedExchange(t *testing.T) {
+// Risk: the skill tells the model to pick the project or role, shows a
+// numbered menu for the model to relay and act on, numbers a status line, or
+// calls the form before the operator invokes agent-bus (FR-001, FR-002,
+// FR-009, D11).
+func TestAgentInstructionsJoinForm(t *testing.T) {
 	shared := skillSourceText(t, "shared.md")
 	for _, phrase := range []string{
-		"Run `enroll advance` and use its result, not the flat menu of the wake channel",
-		"connected to the origin named in the header, as a bare agent on no project",
-		"Show `data.choices` as a numbered list, in the order given",
-		"Wait for the operator to pick a number",
-		"Never pick for them",
-		"Run the command of the picked choice exactly",
-		"A choice whose command is null means wait",
-		"Repeat at the next boundary",
+		"When the operator invokes agent-bus, call `join_form` with no arguments",
+		"Never call it at any other time",
+		"The operator answers the form; you cannot see or answer it",
+		"Relay the result's code, message and next step",
+		"Never choose a project or role, and never name a conversation",
+		"Status text is never numbered as a choice",
+		"only when the operator gave you a project or a role",
+		"When the bus stops at `project` or `role` and the operator did not name that one, do not choose: call `join_form`, or ask the operator",
 	} {
 		if !strings.Contains(shared, phrase) {
 			t.Errorf("shared.md lacks %q", phrase)
+		}
+	}
+	for _, name := range []string{"shared.md", "claude.md", "codex.md"} {
+		text := skillSourceText(t, name)
+		for _, old := range []string{"as a numbered list", "pick a number", "Numbered choices", "bare agent"} {
+			if strings.Contains(text, old) {
+				t.Errorf("%s still describes the numbered exchange (%q)", name, old)
+			}
+		}
+	}
+}
+
+// Risk: a result of the form is lost or acted on wrongly. The operator sees
+// only part of why nothing is open (R2-new3); a session with no bus server
+// joins some other way (D9); or the instructions are acknowledged unread or
+// with a digest from elsewhere (D3a).
+func TestAgentInstructionsJoinFormResults(t *testing.T) {
+	shared, claude := skillSourceText(t, "shared.md"), skillSourceText(t, "claude.md")
+	for _, phrase := range []string{
+		"On `join_not_accepting`, relay every row of `data.pairs` with its reason, in order",
+		"At boundary `acknowledgement`, read the quoted instructions, then call `join_acknowledge` with the digest the result names",
+		"Follow your provider section for the last step",
+	} {
+		if !strings.Contains(shared, phrase) {
+			t.Errorf("shared.md lacks %q", phrase)
+		}
+	}
+	for _, phrase := range []string{
+		"If the `join_form` tool is not listed, this session has no bus server",
+		"start it with `agent-bus claude`",
+		"join nothing",
+		"After `join_acknowledge`, answer the wake-confirm prompt",
+	} {
+		if !strings.Contains(claude, phrase) {
+			t.Errorf("claude.md lacks %q", phrase)
+		}
+	}
+	// Post-merge review: after operator work, a shell rerun presents the
+	// digest outside the Codex server, so join_acknowledge has nothing to
+	// acknowledge (join_acknowledge_unexpected). The form is opened again.
+	codex := skillSourceText(t, "codex.md")
+	for _, phrase := range []string{
+		"When the result stops for the operator at `approval` or `workspace`",
+		"the operator invokes `$agent-bus` again and picks the same pair",
+		"Do not run the `enroll advance` rerun",
+	} {
+		if !strings.Contains(codex, phrase) {
+			t.Errorf("codex.md lacks %q", phrase)
 		}
 	}
 }

@@ -50,8 +50,16 @@ func TestToolDescriptors(t *testing.T) {
 	if !bytes.Equal(want.Bytes(), got.Bytes()) {
 		t.Fatal("embedded descriptors differ from the frozen tool table")
 	}
-	if len(advertisedTools) != 22 {
+	if len(advertisedTools) != 24 {
 		t.Fatalf("advertised %d tool descriptors", len(advertisedTools))
+	}
+	// Risk: an existing tool gains a title or annotations, or a join tool
+	// loses its own, and the advertised descriptors change unnoticed (D134).
+	for _, tool := range advertisedTools {
+		join := tool.Name == "join_form" || tool.Name == "join_acknowledge"
+		if (tool.Title != "") != join || (len(tool.Annotations) != 0) != join {
+			t.Errorf("%s: title %q, annotations %s", tool.Name, tool.Title, tool.Annotations)
+		}
 	}
 	for _, tool := range advertisedTools {
 		t.Run(tool.Name, func(t *testing.T) {
@@ -1036,5 +1044,81 @@ func TestAdminSettingsCodesNameNoAdminCommandOrSetting(t *testing.T) {
 	}
 	for _, violation := range surfaceViolations(forbiddenNames(t), texts) {
 		t.Error(violation)
+	}
+}
+
+// Risk: on a server with no join tools wired, a call to either join tool
+// falls through to a bound CLI command or reads as "not a member". Both must
+// answer join_form_unavailable (D134).
+func TestJoinToolsNotWiredAreUnavailable(t *testing.T) {
+	for name, args := range map[string]string{"join_form": `{}`, "join_acknowledge": `{"digest":"` + digest + `"}`} {
+		t.Run(name, func(t *testing.T) {
+			index := slices.IndexFunc(advertisedTools, func(tool toolDescriptor) bool { return tool.Name == name })
+			if index < 0 {
+				t.Fatal("tool is not advertised")
+			}
+			var arguments map[string]any
+			must(t, json.Unmarshal([]byte(args), &arguments))
+			for _, tools := range []*channelTools{nil, {conversation: conversation}} {
+				result, rpcErr := tools.call(t.Context(), map[string]any{"name": name, "arguments": arguments})
+				if rpcErr != nil {
+					t.Fatalf("call error = %+v", rpcErr)
+				}
+				raw, err := json.Marshal(result)
+				must(t, err)
+				var got struct {
+					StructuredContent json.RawMessage
+					IsError           bool
+				}
+				must(t, json.Unmarshal(raw, &got))
+				var envelope struct{ Operation, Code string }
+				must(t, json.Unmarshal(got.StructuredContent, &envelope))
+				if !got.IsError || envelope.Code != string(contract.CodeJoinFormUnavailable) || envelope.Operation != toolsByName[name] {
+					t.Fatalf("result = %s", raw)
+				}
+				instance, err := jsonschema.UnmarshalJSON(bytes.NewReader(got.StructuredContent))
+				must(t, err)
+				must(t, compileStandaloneToolSchema(t, advertisedTools[index].OutputSchema).Validate(instance))
+			}
+		})
+	}
+}
+
+// Risk: the join tools advertise enrol data or a join pair that has drifted
+// from the slice-1 schema it copies, so a valid result fails the tool's own
+// output schema, or an invalid one passes (D134).
+func TestJoinToolDataCopiesMatchSliceOne(t *testing.T) {
+	read := func(path string, pointer ...any) any {
+		raw, err := os.ReadFile("../../docs/design/" + path)
+		must(t, err)
+		value, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
+		must(t, err)
+		for _, step := range pointer {
+			if index, ok := step.(int); ok {
+				value = value.([]any)[index]
+			} else {
+				value = value.(map[string]any)[step.(string)]
+			}
+		}
+		if value == nil {
+			t.Fatalf("%s has no %v", path, pointer)
+		}
+		return value
+	}
+	const tools = "slice-4a-contracts/schemas/local/mcp-tools.schema.json"
+	withoutDescription := func(name string) any {
+		copied := maps.Clone(read(tools, "$defs", name).(map[string]any))
+		delete(copied, "description")
+		return copied
+	}
+	data := []any{"allOf", 2, "then", "properties", "data"}
+	if !reflect.DeepEqual(withoutDescription("enroll_data"), read("slice-1-contracts/schemas/cli/enroll.advance.response.schema.json", data...)) {
+		t.Error("enroll_data differs from the data of cli.enroll.advance.response")
+	}
+	for _, surface := range []string{"http", "cli"} {
+		source := read("slice-1-contracts/schemas/"+surface+"/join.choices.response.schema.json", append(data, "properties", "pairs", "items")...)
+		if !reflect.DeepEqual(withoutDescription("join_pair"), source) {
+			t.Errorf("join_pair differs from the pairs item of the %s join.choices response", surface)
+		}
 	}
 }

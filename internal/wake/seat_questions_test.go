@@ -16,6 +16,27 @@ import (
 
 const operatorRunsLine = "The operator runs this with `!`."
 
+// Risk (FR-009, D134, agent-bus#430 items 1 and 2): in the wake channel a
+// status line is numbered as a choice, the numbers skip one for it, a line
+// carries an internal tag, or an operator's command loses who runs it.
+func TestChoiceLinesNumberOnlyCommands(t *testing.T) {
+	join, approve := "agent-bus session join --conversation example-c", "agent-bus project configure --project example-p"
+	number := 0
+	var got []string
+	for _, c := range []struct {
+		label, approver string
+		command         *string
+	}{{"Wait for a slot", "agent", nil}, {"Join example-p as worker", "agent", &join}, {"Wait to be assigned", "agent", nil},
+		{"Operator approves this join", "operator", &approve}} {
+		got = append(got, choiceLines(&number, c.label, c.approver, c.command)...)
+	}
+	want := []string{"Wait for a slot", "1. Join example-p as worker", join, "Wait to be assigned",
+		"2. Operator approves this join", approve, operatorRunsLine}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("choice lines:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
 // TestWakeSeatQuestionsBeforeAndAfterEnroll owns the slice-4a vector
 // entry-wake-questions (D110, D126). Risk guarded: a seat's agent cannot tell
 // the operator what to run, because a waiting state reaches it without its
@@ -36,8 +57,10 @@ func TestWakeSeatQuestionsBeforeAndAfterEnroll(t *testing.T) {
 				{"number": 2, "label": "Use the approved clone", "command": scopedJoinCommand, "approver": "agent"},
 				{"number": 3, "label": "Cancel", "command": cancel, "approver": "agent"},
 			}}).sent
-		want := strings.Join([]string{"agent-bus: choose a workspace.", "1. Map this clone (operator)", approve, operatorRunsLine,
-			"2. Use the approved clone (agent)", scopedJoinCommand, "3. Cancel (agent)", cancel}, "\n")
+		// Risk (FR-009, D134): a line carries an internal approver tag, or the
+		// tag goes and takes the operator instruction with it.
+		want := strings.Join([]string{"agent-bus: choose a workspace.", "1. Map this clone", approve, operatorRunsLine,
+			"2. Use the approved clone", scopedJoinCommand, "3. Cancel", cancel}, "\n")
 		if len(sent) != 1 || sent[0] != want {
 			t.Errorf("the join menu sent %q, want one notification:\n%s", sent, want)
 		}
@@ -79,8 +102,9 @@ func TestWakeSeatQuestionsBeforeAndAfterEnroll(t *testing.T) {
 			_, end := s.resumeContinuity(t.Context(), t.Context(), sessionID, waiting)
 			close(done)
 			command := "agent-bus project configure --project example --approve-intent " + scopedIntent + " --role worker"
+			// Risk (FR-009, D134): the wait is numbered as if it could be chosen.
 			want := strings.Join([]string{"agent-bus: this join is waiting for operator approval.",
-				"1. Operator approves this join (operator)", command, operatorRunsLine, "2. Wait for approval (agent)"}, "\n")
+				"1. Operator approves this join", command, operatorRunsLine, "Wait for approval"}, "\n")
 			if end.code != "" || polls != 3 || len(sent) != 1 || sent[0] != want {
 				t.Fatalf("the continuity approval ended with %q after %d polls and sent %q, want one notification:\n%s", end.code, polls, sent, want)
 			}
@@ -107,10 +131,10 @@ func TestWakeSeatQuestionsBeforeAndAfterEnroll(t *testing.T) {
 		}
 		want := strings.Join([]string{
 			seat + ":" + testLaunch + " (session_lost): Example prompt for session_lost.",
-			"1. Restart the session (operator)", restart, operatorRunsLine,
-			"2. Stop the session (operator)", "agent-bus session stop --seat " + seat, operatorRunsLine,
+			"1. Restart the session", restart, operatorRunsLine,
+			"2. Stop the session", "agent-bus session stop --seat " + seat, operatorRunsLine,
 			intentID + " (join): Example prompt for join.",
-			"3. Cancel (seat)", "agent-bus session cancel --intent " + intentID}, "\n")
+			"3. Cancel", "agent-bus session cancel --intent " + intentID}, "\n") // Risk (FR-009, D134): no approver tag after enrolment either.
 
 		f := startBus(t, true)
 		f.second, f.heartbeat, f.observation = second, 1, 1

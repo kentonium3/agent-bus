@@ -205,6 +205,63 @@
                   ]
                 },
                 "additionalProperties": false
+              },
+              "codex_config": {
+                "type": "object",
+                "description": "When codex is named in --agents (D134): the mcp_servers.agent-bus entry in the config.toml of the selected Codex home. No value of a replaced entry appears here or anywhere in the output.",
+                "properties": {
+                  "file": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path",
+                    "description": "The config.toml of the selected Codex home: $CODEX_HOME, else <home>/.codex."
+                  },
+                  "case": {
+                    "enum": [
+                      "created",
+                      "unchanged",
+                      "replaced",
+                      "replaced_legacy"
+                    ],
+                    "description": "created: the file had no entry and it was appended. unchanged: the installer's entry was already as written. replaced: the installer's entry differed and was rewritten. replaced_legacy: the legacy Python-bus entry was replaced after a backup of the whole file."
+                  },
+                  "backup": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path",
+                    "description": "With case replaced or replaced_legacy: the copy of the whole file made before the write. created and unchanged make no backup."
+                  },
+                  "readback": {
+                    "enum": [
+                      "verified",
+                      "could_not_check",
+                      "mismatch"
+                    ],
+                    "description": "verified: codex mcp get agent-bus --json showed the command and args. could_not_check: the readback showed nothing to compare (no codex on PATH, the codex run failed, or its reply showed no command). mismatch never appears in a result with status ok: it is refused with unsafe_location, role codex_config and reason readback_mismatch."
+                  }
+                },
+                "required": [
+                  "file",
+                  "case",
+                  "readback"
+                ],
+                "if": {
+                  "properties": {
+                    "case": {
+                      "enum": ["replaced", "replaced_legacy"]
+                    }
+                  },
+                  "required": [
+                    "case"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "backup"
+                  ]
+                },
+                "else": {
+                  "properties": {
+                    "backup": false
+                  }
+                },
+                "additionalProperties": false
               }
             },
             "required": [
@@ -221,7 +278,8 @@
               "skills": ["executable", "registration"],
               "registration_command": ["registration"],
               "claude_config_dir": ["skills", "alias"],
-              "alias": ["skills", "claude_config_dir"]
+              "alias": ["skills", "claude_config_dir"],
+              "codex_config": ["skills"]
             },
             "dependentSchemas": {
               "registration": {
@@ -326,6 +384,45 @@
                   "required": [
                     "role"
                   ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "description": "With codex in --agents (D134): the mcp_servers.agent-bus entry of the selected Codex home's config.toml. foreign_entry and unsupported_form are found before any write, and nothing changed. readback_mismatch is found after the write: the file holds the new entry, and backup names the copy made before it when this run made one, so the operator can restore. No value of the entry is given.",
+                  "properties": {
+                    "role": {
+                      "const": "codex_config"
+                    },
+                    "reason": {
+                      "enum": [
+                        "foreign_entry",
+                        "unsupported_form",
+                        "readback_mismatch"
+                      ]
+                    },
+                    "backup": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+                    }
+                  },
+                  "required": [
+                    "role",
+                    "reason"
+                  ],
+                  "if": {
+                    "properties": {
+                      "reason": {
+                        "const": "readback_mismatch"
+                      }
+                    },
+                    "required": [
+                      "reason"
+                    ]
+                  },
+                  "else": {
+                    "properties": {
+                      "backup": false
+                    }
+                  },
                   "additionalProperties": false
                 }
               ]

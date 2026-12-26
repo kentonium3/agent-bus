@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.join.choices.response:1",
+  "title": "agent-bus CLI result for join.choices, version 1",
+  "description": "Read the join choices of the calling agent: every published role of every project the agent may see, with whether it is accepting. Read-only: it starts no join, changes no intent and adds no waiting-pool entry (D134).",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "join.choices"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "session_expired",
+            "request_invalid",
+            "request_too_large",
+            "method_not_allowed",
+            "unauthenticated",
+            "forbidden",
+            "busy",
+            "internal_error",
+            "usage_invalid",
+            "confirmation_required",
+            "interrupted",
+            "credential_missing",
+            "insecure_endpoint",
+            "root_not_found",
+            "unsafe_location",
+            "outcome_unknown",
+            "bus_unreachable",
+            "response_invalid",
+            "redirect_refused",
+            "response_too_large",
+            "could_not_check",
+            "prerequisite_missing"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "pairs": {
+                "type": "array",
+                "description": "Projects in the operator's project order; within a project lead first, then the other roles in the server's order.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "project": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                    },
+                    "role": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                    },
+                    "accepting": {
+                      "type": "boolean",
+                      "description": "From the admission occupancy: holders and live reservations against the role's limit, which is reduced for a role with active commitments."
+                    },
+                    "reason": {
+                      "enum": [
+                        "lead_taken",
+                        "role_full",
+                        "not_open"
+                      ],
+                      "description": "Present exactly when accepting is false. not_open is reserved: no policy state produces it yet."
+                    }
+                  },
+                  "required": [
+                    "project",
+                    "role",
+                    "accepting"
+                  ],
+                  "if": {
+                    "properties": {
+                      "accepting": {
+                        "const": false
+                      }
+                    },
+                    "required": [
+                      "accepting"
+                    ]
+                  },
+                  "then": {
+                    "required": [
+                      "reason"
+                    ]
+                  },
+                  "else": {
+                    "properties": {
+                      "reason": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "pairs"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    }
+  ]
+}

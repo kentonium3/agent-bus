@@ -173,6 +173,23 @@
                     "approver"
                   ],
                   "additionalProperties": false
+                },
+                "description": "The entries the caller can run: each has a command (D134). A status entry without a command is in waits. Until every producer follows D134, a reader also accepts an entry whose command is null."
+              },
+              "waits": {
+                "type": "array",
+                "description": "Status entries that carry no command, such as the server's wait entry, moved out of choices in this projection only (D134). They are shown as status lines and are never numbered. Absent when there is none.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "full_roles": {

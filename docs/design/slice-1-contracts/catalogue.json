@@ -821,6 +821,106 @@
       "message": "A role can own a commitment only while it allows one holder and has at most one.",
       "next_step": "Ask the bus administrator to allow one holder for the role, or wait until the role has one holder, as data shows; run next_step.command when one is given.",
       "owner": "store"
+    },
+    {
+      "code": "join_form_unavailable",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "This client cannot show a form; nothing joined.",
+      "next_step": "Run it in an interactive session, or the operator runs `agent-bus enroll advance --conversation C --project P --role R`.",
+      "owner": "lifecycle"
+    },
+    {
+      "code": "join_cancelled",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "The join form was cancelled; nothing joined.",
+      "next_step": "Invoke agent-bus again to choose. If no form appeared, this session cannot show one: run it in an interactive session, or the operator runs `agent-bus enroll advance --conversation C --project P --role R`.",
+      "owner": "lifecycle"
+    },
+    {
+      "code": "join_declined",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "The join form was declined; nothing joined.",
+      "next_step": "If no form appeared, this session cannot show one: run it in an interactive session, or the operator runs `agent-bus enroll advance --conversation C --project P --role R`.",
+      "owner": "lifecycle"
+    },
+    {
+      "code": "join_not_accepting",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "No project is accepting more agents.",
+      "next_step": "Relay every row of data.pairs to the operator; nothing joined.",
+      "owner": "lifecycle"
+    },
+    {
+      "code": "join_choice_invalid",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "The form answer is not one of the listed choices; nothing joined.",
+      "next_step": "Invoke agent-bus again.",
+      "owner": "lifecycle"
+    },
+    {
+      "code": "join_choice_stale",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "The chosen project and role can no longer be joined as listed; nothing joined.",
+      "next_step": "Invoke agent-bus again for a fresh list.",
+      "owner": "lifecycle"
+    },
+    {
+      "code": "join_choice_conflict",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "A pending join in another project or role conflicts with the choice; nothing joined.",
+      "next_step": "Operator work: the operator runs the cancel command in next_step.command, then invoke agent-bus again.",
+      "owner": "lifecycle"
+    },
+    {
+      "code": "join_form_busy",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": true,
+      "message": "A join form is already open in this server.",
+      "next_step": "Answer or close the open form first.",
+      "owner": "lifecycle"
+    },
+    {
+      "code": "join_already_joined",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "This conversation already has a session; no form was shown.",
+      "next_step": "Run the session status command in next_step.command.",
+      "owner": "lifecycle"
+    },
+    {
+      "code": "join_acknowledge_unexpected",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "No accepted join in this session presented that digest; nothing changed.",
+      "next_step": "Invoke agent-bus to join first.",
+      "owner": "lifecycle"
     }
   ],
   "warnings": [
