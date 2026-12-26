@@ -170,8 +170,9 @@ func (f *codexFake) Acknowledge(context.Context, string, string, string, *string
 	return cli.Reply{}, contract.Refuse(contract.CodeForbidden)
 }
 
-func (f *codexFake) ReplayToolAttempt(context.Context, string, string, string) (cli.Reply, error) {
-	f.note("replay")
+func (f *codexFake) ReplayToolAttempt(ctx context.Context, _, op, thread string) (cli.Reply, error) {
+	session, _ := ctx.Value(codexBound{}).(string)
+	f.note("replay " + op + " " + thread + " as " + session)
 	return cli.Reply{}, contract.Refuse(contract.CodeForbidden)
 }
 
@@ -452,6 +453,89 @@ func TestCodexModeSavedSession(t *testing.T) {
 	rotated := []string{"state " + thread, "bind " + thread + " " + replaced, "call message.read " + thread + " as " + replaced + " with example-rotated-bearer"}
 	if got := fake.lookups()[before:]; !slices.Equal(got, rotated) {
 		t.Fatalf("after the bearer was rotated the call reached %v, want %v", got, rotated)
+	}
+	// Post-merge review F2: every bound tool path, not only reads.
+	for name, held := range map[string]struct {
+		tool string
+		args object
+	}{
+		"a read":             {"message_read", object{}},
+		"a write":            {"message_send", object{"kind": "question", "to": []string{"role:lead"}, "body": "hello"}},
+		"an acknowledgement": {"message_ack", object{"deliveries": []string{deliveryID}}},
+		"a work operation":   {"work_begin", object{"delivery": deliveryID}},
+		"a replayed attempt": {"message_send", object{"attempt": "example"}},
+	} {
+		t.Run(name+" held across a rejoin", func(t *testing.T) { codexHeldAcrossRejoin(t, held.tool, held.args) })
+	}
+}
+
+// Risk (D8, post-merge review F2): a call admitted under session A runs as a
+// session bound later. Its worker is held between admission and execution
+// while the saved session becomes B and the server binds B; the held call must
+// be refused not_member and reach no client, as A or as B.
+//
+// The test stands in for the peer's worker: it takes each admitted line off
+// the pipe admitLines forwards to and runs it when it chooses.
+func codexHeldAcrossRejoin(t *testing.T, tool string, args object) {
+	const thread, sessionB = "example-thread-held", "s-00000000000000000000000009"
+	fake := &codexFake{fakeJoins: &fakeJoins{}, saved: cli.Conversation{Session: sessionID, Project: "example-alpha", Role: "worker"}}
+	ctx, cancel := joinWait(t)
+	defer cancel()
+	tools := &channelTools{client: fake, join: &joinTools{}}
+	mode := &codexMode{hold: fake.hold, state: fake.state, session: fake.bind, ctx: ctx, tools: tools}
+	peer := mcpPeer{out: make(chan outputLine, 4), tools: tools, calls: new(toolCalls)}
+	in, input := io.Pipe()
+	admitted, forward := io.Pipe()
+	go mode.admitLines(ctx, peer, in, forward)
+	defer input.Close()
+	defer admitted.Close()
+	lines := make(chan rpcMessage)
+	go func() {
+		decoder := json.NewDecoder(admitted)
+		decoder.UseNumber()
+		for {
+			var request rpcMessage
+			if decoder.Decode(&request) != nil {
+				return
+			}
+			select {
+			case lines <- request:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	admit := func(id int, name string, args object) rpcMessage {
+		raw, err := json.Marshal(object{"jsonrpc": "2.0", "id": id, "method": "tools/call",
+			"params": object{"name": name, "arguments": args, "_meta": codexThread(thread)}})
+		must(t, err)
+		_, err = input.Write(append(raw, '\n'))
+		must(t, err)
+		return awaitEvent(t, ctx, lines, "the admitted "+name)
+	}
+	run := func(request rpcMessage) string {
+		raw, err := json.Marshal(peer.respond(ctx, request).Result)
+		must(t, err)
+		var result struct{ StructuredContent struct{ Code string } }
+		must(t, json.Unmarshal(raw, &result))
+		return result.StructuredContent.Code
+	}
+
+	held := admit(1, tool, args) // Admitted under A; its worker has not run.
+	fake.save(cli.Conversation{Session: sessionB, Project: "example-alpha", Role: "worker"})
+	next := admit(2, "work_read", object{"view": "assigned"}) // Its admission binds B.
+	if code := run(held); code != string(contract.CodeNotMember) {
+		t.Errorf("the call admitted under A, run after B was bound = %s, want not_member", code)
+	}
+	run(next)
+	var reached []string
+	for _, lookup := range fake.lookups() {
+		if strings.HasPrefix(lookup, "call ") || strings.HasPrefix(lookup, "replay ") {
+			reached = append(reached, lookup)
+		}
+	}
+	if want := []string{"call work.read " + thread + " as " + sessionB}; !slices.Equal(reached, want) {
+		t.Fatalf("the client was reached by %v, want only %v: the held call ran on a later binding", reached, want)
 	}
 }
 

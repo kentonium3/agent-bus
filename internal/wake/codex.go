@@ -125,6 +125,13 @@ func (m *codexMode) admitLines(ctx context.Context, peer mcpPeer, stdin io.Reade
 			if refusal := m.admit(request.Params); refusal != nil {
 				peer.send(ctx, outputLine{message: codexRefusal(request, refusal)})
 				raw = nil
+			} else if json.Valid(raw) && request.Version == "2.0" && validID(request.ID) {
+				// The peer runs exactly these lines. The call carries the
+				// binding it was admitted under to its worker; a value the
+				// client put under the key is replaced.
+				request.Params.(map[string]any)["_meta"].(map[string]any)[admissionKey] = m.tools.admitCall()
+				raw, _ = json.Marshal(request)
+				raw = append(raw, '\n')
 			}
 		}
 		if len(raw) > 0 {
@@ -146,7 +153,8 @@ func (m *codexMode) admitLines(ctx context.Context, peer mcpPeer, stdin io.Reade
 // refused from then on. Then the session saved for the thread is bound before
 // the call runs, every time: a thread that was already joined, a join made by
 // command, a session that replaced the bound one, and a resume that kept the
-// session id and rotated its bearer.
+// session id and rotated its bearer. admitLines then captures that binding for
+// the call, which runs on it or is refused (channelTools.boundFor).
 func (m *codexMode) admit(params any) error {
 	top, _ := params.(map[string]any)
 	meta, _ := top["_meta"].(map[string]any)
@@ -177,7 +185,7 @@ func (m *codexMode) admit(params any) error {
 func (m *codexMode) bind(session string) error {
 	live, err := m.session(m.ctx, m.tools.conversation, session)
 	if err == nil {
-		m.tools.bind(live)
+		m.tools.bind(context.WithValue(live, codexSession{}, session))
 	}
 	return err
 }

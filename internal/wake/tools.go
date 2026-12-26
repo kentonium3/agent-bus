@@ -340,6 +340,8 @@ type channelTools struct {
 
 	mu           sync.Mutex
 	live         context.Context
+	admitted     map[string]context.Context // Codex mode: the bindings of admitted calls not yet run, by token.
+	admissions   int
 	presentation *presentedPolicy
 	replies      map[string]*replyTarget
 	blocked      map[string]bool // In-flight or uncertain acknowledgements by intent.
@@ -353,6 +355,50 @@ func (t *channelTools) bind(ctx context.Context) {
 		t.presentation = nil
 		t.replies = nil
 	}
+}
+
+// codexSession keys the session id on a Codex-mode binding (D134), and
+// admissionKey names, in params._meta, the admission a forwarded call carries.
+type codexSession struct{}
+
+const admissionKey = "agent-bus/admission"
+
+// admitCall captures the binding as it is at admission and returns the token
+// the call carries to its worker.
+func (t *channelTools) admitCall() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.admitted == nil {
+		t.admitted = make(map[string]context.Context)
+	}
+	t.admissions++
+	token := strconv.Itoa(t.admissions)
+	t.admitted[token] = t.live
+	return token
+}
+
+// boundFor is the context a bound tool call runs on. In Codex mode that is
+// only the binding the call was admitted under, and only while it is still
+// the server's session: a call admitted under one session never runs as a
+// session bound later, and there is no fallback to the current binding. A nil
+// context is refused not_member. Each admission is taken once.
+func (t *channelTools) boundFor(params map[string]any) context.Context {
+	if t == nil {
+		return nil
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.admitted == nil {
+		return t.live
+	}
+	meta, _ := params["_meta"].(map[string]any)
+	token, _ := meta[admissionKey].(string)
+	call := t.admitted[token]
+	delete(t.admitted, token)
+	if call == nil || call.Value(codexSession{}) != t.live.Value(codexSession{}) {
+		return nil
+	}
+	return call
 }
 
 func (t *channelTools) clearPresentation() {
@@ -479,6 +525,7 @@ func (t *channelTools) call(ctx context.Context, params any) (any, *rpcError) {
 		return nil, invalid
 	}
 	name, _ := obj["name"].(string)
+	bound := t.boundFor(obj) // Before any return, so an admission never outlives its call.
 	args := map[string]any{}
 	if value, exists := obj["arguments"]; exists {
 		args, ok = value.(map[string]any)
@@ -502,18 +549,12 @@ func (t *channelTools) call(ctx context.Context, params any) (any, *rpcError) {
 	case name == replyToBusTool && t != nil:
 		reply, err = t.replyToBus(ctx, args)
 	default:
-		reply, err = t.callBound(op, args)
+		reply, err = t.callBound(bound, op, args)
 	}
 	return toolResult(op, reply, err), nil
 }
 
-func (t *channelTools) callBound(op string, args map[string]any) (cli.Reply, error) {
-	if t == nil {
-		return cli.Reply{}, contract.Refuse(contract.CodeNotMember)
-	}
-	t.mu.Lock()
-	ctx := t.live
-	t.mu.Unlock()
+func (t *channelTools) callBound(ctx context.Context, op string, args map[string]any) (cli.Reply, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return cli.Reply{}, contract.Refuse(contract.CodeNotMember)
 	}
