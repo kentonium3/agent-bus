@@ -284,7 +284,7 @@
             "key": [
               "meta"
             ],
-            "raw_text": "{\"bus_origin\":\"https://bus.example.test:8443\",\"created_at\":\"2000-01-01T00:00:00Z\",\"format_version\":9,\"generation\":1,\"hat\":\"example-hat\",\"id\":\"meta\",\"last_change\":{\"actor\":null,\"by\":\"command\",\"name\":\"controller.configure\"},\"revision\":1,\"schema_version\":1,\"updated_at\":\"2000-01-01T00:00:00Z\"}"
+            "raw_text": "{\"bus_origin\":\"https://bus.example.test:8443\",\"created_at\":\"2000-01-01T00:00:00Z\",\"format_version\":10,\"generation\":1,\"hat\":\"example-hat\",\"id\":\"meta\",\"last_change\":{\"actor\":null,\"by\":\"command\",\"name\":\"controller.configure\"},\"revision\":1,\"schema_version\":1,\"updated_at\":\"2000-01-01T00:00:00Z\"}"
           }
         },
         {
@@ -347,7 +347,7 @@
               "code": "migration_required",
               "message": "Stored records are at another version.",
               "data": {
-                "from_version": 9
+                "from_version": 10
               },
               "next_step": {
                 "text": "Run the migration for data.from_version.",
@@ -383,7 +383,7 @@
               "code": "migration_required",
               "message": "Stored records are at another version.",
               "data": {
-                "from_version": 9
+                "from_version": 10
               },
               "next_step": {
                 "text": "Run the migration for data.from_version.",
@@ -636,7 +636,7 @@
                 "meta"
               ],
               "expect": {
-                "format_version": 8
+                "format_version": 9
               }
             }
           }
@@ -702,7 +702,7 @@
               "code": "migration_required",
               "message": "Stored records are at another version.",
               "data": {
-                "from_version": 8
+                "from_version": 9
               },
               "next_step": {
                 "text": "Run the migration for data.from_version.",

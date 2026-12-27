@@ -401,3 +401,100 @@ func TestAmendD135Classes(t *testing.T) {
 		t.Errorf("a companion row for a missing file was not refused: %v", refusals)
 	}
 }
+
+// Two of the vectors class N lists, cut down: a plan, and a migration with its journal.
+const testFormatNine = `{
+  "vectors": [
+    {
+      "id": "mig-plan-format-2",
+      "steps": [
+        {
+          "expect": {
+            "body": {
+              "data": {
+                "to_version": 8,
+                "pending": [
+                  {"from": 6, "to": 7, "name": "format-7"},
+                  {"from": 7, "to": 8, "name": "format-8"}
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "mig-journal-applied",
+      "steps": [
+        {
+          "expect": {
+            "body": {
+              "data": {
+                "to_version": 8,
+                "steps": [
+                  {"from": 7, "to": 8, "name": "format-8", "generation_before": 6, "generation_after": 7}
+                ]
+              }
+            },
+            "ignore": ["/data/steps/0/generation_after"]
+          }
+        },
+        {
+          "expect": {
+            "body": {
+              "data": {
+                "rows": [
+                  {"sequence": 6, "from_version": 6, "to_version": 7, "generation_after": 6, "result": "applied"},
+                  {"sequence": 7, "from_version": 7, "to_version": 8, "generation_after": 7, "result": "applied"}
+                ]
+              }
+            },
+            "ignore": [
+              "/data/rows/0/result",
+              "/data/rows/1/result"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
+`
+
+// Risk: class N changes a byte that is not the format-9 step, its journal row,
+// the ignore rules of the entry before it or a listed value; or passes over a
+// listed vector that names no format-8 site.
+func TestAmendD135FormatNine(t *testing.T) {
+	const file = "slice-5-contracts/vectors/migrate-report.json"
+	out, counts, refusals := amend(map[string][]byte{file: []byte(testFormatNine)}, nil)
+	if len(refusals) != 0 {
+		t.Fatalf("class N was refused: %v", refusals)
+	}
+	if counts.nVectors != 2 || counts.nSteps != 2 || counts.nRows != 1 || counts.nIgnored != 2 || counts.nLiterals != 2 {
+		t.Errorf("class N counts = %+v", counts)
+	}
+	want := testFormatNine
+	for _, change := range [][2]string{
+		{"\"to_version\": 8,\n", "\"to_version\": 9,\n"},
+		{`{"from": 7, "to": 8, "name": "format-8"}`, `{"from": 7, "to": 8, "name": "format-8"},
+                  {"from": 8, "to": 9, "name": "format-9"}`},
+		{`"generation_before": 6, "generation_after": 7}`, `"generation_before": 6, "generation_after": 7}, {"from": 8, "to": 9, "name": "format-9", "generation_before": 7, "generation_after": 8}`},
+		{`["/data/steps/0/generation_after"]`, `["/data/steps/0/generation_after", "/data/steps/1/generation_after"]`},
+		{`"to_version": 8, "generation_after": 7, "result": "applied"}`, `"to_version": 8, "generation_after": 7, "result": "applied"},
+                  {"sequence": 8, "from_version": 8, "to_version": 9, "generation_after": 8, "result": "applied"}`},
+		{`"/data/rows/1/result"`, `"/data/rows/1/result",
+              "/data/rows/2/result"`},
+	} {
+		if !strings.Contains(want, change[0]) {
+			t.Fatalf("the test input lacks %s", change[0])
+		}
+		want = strings.ReplaceAll(want, change[0], change[1])
+	}
+	if got := string(out[file]); got != want {
+		t.Errorf("class N wrote:\n%s\nwant:\n%s", got, want)
+	}
+	stale := strings.ReplaceAll(testFormatNine, `"to": 8, "name": "format-8"`, `"to": 7, "name": "format-7"`)
+	if _, _, refusals = amend(map[string][]byte{file: []byte(stale)}, nil); len(refusals) != 1 || !strings.Contains(refusals[0], "mig-plan-format-2: class N: the vector names no format-8 site") {
+		t.Errorf("a listed vector with no format-8 site was not refused: %v", refusals)
+	}
+}

@@ -188,6 +188,8 @@ type classCounts struct {
 	hOld, iOld                   int
 	m, mMoved, mIgnored          int
 	mFiles                       map[string]bool
+	nSteps, nRows, nIgnored      int
+	nLiterals, nVectors          int
 	joinsChecked, choicesChecked int
 	mintsChecked, mintsUnknown   int
 }
@@ -213,6 +215,9 @@ func (c classCounts) lines() []string {
 		fmt.Sprintf("class M  controller.status families arrays given the two new rows: %d in %d files; count pointers moved by two: %d; "+
 			"counts of the new rows ignored where the seats count is: %d; compared counts raised: 0 (no read compares the seats count)",
 			c.m, len(c.mFiles), c.mMoved, c.mIgnored),
+		fmt.Sprintf("class N  migration vectors taken to format 9: %d; format-9 step appended to a steps or pending list: %d; journal rows appended: %d; "+
+			"ignore pointers added for them: %d; literals raised (to_version samples, journal counts, a later generation, the two reopen sites): %d",
+			c.nVectors, c.nSteps, c.nRows, c.nIgnored, c.nLiterals),
 		fmt.Sprintf("companion  machine names shortened: %d strings in %d table rows", c.machines, c.machineRows),
 		fmt.Sprintf("preflight  joins on an open pair checked: %d; join.choices reads checked: %d; mints checked: %d (machine not known: %d)",
 			c.joinsChecked, c.choicesChecked, c.mintsChecked, c.mintsUnknown),
@@ -279,6 +284,7 @@ func amend(files map[string][]byte, changes []machineChange) (map[string][]byte,
 	for _, name := range slices.Sorted(maps.Keys(a.docs)) {
 		doc := a.docs[name]
 		a.families(doc)
+		a.formatNine(doc)
 		doc.flushRules(a)
 		result, err := doc.apply()
 		if err != nil {
@@ -924,6 +930,146 @@ func (a *amender) families(doc *document) {
 			a.refuse(doc.name, pointer, "class M: this read compares the count of membership/seats; set its new value by hand")
 		}
 	})
+}
+
+// nineVectors are the frozen migration vectors that named format 8 as the
+// newest format (gate G1; lead ruling m-cjz7xtvu4aelukce9sq40l5wd6).
+var nineVectors = map[string][]string{
+	"slice-1-contracts/vectors/store-migrate.json": {"st-migrate-slice1", "st-migrate-format-2", "st-migrate-format-4-acknowledgements",
+		"st-migrate-format-5", "st-migrate-format-5-rollback", "st-migrate-legacy-approval", "st-migrate-scoped-approval",
+		"st-migrate-corrupt-identity-rollback"},
+	"slice-5-contracts/vectors/migrate-report.json": {"mig-plan-format-1", "mig-plan-format-2", "mig-journal-applied"},
+	"slice-1-contracts/vectors/store-reopen.json":   {"st-newer-format-3", "st-format-4-binary-refuses-format-5"},
+}
+
+// nineLiterals are the single values class N raises: the journal has one more
+// row, a record written after the migration is one generation later, the
+// future-format store is one past the new format, and the pinned format-4
+// binary meets a format-9 store. old and new are source spellings; inside a
+// string they are a part of it.
+var nineLiterals = []struct{ vector, pointer, old, new string }{
+	{"st-migrate-slice1", "/steps/4/harness/args/count", "7", "8"},
+	{"st-migrate-slice1", "/steps/12/store/records/0/body/generation", "23", "24"},
+	{"st-migrate-format-2", "/steps/4/harness/args/count", "6", "7"},
+	{"st-migrate-corrupt-identity-rollback", "/steps/19/harness/args/count", "6", "7"},
+	{"st-newer-format-3", "/steps/1/store_write/raw_text", `\"format_version\":9,`, `\"format_version\":10,`},
+	{"st-newer-format-3", "/steps/5/expect/body/data/from_version", "9", "10"},
+	{"st-newer-format-3", "/steps/6/expect/body/data/from_version", "9", "10"},
+	{"st-format-4-binary-refuses-format-5", "/steps/1/harness/args/expect/format_version", "8", "9"},
+	{"st-format-4-binary-refuses-format-5", "/steps/5/expect/body/data/from_version", "8", "9"},
+}
+
+// formatNine is class N: store format 9 adds one migration step. In the
+// listed vectors every reply that lists the steps to the newest format gains
+// the format-9 step, with the generations that follow the step before it; the
+// to_version sample beside it becomes 9; every journal list gains the row of
+// that step; and where the rules ignore a member of the last entry they ignore
+// it in the new one. The single values of nineLiterals follow.
+func (a *amender) formatNine(doc *document) {
+	for _, vector := range doc.root.member("vectors").list() {
+		id := vector.member("id").text()
+		if !slices.Contains(nineVectors[doc.name], id) {
+			continue
+		}
+		before := len(doc.edits)
+		vector.walk("", func(pointer string, holder *node) {
+			data := holder.member("body").member("data")
+			for _, list := range []struct {
+				member, last string
+				bump         []string
+				count        *int
+			}{
+				{"steps", `"format-8"`, []string{"from", "to", "generation_before", "generation_after"}, &a.counts.nSteps},
+				{"pending", `"format-8"`, []string{"from", "to"}, &a.counts.nSteps},
+				{"rows", "", []string{"sequence", "from_version", "to_version", "generation_before", "generation_after"}, &a.counts.nRows},
+				{"migrations", "", []string{"sequence", "from_version", "to_version", "generation_before", "generation_after"}, &a.counts.nRows},
+			} {
+				entries := data.member(list.member).list()
+				if len(entries) == 0 {
+					continue
+				}
+				index := len(entries) - 1
+				last := entries[index]
+				newest := last.member("to")
+				if list.last == "" {
+					newest = last.member("to_version")
+				}
+				if newest == nil || string(doc.src[newest.start:newest.end]) != "8" {
+					continue
+				}
+				// The new entry is the last one, each number one higher.
+				text, cursor := "", last.start
+				for i, value := range last.vals {
+					written := string(doc.src[value.start:value.end])
+					switch {
+					case slices.Contains(list.bump, last.keys[i]):
+						number, err := strconv.Atoi(written)
+						if err != nil {
+							a.refuse(doc.name, id+pointer, "class N: a step number is not an integer")
+							return
+						}
+						written = strconv.Itoa(number + 1)
+					case last.keys[i] == "name":
+						if written != list.last {
+							a.refuse(doc.name, id+pointer, "class N: the last step is not format-8")
+							return
+						}
+						written = `"format-9"`
+					}
+					text += string(doc.src[cursor:value.start]) + written
+					cursor = value.end
+				}
+				text += string(doc.src[cursor:last.end])
+				separator := ", "
+				if index > 0 {
+					separator = string(doc.src[entries[index-1].end:last.start])
+				}
+				doc.edits = append(doc.edits, edit{last.end, last.end, separator + text})
+				*list.count++
+				if sample := data.member("to_version"); list.last != "" && sample != nil && string(doc.src[sample.start:sample.end]) == "8" {
+					doc.replace(sample, "9")
+					a.counts.nLiterals++
+				}
+				// The ignored members of the last entry, for the new one, after them.
+				prefix := fmt.Sprintf("/data/%s/%d/", list.member, index)
+				ignored := holder.member("ignore").list()
+				var added string
+				var after *node
+				for i, rule := range ignored {
+					if member, ok := strings.CutPrefix(rule.text(), prefix); ok {
+						separator := ", "
+						if i > 0 {
+							separator = string(doc.src[ignored[i-1].end:rule.start])
+						}
+						added += "," + strings.TrimPrefix(separator, ",") + quoted(fmt.Sprintf("/data/%s/%d/%s", list.member, index+1, member))
+						after = rule
+						a.counts.nIgnored++
+					}
+				}
+				if after != nil {
+					doc.edits = append(doc.edits, edit{after.end, after.end, added})
+				}
+			}
+		})
+		for _, literal := range nineLiterals {
+			if literal.vector != id {
+				continue
+			}
+			value := vector.at(literal.pointer)
+			if value == nil || !strings.Contains(string(doc.src[value.start:value.end]), literal.old) ||
+				value.kind != '"' && string(doc.src[value.start:value.end]) != literal.old {
+				a.refuse(doc.name, id+literal.pointer, "class N: the value is not "+literal.old)
+				continue
+			}
+			doc.replaceText(value, literal.old, literal.new)
+			a.counts.nLiterals++
+		}
+		if len(doc.edits) == before {
+			a.refuse(doc.name, id, "class N: the vector names no format-8 site")
+			continue
+		}
+		a.counts.nVectors++
+	}
 }
 
 func nameLength(machine, project, role string) int {
