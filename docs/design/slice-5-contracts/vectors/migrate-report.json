@@ -65,6 +65,8 @@
                   {"name": "membership/agents", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
                   {"name": "membership/deadlines", "owner": "membership", "kind": "index", "records": 0, "read": "controller.status"},
                   {"name": "membership/join_intents", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/join_seats", "owner": "membership", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "membership/seat_numbers", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
                   {"name": "membership/seats", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
                   {"name": "membership/session_by_conversation", "owner": "membership", "kind": "index", "records": 0, "read": "controller.status"},
                   {"name": "membership/sessions", "owner": "membership", "kind": "record", "records": 0, "read": "session.status"},
@@ -397,7 +399,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 1,
-                "to_version": 8,
+                "to_version": 9,
                 "pending": [
                   {
                     "from": 1,
@@ -417,7 +419,8 @@
                   {"from": 4, "to": 5, "name": "format-5"},
                   {"from": 5, "to": 6, "name": "format-6"},
                   {"from": 6, "to": 7, "name": "format-7"},
-                  {"from": 7, "to": 8, "name": "format-8"}
+                  {"from": 7, "to": 8, "name": "format-8"},
+                  {"from": 8, "to": 9, "name": "format-9"}
                 ]
               },
               "next_step": null,
@@ -532,7 +535,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 2,
-                "to_version": 8,
+                "to_version": 9,
                 "pending": [
                   {
                     "from": 2,
@@ -547,7 +550,8 @@
                   {"from": 4, "to": 5, "name": "format-5"},
                   {"from": 5, "to": 6, "name": "format-6"},
                   {"from": 6, "to": 7, "name": "format-7"},
-                  {"from": 7, "to": 8, "name": "format-8"}
+                  {"from": 7, "to": 8, "name": "format-8"},
+                  {"from": 8, "to": 9, "name": "format-9"}
                 ]
               },
               "next_step": null,
@@ -663,7 +667,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 2,
-                "to_version": 8,
+                "to_version": 9,
                 "steps": [
                   {
                     "from": 2,
@@ -682,7 +686,8 @@
                   {"from": 4, "to": 5, "name": "format-5", "generation_before": 3, "generation_after": 4},
                   {"from": 5, "to": 6, "name": "format-6", "generation_before": 4, "generation_after": 5},
                   {"from": 6, "to": 7, "name": "format-7", "generation_before": 5, "generation_after": 6},
-                  {"from": 7, "to": 8, "name": "format-8", "generation_before": 6, "generation_after": 7}
+                  {"from": 7, "to": 8, "name": "format-8", "generation_before": 6, "generation_after": 7},
+                  {"from": 8, "to": 9, "name": "format-9", "generation_before": 7, "generation_after": 8}
                 ],
                 "snapshot": "/example/path",
                 "admin_settings": {"path": "/example/path/admin-settings.json", "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "superseded": []}
@@ -788,7 +793,8 @@
                   {"sequence": 4, "from_version": 4, "to_version": 5, "generation_before": 3, "generation_after": 4, "started_at": "2000-01-01T00:00:00.000Z", "finished_at": "2000-01-01T00:00:00.000Z", "result": "applied"},
                   {"sequence": 5, "from_version": 5, "to_version": 6, "generation_before": 4, "generation_after": 5, "started_at": "2000-01-01T00:00:00.000Z", "finished_at": "2000-01-01T00:00:00.000Z", "result": "applied"},
                   {"sequence": 6, "from_version": 6, "to_version": 7, "generation_before": 5, "generation_after": 6, "started_at": "2000-01-01T00:00:00.000Z", "finished_at": "2000-01-01T00:00:00.000Z", "result": "applied"},
-                  {"sequence": 7, "from_version": 7, "to_version": 8, "generation_before": 6, "generation_after": 7, "started_at": "2000-01-01T00:00:00.000Z", "finished_at": "2000-01-01T00:00:00.000Z", "result": "applied"}
+                  {"sequence": 7, "from_version": 7, "to_version": 8, "generation_before": 6, "generation_after": 7, "started_at": "2000-01-01T00:00:00.000Z", "finished_at": "2000-01-01T00:00:00.000Z", "result": "applied"},
+                  {"sequence": 8, "from_version": 8, "to_version": 9, "generation_before": 7, "generation_after": 8, "started_at": "2000-01-01T00:00:00.000Z", "finished_at": "2000-01-01T00:00:00.000Z", "result": "applied"}
                 ]
               },
               "next_step": null,
@@ -810,7 +816,9 @@
               "/data/rows/4/started_at",
               "/data/rows/4/finished_at",
               "/data/rows/5/started_at",
-              "/data/rows/5/finished_at"
+              "/data/rows/5/finished_at",
+              "/data/rows/6/started_at",
+              "/data/rows/6/finished_at"
             ]
           }
         },
@@ -1036,6 +1044,20 @@
                     "read": "controller.status"
                   },
                   {
+                    "name": "membership/join_seats",
+                    "owner": "membership",
+                    "kind": "index",
+                    "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/seat_numbers",
+                    "owner": "membership",
+                    "kind": "record",
+                    "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
                     "name": "membership/seats",
                     "owner": "membership",
                     "kind": "record",
@@ -1228,6 +1250,16 @@
                     "started_at": "2000-01-01T00:00:00.000Z",
                     "finished_at": "2000-01-01T00:00:00.000Z",
                     "result": "applied"
+                  },
+                  {
+                    "sequence": 8,
+                    "from_version": 8,
+                    "to_version": 9,
+                    "generation_before": 7,
+                    "generation_after": 8,
+                    "started_at": "2000-01-01T00:00:00.000Z",
+                    "finished_at": "2000-01-01T00:00:00.000Z",
+                    "result": "applied"
                   }
                 ],
                 "sessions": {
@@ -1280,7 +1312,9 @@
               "/data/migrations/4/started_at",
               "/data/migrations/4/finished_at",
               "/data/migrations/5/started_at",
-              "/data/migrations/5/finished_at"
+              "/data/migrations/5/finished_at",
+              "/data/migrations/6/started_at",
+              "/data/migrations/6/finished_at"
             ],
             "vars": {
               "/data/store/format": "current_format"

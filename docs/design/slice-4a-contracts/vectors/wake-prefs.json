@@ -513,7 +513,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "away_since": null,
                   "away_episode": 0,
                   "retirement": null,
@@ -534,7 +534,8 @@
                 ],
                 "vars": {
                   "/id": "worker.session",
-                  "/agent": "worker.agent"
+                  "/agent": "worker.agent",
+                  "/seat": "worker.session.seat"
                 }
               }
             ]

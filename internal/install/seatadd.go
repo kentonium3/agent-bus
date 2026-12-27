@@ -12,6 +12,7 @@ import (
 	"reflect"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/kentonium3/agent-bus/internal/cli"
@@ -89,18 +90,20 @@ func addSeat(ctx context.Context, local *cli.Local, opts map[string]string) (con
 	}
 	want := seatProvision{Origin: cfg.Origin, Seat: opts["seat"], Project: opts["project"], Role: opts["role"], Machine: cfg.Machine,
 		Backend: "terminal", Repo: opts["repo"], OperatorProfile: local.OperatorProfile(), Step: "resolved"}
-	if want.Seat == "" {
-		want.Seat = want.Project + "-" + want.Role + "-" + want.Machine
-	}
 	_, hasRepo := opts["repo"]
 	workspace, hasWorkspace := opts["workspace"]
-	if !slugShape.Pattern.MatchString(want.Seat) || !slugShape.Pattern.MatchString(want.Project) || !slugShape.Pattern.MatchString(want.Role) ||
+	if want.Seat != "" && !slugShape.Pattern.MatchString(want.Seat) || !slugShape.Pattern.MatchString(want.Project) || !slugShape.Pattern.MatchString(want.Role) ||
 		hasRepo && (hasWorkspace || !repoShape.Pattern.MatchString(want.Repo)) || hasWorkspace && workspace == "" {
 		return contract.Result{}, usage
 	}
 	if hasWorkspace {
 		if want.Workspace, err = filepath.Abs(workspace); err != nil || launchLineBreak(want.Workspace) {
 			return contract.Result{}, usage
+		}
+	}
+	if want.Seat == "" {
+		if want.Seat, err = defaultSeat(ctx, local, want); err != nil {
+			return contract.Result{}, err
 		}
 	}
 	if p := want.OperatorProfile; p != nil && (launchLineBreak(p.ConfigHome) || launchLineBreak(p.StateHome)) {
@@ -121,6 +124,58 @@ func addSeat(ctx context.Context, local *cli.Local, opts map[string]string) (con
 	}
 	defer unlock()
 	return provisionSeat(ctx, local, cfg, dir, want)
+}
+
+// defaultSeat names an add that gave no seat (D135). An unfinished checkpoint
+// of the same recipe is resumed first, so an interrupted add keeps its number.
+// Otherwise the name is <machine>-<project>-<role>-<N>, with N one above every
+// number the full seat list shows for the pair, join and retired seats included.
+func defaultSeat(ctx context.Context, local *cli.Local, want seatProvision) (string, error) {
+	var open []map[string]any
+	var found string
+	entries, _ := os.ReadDir(filepath.Dir(local.SeatDir("-")))
+	for _, entry := range entries {
+		var p seatProvision
+		want.Seat = entry.Name()
+		raw, err := platform.ReadOwnerFile(filepath.Join(local.SeatDir(want.Seat), "provision.json"))
+		// Anything that is not this recipe's unfinished checkpoint is skipped.
+		if err == nil && json.Unmarshal(raw, &p) == nil && p.Step != "approved" && p.sameRecipe(want) {
+			found = p.Seat
+			open = append(open, map[string]any{"number": len(open) + 1, "label": p.Seat, "command": p.recipe(), "approver": "operator"})
+		}
+	}
+	if len(open) == 1 {
+		return found, nil
+	} else if len(open) > 1 {
+		// The operator names the one to finish.
+		return "", contract.Refuse(contract.CodeStateConflict).WithData(map[string]any{"choices": open})
+	}
+	reply, err := cli.NewClient(local, nil).Call(ctx, cli.Request{Operation: "seat.status", Query: map[string]string{"menu": "true", "all": "true"}})
+	if err != nil {
+		return "", err
+	}
+	var menu struct {
+		Choices []struct{ Seat struct{ ID string } }
+	}
+	if reply.Code != contract.CodeOK || json.Unmarshal(reply.Data, &menu) != nil {
+		return "", refused(reply)
+	}
+	highest := 0
+	for _, choice := range menu.Choices {
+		// The server's rule (bumpCounter): <slug>-<project>-<role>-<n>, n positive with no leading zero.
+		id := choice.Seat.ID
+		cut := strings.LastIndexByte(id, '-')
+		prefix, fits := strings.CutSuffix(id[:max(cut, 0)], "-"+want.Project+"-"+want.Role)
+		if n, err := strconv.Atoi(id[cut+1:]); fits && prefix != "" && err == nil && strconv.Itoa(n) == id[cut+1:] {
+			highest = max(highest, n)
+		}
+	}
+	name := want.Machine + "-" + want.Project + "-" + want.Role + "-" + strconv.Itoa(highest+1)
+	if !slugShape.Pattern.MatchString(name) {
+		// A seat id is a slug of at most 48 characters; --seat gives a shorter one.
+		return "", contract.Refuse(contract.CodeUsageInvalid).WithData(map[string]string{"pointer": "/seat", "reason": "format"}).WithCommand("agent-bus seat add --help")
+	}
+	return name, nil
 }
 
 func provisionSeat(ctx context.Context, local *cli.Local, cfg cli.Config, dir string, want seatProvision) (contract.Result, error) {

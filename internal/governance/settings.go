@@ -52,6 +52,15 @@ func (s *Service) SignalPolicy(signalType, level string) (core.SignalPolicy, boo
 	return out, on
 }
 
+// SeatMaximum returns the most seats project may hold, and whether the admin
+// set one; unset is no limit. It satisfies membership's optional ProjectLimits
+// interface. The maximum is never applied to core.RoleEntry: it is not part
+// of the presented policy or its digest.
+func (s *Service) SeatMaximum(_ *storage.Tx, project string) (int, bool, error) {
+	maximum, set := s.deps.Settings.SeatMaximum(project)
+	return maximum.Value, set, nil
+}
+
 // requiredTimers are the members core.Expiry always encodes.
 var requiredTimers = func() (required map[string]int) {
 	raw, _ := json.Marshal(core.Expiry{})

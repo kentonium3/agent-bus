@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 )
 
@@ -252,5 +253,38 @@ func TestRenderEnrollStatusLines(t *testing.T) {
 	var out strings.Builder
 	if exit := renderEnroll(&out, Reply{Code: "ok", Raw: []byte(raw)}, 0); exit != 0 || out.String() != want {
 		t.Fatalf("exit %d, text:\n%s\nwant:\n%s", exit, out.String(), want)
+	}
+}
+
+// Risk: the operator never sees the agent's name after a join, or the result
+// takes it from wake.status, whose rows carry none (r1 finding 2, r2 finding 3).
+func TestEnrollAgentName(t *testing.T) {
+	const session, name = "s-00000000000000000000000000", "example-m-example-proj-worker-1"
+	status := contract.Envelope("wake.status", contract.Result{Code: contract.CodeOK, Data: json.RawMessage(`{"sessions":[{"session":"` + session + `","preferences":{"conduct":"headlines","wake":"off","wake_group_progress":true},` +
+		`"wakes_for":{"wake":"off","direct":[],"group":[],"source":"membership","summary":"Wake is off."},"role":"worker","state":"idle","presence":"idle","readiness":null,"last_notified_at":null}]}`)})
+	for _, tc := range []struct{ saved, line, member string }{
+		{name, "\nAgent name: " + name + "\n", `"seat":"` + name + `"`},
+		{"", "", ""},
+	} {
+		f := startTLSFixture(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(status) }))
+		if err := f.local.updateBearers(func(st *bearerStore) error {
+			// Another conversation's seat is not this session's name.
+			st.Sessions[0].Seat = tc.saved
+			st.Sessions = append(st.Sessions, sessionEntry{"example-other", "s-" + strings.Repeat("1", 26), "project", "worker", "example-session-2", "example-other-seat"})
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		result, err := NewClient(f.local, nil).EnrollAdvance(t.Context(), map[string]string{"conversation": statuslineRef}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		reply := resultReply("enroll.advance", result)
+		var text strings.Builder
+		renderEnroll(&text, reply, 0)
+		if tc.saved == "" && (strings.Contains(text.String(), "Agent name") || strings.Contains(string(reply.Raw), `"seat"`)) ||
+			tc.saved != "" && !(strings.HasPrefix(text.String(), "ok: channel"+tc.line) && strings.Contains(string(reply.Raw), tc.member)) {
+			t.Fatalf("saved %q:\n%s%s", tc.saved, text.String(), reply.Raw)
+		}
 	}
 }

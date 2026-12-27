@@ -64,7 +64,8 @@ root, and so its own file.
 | `schema_version` | Required. Exactly 1. |
 | `hat` | Required. Equals the hat in `endpoint.json`. |
 | `defaults` | Optional. Any of the 14 timers and thresholds below, for every project. |
-| `projects.<project>` | Optional. Any of the 14 timers and thresholds, for that project, and its `role_limits` and `role_capacity`. |
+| `projects.<project>` | Optional. Any of the 14 timers and thresholds, for that project, and its `role_limits`, `role_capacity` and `seat_maximum`. |
+| `projects.<project>.seat_maximum` | Optional. The most agents across all roles, lead included: 1 to 64. Unset means no maximum. `agent-bus project limits` (operator credential) reads it back. |
 | `projects.<project>.role_limits.<role>` | Optional. How many sessions may hold the role: 1 to 64. Built-in default 1. |
 | `projects.<project>.role_capacity.<role>` | Optional. How much open work each session that holds the role may hold: 0 to 64. Built-in default 0. It is not a limit for the role as a whole: with two holders and capacity 1, the role can hold two open items. |
 | `program_floors.<program>` | Optional. `commitment_unresponsive_windows` and `lead_absent_seconds` only: a lowest value for every project of the program. |

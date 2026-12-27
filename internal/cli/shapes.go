@@ -42,7 +42,7 @@ func loadResultShapes() map[string][]*contract.Shape {
 			"project.roster session.join session.leave session.refresh session.remove session.status " +
 			"work.assign work.begin work.defer work.cancel work.finish work.read capacity.request capacity.read " +
 			"commitment.create commitment.read commitment.keep commitment.withdraw commitment.pause commitment.resume " +
-			"wait.declare wait.renew wait.clear wait.list event.report signal.issue signal.revoke signal.emit signal.status",
+			"wait.declare wait.renew wait.clear wait.list event.report signal.issue signal.revoke signal.emit signal.status project.limits",
 	) {
 		surface := "cli"
 		switch operation {

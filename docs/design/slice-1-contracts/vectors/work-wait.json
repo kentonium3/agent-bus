@@ -491,7 +491,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "current": null
@@ -510,7 +510,8 @@
               "/data/delivery/message": "m.r1",
               "/data/delivery/recipient": "worker.session",
               "/data/session/id": "worker.session",
-              "/data/session/agent": "worker.agent"
+              "/data/session/agent": "worker.agent",
+              "/data/session/seat": "worker.session.seat"
             }
           },
           "note": "The worker begins R1: the inactive window starts (episode 2)."
@@ -577,7 +578,8 @@
                   "deadline": "2000-01-01T00:00:00.000Z",
                   "id": "wt-example0000000000000000001",
                   "declared_by": {
-                    "role": "worker"
+                    "role": "worker",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "renewals": 0,
@@ -598,7 +600,8 @@
               "/data/wait/spell_start": "w1.at",
               "/data/wait/deadline": "dl.far",
               "/data/wait/subject/request": "m.r1",
-              "/data/wait/subject/delivery": "d.r1"
+              "/data/wait/subject/delivery": "d.r1",
+              "/data/wait/declared_by/seat": "worker.session.seat"
             }
           },
           "note": "Risk (FR-002): the holder cannot hold its begun request. The worker declares W1 on R1, awaiting an external event; the bus resolves the delivery."
@@ -1485,7 +1488,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "current": null
@@ -1504,7 +1507,8 @@
               "/data/delivery/message": "m.r1a",
               "/data/delivery/recipient": "worker.session",
               "/data/session/id": "worker.session",
-              "/data/session/agent": "worker.agent"
+              "/data/session/agent": "worker.agent",
+              "/data/session/seat": "worker.session.seat"
             }
           },
           "note": "The worker begins R1a (episode 2)."
@@ -1661,7 +1665,8 @@
                   "deadline": "2000-01-01T00:00:00.000Z",
                   "id": "wt-example0000000000000000001",
                   "declared_by": {
-                    "role": "worker"
+                    "role": "worker",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "renewals": 0,
@@ -1682,7 +1687,8 @@
               "/data/wait/spell_start": "w1a.at",
               "/data/wait/deadline": "dl.far",
               "/data/wait/subject/request": "m.r1a",
-              "/data/wait/subject/delivery": "d.r1a"
+              "/data/wait/subject/delivery": "d.r1a",
+              "/data/wait/declared_by/seat": "worker.session.seat"
             }
           },
           "note": "The holder declares W1a on the inactive R1a, with no progress since the alert."
@@ -2254,7 +2260,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "current": null
@@ -2273,7 +2279,8 @@
               "/data/delivery/message": "m.r1c",
               "/data/delivery/recipient": "worker.session",
               "/data/session/id": "worker.session",
-              "/data/session/agent": "worker.agent"
+              "/data/session/agent": "worker.agent",
+              "/data/session/seat": "worker.session.seat"
             }
           },
           "note": "The worker begins R1c (episode 2)."
@@ -2430,7 +2437,8 @@
                   "deadline": "2000-01-01T00:00:00.000Z",
                   "id": "wt-example0000000000000000001",
                   "declared_by": {
-                    "role": "worker"
+                    "role": "worker",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "renewals": 0,
@@ -2451,7 +2459,8 @@
               "/data/wait/spell_start": "w1c.at",
               "/data/wait/deadline": "dl.far",
               "/data/wait/subject/request": "m.r1c",
-              "/data/wait/subject/delivery": "d.r1c"
+              "/data/wait/subject/delivery": "d.r1c",
+              "/data/wait/declared_by/seat": "worker.session.seat"
             }
           },
           "note": "The holder declares W1c on the inactive R1c."
@@ -2508,7 +2517,8 @@
                   "deadline": "2000-01-01T00:00:00.000Z",
                   "id": "wt-example0000000000000000001",
                   "declared_by": {
-                    "role": "worker"
+                    "role": "worker",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "renewals": 0,
@@ -2529,7 +2539,8 @@
               "/data/wait/spell_start": "w1d.at",
               "/data/wait/deadline": "dl.far",
               "/data/wait/subject/request": "m.r1c",
-              "/data/wait/subject/delivery": "d.r1c"
+              "/data/wait/subject/delivery": "d.r1c",
+              "/data/wait/declared_by/seat": "worker.session.seat"
             }
           },
           "note": "The holder declares W1d on R1c, awaiting a second event."
@@ -2936,7 +2947,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "current": null
@@ -2955,7 +2966,8 @@
               "/data/delivery/message": "m.r1b",
               "/data/delivery/recipient": "worker.session",
               "/data/session/id": "worker.session",
-              "/data/session/agent": "worker.agent"
+              "/data/session/agent": "worker.agent",
+              "/data/session/seat": "worker.session.seat"
             }
           },
           "note": "The worker begins R1b (episode 2)."
@@ -3218,7 +3230,8 @@
                   "deadline": "2000-01-01T00:00:00.000Z",
                   "id": "wt-example0000000000000000001",
                   "declared_by": {
-                    "role": "worker"
+                    "role": "worker",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "renewals": 0,
@@ -3239,7 +3252,8 @@
               "/data/wait/spell_start": "w1b.at",
               "/data/wait/deadline": "dl.far",
               "/data/wait/subject/request": "m.r1b",
-              "/data/wait/subject/delivery": "d.r1b"
+              "/data/wait/subject/delivery": "d.r1b",
+              "/data/wait/declared_by/seat": "worker.session.seat"
             }
           },
           "note": "The holder declares W1b on the inactive R1b, with no progress since the alert."
@@ -3287,7 +3301,8 @@
                   "deadline": "2000-01-01T00:00:00.000Z",
                   "id": "wt-example0000000000000000001",
                   "declared_by": {
-                    "role": "worker"
+                    "role": "worker",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "renewals": 0,
@@ -3295,7 +3310,7 @@
                   "state": "cleared",
                   "end": {
                     "at": "2000-01-01T00:00:00.000Z",
-                    "by": "worker"
+                    "by": "example-seat"
                   }
                 }
               },
@@ -3312,7 +3327,9 @@
               "/data/wait/spell_start": "w1b.at",
               "/data/wait/deadline": "dl.far",
               "/data/wait/subject/request": "m.r1b",
-              "/data/wait/subject/delivery": "d.r1b"
+              "/data/wait/subject/delivery": "d.r1b",
+              "/data/wait/declared_by/seat": "worker.session.seat",
+              "/data/wait/end/by": "worker.session.seat"
             }
           },
           "note": "The holder clears W1b: the hold ends without progress, in the same episode."
@@ -3739,7 +3756,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "current": null
@@ -3758,7 +3775,8 @@
               "/data/delivery/message": "m.r2",
               "/data/delivery/recipient": "worker.session",
               "/data/session/id": "worker.session",
-              "/data/session/agent": "worker.agent"
+              "/data/session/agent": "worker.agent",
+              "/data/session/seat": "worker.session.seat"
             }
           },
           "note": "The worker begins R2 (episode 2)."
@@ -4016,7 +4034,8 @@
                   "deadline": "2000-01-01T00:00:00.000Z",
                   "id": "wt-example0000000000000000001",
                   "declared_by": {
-                    "role": "worker"
+                    "role": "worker",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "renewals": 0,
@@ -4037,7 +4056,8 @@
               "/data/wait/spell_start": "w2.at",
               "/data/wait/deadline": "dl.w2",
               "/data/wait/subject/request": "m.r2",
-              "/data/wait/subject/delivery": "d.r2"
+              "/data/wait/subject/delivery": "d.r2",
+              "/data/wait/declared_by/seat": "worker.session.seat"
             }
           },
           "note": "The holder declares W2 on R2 with the short deadline."
@@ -4324,7 +4344,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -4332,7 +4353,7 @@
                     "state": "met",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -4349,7 +4370,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -4357,7 +4379,7 @@
                     "state": "met",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -4374,7 +4396,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -4382,7 +4405,7 @@
                     "state": "met",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -4399,7 +4422,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -4421,7 +4445,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -4429,7 +4454,7 @@
                     "state": "cleared",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -4446,7 +4471,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -4483,7 +4509,8 @@
               "/data/items/5/deadline": "dl.w2",
               "/data/items/5/subject/request": "m.r2",
               "/data/items/5/subject/delivery": "d.r2",
-              "/scope/session": "lead.session"
+              "/scope/session": "lead.session",
+              "/data/items/5/declared_by/seat": "worker.session.seat"
             }
           },
           "note": "Risk (FR-008): the expiry is not recorded on the wait. W2 is expired by the rule."
@@ -4970,7 +4997,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "current": null
@@ -4989,7 +5016,8 @@
               "/data/delivery/message": "m.r3",
               "/data/delivery/recipient": "worker.session",
               "/data/session/id": "worker.session",
-              "/data/session/agent": "worker.agent"
+              "/data/session/agent": "worker.agent",
+              "/data/session/seat": "worker.session.seat"
             }
           },
           "note": "The worker begins R3 (episode 2)."
@@ -5056,7 +5084,8 @@
                   "deadline": "2000-01-01T00:00:00.000Z",
                   "id": "wt-example0000000000000000001",
                   "declared_by": {
-                    "role": "worker"
+                    "role": "worker",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "renewals": 0,
@@ -5077,7 +5106,8 @@
               "/data/wait/spell_start": "w3a.at",
               "/data/wait/deadline": "dl.w3a",
               "/data/wait/subject/request": "m.r3",
-              "/data/wait/subject/delivery": "d.r3"
+              "/data/wait/subject/delivery": "d.r3",
+              "/data/wait/declared_by/seat": "worker.session.seat"
             }
           },
           "note": "The holder declares W3a on R3 with the short deadline."
@@ -5134,7 +5164,8 @@
                   "deadline": "2000-01-01T00:00:00.000Z",
                   "id": "wt-example0000000000000000001",
                   "declared_by": {
-                    "role": "worker"
+                    "role": "worker",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "renewals": 0,
@@ -5155,7 +5186,8 @@
               "/data/wait/spell_start": "w3b.at",
               "/data/wait/deadline": "dl.far",
               "/data/wait/subject/request": "m.r3",
-              "/data/wait/subject/delivery": "d.r3"
+              "/data/wait/subject/delivery": "d.r3",
+              "/data/wait/declared_by/seat": "worker.session.seat"
             }
           },
           "note": "The holder declares W3b on R3, awaiting a second event with the far deadline."
@@ -5404,7 +5436,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -5412,7 +5445,7 @@
                     "state": "met",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -5429,7 +5462,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -5437,7 +5471,7 @@
                     "state": "met",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -5454,7 +5488,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -5462,7 +5497,7 @@
                     "state": "met",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -5479,7 +5514,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -5501,7 +5537,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -5509,7 +5546,7 @@
                     "state": "cleared",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -5526,7 +5563,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -5534,7 +5572,7 @@
                     "state": "expired",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -5551,7 +5589,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -5576,7 +5615,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -5612,7 +5652,8 @@
               "/data/items/6/deadline": "dl.w3a",
               "/data/items/6/subject/request": "m.r3",
               "/data/items/6/subject/delivery": "d.r3",
-              "/scope/session": "lead.session"
+              "/scope/session": "lead.session",
+              "/data/items/6/declared_by/seat": "worker.session.seat"
             }
           },
           "note": "Risk (fold 3): a wait that expires under another hold stays open. W3a is expired by the rule."
@@ -5798,7 +5839,8 @@
                   "deadline": "2000-01-01T00:00:00.000Z",
                   "id": "wt-example0000000000000000001",
                   "declared_by": {
-                    "role": "worker"
+                    "role": "worker",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "renewals": 0,
@@ -5806,7 +5848,7 @@
                   "state": "cleared",
                   "end": {
                     "at": "2000-01-01T00:00:00.000Z",
-                    "by": "worker"
+                    "by": "example-seat"
                   }
                 }
               },
@@ -5823,7 +5865,9 @@
               "/data/wait/spell_start": "w3b.at",
               "/data/wait/deadline": "dl.far",
               "/data/wait/subject/request": "m.r3",
-              "/data/wait/subject/delivery": "d.r3"
+              "/data/wait/subject/delivery": "d.r3",
+              "/data/wait/declared_by/seat": "worker.session.seat",
+              "/data/wait/end/by": "worker.session.seat"
             }
           },
           "note": "The holder clears W3b: the last hold ends without its event."
@@ -6246,7 +6290,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "current": null
@@ -6265,7 +6309,8 @@
               "/data/delivery/message": "m.r4",
               "/data/delivery/recipient": "worker.session",
               "/data/session/id": "worker.session",
-              "/data/session/agent": "worker.agent"
+              "/data/session/agent": "worker.agent",
+              "/data/session/seat": "worker.session.seat"
             }
           },
           "note": "The worker begins R4 (episode 2)."
@@ -6332,7 +6377,8 @@
                   "deadline": "2000-01-01T00:00:00.000Z",
                   "id": "wt-example0000000000000000001",
                   "declared_by": {
-                    "role": "worker"
+                    "role": "worker",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "renewals": 0,
@@ -6353,7 +6399,8 @@
               "/data/wait/spell_start": "w4.at",
               "/data/wait/deadline": "dl.w4",
               "/data/wait/subject/request": "m.r4",
-              "/data/wait/subject/delivery": "d.r4"
+              "/data/wait/subject/delivery": "d.r4",
+              "/data/wait/declared_by/seat": "worker.session.seat"
             }
           },
           "note": "The holder declares W4 on R4."
@@ -6439,7 +6486,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -6447,7 +6495,7 @@
                     "state": "met",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -6464,7 +6512,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -6472,7 +6521,7 @@
                     "state": "met",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -6489,7 +6538,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -6497,7 +6547,7 @@
                     "state": "met",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -6514,7 +6564,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -6536,7 +6587,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -6544,7 +6596,7 @@
                     "state": "cleared",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -6561,7 +6613,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -6569,7 +6622,7 @@
                     "state": "expired",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -6586,7 +6639,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -6594,7 +6648,7 @@
                     "state": "expired",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -6611,7 +6665,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -6619,7 +6674,7 @@
                     "state": "cleared",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -6636,7 +6691,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -6676,7 +6732,8 @@
               "/data/items/8/deadline": "dl.w4",
               "/data/items/8/subject/request": "m.r4",
               "/data/items/8/subject/delivery": "d.r4",
-              "/scope/session": "lead.session"
+              "/scope/session": "lead.session",
+              "/data/items/8/declared_by/seat": "worker.session.seat"
             }
           },
           "note": "Risk (fold 4): a release leaves the wait attached to work nobody holds. W4 is cleared by the rule, in the defer."
@@ -6875,7 +6932,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "current": null
@@ -6894,7 +6951,8 @@
               "/data/delivery/message": "m.r4",
               "/data/delivery/recipient": "worker.session",
               "/data/session/id": "worker.session",
-              "/data/session/agent": "worker.agent"
+              "/data/session/agent": "worker.agent",
+              "/data/session/seat": "worker.session.seat"
             }
           },
           "note": "The worker begins R4 again (episode 4): the inactive window starts as usual."
@@ -7373,7 +7431,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "current": null
@@ -7392,7 +7450,8 @@
               "/data/delivery/message": "m.r5",
               "/data/delivery/recipient": "worker.session",
               "/data/session/id": "worker.session",
-              "/data/session/agent": "worker.agent"
+              "/data/session/agent": "worker.agent",
+              "/data/session/seat": "worker.session.seat"
             }
           },
           "note": "The worker begins R5."
@@ -7449,7 +7508,8 @@
                   "deadline": "2000-01-01T00:00:00.000Z",
                   "id": "wt-example0000000000000000001",
                   "declared_by": {
-                    "role": "worker"
+                    "role": "worker",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "renewals": 0,
@@ -7470,7 +7530,8 @@
               "/data/wait/spell_start": "w5.at",
               "/data/wait/deadline": "dl.far",
               "/data/wait/subject/request": "m.r5",
-              "/data/wait/subject/delivery": "d.r5"
+              "/data/wait/subject/delivery": "d.r5",
+              "/data/wait/declared_by/seat": "worker.session.seat"
             }
           },
           "note": "The holder declares W5 on R5."
@@ -7608,7 +7669,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -7616,7 +7678,7 @@
                     "state": "met",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -7633,7 +7695,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -7641,7 +7704,7 @@
                     "state": "met",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -7658,7 +7721,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -7666,7 +7730,7 @@
                     "state": "met",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -7683,7 +7747,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -7705,7 +7770,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -7713,7 +7779,7 @@
                     "state": "cleared",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -7730,7 +7796,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -7738,7 +7805,7 @@
                     "state": "expired",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -7755,7 +7822,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -7763,7 +7831,7 @@
                     "state": "expired",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -7780,7 +7848,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -7788,7 +7857,7 @@
                     "state": "cleared",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -7805,7 +7874,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -7813,7 +7883,7 @@
                     "state": "cleared",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -7830,7 +7900,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -7871,7 +7942,8 @@
               "/data/items/9/deadline": "dl.far",
               "/data/items/9/subject/request": "m.r5",
               "/data/items/9/subject/delivery": "d.r5",
-              "/scope/session": "lead.session"
+              "/scope/session": "lead.session",
+              "/data/items/9/declared_by/seat": "worker.session.seat"
             }
           },
           "note": "Risk (FR-005, edge case): closing held work leaves its wait open. W5 is cleared by the rule."
@@ -8091,7 +8163,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "current": null
@@ -8110,7 +8182,8 @@
               "/data/delivery/message": "m.r6",
               "/data/delivery/recipient": "worker.session",
               "/data/session/id": "worker.session",
-              "/data/session/agent": "worker.agent"
+              "/data/session/agent": "worker.agent",
+              "/data/session/seat": "worker.session.seat"
             }
           },
           "note": "The worker begins R6 (episode 2)."
@@ -8284,7 +8357,8 @@
                   "deadline": "2000-01-01T00:00:00.000Z",
                   "id": "wt-example0000000000000000001",
                   "declared_by": {
-                    "role": "worker"
+                    "role": "worker",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "renewals": 0,
@@ -8306,7 +8380,8 @@
               "/data/wait/deadline": "dl.far",
               "/data/wait/subject/request": "m.r6",
               "/data/wait/subject/delivery": "d.r6",
-              "/data/wait/awaited/ref": "m.r7"
+              "/data/wait/awaited/ref": "m.r7",
+              "/data/wait/declared_by/seat": "worker.session.seat"
             }
           },
           "note": "The holder declares W6 on R6, awaiting request R7."
@@ -8449,7 +8524,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -8457,7 +8533,7 @@
                     "state": "met",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -8474,7 +8550,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -8482,7 +8559,7 @@
                     "state": "met",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -8499,7 +8576,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -8507,7 +8585,7 @@
                     "state": "met",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -8524,7 +8602,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -8546,7 +8625,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -8554,7 +8634,7 @@
                     "state": "cleared",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -8571,7 +8651,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -8579,7 +8660,7 @@
                     "state": "expired",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -8596,7 +8677,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -8604,7 +8686,7 @@
                     "state": "expired",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -8621,7 +8703,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -8629,7 +8712,7 @@
                     "state": "cleared",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -8646,7 +8729,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -8654,7 +8738,7 @@
                     "state": "cleared",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -8671,7 +8755,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -8679,7 +8764,7 @@
                     "state": "cleared",
                     "end": {
                       "at": "2000-01-01T00:00:00.000Z",
-                      "by": "worker"
+                      "by": "example-seat"
                     }
                   },
                   {
@@ -8696,7 +8781,8 @@
                     "deadline": "2000-01-01T00:00:00.000Z",
                     "id": "wt-example0000000000000000001",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "renewals": 0,
@@ -8739,7 +8825,8 @@
               "/data/items/10/subject/request": "m.r6",
               "/data/items/10/subject/delivery": "d.r6",
               "/data/items/10/awaited/ref": "m.r7",
-              "/scope/session": "lead.session"
+              "/scope/session": "lead.session",
+              "/data/items/10/declared_by/seat": "worker.session.seat"
             }
           },
           "note": "Risk (FR-005): the awaited request's failure leaves the wait open, or records it as met. W6 is failed by the rule."

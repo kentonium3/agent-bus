@@ -56,6 +56,8 @@ var layouts = map[string]map[string][]PartKind{
 		"acknowledgements":        {PartString, PartString},
 		"seats":                   {PartString},
 		"deadlines":               {PartUint64, PartString, PartString},
+		"seat_numbers":            {PartString, PartString},
+		"join_seats":              {PartString},
 	},
 	"messaging": {
 		"capacity":    {PartString, PartString, PartString},
