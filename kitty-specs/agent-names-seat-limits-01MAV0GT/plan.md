@@ -127,7 +127,7 @@ A vacant seat never counts. Occupancy is sessions that have not departed (away a
 
 - A rule-retired session that comes back to a full role or project gets `session_retired` (D112's exception, unchanged). The CLI drops its session bearer, and the conversation re-enrols under the next number (lead ruling Q1, m-07odwffex2yemu3ovec1wuusia: known limit, no D112 amendment; named in the admin docs beside the gone-seat note; follow-up agent-bus#438).
 - A reconnect of a named session (lead ruling Q3: known limit) does not send `workspace_ref` (D67), so a conversation that comes back from another clone keeps its old workspace mapping.
-- An operator `seat configure` on a vacant join seat can change its pair or conversation. The returning conversation then goes on unnamed.
+- ~~An operator `seat configure` on a vacant join seat can change its pair or conversation. The returning conversation then goes on unnamed.~~ No longer holds (2026-12-27, WP05 review round 2, lead m-wrfsfkees8m45tfn6i4u5qhjh5): every `seat.configure` of a join seat except its remove is refused, and so is a `seat.start` that would reserve a launch on a vacant one (D135).
 - After `controller restore`, numbers given after the snapshot can be given again.
 - Two machines adding a seat for one pair at the same moment can both take the same N, with different machine prefixes.
 
@@ -270,3 +270,18 @@ Each entry cites the ruling and adds to the plan above without rewriting it.
   - This is the behaviour a commitment owned by an unbound operator seat already had. S3 makes it reachable for every joined session.
   - Known limits, with no change: a departed member's commitment can only be withdrawn; `commitment.create` accepts an `owner_seat` naming a join seat that is already vacant or retired; the roster doesn't list a retired owner, so its commitment shows under nobody.
 - **Class N covers slices 1, 5 and 6** (lead m-cjz7xtvu4aelukce9sq40l5wd6 and m-jqut8ruh225t5g90cq47mgg2nd). The slice-6 gate is CI-only on this host and was proven on draft PR agent-bus#440: passed 80/79/80, with 0 product failures. **Class O** is the reserved-slot prose (m-9wth4jttwilfjs2x0emo2fsbud). The **class H extension** covers the waits step 72 seed and wait-end steps 106, 107 and 144 (m-deml3vbtncz9stoog2ynvkwklc).
+
+### Known limits found during implementation (added 2026-12-27, accepted under the review bar)
+
+- Counter exhaustion: an operator seat whose suffix is 2^53-1 makes `join.choices` offer a name that no mint can persist (WP05 Codex review, round 1).
+- The rebind of a join seat does not compare the seat's project and role. It is unreachable now that a join seat cannot be reconfigured (WP05 Opus review, round 1).
+- `internal/manager/waits.go:525`: once the lease has moved to another session of the role, ending the old wait no longer resumes or raises the delivery. Join seats narrow this; they grant nothing (WP05 Opus review, round 1; noted to the lead).
+- `seat add`: a choice command in the two-checkpoint refusal could exceed maxLength 400 with a long workspace path. `choice_required` would word that refusal better than `state_conflict`. Two concurrent no-seat adds with the same recipe end up as one seat, with no data lost (WP07 review).
+- WP04: no Go test covers a mint refusing a reservation made between join and acknowledge, because reserved-slot now refuses at the join.
+
+### Size-cap overruns, for the WP08 lean audit
+
+- membership, WP05: +254 against an estimate of +155. The plan's review fixes added helpers (ownJoinSeat, nameRefused, nextAgentName, operatorSeatOwns), plus the seatMenu filter, JoinSeat, the takeover guards and comments.
+- storage, WP02: +109 against +65. Step 9, plus step 8 validating its own target.
+- install, WP07: +55 against +25. The checkpoint-resume scan and its two refusals.
+- governance, WP03: +71 against +55. Three typed response structs.
