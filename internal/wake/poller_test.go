@@ -709,3 +709,34 @@ func TestReceiverHandoverGates(t *testing.T) {
 		})
 	}
 }
+
+// Risk: an attach ends a join seat's binding with state_conflict, or reports
+// it as launched (D-9).
+func TestReadSeatUnlaunched(t *testing.T) {
+	seat, other := "example-seat", testLaunch[:len(testLaunch)-1]+"2"
+	launched := object{"launch_id": testLaunch, "conversation_ref": conversation}
+	for name, tc := range map[string]struct {
+		reservation any
+		bound, flag string
+		want        contract.Code
+	}{
+		"unlaunched":                  {nil, sessionID, "", contract.CodeOK},
+		"unlaunched with launch id":   {nil, sessionID, testLaunch, contract.CodeStateConflict},
+		"unlaunched, another session": {nil, "example-other-session", "", contract.CodeStateConflict},
+		"launched":                    {launched, sessionID, testLaunch, contract.CodeOK},
+		"another conversation":        {object{"launch_id": testLaunch, "conversation_ref": "example-other"}, sessionID, "", contract.CodeStateConflict},
+		"another launch":              {launched, sessionID, other, contract.CodeStateConflict},
+	} {
+		t.Run(name, func(t *testing.T) {
+			data, err := json.Marshal(object{"seat": object{"id": seat, "hold": false, "bound_session": tc.bound, "reservation": tc.reservation}})
+			must(t, err)
+			s := supervisor{conversation: conversation, launch: tc.flag, client: wakeTestClient{call: func(context.Context, cli.Request) (cli.Reply, error) {
+				return cli.Reply{Code: contract.CodeOK, Data: data}, nil
+			}}}
+			got, end := s.readSeat(t.Context(), sessionView{ID: sessionID, Seat: &seat})
+			if end.code != tc.want || (tc.reservation == nil) != (got.Reservation == nil) {
+				t.Fatalf("readSeat ended %q with reservation %v, want %q", end.code, got.Reservation, tc.want)
+			}
+		})
+	}
+}

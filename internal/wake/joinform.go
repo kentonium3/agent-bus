@@ -62,7 +62,8 @@ func (t *channelTools) joinCall(ctx context.Context, op string, args map[string]
 	return cli.Reply{Raw: contract.Envelope(op, result), Status: contract.Status(result.Code), Code: result.Code}, nil
 }
 
-var notAcceptingWords = map[string]string{"lead_taken": "taken", "role_full": "full", "not_open": "not open"}
+var notAcceptingWords = map[string]string{"lead_taken": "taken", "role_full": "full", "not_open": "not open",
+	"project_full": "project full", "name_too_long": "name too long"}
 
 func (j *joinTools) form(ctx context.Context) (contract.Result, error) {
 	j.mu.Lock()
