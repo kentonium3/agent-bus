@@ -223,7 +223,7 @@
     },
     "WP07": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": null,
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 1,
@@ -236,6 +236,7 @@
         "Ready for review: commit 892bdaa3. seat add with no --seat resumes an unfinished same-recipe checkpoint, else names <machine>-<project>-<role>-<N> from seat list --all; hosted disable accepts attended. install cap +55 (11521 -> 11576). Out-of-map edit: the install row of internal/buildgate/gates_test.go only. Untagged ./... red only on the known WP05-lane set (9 api, 2 e2e, wake TestJoinAcknowledge/accepted_join)."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/agent-names-seat-limits-01MAV0GT/tasks/WP07-seat-add-numbering/review-cycle-1.md",
         "reference": "review-cycle://agent-names-seat-limits-01MAV0GT/WP07-seat-add-numbering/review-cycle-1.md",
@@ -243,14 +244,14 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 2193378,
-      "shell_pid_created_at": "1798373494.56",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T045": "done",
-        "T046": "done",
-        "T047": "done",
-        "T048": "done",
-        "T049": "done"
+        "T045": "planned",
+        "T046": "planned",
+        "T047": "planned",
+        "T048": "planned",
+        "T049": "planned"
       }
     },
     "WP08": {
