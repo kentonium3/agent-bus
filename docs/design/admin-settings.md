@@ -46,6 +46,7 @@ Every value the admin file would hold, by leaf. "Owning change" is the release t
 | Client response timeout | `client.json` | Client | Stays a client setting |
 | Role limits (`roles[].limit`, 1–64) | Project policy | Controller: join, menu, acknowledgement, offers, seat start (`internal/membership/choices.go:49`, `acknowledge.go:146`, `seat_start.go:95`) | **Admin file** (decided 7) |
 | Role open-work capacity (`roles[].capacity`, 0–64) | Project policy | Controller (`internal/messaging/capacity.go:125`, `internal/roster/eligibility.go:47`) | **Admin file** (decided 13) |
+| Project seat maximum (`projects.<P>.seat_maximum`, 1–64) | Admin file only; unset means no limit. Added on 2026-12-27 (freeze row D135) | Controller: every admission that compares a role's room (`internal/membership/occupancy.go`) | **Admin file** (D135) |
 
 ## The file
 
@@ -75,7 +76,8 @@ Every value the admin file would hold, by leaf. "Owning change" is the release t
     "<project-id>": {
       "session_lease_seconds": 120,
       "role_limits": { "worker": 4, "lead": 1 },
-      "role_capacity": { "worker": 3 }
+      "role_capacity": { "worker": 3 },
+      "seat_maximum": 6
     }
   },
   "program_floors": { "<program-id>": { "lead_absent_seconds": 900 } }
@@ -89,6 +91,7 @@ Every value the admin file would hold, by leaf. "Owning change" is the release t
 - **Timing combinations.** `heartbeat_seconds < session_lease_seconds` and `observation_interval_seconds <= heartbeat_seconds` are **warnings**, not failures. Today's export validation doesn't enforce them (`internal/governance/shapes.go:130`), so making them fatal could refuse a bus that runs today. `settings check` and `controller status` report each violating effective set as `combination_warning`, with its project and pointers. That includes the inherited `defaults`, checked even when no project exists.
 - **Role limits.** `projects.<id>.role_limits.<role>` is an integer, 1–64. A role the project's policy defines but the file doesn't list gets the built-in limit **1**. `controller status` lists each role running on that built-in default, so the fallback is visible. A `role_limits` entry for a role the policy doesn't define is reported under `admin_settings_unmatched`, like any other unmatched reference. How a changed limit takes effect is under Activation.
 - **Role capacity** (decided 13). `projects.<id>.role_capacity.<role>` is an integer, 0–64. Its built-in default is 0 when absent, which is today's lowest bound. Every role is copied at migration, so no role changes, and an unmatched entry is reported like any other. A changed capacity applies at the next admission of open work. Work already open stays.
+- **Project seat maximum** (D135). `projects.<id>.seat_maximum` is an integer, 1–64. It is the most agents the project admits across all its roles, the lead included. When it is unset the project has no maximum, and only the role limits apply. It is a project leaf only: `defaults` has no `seat_maximum`. The count is the one role limits use: sessions that have not left or been retired (away and gone sessions included) plus live seat reservations that no session has taken up yet. A vacant seat never counts. How a changed maximum takes effect is under Activation.
 - **Groups.** There are no empty reserved groups. agent-bus#296 adds the group for the away hold, the resume window and the declared-wait caps, and the notification decisions add theirs. Each adds its group, and removes its constant, in the same release.
 - **Versioning.** A new optional leaf or group keeps version 1. A rename, a removal or a unit change is version 2, converted once by `controller migrate`, with no dual reader (charter P15).
 
@@ -169,6 +172,12 @@ A change applies after `agent-bus controller start --root <root> --restart` (dec
 
 A refusal for adding occupancy keeps today's code. It adds `data.limit`, `data.occupancy` and `data.source` (`admin_settings`), and names the admin file as the place to change the limit.
 
+**The project seat maximum after a change** (D135). A `seat_maximum` edit takes effect like every other setting: edit the file, run `agent-bus controller settings check --root <root>`, then `agent-bus controller start --root <root> --restart`. Nothing reloads live.
+- The maximum is compared wherever a role limit is: an admission that adds occupancy is checked against it, and one that continues a retained slot is not.
+- A full project is refused with `data.reason` `project_full`, where `data.limit` is the project's maximum and `data.occupancy` is the project's count. It is reported in place of a full role, because a free place in the role would not help.
+- Lowering the maximum below the current occupancy removes nobody. The project admits nobody new until its occupancy drops below the maximum.
+- A crashed agent keeps its place in the count until its session is retired or removed; see [what a gone agent does to the maximum](../concepts.md#what-a-gone-agent-does-to-the-limits).
+
 **Role-owned commitments.**
 - **Creating one** requires the role's effective limit to be 1 **and** its current occupancy to be at most 1. Otherwise it refuses `role_owner_ambiguous`. Its `data` reports each failed predicate separately: `limit_not_one` (with the effective limit and the admin-file pointer to change) and `occupancy_above_one` (with `data.holders`, session ids). The next step names, for each predicate, what clears it: the admin sets the role's limit to 1; occupancy falls to 1. Where the role's holder sits on a known seat, it also offers creating the commitment with `--owner-seat <seat>` (`internal/manager/commitments.go:116`, `:281-288`, `internal/membership/owner.go:45`).
 - **Raising a limit.** When a role owns active commitments and its effective limit rises above 1, the controller still starts. Admissions that add occupancy stay held at 1 while those commitments are active. `controller status` lists the role under `admin_settings_constrained`, with the commitment ids.
@@ -191,12 +200,19 @@ Every registered CLI command carries a surface class in the command registry: `e
 
 Admin commands are listed only under `agent-bus help admin`. Everyday surfaces may show the effective values a session is already given: the presented `expiry` and the effective role limit in role views.
 
+**Reading the limits** (D135). The seat maximum and the role limits are readable in two places:
+- `agent-bus project limits`, an admin-class command that needs the operator credential. For each project it returns the seat maximum (a null value with source `built_in` when unset) and each role's limit, each with its source, `projects` or `built_in`. It is a read only. Any other credential is refused `forbidden`.
+- `agent-bus controller settings check --root <root>`, which lists `seat_maximum` with each project's other effective values.
+
+No agent surface changes the maximum. The join form says "project full" for a pair in a full project, and a refused join carries the limit, the occupancy and the source `admin_settings`, as a full role does.
+
 ### Command classification (today)
 
 | Admin | Operator |
 |---|---|
 | install, upgrade, `controller run/start/stop/configure/migrate/restore/compact/snapshot`, `controller settings check`, editing `admin-settings.json` | `governance plan/publish` (team rules), `project configure --approve-intent` |
 | `identity issue/revoke/list`, `autostart enable/disable` (decided 4) | `program configure` (projects, directives, role filter) |
+| `project limits` (read; D135) | |
 | | `seat.*`, `session.stop`, seat questions and restart, `commitment.pause/resume` |
 | `controller.status` (read; both) | `controller.status` (read; both) |
 
@@ -215,6 +231,26 @@ These steps are additive. No existing command name, flag, store record or file f
    - `install` gains `--admin-credential-file` beside the operator bearer file option (`internal/cli/commands.go:149`).
    - Selection follows each command's registered bearer: an `admin` command uses the `admin` slot when it's present, and `operator` otherwise; an `operator` command uses `operator`; session-bearing and local `noBearer` commands are unchanged.
 3. **Built now:** only the surface class in the registry, `help admin` and the test. No bearer bit, no credential kind and no Op (#252's interim rule).
+
+## Agent names and the 48-character limit
+
+Added on 2026-12-27 with freeze row D135. An agent that joins from a session, through the join form or by command, gets a name. The name is the id of the seat the join creates:
+
+```
+<machine>-<project>-<role>-<N>
+```
+
+- `<machine>` is the machine of the agent's registration, `<project>` and `<role>` are the pair it joined, and `<N>` is the next number for that project and role.
+- N only rises. The bus stores the highest number given for each project and role, and skips any id that already exists, so a number is never reused, also after its agent has left or been removed.
+- A seat id is at most 48 characters, so the three names and the number must fit together:
+
+  `len(machine) + len(project) + len(role) + len(N) + 3 <= 48`
+
+  The 3 is the three hyphens. For example, `office4-vikunja-worker-2` is 7 + 7 + 6 + 1 + 3 = 24 characters.
+- A pair whose next name would not fit is listed in the join form as not accepting, with the words "name too long". A join by command is refused `seat_name_too_long`, and nothing is counted or joined. The bus never shortens a name: the fix is a shorter machine, project or role name. The machine name is the one the agent registered with.
+- The number grows over time, so a pair that fits today can stop fitting when N gains a digit. Leave room for it when choosing names.
+
+The name rule is not a setting. Nothing in the admin file changes it.
 
 ## Migration from charter-sourced values
 
