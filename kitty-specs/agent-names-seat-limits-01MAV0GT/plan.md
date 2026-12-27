@@ -285,3 +285,14 @@ Each entry cites the ruling and adds to the plan above without rewriting it.
 - storage, WP02: +109 against +65. Step 9, plus step 8 validating its own target.
 - install, WP07: +55 against +25. The checkpoint-resume scan and its two refusals.
 - governance, WP03: +71 against +55. Three typed response structs.
+
+### Attended adoption after S3 (added 2026-12-27, G3 regression; lead rulings m-3ypuseukfz2y2x9dgvt562zvg8, m-fcohrgy5gthzygx8uysv6rtemv, m-4ut3fxwxycg5s3kx2kxblitu08)
+
+- G3 on CI found that S3's join seats refused Mission C's attended adoption (slice-4 vector `entry-live-new`). WP05 was reopened to fix it (fe217ab6, 069b479f).
+- In the attended-adoption configure path only, the conversation's own join seat is not an owner, and a session seated on it counts as eligible. Another conversation's join seat still refuses. Only a seat that is not itself a join seat admits a session from another seat in its view.
+- Adoption only records the conversation on the attended seat. The agent keeps its join name, and roster and session status show the join name. As before S3, the adopted seat cannot be started while the conversation is live (`session_live`) or after it ends (`state_conflict`). Finishing adoption is agent-bus#442.
+- Commitments owned by the join seat still alert the lead (`owner_unreachable`) and stay withdrawable.
+- A conversation that an operator seat only records (no outstanding reservation) joins unnamed, as before S3: no join seat and no number. It still counts toward the role limit and the project maximum. A reservation still refuses at the mint.
+- Known limits (review bar): no test covers a newer session seated on a second join seat (the code is right; the round cap was reached). A too-long name on a reserved conversation is refused as `seat_name_too_long` rather than `state_conflict`; both refuse.
+- Size cap: membership +32 more (7645 -> 7677) for the fix.
+- Gate gap: G1 to G3 ran slices 1 and 5 locally, and slice 4 only on CI. From now on, slice 4 runs in the local gates.
