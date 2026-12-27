@@ -223,7 +223,7 @@
     },
     "WP07": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": "claude::reviewer-renata",
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 1,
@@ -234,7 +234,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "Ready for review: commit 892bdaa3. seat add with no --seat resumes an unfinished same-recipe checkpoint, else names <machine>-<project>-<role>-<N> from seat list --all; hosted disable accepts attended. install cap +55 (11521 -> 11576). Out-of-map edit: the install row of internal/buildgate/gates_test.go only. Untagged ./... red only on the known WP05-lane set (9 api, 2 e2e, wake TestJoinAcknowledge/accepted_join).",
-        "Round 2 (test-only): the over-48 case now asserts data {pointer: /seat, reason: format}. Nothing else changed. ./internal/install/ green, gofmt clean."
+        "Round 2 (test-only): the over-48 case now asserts data {pointer: /seat, reason: format}. Nothing else changed. ./internal/install/ green, gofmt clean.",
+        "Review passed (cycle 2): R1 reviewer-renata (Claude Opus 5.5, same-vendor; implementer Fable 5.2) APPROVE + 1 plausible test fold; R2 test-only delta ef84feb8 checked by the orchestrator (Claude Opus 5.5): asserts refusal data {pointer:/seat, reason:format} and no write; install tests exit 0. Known limits: choice command length, choice_required wording, concurrent same-recipe adds. Notes: reviews/wp07-review-1.md"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
