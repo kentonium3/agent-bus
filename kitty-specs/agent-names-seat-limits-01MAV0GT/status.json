@@ -233,7 +233,8 @@
       "last_transition_at": "2026-12-27T12:18:34.304032+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Ready for review: commit 892bdaa3. seat add with no --seat resumes an unfinished same-recipe checkpoint, else names <machine>-<project>-<role>-<N> from seat list --all; hosted disable accepts attended. install cap +55 (11521 -> 11576). Out-of-map edit: the install row of internal/buildgate/gates_test.go only. Untagged ./... red only on the known WP05-lane set (9 api, 2 e2e, wake TestJoinAcknowledge/accepted_join)."
+        "Ready for review: commit 892bdaa3. seat add with no --seat resumes an unfinished same-recipe checkpoint, else names <machine>-<project>-<role>-<N> from seat list --all; hosted disable accepts attended. install cap +55 (11521 -> 11576). Out-of-map edit: the install row of internal/buildgate/gates_test.go only. Untagged ./... red only on the known WP05-lane set (9 api, 2 e2e, wake TestJoinAcknowledge/accepted_join).",
+        "Round 2 (test-only): the over-48 case now asserts data {pointer: /seat, reason: format}. Nothing else changed. ./internal/install/ green, gofmt clean."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
