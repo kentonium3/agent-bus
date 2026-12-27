@@ -205,3 +205,26 @@ Codex gpt-6.2-astra (high) returned CHANGES NEEDED with 14 findings (`reviews/po
 - **C9:** add
   > Both new families are `Additive: true`, and `internal/storage/keylayout/keylayout.go` gains their layouts.
 - **C10 item 7, known limits:** add the four lines from the plan's known-limits snippet: resume to a full project, the named reconnect workspace, configure on a vacant join seat, restore.
+
+
+## Post-plan review round 2 folds (2026-12-27)
+
+Codex gpt-6.2-astra (high), round 2 of 2: CHANGES NEEDED, 8 findings, all confirmed and folded by architect-alphonso (Claude Opus 5.5) at b97caf66. These amendments take precedence over everything above where they differ. Extra owned files: WP02 `internal/status/controller.go`; WP06 `internal/cli/shapes.go`; WP07 `internal/install/hosted_feature.go`.
+
+- **C7:** replace the `seat_maximum.value` line with
+  > `"value": {"oneOf": [{"type": "null"}, {"type": "integer", "minimum": 1, "maximum": 64}]}`
+
+  and add
+  > The CLI schema's code enum is `cli.signal.status.response`'s list (the HTTP operator codes plus the CLI-local codes).
+- **New C6a, slice-5 `controller.status.response` (http and cli):**
+  > `families.prefixItems` gains `membership/join_seats` (index, `controller.status`) and `membership/seat_numbers` (record, `controller.status`) after `membership/join_intents`, and `minItems` goes from 36 to 38.
+- **C8:** add the classes H, I, J, L and M with their counts (as in plan D-11), and
+  > Seat menus are not amended: the default menu leaves out join seats (D-12).
+- **C10 item 1, add:**
+  > - The mint checks the conversation against operator seats and reservations only; `conversationFree` stays the per-agent rule.
+  > - The default seat menu leaves out join seats, and `seat list --all` shows them.
+  > - The hosted-disable check accepts attended seats.
+- **C10 item 2, replace the `join.choices` bullet with:**
+  > `join.choices` reasons gain `project_full` and `name_too_long`, with the form words "project full" and "name too long" (amends D134). The server menu filters by occupancy only.
+- **C10 item 6:** replace "and an older client rejects the new `join.choices` reasons with `response_invalid`" with
+  > and an older form shows an empty reason label for the new reasons.

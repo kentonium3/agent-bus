@@ -635,3 +635,27 @@ Codex gpt-6.2-astra (high) returned CHANGES NEEDED with 14 findings (`reviews/po
   - G1 and G2 acceptance as in the plan snippet above, and add the G3 row.
 - **10, risk table:** replace the first `likely` row's mitigation with
   > Ruled L1 = (a), with per-class rules and companion changes (plan D-11, review r1 #12).
+
+
+## Post-plan review round 2 folds (2026-12-27)
+
+Codex gpt-6.2-astra (high), round 2 of 2: CHANGES NEEDED, 8 findings, all confirmed and folded by architect-alphonso (Claude Opus 5.5) at b97caf66. These amendments take precedence over everything above where they differ. Extra owned files: WP02 `internal/status/controller.go`; WP06 `internal/cli/shapes.go`; WP07 `internal/install/hosted_feature.go`.
+
+- **1.1, step 3:** replace with
+  > 3. Checks the conversation against operator seats only: `operatorSeatOwns(tx, r.ConversationRef)`, the `conversationUnowned` scan (seats.go:213-223) skipping seats listed in `join_seats`. A conversation that an operator seat records or a reservation holds is refused `state_conflict` with `data.seat`. The per-agent holder rule is `conversationFree` (acknowledge.go:199-205), which the mint already applies. A raw-reference check across agents would break `join-conversation-per-agent` and the fresh enrolment past the window (r2 #1).
+- **r1 fold for 1.1 "The join result":** replace "reads `session.status` and reports the session id only. It gains an optional `seat` from that read" with
+  > reads `wake.status`, whose rows carry no seat (core/types.go:292). It takes `seat` from the bearer entry it has already loaded (`before`, matching conversation and session id; saved at secrets.go:754-757), and `renderEnroll` prints it (r2 #3).
+- **1.5, seat list bullet:** append
+  > The default seat menu leaves out join seats (seats.go:513-548, filtered by `join_seats` when `all` is false). `seat list --all` shows them. `HostedSeatSnapshot` keeps the unfiltered list, and `checkDisable` (install/hosted_feature.go:373-376) accepts `attended` (r2 #6, #7).
+- **3.3:** append
+  > `internal/status/controller.go` `familyReads` gains both families (`statusRead`), and the slice-5 controller.status schemas gain both inventory rows (`minItems` 38). `migrate/families_test.go` names formats 8 and 9 explicitly in place of `len(frozenFamilies)-1` (r2 #2).
+- **4.4:** delete the bullet "**The server menu** (joinMenu) lists that pair under `full_roles`…", and add
+  > The server menu does not check the name. `enroll advance` sends a scoped answer only for a pair the menu offers (cli/enroll.go:313-319, 398-425), so an overlength pair must be offered for `newJoin`'s refusal to be reached (r2 #4). Only `join.choices`, which the form reads, reports `name_too_long`.
+- **5:** append
+  > The CLI response schema's `seat_maximum.value` is `oneOf` null or integer (cli/shapes.go:173-180; a type array panics at :227).
+- **7, client row:** replace the `response_invalid` sentence with
+  > An old form shows an empty reason label for the new reasons (wake/joinform.go:99), and the old CLI accepts them, because enum values decode as strings (cli/shapes.go:221-225).
+- **9, WP table:**
+  - WP02 adds `internal/status/controller.go`.
+  - WP06 adds `internal/cli/shapes.go`.
+  - WP07 adds `internal/install/hosted_feature.go`.
