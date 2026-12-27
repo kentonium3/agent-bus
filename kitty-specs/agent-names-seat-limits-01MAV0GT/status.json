@@ -1,21 +1,21 @@
 {
-  "event_count": 88,
-  "last_event_id": "01MAVXDNZCVFQREVZSYYB5DXP8",
-  "materialized_at": "2026-12-27T14:10:40.236061+00:00",
+  "event_count": 91,
+  "last_event_id": "01MAVY3EDM5PZ7BZP48V3FQBT3",
+  "materialized_at": "2026-12-27T14:22:33.263827+00:00",
   "mission_number": "",
   "mission_slug": "agent-names-seat-limits-01MAV0GT",
   "mission_type": "software-dev",
   "schema_version": 2,
   "summary": {
-    "approved": 6,
+    "approved": 7,
     "blocked": 0,
     "canceled": 0,
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
-    "in_review": 1,
-    "planned": 1
+    "in_progress": 1,
+    "in_review": 0,
+    "planned": 0
   },
   "work_packages": {
     "WP01": {
@@ -166,14 +166,14 @@
     },
     "WP05": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": "claude::reviewer-renata",
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 4,
       "implementer_of_record": "claude",
-      "lane": "in_review",
-      "last_event_id": "01MAVXDNZCVFQREVZSYYB5DXP8",
-      "last_transition_at": "2026-12-27T14:10:40.236061+00:00",
+      "lane": "approved",
+      "last_event_id": "01MAVXJY96FQEPERMW3A0YAZ3A",
+      "last_transition_at": "2026-12-27T14:13:32.582935+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "WP05 at cc92ac43. Names, the join-seat lifecycle, readiness, join.choices reasons, and the ruling \"a name must not add authority\" (wait declarer fix in internal/manager, D135 updated).\n\nExpected red until WP06 (D-9: the attach client must accept a bound seat with no reservation). 12 Go tests, each proven green in a scratch copy with only that client change: internal/api TestRunningAttachAcceptance, TestAttachWaitSlowAcknowledgement, TestAttachWaitPicksUpWithinOneSecond, TestAttachWaitRecoveryByOneCommand, TestAttachWaitUncertainReplay, TestAttachWaitStatus, TestAttachAutomaticContinuityAfterPolicyChange, TestEnrollAdvanceBoundaries, TestJoinFormClaudeRehearsal; internal/e2e TestSignalRestoreAndPolicy, TestSignalQuickstart; internal/wake TestJoinAcknowledge/accepted_join.\n\nSlice-1 vectorgate on the final tree (8 namespace shards, contractclock build): 437 passed, 19 product failures, 0 harness gaps. 11 attach vectors, expected red until WP06 (not proven against the client change): attach-ack-out-of-band, attach-answer-stale, attach-duplicate-refused, attach-last-notified, attach-muted-replacement, attach-readiness-timing, attach-restart, attach-restart-expired, attach-wake-hint, attach-wrong-nonce, rec-attach-rotation-lost. 8 limits vectors need WP03: limits-busy, limits-forbidden-base, limits-forbidden-producer, limits-forbidden-session, limits-project-full-choices, limits-project-full-join, limits-read, limits-read-unset. attach-reconnect-current-binding and attach-resume-launch-first failed once under load with a hosted test driver error and pass on the final run.\n\nOut-of-map edits, each by lead ruling: internal/manager/waits.go and api.go with waitauthority_test.go; internal/contracttest/amendd135/main.go (class H harness sites, class O held by the script; -check from 20294c06 exits 0); vectors waits.json and wait-end.json through that script; freeze.md D135 and its pin; internal/buildgate/gates_test.go (membership 7367 to 7621, manager 3780 to 3785, measured); internal/wake/joinform_test.go (fixture role one character over the name limit). safe-commit printed ACTIVE_WP_SCOPE_VIOLATION warnings for these and committed.\n\nStore families are bucket-relative (\"seat_numbers\", \"join_seats\"), not the membership/ form in the prompt. Seat authority audit and the commitment trace are in the lead's notes folder (seat-authority-audit.md, seat-commitment-retire.md).",
@@ -181,15 +181,16 @@
         "WP05 round 3, the one small pass (lead m-n5llrnno8vvsibeupr97z4bjxf). 1: the non-remove join-seat configure guard in seats.go now runs right after the seat lookup, so a Codex join seat is refused state_conflict with data.seat, not unsupported; asserted in TestJoinSeatInSeatSurfaces. 2: TestMintRefusedForOperatorSeatConversation has a row for an operator seat whose reservation alone names the conversation; in a scratch copy with only the reservation comparison in operatorSeatOwns removed, that row is red and the other passes. Nothing else changed. Gates: gofmt clean; membership ok; the api takeover test ok; untagged go test ./... exit 1 with the same 12 expected D-9 reds and no others; size gate passes with no cap change.",
         "Review passed (cycle 3): reviewer-renata (Claude Opus 5.5, same-vendor; implementer Fable 5.2) R1 APPROVE+F1, R2 APPROVE, R3 delta APPROVE. Codex gpt-6.2-astra medium security: R1 CHANGES NEEDED (join-seat takeover via configure/start) fixed; R2 route confirmed closed, 2 small findings fixed in the lead-allowed pass (m-n5llrnno8vvsibeupr97z4bjxf). Wait authority per lead ruling (B); seat-owned commitments deliberate grant. Expected red until WP06: 12 D-9 Go tests, 11 attach vectors; until WP03: 8 limits-*. Notes: reviews/wp05-review-{1,2,3}.md, wp05-codex{,-r2}.md",
         "Review round 4 fix fe217ab6: attended adoption leaves out the adopted session's own join seat (seats.go), and a conversation an operator seat only records joins unnamed (names.go), per lead rulings m-3ypuseukfz2y2x9dgvt562zvg8 and m-4ut3fxwxycg5s3kx2kxblitu08. membership and manager green; only the 12 expected D-9 reds in go test ./...; entry-live-new passes on the real binary; cap +23.",
-        "Adoption fix review round 1 (069b479f): the four points of wp05-feedback-5.md. A join seat's view carries only its own session; the name-length preview is skipped for a recorded-only join; the commitment test checks the lead's retained alert; the mint test has the recorded-and-reserved row and the counter assertion. Only the 12 expected D-9 reds in go test ./...; entry-live-new passes on the real binary; cap +9."
+        "Adoption fix review round 1 (069b479f): the four points of wp05-feedback-5.md. A join seat's view carries only its own session; the name-length preview is skipped for a recorded-only join; the commitment test checks the lead's retained alert; the mint test has the recorded-and-reserved row and the counter assertion. Only the 12 expected D-9 reds in go test ./...; entry-live-new passes on the real binary; cap +9.",
+        "Review passed (adoption fix, 2 rounds): fe217ab6 + 069b479f. R1: reviewer-renata (Claude Opus 5.5, same-vendor; implementer Fable 5.2) APPROVE, Codex gpt-6.2-astra medium security CHANGES (4, folded). R2: both APPROVE. Lead rulings m-3ypuseukfz2y2x9dgvt562zvg8, m-fcohrgy5gthzygx8uysv6rtemv, m-4ut3fxwxycg5s3kx2kxblitu08. Known limits: no test for a newer session on a second join seat (cap reached); too-long name on a reserved conversation refuses seat_name_too_long, not state_conflict. Notes: reviews/wp05-review-4.md, wp05-review-5.md, wp05-fix4-codex.md, wp05-fix5-codex.md"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
       "review_result": {
-        "feedback_path": "kitty-specs/agent-names-seat-limits-01MAV0GT/tasks/WP05-names-join-seat-lifecycle/review-cycle-5.md",
-        "reference": "review-cycle://agent-names-seat-limits-01MAV0GT/WP05-names-join-seat-lifecycle/review-cycle-5.md",
+        "feedback_path": "kitty-specs/agent-names-seat-limits-01MAV0GT/tasks/WP05-names-join-seat-lifecycle/review-cycle-3.md",
+        "reference": "review-cycle://agent-names-seat-limits-01MAV0GT/WP05-names-join-seat-lifecycle/review-cycle-3.md",
         "reviewer": "claude::reviewer-renata",
-        "verdict": "changes_requested"
+        "verdict": "approved"
       },
       "role": "reviewer",
       "shell_pid": 2749961,
@@ -278,14 +279,14 @@
     },
     "WP08": {
       "actor": "claude",
-      "agent": null,
-      "agent_profile": "reviewer-renata",
+      "agent": "claude",
+      "agent_profile": "implementer-ivan",
       "agent_profile_version": "1.0",
       "force_count": 1,
       "implementer_of_record": "claude",
-      "lane": "planned",
-      "last_event_id": "01MAVTH7R7MHFWTEENSKB4JKX7",
-      "last_transition_at": "2026-12-27T13:20:11.015089+00:00",
+      "lane": "in_progress",
+      "last_event_id": "01MAVY3EDM5PZ7BZP48V3FQBT3",
+      "last_transition_at": "2026-12-27T14:22:33.263827+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Ready for review: docs commit 12c56ec6 (admin-settings.md, concepts.md, deployment.md), written from the code and D135. Every size cap row re-measured and equal to its cap; none moved. Gates green: gofmt, size gate -v, contract-test validate slices 1, 4, 4a and 5, ./internal/contracttest/..., hygiene, one untagged go test ./... The tagged run and vectorgate were not run here: the lead runs G3 on b996b3eb. Lean audit and PR notes are in the hand-back."
@@ -298,9 +299,9 @@
         "reviewer": "claude::reviewer-renata",
         "verdict": "changes_requested"
       },
-      "role": "reviewer",
-      "shell_pid": null,
-      "shell_pid_created_at": null,
+      "role": "implementer",
+      "shell_pid": 2828944,
+      "shell_pid_created_at": "1798381349.13",
       "subtasks": {
         "T050": "planned",
         "T051": "planned",
