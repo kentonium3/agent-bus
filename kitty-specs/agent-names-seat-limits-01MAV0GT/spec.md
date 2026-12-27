@@ -3,7 +3,9 @@
 **Mission Branch**: `feat/agent-names-seat-limits`
 **Created**: 2026-12-27
 **Status**: Draft
-**Input**: Lead brief "Join: agent names and seat limits (slice S3)", 2026-12-27 (request m-chaf8f3iamduvr8gwpr8arxodz), serving Promised Outcomes rows 3 and 5. Rulings: lead message m-5wu7ma3ytqlvc5uaz46cfc0w1g, 2026-12-27.
+**Input**: Lead brief "Join: agent names and seat limits (slice S3)", 2026-12-27 (request m-chaf8f3iamduvr8gwpr8arxodz), serving Promised Outcomes rows 3 and 5. Rulings: lead message m-5wu7ma3ytqlvc5uaz46cfc0w1g, 2026-12-27; Kent's ruling relayed in m-kfa6xsh9v51j827c3cuy7bi8dw, 2026-12-27.
+
+**Revised 2026-12-27** by Kent's ruling (m-kfa6xsh9v51j827c3cuy7bi8dw): each agent name stays with its conversation. The join form has no resume or takeover choice. A restart of the conversation keeps the name, a fresh conversation gets the next number, and numbers are never reused. This removes the earlier resume choice (FR-004 and C-003 are withdrawn).
 
 Outcome rows served, verbatim:
 - Row 3. Promise: "An admin configures projects and programs in one screen: names, and a maximum number of seats per project." Check: "Creating a project and a program there, then seeing agents named by machine, project, role and number." The screen itself is not in this mission.
@@ -15,11 +17,11 @@ Outcome rows served, verbatim:
 |------|---------|-------|
 | Agent name | The stable name of a joined agent: `<machine>-<project>-<role>-<N>`, for example `office4-vikunja-worker-2`. It is the id of the seat the join creates. | display name, nickname, handle |
 | Seat number (N) | The positive integer in an agent name. It is counted per project and role, is one more than the highest ever given for that pair, and is never reused. | index, slot number |
-| Join-created seat | The attended seat that a join from a session creates and binds. It persists after the session ends, so a later session can resume the name. | auto-seat, implicit seat |
+| Join-created seat | The attended seat that a join from a session creates and binds to that conversation. It carries the name while the conversation comes back, and keeps the number from ever being given again. | auto-seat, implicit seat |
 | Project seat maximum | An admin setting: the most agents a project accepts at once, across all its roles. There is no default limit. | quota, capacity, minimum |
 | Occupancy | Agents holding a role (live sessions) plus live seat reservations. It is the same count that role limits use today. | headcount |
-| Resume choice | The numbered form choice "Resume `<name>`", offered after a fresh restart for a join-created seat of this machine that nobody holds. | reconnect, reattach |
 | Not accepting | How the form lists a project or role that cannot take this agent now, with the reason: lead taken, full, project full, name too long, or not open. | disabled, hidden |
+| Restart | The same conversation coming back, with its memory. A new conversation is not a restart; it is a new agent. | reconnect |
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -39,21 +41,19 @@ The operator runs `/agent-bus` in a session on machine `office4` and picks proje
 
 ---
 
-### User Story 2 - The name is kept through restarts and never reused (Priority: P1)
+### User Story 2 - The name stays with the conversation and is never reused (Priority: P1)
 
-The agent `office4-vikunja-worker-2` is restarted. Resuming the same conversation keeps the same session and name, as today. A fresh restart, in a new conversation on the same machine, runs `/agent-bus`. The form offers "Resume office4-vikunja-worker-2" as a numbered choice, beside the projects. Picking it gives the new session that name. When the seat is retired, the next join for the pair gets a new number, and number 2 is never given again.
+The agent `office4-vikunja-worker-2` is restarted: its conversation comes back with its memory, and it is still `office4-vikunja-worker-2`. A fresh conversation on the same machine is a new agent. When the operator joins it to the same pair, it gets the next number, `office4-vikunja-worker-3`. Number 2 is never given again, even after its seat is retired.
 
-**Why this priority**: The ruled rule is that the number is "kept through restarts, never reused".
+**Why this priority**: Kent ruled on 2026-12-27 that the name stays with its conversation, a fresh conversation gets the next number, and numbers are never reused.
 
-**Independent Test**: Join, end the conversation, and start a fresh one on the same machine; the form offers the resume choice and picking it keeps the name. Retire the seat; the next join gets N+1.
+**Independent Test**: Join, restart the same conversation, and check the name is unchanged. Start a fresh conversation, join the same pair, and check it gets N+1. Retire the first seat, join again, and check the number is higher still.
 
 **Acceptance Scenarios**:
 
-1. **Given** a joined agent, **When** its same conversation resumes, **Then** it keeps its session and name (today's behaviour).
-2. **Given** a join-created seat of this machine that nobody holds, **When** the operator runs `/agent-bus` in a new conversation on that machine, **Then** the form offers "Resume `<name>`" as a numbered choice, and the operator still chooses (the form always asks).
-3. **Given** the operator picks "Resume `<name>`", **When** the join completes, **Then** the new session is bound to that seat and carries that name, and no new number is given.
-4. **Given** the seat `<machine>-<project>-<role>-2` was retired, or reconfigured, or a join was refused after N=2 was counted, **When** the next join for that pair succeeds, **Then** it gets a number higher than 2.
-5. **Given** two windows are both offered the same resume choice, **When** both pick it, **Then** one resumes and the other is told the choice is no longer available, with its existing code.
+1. **Given** a joined agent, **When** its conversation comes back (resumed, or rejoining after being away, gone or retired by rule within the resume window), **Then** it keeps its session or seat and its name.
+2. **Given** `office4-vikunja-worker-2` exists, **When** a fresh conversation joins the same pair, **Then** it is named `office4-vikunja-worker-3`, and the join form offers no resume or takeover choice.
+3. **Given** the seat `<machine>-<project>-<role>-2` was retired, or reconfigured, or a join was refused after N=2 was counted, **When** the next join for that pair succeeds, **Then** it gets a number higher than 2.
 
 ---
 
@@ -107,9 +107,8 @@ Scripted and attended seats configured by the operator, and joins by command, be
 - The name would exceed 48 characters: the form lists that pair as not accepting with reason "name too long", and a join by command is refused with the catalogued code naming the limit.
 - An operator-chosen seat id already uses the pattern, for example `office4-vikunja-worker-3`: the allocator skips that number.
 - A join is refused or abandoned after its number was counted: the number is not reused.
-- A resume choice for a seat whose project is now full, or whose role is full: the choice is listed as not accepting with its reason.
-- A fresh restart on a different machine: no resume choice is offered for seats of the first machine.
-- An agent re-registered on the same machine with a new agent record: the resume choice is still offered, because it is keyed to the machine.
+- A conversation comes back after its project became full: it is refused like any join, with reason project full, until there is room.
+- A gone agent still holds its place in the role and the project until its session is retired. How long that lasts is the existing configurable retirement setting.
 - An upgraded bus with seats from before this change: the counters start above every existing seat id that matches the pattern.
 - A project seat maximum lowered below the current occupancy: the agents already in the project stay, and nothing new is admitted until occupancy drops.
 
@@ -121,11 +120,11 @@ Scripted and attended seats configured by the operator, and joins by command, be
 |----|-------|------------|----------|--------|----------|-----------------|
 | FR-001 | A join names the agent | As the operator, I want a successful join from a session, by form or by command, to create an attended seat for the agent's machine, project and role named `<machine>-<project>-<role>-<N>`, bind the session to it, and report the name in the join result, so I can tell agents apart. A session that joins through an existing seat keeps that seat and gets no new one. | High | Open | [build] | no |
 | FR-002 | Numbers are counted and never reused | As the operator, I want N to be one more than the highest number ever given for that project and role. It is stored by the bus, given in the same step that commits the join, and never given again after a retire, a reconfiguration or a refused join. A number whose name is already a seat id is skipped. | High | Open | [build] | no |
-| FR-003 | Same conversation keeps its name | As the operator, I want a resumed conversation to keep its session, seat and name exactly as it does today. | High | Open | [ratchet] | yes |
-| FR-004 | Resume choice after a fresh restart | As the operator, I want the join form, in a new conversation, to offer "Resume `<name>`" as a numbered choice for each join-created seat of this machine that nobody holds. Picking it binds the new session to that seat and keeps the name. The form always asks, and offers no resume choice for another machine's seats. | High | Open | [build] | no |
+| FR-003 | Same conversation keeps its name | As the operator, I want a conversation that comes back (resumed, or rejoining after being away, gone or retired by rule within its resume window) to keep its seat and name. A fresh conversation is a new agent and gets the next number. | High | Open | [build] | no |
+| FR-004 | No resume choice (withdrawn 2026-12-27) | Withdrawn by Kent's ruling (m-kfa6xsh9v51j827c3cuy7bi8dw): the join form offers no resume or takeover choice; the name stays with the conversation (FR-003). Kept as a row so the ID is not reused. The form's choices are unchanged apart from the new not-accepting reasons (FR-007). | High | Withdrawn | [folded] | yes |
 | FR-005 | Project seat maximum setting | As the admin, I want a per-project seat maximum in the admin settings, a positive whole number within documented bounds, with no limit when unset, read when the controller starts, like the other admin settings. | High | Open | [build] | no |
 | FR-006 | The maximum is enforced everywhere | As the admin, I want every admission that role limits govern (join, offer, offer accept, seat start, launch redemption and resume) to also refuse when the project's occupancy across all roles, lead included, would exceed its maximum. The refusal names the reason project full, the limit, the occupancy and the source. Role limits still apply. | High | Open | [build] | no |
-| FR-007 | The form shows why a choice is not accepting | As the operator, I want the form to list as not accepting, with its reason, any pair whose project is full or whose name would exceed 48 characters, and any resume choice that cannot be taken now, so that I never pick a choice that is then refused. The form's own room check uses the same occupancy count as admission. | High | Open | [build] | no |
+| FR-007 | The form shows why a choice is not accepting | As the operator, I want the form to list as not accepting, with its reason, any pair whose project is full or whose name would exceed 48 characters, so that I never pick a choice that is then refused. The form's own room check uses the same occupancy count as admission. | High | Open | [build] | no |
 | FR-008 | Name length limit | As the admin, I want a join whose name would exceed the 48-character seat-id limit to be refused by command with a catalogued code that names the limit, and the admin docs to explain how machine, project and role names add up. | Medium | Open | [build] | no |
 | FR-009 | Operator read of limits | As the operator, and later a control screen, I want an operator-authenticated read, over HTTP and CLI, that returns each project's seat maximum and role limits with their source (admin settings or built-in default). Every other bearer is refused. There is no write surface. | Medium | Open | [build] | no |
 | FR-010 | Store upgrade keeps everything | As the admin, I want a bus whose store is on the current format to upgrade to the new format at the documented step, keeping every record, with each project and role's counter starting above every existing seat id that matches the name pattern. | High | Open | [build] | no |
@@ -133,13 +132,13 @@ Scripted and attended seats configured by the operator, and joins by command, be
 | FR-012 | Existing seats and command joins unchanged | As the operator, I want seats configured before this change, scripted and attended, and joins through those seats, to keep their names and behaviour. | High | Open | [ratchet] | yes |
 | FR-013 | Docs say what needs a restart | As the admin, I want the admin and operator docs to say which changes need a controller restart (a settings edit, the upgrade to the new store format), plus the name rules and the 48-character limit, and that the form prevents accidents but is not a security boundary. | Medium | Open | [build] | no |
 
-FR-003 and FR-012 are ratchets: a do-nothing change passes them, by design. Each is checked by the existing restart, seat and launch tests and vectors, run unchanged beside the new rows for FR-001, FR-002 and FR-004, which a do-nothing change fails.
+FR-012 is a ratchet: a do-nothing change passes it, by design. It is checked by the existing seat and launch tests and vectors, run beside the new rows for FR-001, FR-002 and FR-003, which a do-nothing change fails. FR-004 is withdrawn and folded into FR-003.
 
 ### Non-Functional Requirements
 
 | ID | Title | Requirement | Category | Priority | Status |
 |----|-------|-------------|----------|----------|--------|
-| NFR-001 | Deterministic outcomes | 100% of join, resume and refusal outcomes added or changed here return a catalogued code and a next step. The model only relays them (Directive 6). | Reliability | High | Open |
+| NFR-001 | Deterministic outcomes | 100% of join, rejoin and refusal outcomes added or changed here return a catalogued code and a next step. The model only relays them (Directive 6). | Reliability | High | Open |
 | NFR-002 | No duplicate numbers | In a race test of at least 20 concurrent joins into one project and role, 0 numbers are given twice. Each given number is greater than every number given before for that pair. | Reliability | High | Open |
 | NFR-003 | Upgrade is lossless and repeatable | Upgrading a store from the current format keeps 100% of records, byte-for-byte for unchanged families. Running the upgrade a second time changes nothing. | Reliability | High | Open |
 | NFR-004 | Limits are honest | The form and every admission site agree in 100% of tested states: no choice the form offers is refused for a limit that admission checks, and no choice listed as not accepting is admitted. | Reliability | High | Open |
@@ -150,15 +149,15 @@ FR-003 and FR-012 are ratchets: a do-nothing change passes them, by design. Each
 | ID | Title | Constraint | Category | Priority | Status |
 |----|-------|------------|----------|----------|--------|
 | C-001 | Scope | Out of scope: the control screen; any write API for settings; asking to join a full project (see agent-bus#432); renaming existing seats; per-machine caps; a minimum seat count; program lead; status readout; leave; switching project. | Business | High | Open |
-| C-002 | Rulings stand | The rulings of 2026-12-25 and 2026-12-27 are not reopened: the form always asks; full choices are listed as not accepting; the maximum is an admin setting, not an operator or agent surface; numbers are per project and role, kept through restarts, never reused. | Business | High | Open |
-| C-003 | Resume behaviour confirmation | The form behaviour of the resume choice waits for Kent's confirmation, relayed by the lead, before any implementation claim. | Business | High | Open |
+| C-002 | Rulings stand | The rulings of 2026-12-25 and 2026-12-27 are not reopened: the form always asks; full choices are listed as not accepting; the maximum is an admin setting, not an operator or agent surface; numbers are per project and role, kept through restarts of the conversation, never reused; no resume or takeover choice (2026-12-27). | Business | High | Open |
+| C-003 | No resume choice (settled 2026-12-27) | Kent ruled that the name stays with the conversation and the form has no resume or takeover choice. How long a gone agent holds its place stays the existing configurable setting. Do not build for a later revisit. The plan report still goes to the lead before any implementation claim. | Business | High | Open |
 | C-004 | No live changes | No change to a live bus, controller, host or account. Testing uses scratch buses. Nothing goes on the live bus without Kent's word. | Operational | High | Open |
 | C-005 | Seat id limit stays | The 48-character seat-id limit and the frozen seat schemas keep their shape; the name is the seat id. | Technical | High | Open |
 | C-006 | Accident prevention, not a boundary | A model with a shell can still run the join command or drive the bus itself. The form prevents accidents; it is not a security boundary, and the docs say so. | Business | Medium | Open |
 
 ### Key Entities
 
-- **Join-created seat**: an attended seat with machine, project, role and backend, whose id is the agent name. It is created by a join and kept after the session ends.
+- **Join-created seat**: an attended seat with machine, project, role and backend, whose id is the agent name. It is created by a join and bound to that conversation. Its record is kept after the conversation ends, so the number is never reused.
 - **Seat number counter**: per project and role, the highest number ever given. It only increases, and it is stored by the bus.
 - **Project seat maximum**: per project, in the admin settings. Unset means no limit.
 - **Occupancy**: per project and per role, holders plus live reservations, used by both the form and admission.
@@ -167,15 +166,14 @@ FR-003 and FR-012 are ratchets: a do-nothing change passes them, by design. Each
 
 - The machine name comes from the agent's registration, which already records it, and already satisfies the seat-id character rules.
 - "A join from a session" covers both the join form and `enroll advance` by command; a join through an operator-configured seat is not a join from a session.
-- The resume choice is keyed to the machine of the agent asking, not to its agent record.
-- A join-created seat stays until the operator retires it with the existing seat commands; ending a session leaves it vacant and resumable.
+- What happens to a join-created seat once its conversation can no longer come back is settled in the plan, within the rulings: it never counts toward a limit by itself, and its number is never reused.
 
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
 
 - **SC-001**: On a scratch bus, two agents joined into one project and role on one machine are shown by name in the roster as `<machine>-<project>-<role>-1` and `-2`. — [build] · no-op passable: no
-- **SC-002**: After a fresh restart, the operator keeps the agent's name in one numbered pick, in 100% of runs where the seat is unheld and the project has room. — [build] · no-op passable: no
+- **SC-002**: A restarted conversation keeps its name, and a fresh conversation in the same pair gets the next number, in 100% of runs. — [build] · no-op passable: no
 - **SC-003**: After a seat is retired, the next join for the pair gets a higher number in 100% of runs; no name is ever given twice. — [build] · no-op passable: no
 - **SC-004**: With a project maximum of N and N agents present, 0 joins are admitted by any route, and the form lists the project as not accepting with its reason. — [build] · no-op passable: no
 - **SC-005**: Every existing seat, launch and enrolment test and vector passes unchanged. — [ratchet] · no-op passable: yes
