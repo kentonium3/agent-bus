@@ -129,7 +129,7 @@
     },
     "WP04": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": null,
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 1,
@@ -142,6 +142,7 @@
         "Ready for review: project seat maximum inside roleOccupancy through the optional ProjectLimits interface; project_full wins over a full role; joinMenu and joinRoleOpen on the admission count via roomIn (D135, amending D107); launch redemption keeps the project_full reason. Out-of-map: joinRoleOpen body in join.go (sanctioned), membership cap row +48 (7319 -> 7367). Vector entry-admission case reserved-slot: its Go driver now asserts the menu at the join (lead ruling B); the frozen when/expect prose is unedited and needs amending. Gates green: gofmt, vet, membership/api/governance, hostedintegration membership/api, buildgate, contract-test validate slices 1 and 4, untagged go test ./... . Combined hostedintegration,contractclock not run (agent-bus#348); real-binary vector run not run."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/agent-names-seat-limits-01MAV0GT/tasks/WP04-admission-count-project-full/review-cycle-1.md",
         "reference": "review-cycle://agent-names-seat-limits-01MAV0GT/WP04-admission-count-project-full/review-cycle-1.md",
@@ -149,14 +150,14 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 1365730,
-      "shell_pid_created_at": "1798363481.83",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T024": "done",
-        "T025": "done",
-        "T026": "done",
-        "T027": "done",
-        "T028": "done"
+        "T024": "planned",
+        "T025": "planned",
+        "T026": "planned",
+        "T027": "planned",
+        "T028": "planned"
       }
     },
     "WP05": {
