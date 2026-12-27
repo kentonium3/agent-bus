@@ -293,7 +293,7 @@
               "lease_deadline": "2000-01-01T00:00:00.000Z",
               "retire_deadline": null,
               "incarnation": 1,
-              "seat": null,
+              "seat": "example-seat",
               "last_notified_at": null
             },
             "acknowledgement": {
@@ -317,7 +317,8 @@
           "/data/acknowledgement/acknowledged_at"
         ],
         "bind": {
-          "/data/session/id": "lead.session"
+          "/data/session/id": "lead.session",
+          "/data/session/seat": "lead.session.seat"
         },
         "vars": {
           "/data/intent/id": "lead.intent",
@@ -479,7 +480,7 @@
               "lease_deadline": "2000-01-01T00:00:00.000Z",
               "retire_deadline": null,
               "incarnation": 1,
-              "seat": null,
+              "seat": "example-seat",
               "last_notified_at": null
             },
             "acknowledgement": {
@@ -503,7 +504,8 @@
           "/data/acknowledgement/acknowledged_at"
         ],
         "bind": {
-          "/data/session/id": "worker.session"
+          "/data/session/id": "worker.session",
+          "/data/session/seat": "worker.session.seat"
         },
         "vars": {
           "/data/intent/id": "worker.intent",
@@ -658,7 +660,7 @@
               "lease_deadline": "2000-01-01T00:00:00.000Z",
               "retire_deadline": null,
               "incarnation": 1,
-              "seat": null,
+              "seat": "example-seat",
               "last_notified_at": null
             },
             "acknowledgement": {
@@ -682,7 +684,8 @@
           "/data/acknowledgement/acknowledged_at"
         ],
         "bind": {
-          "/data/session/id": "reviewer.session"
+          "/data/session/id": "reviewer.session",
+          "/data/session/seat": "reviewer.session.seat"
         },
         "vars": {
           "/data/intent/id": "reviewer.intent",

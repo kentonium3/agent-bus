@@ -44,7 +44,8 @@
             "prerequisite_missing",
             "busy",
             "acknowledgement_required",
-            "unsupported"
+            "unsupported",
+            "seat_name_too_long"
           ]
         }
       }
@@ -145,6 +146,17 @@
                     "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
                   }
                 ]
+              },
+              "seat": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                  }
+                ],
+                "description": "The agent's name, when the session is bound to a seat (D135). Optional."
               },
               "choices": {
                 "type": "array",
