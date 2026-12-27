@@ -396,6 +396,17 @@ func TestSeatNameTooLong(t *testing.T) {
 		// 24 characters: the name would be 49 with a one-digit number.
 		long := namedAgent(t, s, store, 22, "example-machine-abcdefgh", "claude_code")
 		refuseMembership(t, store, long, s.join, scoped("example-conv-long", 1), contract.CodeSeatNameTooLong, "", false)
+		// A conversation an operator's seat only records joins with no name,
+		// so no name is measured.
+		if _, err := callMembership(t, store, admissionOperator, after(2), s.configureSeat, map[string]any{"schema_version": 1,
+			"seat": "example-desk", "project": exampleProject, "role": "worker", "machine": "example-machine-abcdefgh",
+			"backend": "attended", "provider": "claude_code", "workspace": "/example", "conversation_ref": "example-conv-recorded"}); err != nil {
+			t.Fatal(err)
+		}
+		if result, err := callMembership(t, store, long, after(3), s.join, scoped("example-conv-recorded", 3)); err != nil ||
+			result.Data.(joinData).Intent.State != intentAck {
+			t.Fatalf("a recorded conversation's join from the long machine = %+v, %v; want it presented", result.Data, err)
+		}
 
 		if _, err := callMembership(t, store, admissionOperator, after(11), s.configureSeat, map[string]any{"schema_version": 1,
 			"seat": "example-seat", "project": exampleProject, "role": "worker", "machine": "example-machine-abcdefgh",
@@ -446,8 +457,10 @@ func TestSeatNameTooLong(t *testing.T) {
 // m-4ut3fxwxycg5s3kx2kxblitu08) lets it join with no name and no join seat.
 func TestMintRefusedForOperatorSeatConversation(t *testing.T) {
 	const conversation = "example-conv-desk"
-	for name, reserved := range map[string]bool{"the seat records the conversation": false, "only its reservation names the conversation": true} {
+	for name, row := range map[string][2]bool{"the seat records the conversation": {true, false},
+		"only its reservation names the conversation": {false, true}, "the seat records and reserves the conversation": {true, true}} {
 		t.Run(name, func(t *testing.T) {
+			recorded, reserved := row[0], row[1]
 			s, store, base := namesStore(t, 2, "claude_code")
 			joined, err := callMembership(t, store, base, after(1), s.join, map[string]any{"schema_version": 1, "conversation_ref": conversation,
 				"bearer_sha256": hashOf(1), "project": exampleProject, "role": "worker", "workspace_ref": "example-workspace"})
@@ -456,7 +469,7 @@ func TestMintRefusedForOperatorSeatConversation(t *testing.T) {
 			}
 			desk := map[string]any{"schema_version": 1, "seat": "example-desk", "project": exampleProject, "role": "worker",
 				"machine": "example-m", "backend": "attended", "provider": "claude_code", "workspace": "/example"}
-			if !reserved {
+			if recorded {
 				desk["conversation_ref"] = conversation
 			}
 			if _, err := callMembership(t, store, admissionOperator, after(2), s.configureSeat, desk); err != nil {
@@ -480,8 +493,13 @@ func TestMintRefusedForOperatorSeatConversation(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if view := minted.Data.(map[string]any)["session"].(core.SessionView); view.Seat != nil || readSeat(t, s, store, exampleName+"1").ID != "" {
-					t.Fatalf("session.seat = %v, want no name and no join seat", view.Seat)
+				var counter seatNumberRecord
+				mustView(t, store, func(tx *storage.Tx) (err error) {
+					counter, _, err = loadMembershipRecord[seatNumberRecord](s, tx, "seat_numbers", exampleProject, "worker")
+					return err
+				})
+				if view := minted.Data.(map[string]any)["session"].(core.SessionView); view.Seat != nil || readSeat(t, s, store, exampleName+"1").ID != "" || counter.Highest != 0 {
+					t.Fatalf("session.seat = %v, counter %d; want no name, no join seat and no number given", view.Seat, counter.Highest)
 				}
 				wantSeat(t, s, store, "example-desk", "vacant", nil)
 				return

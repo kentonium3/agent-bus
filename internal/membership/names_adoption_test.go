@@ -164,6 +164,10 @@ func TestAdoptedSeatNeverTakesTheJoinSeat(t *testing.T) {
 	}
 	wantSeat(t, s, store, name, "retired", nil)
 	wantSeat(t, s, store, exampleDesk, "vacant", nil)
+	// A join seat's view carries its own session alone, never the new one.
+	if shown := seatStatusView(t, s, store, name, left.Add(3*time.Second)); shown["session_state"] != "left" {
+		t.Fatalf("the retired join seat shows session_state %v, want its own session's, left", shown["session_state"])
+	}
 }
 
 // Risk (FR-006, FR-015, lead ruling m-4ut3fxwxycg5s3kx2kxblitu08): a

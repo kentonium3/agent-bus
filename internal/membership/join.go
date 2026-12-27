@@ -327,9 +327,13 @@ func (s *Service) newJoin(c *op.Call, body joinBody, intents []intentRecord) (co
 		r.Scope = &core.IntentScope{Project: body.Project, Role: body.Role}
 		if r.LaunchID == nil {
 			// A launch keeps its configured seat id. Any other join is named
-			// at its mint, so a name that cannot fit is refused here (D135).
-			if _, _, _, err := s.nextAgentName(c.Tx, r.Principal.Agent, body.Project, body.Role); err != nil {
-				return contract.Result{}, err
+			// at its mint, so a name that cannot fit is refused here (D135),
+			// unless an operator's seat only records the conversation: that
+			// join gets no name. The mint decides again.
+			if recorded, owns := s.operatorSeatOwns(c.Tx, r.ConversationRef); owns != nil || !recorded {
+				if _, _, _, err := s.nextAgentName(c.Tx, r.Principal.Agent, body.Project, body.Role); err != nil {
+					return contract.Result{}, err
+				}
 			}
 		}
 		policy, err = s.intentPolicy(c.Tx, r)

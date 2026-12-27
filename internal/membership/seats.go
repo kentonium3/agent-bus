@@ -187,10 +187,15 @@ func (s *Service) seatSession(tx *storage.Tx, r seatRecord) (sessionRecord, bool
 		return session.ConversationRef == *r.ConversationRef && session.Project == r.Project && session.Role == r.Role
 	})
 	// A session a join named is seated on its conversation's own join seat
-	// (D135). One seated anywhere else is another seat's.
+	// (D135), which only an operator's seat adopts: a join seat carries its
+	// own session alone. One seated anywhere else is another seat's.
 	sessions = slices.DeleteFunc(sessions, func(session sessionRecord) bool {
-		if session.Seat == nil || *session.Seat == r.ID {
+		if session.Seat != nil && *session.Seat == r.ID {
 			return false
+		}
+		joinSeat, jerr := s.isJoinSeat(tx, r.ID)
+		if err = cmp.Or(err, jerr); joinSeat || session.Seat == nil {
+			return joinSeat
 		}
 		named, jerr := s.isJoinSeat(tx, *session.Seat)
 		seat, serr := s.seat(tx, *session.Seat)

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/governance"
 	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
@@ -20,7 +21,23 @@ import (
 func TestAdoptionKeepsJoinSeatCommitmentAlerting(t *testing.T) {
 	clock := &seatTestClock{at: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
 	f := newWiringFixtureWithConfig(t, storagetest.TempStore(t, Families(), nil), Config{Root: t.TempDir(), Clock: clock})
-	const worker = "example-adoption-worker"
+	const worker, lead = "example-adoption-worker", "example-adoption-lead"
+	// The policy also has a lead, who joins only after the ladder has run.
+	policy, _ := f.publication(1)
+	export := policy["export"].(map[string]any)
+	export["roles"] = append(export["roles"].([]governance.PolicyRole), governance.PolicyRole{Role: "lead", Instructions: "Assign work.", Grants: []string{"send", "assign"}})
+	var plan struct {
+		ProjectDigest string `json:"project_digest"`
+		Roles         []struct{ Role, Digest string }
+	}
+	f.ok(f.post("governance/plan", wiringOperator, "", map[string]any{"export": export}), 200, &plan)
+	policy["approved_digest"] = plan.ProjectDigest
+	f.ok(f.post("governance/publish", wiringOperator, "adoption-policy", policy), 200, nil)
+	digests := make(map[string]string)
+	for _, role := range plan.Roles {
+		digests[role.Role] = role.Digest
+	}
+	f.digest = digests["worker"]
 	name := fmt.Sprintf("example-workstation-%s-worker-1", wiringProject)
 	var minted struct{ Session core.SessionView }
 	f.ok(f.post("governance/acknowledge", wiringBase, "mint-"+worker, map[string]any{"intent": f.join(worker, "example-adoption-workspace").ID, "digest": f.digest}), 200, &minted)
@@ -76,6 +93,26 @@ func TestAdoptionKeepsJoinSeatCommitmentAlerting(t *testing.T) {
 	}
 	if got.Stage != "quiet" || !got.Unreachable {
 		t.Fatalf("ladder after adoption and gone = %+v, want quiet with owner_unreachable", got)
+	}
+	// The alert was kept for the next lead: it joins now and finds it.
+	var joined struct{ Intent core.IntentView }
+	f.ok(f.post("session/join", wiringBase, lead, map[string]any{"role": "lead", "project": wiringProject, "workspace_ref": "example-adoption-workspace",
+		"conversation_ref": lead, "bearer_sha256": wiringHash(lead)}), 200, &joined)
+	f.digest = digests["lead"]
+	f.mint(joined.Intent, lead)
+	var inbox struct {
+		Items []struct {
+			Message struct{ Alert core.AlertEvent }
+		}
+	}
+	f.ok(respond(f.h, request(http.MethodGet, "/v1/message/read?kind=alert", "", lead)), http.StatusOK, &inbox)
+	told := false
+	for _, item := range inbox.Items {
+		alert := item.Message.Alert
+		told = told || alert.Rule == core.RuleCommitmentQuiet && alert.Commitment == created.Commitment.ID && alert.OwnerUnreachable
+	}
+	if !told {
+		t.Fatalf("the lead's alerts = %+v, want commitment_quiet for %s with owner_unreachable", inbox.Items, created.Commitment.ID)
 	}
 	f.ok(f.post("commitment/withdraw", wiringOperator, "adoption-withdraw", map[string]any{"commitment": created.Commitment.ID, "reason": "Example reason."}), http.StatusOK, nil)
 }
