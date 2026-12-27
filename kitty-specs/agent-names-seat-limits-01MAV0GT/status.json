@@ -137,6 +137,9 @@
       "last_event_id": "01MAVD1JZ3C697KBND5XNX7CK0",
       "last_transition_at": "2026-12-27T09:24:26.724001+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Ready for review: project seat maximum inside roleOccupancy through the optional ProjectLimits interface; project_full wins over a full role; joinMenu and joinRoleOpen on the admission count via roomIn (D135, amending D107); launch redemption keeps the project_full reason. Out-of-map: joinRoleOpen body in join.go (sanctioned), membership cap row +48 (7319 -> 7367). Vector entry-admission case reserved-slot: its Go driver now asserts the menu at the join (lead ruling B); the frozen when/expect prose is unedited and needs amending. Gates green: gofmt, vet, membership/api/governance, hostedintegration membership/api, buildgate, contract-test validate slices 1 and 4, untagged go test ./... . Combined hostedintegration,contractclock not run (agent-bus#348); real-binary vector run not run."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 1219984,
