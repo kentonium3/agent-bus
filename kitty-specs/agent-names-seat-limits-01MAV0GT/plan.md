@@ -1,0 +1,223 @@
+# Implementation Plan: Agent names and seat limits
+
+**Branch**: `kitty/mission-agent-names-seat-limits-01MAV0GT` (lands on `feat/agent-names-seat-limits`, PR into `main`) | **Date**: 2026-12-27 | **Spec**: [spec.md](spec.md)
+**Input**: `kitty-specs/agent-names-seat-limits-01MAV0GT/spec.md`. Design and rationale: [research.md](research.md); entities: [data-model.md](data-model.md); contracts: [contracts/contract-changes.md](contracts/contract-changes.md).
+
+## Summary
+
+A join from a session (the D134 form or `enroll advance` by command) now creates an attended **join seat** in the same transaction that mints the session.
+- The seat id is the agent's name, `<machine>-<project>-<role>-<N>`. It is reported as `session.seat` in the join result, the roster and session status, so no response schema changes to carry it.
+- N comes from a new stored counter per (project, role). It is allocated inside that transaction, skips any id that already exists, and only ever rises, so a number is never reused.
+- The name stays with its conversation. Coming back from away in place, a continuity rejoin, or a rule-retired session inside its resume window all rebind the same seat. A fresh conversation is a new agent and gets N+1. There is no resume or takeover choice (Kent, 2026-12-27).
+- When the session leaves or is removed, its join seat is retired in the same transaction. While the session is gone or retired by rule, the seat waits vacant for the conversation to come back.
+
+An admin sets `projects.<P>.seat_maximum` (1 to 64; unset means no limit) in the admin settings.
+- It is checked inside `roleOccupancy`, which already counts holders plus live reservations, so every admission site role limits use also enforces the project total.
+- A full project gets the reason `project_full`, which wins over a full role. The server menu and `joinRoleOpen` move to the same count, so the form and admission cannot disagree.
+- A name that would exceed the 48-character seat-id limit is refused `seat_name_too_long` by command, and listed in the form as not accepting (`name_too_long`).
+
+An operator-only read, `project.limits` (`GET /v1/project/limits`, `agent-bus project limits`), returns each project's maximum and role limits with their source. It is a pure read and has no write surface.
+
+The store moves to format 9: two new families, `membership/seat_numbers` and `membership/join_seats`, seeded by an offline migration step.
+
+## Technical Context
+
+**Language/Version**: Go 1.27.4 (repo toolchain `go1.27.4`), standard library only
+**Primary Dependencies**: none new
+**Storage**: the bus store (`internal/storage`), moving from format 8 to 9. It gains the new Record family `membership/seat_numbers`, keyed (project, role), and the Index family `membership/join_seats`, keyed by seat id. The seat record schema is unchanged. The admin settings file gains `projects.<P>.seat_maximum`.
+**Testing**: `go test` unit tests (membership, adminsettings, governance, storage/migrate, wake, cli, install); a 20-way concurrent-join race test (NFR-002); a migration fixture test (lossless, idempotent); contract vectors (new `names.json` and `project-limits.json`, plus the scripted `"seat": null` amendment); and real-binary vectorgate runs G1 and G2 during the mission. The final gates are CI-faithful (`~/agent-bus-go/ci-faithful`), with the slice-1 vectorgate in 8 network-namespace shards.
+**Target Platform**: Linux, macOS and Windows, matching current builds. Windows and macOS are verified in CI.
+**Project Type**: single Go module (`cmd/agent-bus`, `internal/...`)
+**Performance Goals**: a join stays one transaction. The menu and `join.choices` compute occupancy once per read, not once per role (research 4.3).
+**Constraints**: C-001..C-006. Directive 6: codes and next steps, and the model only relays. Seat ids stay slugs of at most 48 characters. Size caps move by measured deltas.
+**Scale/Scope**: about 25 production files; 1 new operation; 1 new catalogue code; 2 new store families; 1 new admin setting; 1 new freeze row (D135) amending D107, D110, D112 and D134.
+
+## Charter Check
+
+| Principle | How the plan meets it |
+| --- | --- |
+| P1 Deterministic core | Every name, number, refusal and reason is computed by the server. The model only relays results. Step table below. |
+| P2 Contracts first | WP01 lands every schema, catalogue, freeze-row and vector change, including the scripted vector amendment, before the product WPs. |
+| P3 One writer | Membership alone writes `seat_numbers`, `join_seats` and join seats. Governance alone serves the limits read. |
+| P4 Explicit state machines | Join seats use the existing seat states only. Their transitions are in data-model.md E1 and research 1.2. |
+| P5 Idempotent | The allocation is inside the mint transaction, and a replayed acknowledgement returns the saved result. The migration reruns as `unchanged`. |
+| P6 Honest results | `project_full` and `seat_name_too_long` carry `limit`, `occupancy` and `source`, or the length, with a next step. |
+| P7 Nothing hidden | The limits are readable through `project.limits` and `controller settings check`. Names are visible in the roster, session status and seat list. |
+| P8 Small surfaces | One read operation, no write surface, no new seat member, no seat.configure request change. |
+| P11 Least privilege | `project.limits` takes operator bearers only and is a `PureRead` (security review: WP03). |
+| P18 Admin settings off agent surfaces | The form says "project full", and the menu text names the admin setting the same way role limits do today (D112 precedent). No agent surface can change it. |
+
+No violations. The accepted limit, that the form prevents accidents but is not a security boundary, is stated in the docs (C-006, FR-013).
+
+## Agent-facing steps (Directive 6)
+
+| # | Step | Surface | Classification | Est. tokens |
+| --- | --- | --- | --- | --- |
+| 1 | Open the join form | `join_form` | mechanical | ~80 in, 300-600 out |
+| 2 | Pick project and role | operator in the form | judgment (operator) | 0 |
+| 3 | Acknowledge the presented instructions | `join_acknowledge {digest}` | mechanical | ~60 in, ~400 out (the name is `session.seat`) |
+| 4 | Join by command | `enroll advance ... --project P --role R`, then `--digest D` | mechanical | 300-800 |
+| 5 | The same conversation comes back | attach in place, or `session join --conversation C` | mechanical | 0-300 |
+| 6 | Relay `join_not_accepting` (pairs with reasons, including project full and name too long) | form result | mechanical | 150 + 25 per pair |
+| 7 | Relay `seat_name_too_long` / `project_full` refusals | command result | mechanical | 120-500 |
+| 8 | Read the limits (operator only) | `agent-bus project limits` | mechanical | 150 + 30 per role |
+
+No step asks the model to choose, name or number anything.
+
+## Design decisions
+
+Each item is detailed, with code citations, in research.md.
+
+- **D-1 Seat at mint** (research 1.1). An unlaunched mint calls `nameSeat`:
+  - It reads the agent's machine and provider, allocates N, and checks `conversationUnowned`.
+  - It saves an attended seat, `ready`, bound to the new session, with a null workspace and no reservation, and puts `join_seats[name]`.
+  - It does not use `bindSeat`, which dereferences the reservation.
+  - `acknowledgementWarnings` keys `wake_not_observed` on `intent.launch_id == null`, instead of `session.seat == null`.
+- **D-2 Join-seat index** (research 1.6). A vacant join seat cannot be told safely from an operator attended seat by its id or its shape, and normal operation would reach that case. So an index family marks join seats. The pinned seat schema is unchanged.
+- **D-3 Counter and format 9** (research 3.1-3.3). `seat_numbers(P,R).highest` is allocated by a loop that skips existing ids and refuses a name over 48 characters with nothing counted.
+  - Format 9 seeds each known pair by matching seat-id **suffixes**. It never parses machine names, so hyphens are safe, and over-seeding only skips numbers.
+  - `seat.configure` raises the counter when it creates an id that fits its own pair.
+- **D-4 Seat follows its session** (research 1.2, 1.3, 3a).
+  - A gone session's seat goes to `vacant`. A departed session's seat (left, retired deliberately, removed) goes to `retired`. Away changes nothing.
+  - This is done in `seatSessionEnded`'s new branch for seats with no reservation.
+  - The continuity rejoin (join.go:589-602) rebinds a join seat that records the same conversation, instead of dropping it (FR-003).
+  - Known limit (rare): a seat whose resume window has closed stays vacant until the operator retires it.
+- **D-5 Project maximum in `roleOccupancy`** (research 4.1-4.3).
+  - The setting is read through an optional `ProjectLimits` interface on `Policies`, so the presented policy and its digest are untouched.
+  - `project_full` wins over a full role.
+  - The menu and `joinRoleOpen` use the same predicate (amending D107's holders-only menu).
+  - Only `seat_join.go:264` needs a one-line edit to keep its reason.
+- **D-6 Codes and reasons** (research 4.4).
+  - New catalogue code `seat_name_too_long`.
+  - New `refusal_data.reason` value `project_full`.
+  - New `join.choices` reasons `project_full` and `name_too_long`, with form words "project full" and "name too long".
+- **D-7 `project.limits`** (research 5). Owned by governance, with `Bearers: op.Operator` and `PureRead: true`. Any other bearer is refused `forbidden {capability: operator}` by the pipeline, as for `signal.status`.
+- **D-8 `install seat add` numbering** (research 3.4, option c, ruled P2). The client computes N from `seat list --all` by suffix, and the server bump keeps the counter honest. A same-machine race is refused `state_conflict`, and a rerun takes the next number (known limit).
+- **D-9 Attach tolerates an unlaunched bound seat** (research 1.5). `wakeSeat.Reservation` becomes a pointer, and a bound seat without a reservation is read as unlaunched.
+- **D-10 Codex** (research 1.7). Mint writes codex join seats directly, so seat.configure stays closed to attended codex seats. A `remove` that repeats the seat's own recorded provider skips the provider check, so an operator can retire a vacant codex join seat.
+- **D-11 Scripted vector amendment** (lead ruling L1).
+  - WP01 commits a script that rewrites, in frozen vectors only, an ordinary join's expected `session.seat: null` to a bound variable for the assigned name. Nothing else changes.
+  - The WP01 review checks the diff line by line against that rule, and that the script reproduces the diff exactly from the base.
+  - D135 records the amendment and the script path.
+
+### What a gone agent's seat does to the project maximum (lead's question)
+
+A vacant seat never counts. Occupancy is sessions that have not departed (away and gone included) plus live, unbound seat reservations, and a join seat has no reservation.
+- **Gone agent:** a crashed agent's session counts as a holder until it is retired. That is after the 72 h away hold plus `retirement_seconds` (default 7 days, configurable; Kent 2026-12-27), so up to about 10 days.
+- **Not new:** this is D109's existing role-limit behaviour, and the maximum only makes it visible.
+- **Remedy:** the operator runs `agent-bus session remove`, which also retires the join seat (D-4). The admin docs say so (WP08).
+
+## Restart and upgrade: what takes effect when
+
+| Change | Takes effect after |
+| --- | --- |
+| Client side: attach accepting an unlaunched seat; `join.choices` and form reasons; `agent-bus project limits` | **First:** reinstall the client on every machine and restart every `agent-bus attach`. An old attach against the new controller ends a new join's binding with `state_conflict`, and an old client rejects the new `join.choices` reasons (`response_invalid`). A new client against the old controller is fine. |
+| Store format 9 | **Second:** stop the controller, install the new binary, then run the offline `agent-bus controller migrate --root <root>`. It takes a snapshot, reruns as `unchanged`, and is refused while the server runs. The new binary refuses a format-8 store with `migration_required`. |
+| Names, counter, seat lifecycle, project maximum enforcement, `project.limits` | **Third:** start the controller on format 9. |
+| A `seat_maximum` edit | A settings edit, `controller settings check`, then `agent-bus controller start --restart`. There is no live reload, as for every admin setting. |
+
+The upgrade order (all clients and attaches, then the controller) goes in the admin docs (WP08) and the PR body (lead ruling 2026-12-27). Nothing in this mission touches the live bus. Its rollout is Kent's decision (C-004).
+
+## Project Structure
+
+### Documentation (this mission)
+
+```
+kitty-specs/agent-names-seat-limits-01MAV0GT/
+├── spec.md
+├── plan.md                         # this file
+├── research.md                     # technical design and rationale
+├── data-model.md                   # entities E1-E6
+├── contracts/contract-changes.md   # C1-C10: schemas, catalogue, vectors, D135 outline
+├── quickstart.md                   # scratch-bus walkthrough
+└── tasks.md                        # /spec-kitty.tasks output
+```
+
+### Source Code (repository root)
+
+```
+internal/membership/   names.go (new), acknowledge.go, join.go, joinchoices.go, choices.go,
+                       occupancy.go, seats.go, seat_join.go, seat_evidence.go, shapes.go, api.go
+internal/storage/      format.go; migrate/step9.go (new), migrate/frozen.go
+internal/adminsettings/settings.go, validate.go, file.go, findings.go
+internal/governance/   settings.go, limits.go (new), publish.go (ops line)
+internal/wake/         poller.go, supervisor.go, joinform.go, tools.go
+internal/cli/          commands.go, joinchoices.go
+internal/install/      seatadd.go
+internal/contract/     codes.go
+docs/design/           slice-1-contracts (catalogue, common.schema, session.join, join.choices,
+                       project.limits schemas, coverage-delegation, freeze.md D135, surfaces.md,
+                       vectors), slice-4a-contracts (mcp-tools.schema.json join_pair, surfaces),
+                       slice-5-contracts (controller.settings.check response), admin-settings.md
+```
+
+## Size caps (estimates, non-test `.go` lines; every touched component is at its cap today)
+
+| Component | Cap | Est. delta | WP |
+| --- | --- | --- | --- |
+| contract (exact) | 1766 | +2 | WP01 |
+| storage | 4985 | +65 | WP02 |
+| adminsettings | 1201 | +30 | WP03 |
+| governance | 1809 | +55 | WP03 |
+| membership | 7313 | +200 | WP04 (~45), WP05 (~155) |
+| wake | 4080 | +25 | WP06 |
+| cli | 12771 | +15 | WP06 |
+| install | 11521 | +25 | WP07 |
+
+Each WP raises its cap row by the measured delta in its own commit, with a comment.
+
+## Test budget
+
+There is one owning test per behaviour (lean posture). The must-cover security and state cases are:
+- `project.limits` refuses every non-operator bearer kind (base, session, registration, producer) and writes nothing.
+- The format-9 migration is lossless and byte-identical for existing families, seeds by suffix (hyphen cases included), and reruns as `unchanged`.
+- A continuity rejoin rebinds only a join seat that records **its own** conversation. An operator seat is never bound without a launch.
+- A 20-way concurrent join gives distinct, increasing numbers.
+- Retiring a session or seat never frees its number.
+- The form and admission agree in every tested state (NFR-004 table test).
+
+## Implementation Concern Map
+
+### IC-01 — Contracts, freeze and the vector amendment
+Catalogue, common schema, session.join, join.choices, the project.limits schemas, the controller.settings.check enum, the mcp-tools `join_pair` enum, coverage delegation, the store-family schemas, freeze row D135, surfaces text, the new vectors, and the scripted `"seat": null` amendment with its script. Covers FR-007 (contract), FR-008 (code), FR-009 (schema), C-005 and SC-005.
+
+### IC-02 — Store format 9
+The two families, the step, frozen.go and CurrentFormat. Covers FR-002 (storage), FR-010, NFR-003.
+
+### IC-03 — Admin seat maximum and the limits read
+adminsettings and governance. Covers FR-005, FR-009, NFR-005.
+
+### IC-04 — Admission count and the project maximum
+occupancy, the menu, `joinRoleOpen`, the seat_join reason. Covers FR-006, FR-007 (server menu), NFR-004.
+
+### IC-05 — Names and the join-seat lifecycle
+names.go, mint, continuity, `seatSessionEnded`, the configure bump, the codex remove, `join.choices` reasons, the warning key. Covers FR-001, FR-002, FR-003, FR-008, FR-012, NFR-001, NFR-002.
+
+### IC-06 — Client surfaces
+Attach with an unlaunched seat, the form words, the `project limits` command, the Go copy of `join_pair`. Covers FR-007 (form), FR-009 (CLI).
+
+### IC-07 — `install seat add` numbered default
+Covers FR-011.
+
+### IC-08 — Docs and lean audit
+admin-settings.md and the operator docs: the restart and upgrade order, the name rules and the 48-character limit, the `session remove` remedy, and the not-a-security-boundary note. Covers FR-013, C-006.
+
+### Decomposition sketch
+- WP01 (IC-01).
+- Then WP02 (IC-02), WP03 (IC-03) and WP04 (IC-04) in parallel.
+- **G1:** a real-binary vectorgate run after WP01 and WP02.
+- Then WP05 (IC-05; needs WP02 and WP04).
+- **G2:** a vectorgate run after WP03 to WP05.
+- Then WP06 (IC-06) and WP07 (IC-07).
+- Then WP08 (IC-08).
+
+Codex reviews: WP02 (migration), WP03 (operator authentication) and WP05 (seat binding and state release), at medium effort. The other WPs get Opus per-WP reviews.
+
+## Complexity Tracking
+
+| Item | Why needed | Simpler alternative rejected because |
+| --- | --- | --- |
+| A stored counter family (format 9) | "Never reused" across retire and reconfigure (ruling E). | Deriving N from seat ids breaks on reconfiguration, operator ids and hyphenated names (research 3). |
+| The `join_seats` index | Telling a vacant join seat from an operator attended seat, so a rejoin never binds an operator seat without a launch. | A new seat member changes the pinned seat schema and every seat vector. Shape or id derivation is unsafe (research 1.6). |
+| The scripted vector amendment | Every ordinary join now carries a seat id (FR-001). | An `agent_names` setting would exist only to keep fixtures unchanged (lead ruling L1). |
+| Attach change for an unlaunched seat | A bound seat without a reservation exists only after S3. | Giving join seats a fake reservation would make them count toward occupancy and need launch evidence. |
