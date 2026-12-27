@@ -1,0 +1,21 @@
+{
+  "create_return_branch": "feat/agent-names-seat-limits",
+  "created_at": "2026-12-27T05:45:34.550602+00:00",
+  "flattened": false,
+  "friendly_name": "Agent names and seat limits",
+  "mid8": "01MAV0GT",
+  "mission_base_sha": "f187d54346df457b394f6f82550f35a3bbd75110",
+  "mission_branch": "kitty/mission-agent-names-seat-limits-01MAV0GT",
+  "mission_id": "01MAV0GTH1JEK80S9QS72BP9EQ",
+  "mission_number": null,
+  "mission_slug": "agent-names-seat-limits-01MAV0GT",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Join slice S3. Today an agent joined from a session has no name, and a project has no total seat limit, only per-role limits. This mission names agents by machine, project, role and a per-project-and-role number that survives restarts and is never reused, and adds an admin-set maximum number of seats per project that the operator join form enforces, kept behind the API so a later control screen can configure it.",
+  "purpose_tldr": "Give each joining agent a stable, never-reused name from machine, project, role and number, and let an admin cap the number of seats a project accepts.",
+  "slug": "agent-names-seat-limits-01MAV0GT",
+  "target_branch": "feat/agent-names-seat-limits",
+  "topology": "single_branch",
+  "topology_settled": false,
+  "topology_source": "default"
+}
