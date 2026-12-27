@@ -135,7 +135,7 @@ Go tests tie four schemas to live code that WP02 writes, so WP02 owns them: `sch
 **Steps**:
 1. In `docs/design/slice-1-contracts/freeze.md`, add row D135 from the outline in contracts C10, with every fold applied: item 1 gains the three r2 bullets (operator-seat-only conversation check, the default seat menu leaves out join seats, the hosted disable accepts attended seats); item 2 uses the r2 `join.choices` wording ("The server menu filters by occupancy only"); item 6 uses the r2 old-form wording ("an older form shows an empty reason label"); item 7 gains the plan's known limits (resume to a full project with the agent-bus#438 follow-up, the named reconnect workspace, configure on a vacant join seat, restore can reissue a number, two machines adding one pair at once).
 2. Status column: "2026-12-2x, agent-names-seat-limits (mission agent-names-seat-limits-01MAV0GT); lead rulings m-5wu7ma3ytqlvc5uaz46cfc0w1g, m-juq3hzjb67m19bmhlvsb8cs3ur and m-07odwffex2yemu3ovec1wuusia. Amends D107, D110, D112 and D134."
-3. Item 5 (artifacts) names the script path `internal/contracttest/amendd135/`, the class list A to M with their counts (from T006's measured run), the companion changes (T007), and the four WP02 schemas.
+3. Item 5 (artifacts) names the script path `internal/contracttest/amendd135/`, the class list A to L with their counts (class M is added by WP02) (from T006's measured run), the companion changes (T007), and the four WP02 schemas.
 4. Add "Amended by D135" to D107, D110, D112 and D134, in the style earlier rows use.
 5. Run `<GO> test ./internal/contracttest/gates/ -run TestFreezeRows -update-freeze-rows` and commit the pin with the row.
 

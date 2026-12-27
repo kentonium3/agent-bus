@@ -7,6 +7,8 @@ requirement_refs:
 - FR-002
 - FR-010
 - NFR-003
+- SC-005
+- FR-012
 planning_base_branch: feat/agent-names-seat-limits
 merge_target_branch: feat/agent-names-seat-limits
 branch_strategy: Planning artifacts for this mission were generated on feat/agent-names-seat-limits. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/agent-names-seat-limits unless the human explicitly redirects the landing branch.
@@ -149,7 +151,7 @@ Requirements: FR-002 (the storage side), FR-010, NFR-003.
 2. slice-5 `controller.status.response.schema.json` (http and cli): insert two `families.prefixItems` entries after `membership/join_intents`, in name order: `membership/join_seats` (index, read `controller.status`) then `membership/seat_numbers` (record, read `controller.status`), and set `minItems` from 36 to 38 (C6a).
 3. `status/types_test.go` `statusContractFamilies`: add both names in order and their kinds.
 4. Both schemas are slice-4b pinned. Regenerate `internal/contracttest/gates/testdata/slice4b-contract-pins.txt` with the pins test's update flag. That file is owned by WP01 (approved before you start); the regeneration is a sanctioned out-of-map edit. Only the two status schema pins may move; anything else is a stop.
-5. **Class M** (analysis A1 fold, 2026-12-27): add the class M rule to WP01's amendment script (`internal/contracttest/amendd135/`): in the slice-5 `controller.status` `families` arrays (30 arrays in 7 files), add the two rows `membership/join_seats` (index) and `membership/seat_numbers` (record) after `membership/join_intents`, and raise `membership/seats` and the new families' `records` where joins happened before the read. Run the script; it prints the class M count, and every changed byte must be class M. Add the class M allowance to `frozen_fields_test.go` and the D135 class list in `freeze.md`, and regenerate any pin it moves. All of these are WP01's files, finished by then: they are sanctioned out-of-map edits, listed in your hand-off.
+5. **Class M** (analysis A1 fold, 2026-12-27): add the class M rule to WP01's amendment script (`internal/contracttest/amendd135/`): in the slice-5 `controller.status` `families` arrays (30 arrays in 7 files), add the two rows `membership/join_seats` (index) and `membership/seat_numbers` (record) after `membership/join_intents`, and raise `membership/seats` and the new families' `records` where joins happened before the read. Run the script **from WP01's base, never in place** (analysis I4 fold): its `-check` mode regenerates classes A to M from the pre-mission vectors and must reproduce the committed vector diff exactly. It prints the class M count, and every byte that differs from WP01's result must be class M. Add a class M case to `TestAmendD135Classes`. Add the class M allowance to `frozen_fields_test.go` and the D135 class list in `freeze.md`, and regenerate any pin it moves. All of these are WP01's files, finished by then: they are sanctioned out-of-map edits, listed in your hand-off.
 
 ## Subtask T016 - The family matrix
 
@@ -203,6 +205,8 @@ Then `spec-kitty agent tasks mark-status T011 T012 T013 T014 T015 T016 T017 --st
 
 ## Definition of Done
 
+- [ ] The amendment script's `-check` run from WP01's base reproduces the whole vector diff, classes A to M (SC-005).
+
 - [ ] `TestStep9` was seen failing on the base and is green: byte-identical rows, suffix seeding with the hyphen and leading-zero cases, no `join_seats` rows, strict reopen, second run `unchanged`.
 - [ ] Both families are declared live (`Additive`) and frozen, with key layouts and store schemas; `CurrentFormat` is 9; `storage-meta` says 9.
 - [ ] `controller.status` lists both families; both status schemas have 38 items; the two pins moved and nothing else.
@@ -217,6 +221,8 @@ Then `spec-kitty agent tasks mark-status T011 T012 T013 T014 T015 T016 T017 --st
 - **The store-format collision with the parked seat-adoption mission** is ruled (P1): S3 takes format 9.
 
 ## Reviewer guidance
+
+- Run the script's `-check` from WP01's base yourself, and confirm every byte WP02 changed in the vectors is class M.
 
 - Check the step writes nothing outside `seat_numbers`, and that the test compares bytes of every source family.
 - Check the hyphen case seeds both pairs and the leading-zero id seeds nothing.

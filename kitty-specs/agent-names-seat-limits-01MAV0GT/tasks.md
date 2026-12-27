@@ -46,7 +46,7 @@ The dependencies below enforce this order. WP08 re-measures every row on the int
 | T003 | slice-1 schemas: common `refusal_data` and `full_role`, `session.join` (http, cli), `enroll.advance` `seat`, `join.choices` reasons, admin-settings `seat_maximum` | WP01 | [P] |
 | T004 | `project.limits` schemas (http request and response, cli response) and the surfaces text | WP01 | [P] |
 | T005 | slice-4a `mcp-tools.schema.json` (`join_pair`, envelope, `enroll_data`), the wake embedded copies, the tool-schema bundles; slice-5 `controller.settings.check` enum | WP01 |  |
-| T006 | The amendment script with classes A to M and per-class counts; fails on anything outside the classes | WP01 |  |
+| T006 | The amendment script with classes A to L and per-class counts (class M is added in WP02); fails on anything outside the classes | WP01 |  |
 | T007 | Companion changes: `notMinted` for seat variables, the reviewer machine `example-m-reviewer`, the per-vector machine table | WP01 |  |
 | T008 | New vectors `names.json` and `project-limits.json`; `contract-tests.md`, `frozen-vector-ids.txt` | WP01 | [P] |
 | T009 | `frozen_fields_test.go` D135 allowance, slice-4b pins, frozen digests | WP01 |  |
@@ -101,7 +101,7 @@ The dependencies below enforce this order. WP08 re-measures every row on the int
 ### WP01 - Contracts, D135 and the scripted vector amendment (IC-01)
 
 - **Prompt**: [tasks/WP01-contracts-d135-vector-amendment.md](tasks/WP01-contracts-d135-vector-amendment.md)
-- **Goal**: every contract this mission changes is published before the product WPs: freeze row D135, the catalogue code and its envelope copies, the `refusal_data`, `full_role`, `session.join`, `enroll.advance`, `join.choices`, admin-settings and `controller.settings.check` changes, the `project.limits` schemas, the MCP copies, the new vectors, and the committed script that amends the frozen vectors by class A to M with its companion changes.
+- **Goal**: every contract this mission changes is published before the product WPs: freeze row D135, the catalogue code and its envelope copies, the `refusal_data`, `full_role`, `session.join`, `enroll.advance`, `join.choices`, admin-settings and `controller.settings.check` changes, the `project.limits` schemas, the MCP copies, the new vectors, and the committed script that amends the frozen vectors by class A to L with its companion changes (class M lands in WP02 with the status schemas).
 - **Priority**: P1. **Independent test**: `go run ./cmd/contract-test validate` on each changed slice, `go test ./internal/contracttest/gates/ ./internal/contract/ ./internal/wake/ ./internal/schemacheck/`, and the script's `-check` run reproducing the vector diff from the base.
 - **Requirements**: FR-012, NFR-001, SC-005, C-002, C-005 (contract side of FR-001, FR-007, FR-008, FR-009).
 - **Dependencies**: none.
