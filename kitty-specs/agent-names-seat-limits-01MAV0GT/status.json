@@ -58,7 +58,7 @@
     },
     "WP02": {
       "actor": "claude",
-      "agent": "claude::reviewer-renata",
+      "agent": null,
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 1,
@@ -72,6 +72,7 @@
         "Review passed: reviewer-renata (Claude Opus 5.5, same-vendor; implementer Fable 5.2) APPROVE, 3 rare known limits. step8 target validation judged right and safe (same check as when step 8 was final, rollback snapshot unchanged). Out-of-map edits to WP01 files are the sanctioned class M step (tasks.md Ownership). Notes: reviews/wp02-review-1.md"
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/agent-names-seat-limits-01MAV0GT/tasks/WP02-store-format-9/review-cycle-2.md",
         "reference": "review-cycle://agent-names-seat-limits-01MAV0GT/WP02-store-format-9/review-cycle-2.md",
@@ -79,16 +80,16 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 1191535,
-      "shell_pid_created_at": "1798361904.55",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T011": "done",
-        "T012": "done",
-        "T013": "done",
-        "T014": "done",
-        "T015": "done",
-        "T016": "done",
-        "T017": "done"
+        "T011": "planned",
+        "T012": "planned",
+        "T013": "planned",
+        "T014": "planned",
+        "T015": "planned",
+        "T016": "planned",
+        "T017": "planned"
       }
     },
     "WP03": {
