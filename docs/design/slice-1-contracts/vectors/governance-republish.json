@@ -942,7 +942,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "effects": [
@@ -975,7 +975,8 @@
               "/data/session/agent": "worker.agent",
               "/data/effects/0/target": "worker.session",
               "/data/effects/1/target": "worker.session",
-              "/data/effects/2/target": "worker.session"
+              "/data/effects/2/target": "worker.session",
+              "/data/session/seat": "worker.session.seat"
             }
           }
         },
@@ -2790,7 +2791,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "expiry": {
@@ -2814,7 +2815,8 @@
             ],
             "vars": {
               "/data/session/id": "worker.session",
-              "/data/session/agent": "worker.agent"
+              "/data/session/agent": "worker.agent",
+              "/data/session/seat": "worker.session.seat"
             }
           }
         },
@@ -3014,7 +3016,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 2,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "expiry": {
@@ -3043,7 +3045,8 @@
             },
             "vars": {
               "/data/session/id": "worker.session",
-              "/data/session/agent": "worker.agent"
+              "/data/session/agent": "worker.agent",
+              "/data/session/seat": "worker.session.seat"
             }
           },
           "note": "The continuity rejoin presents the changed timer."
@@ -4470,7 +4473,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "current": null
@@ -4489,7 +4492,8 @@
               "/data/delivery/message": "m.r",
               "/data/delivery/recipient": "worker.session",
               "/data/session/id": "worker.session",
-              "/data/session/agent": "worker.agent"
+              "/data/session/agent": "worker.agent",
+              "/data/session/seat": "worker.session.seat"
             }
           }
         },
@@ -4533,7 +4537,7 @@
                     "lease_deadline": "2000-01-01T00:00:00.000Z",
                     "retire_deadline": null,
                     "incarnation": 1,
-                    "seat": null,
+                    "seat": "example-seat",
                     "last_notified_at": null,
                     "readiness": {
                       "value": "ready",
@@ -4619,7 +4623,7 @@
                     "lease_deadline": "2000-01-01T00:00:00.000Z",
                     "retire_deadline": null,
                     "incarnation": 1,
-                    "seat": null,
+                    "seat": "example-seat",
                     "last_notified_at": null,
                     "readiness": {
                       "value": "ready",
@@ -4832,7 +4836,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "current": null
@@ -4851,7 +4855,8 @@
               "/data/delivery/message": "m.r",
               "/data/delivery/recipient": "worker.session",
               "/data/session/id": "worker.session",
-              "/data/session/agent": "worker.agent"
+              "/data/session/agent": "worker.agent",
+              "/data/session/seat": "worker.session.seat"
             }
           }
         },
@@ -5328,7 +5333,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "current": null
@@ -5347,7 +5352,8 @@
               "/data/delivery/message": "m.r",
               "/data/delivery/recipient": "worker.session",
               "/data/session/id": "worker.session",
-              "/data/session/agent": "worker.agent"
+              "/data/session/agent": "worker.agent",
+              "/data/session/seat": "worker.session.seat"
             }
           }
         },
@@ -6532,7 +6538,7 @@
                     "session": "s-example0000000000000000023",
                     "agent": {
                       "id": "a-example0000000000000000008",
-                      "machine": "example-machine-worker",
+                      "machine": "example-m-worker",
                       "provider": "claude_code",
                       "model": "example-model",
                       "capabilities_declared": [],
@@ -6549,7 +6555,10 @@
                       "received_at": "2000-01-01T00:00:00.000Z",
                       "fresh": true
                     },
-                    "seat": null,
+                    "seat": {
+                      "id": "example-seat",
+                      "state": "ready"
+                    },
                     "notes": [
                       "acknowledgement_not_current"
                     ]
@@ -6577,7 +6586,8 @@
             ],
             "vars": {
               "/data/eligible/0/session": "worker.session",
-              "/data/eligible/0/agent/id": "worker.agent"
+              "/data/eligible/0/agent/id": "worker.agent",
+              "/data/eligible/0/seat/id": "worker.session.seat"
             }
           }
         },
@@ -6722,7 +6732,7 @@
             "body": {
               "schema_version": 1,
               "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
-              "machine": "example-machine-worker",
+              "machine": "example-m-worker",
               "provider": "claude_code",
               "model": "example-model",
               "capabilities_declared": []
@@ -6744,7 +6754,7 @@
               "data": {
                 "agent": {
                   "id": "a-example0000000000000000043",
-                  "machine": "example-machine-worker",
+                  "machine": "example-m-worker",
                   "provider": "claude_code",
                   "model": "example-model",
                   "capabilities_declared": [],
@@ -6924,7 +6934,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "acknowledgement": {
@@ -6948,7 +6958,8 @@
               "/data/acknowledgement/acknowledged_at"
             ],
             "bind": {
-              "/data/session/id": "worker3.session"
+              "/data/session/id": "worker3.session",
+              "/data/session/seat": "worker3.session.seat"
             },
             "vars": {
               "/data/intent/id": "worker3.workspace.intent",
@@ -8865,7 +8876,7 @@
             "body": {
               "schema_version": 1,
               "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
-              "machine": "example-machine-worker",
+              "machine": "example-m-worker",
               "provider": "claude_code",
               "model": "example-model",
               "capabilities_declared": []
@@ -8887,7 +8898,7 @@
               "data": {
                 "agent": {
                   "id": "a-example0000000000000000043",
-                  "machine": "example-machine-worker",
+                  "machine": "example-m-worker",
                   "provider": "claude_code",
                   "model": "example-model",
                   "capabilities_declared": [],
@@ -9067,7 +9078,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "acknowledgement": {
@@ -9091,7 +9102,8 @@
               "/data/acknowledgement/acknowledged_at"
             ],
             "bind": {
-              "/data/session/id": "worker3.session"
+              "/data/session/id": "worker3.session",
+              "/data/session/seat": "worker3.session.seat"
             },
             "vars": {
               "/data/intent/id": "worker3.workspace.intent",
@@ -9725,7 +9737,7 @@
             "body": {
               "schema_version": 1,
               "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
-              "machine": "example-machine-worker",
+              "machine": "example-m-worker",
               "provider": "claude_code",
               "model": "example-model",
               "capabilities_declared": []
@@ -9747,7 +9759,7 @@
               "data": {
                 "agent": {
                   "id": "a-example0000000000000000043",
-                  "machine": "example-machine-worker",
+                  "machine": "example-m-worker",
                   "provider": "claude_code",
                   "model": "example-model",
                   "capabilities_declared": [],
@@ -9927,7 +9939,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "acknowledgement": {
@@ -9951,7 +9963,8 @@
               "/data/acknowledgement/acknowledged_at"
             ],
             "bind": {
-              "/data/session/id": "worker3.session"
+              "/data/session/id": "worker3.session",
+              "/data/session/seat": "worker3.session.seat"
             },
             "vars": {
               "/data/intent/id": "worker3.workspace.intent",
@@ -12946,7 +12959,7 @@
             "body": {
               "schema_version": 1,
               "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
-              "machine": "example-machine-worker",
+              "machine": "example-m-worker",
               "provider": "claude_code",
               "model": "example-model",
               "capabilities_declared": []
@@ -12968,7 +12981,7 @@
               "data": {
                 "agent": {
                   "id": "a-example0000000000000000043",
-                  "machine": "example-machine-worker",
+                  "machine": "example-m-worker",
                   "provider": "claude_code",
                   "model": "example-model",
                   "capabilities_declared": [],
@@ -13148,7 +13161,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "acknowledgement": {
@@ -13172,7 +13185,8 @@
               "/data/acknowledgement/acknowledged_at"
             ],
             "bind": {
-              "/data/session/id": "worker3.session"
+              "/data/session/id": "worker3.session",
+              "/data/session/seat": "worker3.session.seat"
             },
             "vars": {
               "/data/intent/id": "worker3.workspace.intent",

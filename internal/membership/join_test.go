@@ -240,21 +240,30 @@ func TestJoinMenu(t *testing.T) {
 	}
 }
 
+// Risk: a reference at its maximum length is refused by the request shape, or
+// makes a command the choice schema rejects. The request and the menu take a
+// 48-character project and role. A join by command is bounded by the agent
+// name (D135): its project and role are the longest pair whose name still
+// fits a seat id from the fixture machine, with the conversation at 128.
 func TestJoinWithMaxLengthReferences(t *testing.T) {
 	s, store, p := joinStore(t)
 	conversation := strings.Repeat("c", 128)
 	project, role := strings.Repeat("p", 48), strings.Repeat("r", 48)
-	scope := core.IntentScope{Project: project, Role: role}
+	// "example-" + 19 + "-" + 18 + "-1" is 48 characters.
+	scope := core.IntentScope{Project: strings.Repeat("p", 19), Role: strings.Repeat("r", 18)}
+	published := func(requestedProject, requestedRole string) bool {
+		return requestedProject == project && requestedRole == role || requestedProject == scope.Project && requestedRole == scope.Role
+	}
+	s.SetWorkspaces(fakeWorkspaces{{p.CredentialID, scope.Project, "example-workspace"}: exampleID('p', 90)})
 	s.deps.Policies = &fakePolicies{
 		CurrentFunc: func(_ *storage.Tx, requestedProject string) (core.PolicyView, bool, error) {
 			return core.PolicyView{
-				RoleDigests: map[string]string{role: exampleJoinHash},
+				RoleDigests: map[string]string{role: exampleJoinHash, scope.Role: exampleJoinHash},
 				Expiry:      core.Expiry{JoinIntentSeconds: 100, SessionLeaseSeconds: 60, RetirementSeconds: 604800},
-			}, requestedProject == project, nil
+			}, requestedProject == project || requestedProject == scope.Project, nil
 		},
 		RoleFunc: func(_ *storage.Tx, requestedProject, requestedRole string) (core.RoleEntry, bool, error) {
-			return core.RoleEntry{Role: role, Limit: 1, Instructions: "Example instructions"},
-				requestedProject == project && requestedRole == role, nil
+			return core.RoleEntry{Role: requestedRole, Limit: 1, Instructions: "Example instructions"}, published(requestedProject, requestedRole), nil
 		},
 		RolesFunc: func(*storage.Tx) ([]core.ProjectRole, error) {
 			return []core.ProjectRole{{Project: project, Role: role, Limit: 1}}, nil
@@ -270,6 +279,7 @@ func TestJoinWithMaxLengthReferences(t *testing.T) {
 	if _, refusal := contract.Decode(raw, joinShape); refusal != nil {
 		t.Fatalf("maximum-length join request was rejected: %#v", refusal)
 	}
+	body["project"], body["role"] = scope.Project, scope.Role
 	intent, _ := mustJoin(t, s, store, p, 1, body)
 	if intent.Intent.State != intentAck || intent.Intent.Scope == nil || *intent.Intent.Scope != scope ||
 		len(intent.Choices) != 1 || intent.Choices[0].Command == nil {

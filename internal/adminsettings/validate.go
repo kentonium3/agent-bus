@@ -277,11 +277,16 @@ func (w *walker) root(n node) File {
 		case SourceProjects:
 			w.keyed(value, at, slugID, func(project string, entry node, at string) {
 				var p Project
-				p.Timers = w.timers(entry, at, append(timerNames(), roleLimits, roleCapacity), func(name string, value node, at string) {
-					if name == roleLimits {
+				p.Timers = w.timers(entry, at, append(timerNames(), roleLimits, roleCapacity, seatMaximum), func(name string, value node, at string) {
+					switch name {
+					case roleLimits:
 						p.RoleLimits = w.roles(value, at, name)
-					} else {
+					case roleCapacity:
 						p.RoleCapacity = w.roles(value, at, name)
+					default:
+						if v, ok := w.integer(value, at, 1, 64); ok {
+							p.SeatMaximum = &v
+						}
 					}
 				})
 				file.Projects[project] = p

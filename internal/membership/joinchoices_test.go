@@ -166,3 +166,33 @@ func TestJoinChoicesWritesNothing(t *testing.T) {
 		t.Fatalf("join.choices = %s, %+v\nwant %+v", result.Code, result.Data, want)
 	}
 }
+
+// Risk (NFR-004, FR-007): the form shows the wrong reason. A full project is
+// stated before a held lead, because a free lead place would not help; and a
+// pair with room that this agent's name cannot fit is not accepting for it,
+// while a full pair keeps its own reason.
+func TestJoinChoicesReasons(t *testing.T) {
+	s, store, _ := joinChoicesStore(t)
+	s.deps.Policies = limitedPolicies{s.deps.Policies.(*fakePolicies), map[string]int{"example-meadow": 2}}
+	// 30 characters: no pair of the fixture leaves room for it.
+	long := namedAgent(t, s, store, 22, "example-machine-abcdefghijklmn", "claude_code")
+	var result contract.Result
+	mustView(t, store, func(tx *storage.Tx) (err error) {
+		tx.SetNow(exampleTime.Add(time.Second))
+		result, err = s.joinChoices(&op.Call{Tx: tx, Now: tx.Now(), Principal: long})
+		return err
+	})
+	want := []joinPair{
+		{Project: "example-harbor", Role: "lead", Reason: "name_too_long"},
+		{Project: "example-harbor", Role: "worker", Reason: "name_too_long"},
+		{Project: "example-meadow", Role: "lead", Reason: "project_full"},
+		{Project: "example-meadow", Role: "worker", Reason: "project_full"},
+		{Project: "example-orchard", Role: "lead", Reason: "name_too_long"},
+		{Project: "example-orchard", Role: "auditor", Reason: "role_full"},
+		{Project: "example-orchard", Role: "steward", Reason: "role_full"},
+		{Project: "example-pier", Role: "lead", Reason: "name_too_long"},
+	}
+	if got, _ := result.Data.(map[string]any)["pairs"].([]joinPair); !reflect.DeepEqual(got, want) {
+		t.Fatalf("join.choices = %+v\nwant %+v", got, want)
+	}
+}

@@ -408,7 +408,7 @@ func TestJoinFormOutcomes(t *testing.T) {
 	// carries the wait as a status entry: no command, no number, and the only
 	// choice is the operator's approval.
 	t.Run("the approval wait is a status entry", func(t *testing.T) {
-		const reviewer = "example-reviewer"
+		const reviewer = "example-review" // With the fixture's machine and project, the agent's name must fit 48 characters (D135).
 		role := func(name string, approval bool) object {
 			return object{"role": name, "needs_approval": approval, "instructions": "Read the policy.", "grants": []string{"observe", "wake"}}
 		}
@@ -621,11 +621,14 @@ func TestJoinFormOperatorChooses(t *testing.T) {
 	t.Run("only open pairs are options", func(t *testing.T) {
 		fake := &fakeJoins{pairs: []cli.JoinChoice{
 			{Project: alpha, Role: "lead", Accepting: true}, {Project: alpha, Role: "worker", Reason: "role_full"},
-			{Project: beta, Role: "lead", Reason: "lead_taken"}, {Project: beta, Role: "example-reviewer", Reason: "not_open"}, {Project: beta, Role: "worker", Accepting: true}}}
+			{Project: beta, Role: "lead", Reason: "lead_taken"}, {Project: beta, Role: "example-reviewer", Reason: "not_open"}, {Project: beta, Role: "worker", Accepting: true},
+			// Risk: the two D135 reasons show an empty label (r2 finding 8).
+			{Project: "example-gamma", Role: "worker", Reason: "project_full"}, {Project: "example-gamma", Role: "example-reviewer", Reason: "name_too_long"}}}
 		c := startJoinPeer(t, fake)
 		id := c.call("join_form", object{})
 		form := c.form("the form")
-		wantMessage := "Choose the project and role for this session.\n\nNot accepting more agents: example-alpha · worker (full), example-beta · lead (taken), example-beta · example-reviewer (not open)."
+		wantMessage := "Choose the project and role for this session.\n\nNot accepting more agents: example-alpha · worker (full), example-beta · lead (taken), example-beta · example-reviewer (not open), " +
+			"example-gamma · worker (project full), example-gamma · example-reviewer (name too long)."
 		wantOptions := []string{alpha + "/lead=example-alpha · lead", beta + "/worker=example-beta · worker"}
 		if form.Message != wantMessage || !slices.Equal(form.options, wantOptions) {
 			t.Fatalf("form = %q %q", form.Message, form.options)

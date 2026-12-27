@@ -261,7 +261,9 @@ func (s *Service) joinLaunch(c *op.Call, body joinBody) (contract.Result, error)
 		}
 		if !room.open() {
 			data := room.data()
-			data["reason"], data["seat"] = "role_full", r.ID
+			if data["seat"] = r.ID; data["reason"] == nil {
+				data["reason"] = reasonRoleFull
+			}
 			return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithData(data).
 				WithCommand("agent-bus seat status --seat " + r.ID)
 		}

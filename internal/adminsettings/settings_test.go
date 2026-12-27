@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -44,8 +45,8 @@ func TestTimersAreTheExpiryMembers(t *testing.T) {
 	if !reflect.DeepEqual(members, map[string]int(set)) || reflect.TypeFor[core.Expiry]().NumField() != len(timers) {
 		t.Errorf("expiry members = %v, want %v", members, set)
 	}
-	want := append(timerNames(), "role_limits", "role_capacity", "program_floors", "signal_delivery", "lead_step_seconds")
-	if got := Names(); !slices.Equal(got, want) || len(got) != 19 {
+	want := append(timerNames(), "role_limits", "role_capacity", "program_floors", "signal_delivery", "lead_step_seconds", "seat_maximum")
+	if got := Names(); !slices.Equal(got, want) || len(got) != 20 {
 		t.Errorf("Names() = %v", got)
 	}
 }
@@ -376,5 +377,50 @@ func TestLoadChecksOwnerOnlyFirst(t *testing.T) {
 		}
 		defer os.Chmod(root, 0700)
 		unreadable("parent denies the open")
+	}
+}
+
+// Risk: the project seat maximum parses, bounds or encodes wrongly, so a
+// project admits more seats than the admin set or refuses a valid file
+// (FR-005). Unset is no limit, and has no number.
+func TestSeatMaximumSetting(t *testing.T) {
+	const project = "example-proj"
+	with := body(`"projects":{"example-proj":{"seat_maximum":3},"example-other":{}}`)
+	set := parse(t, with)
+	if got, ok := set.SeatMaximum(project); !ok || got != (Value{"seat_maximum", 3, SourceProjects, "/projects/example-proj/seat_maximum"}) {
+		t.Errorf("set = %+v, %t", got, ok)
+	}
+	var none *Settings
+	for name, s := range map[string]*Settings{"nil settings": none, "no entry": set, "entry without it": set} {
+		other := map[string]string{"nil settings": project, "no entry": "example-unlisted", "entry without it": "example-other"}[name]
+		if got, ok := s.SeatMaximum(other); ok || got != (Value{Name: "seat_maximum", Source: SourceBuiltIn}) {
+			t.Errorf("%s = %+v, %t", name, got, ok)
+		}
+	}
+	if min, max, ok := Bounds("seat_maximum"); !ok || min != 1 || max != 64 {
+		t.Errorf("bounds = %d, %d, %t", min, max, ok)
+	}
+	for _, value := range []int{0, 65} {
+		input := body(fmt.Sprintf(`"projects":{"example-proj":{"seat_maximum":%d}}`, value))
+		want := Failure{"/projects/example-proj/seat_maximum", ReasonOutOfBounds, map[string]any{"bounds": map[string]int{"min": 1, "max": 64}}}
+		if s, failures := Parse([]byte(input), testHat); s != nil || len(failures) != 1 || !reflect.DeepEqual(failures[0], want) {
+			t.Errorf("%d: %#v", value, failures)
+		}
+	}
+	// Encode is the one encoder: a file with the setting and one without both
+	// come back byte for byte, and the copy does not share the pointer.
+	for _, input := range []string{with, body(`"projects":{"example-proj":{"heartbeat_seconds":10}}`)} {
+		first := Encode(parse(t, input).File())
+		if second := Encode(parse(t, string(first)).File()); !bytes.Equal(first, second) || bytes.Contains(first, []byte("seat_maximum")) != (input == with) {
+			t.Errorf("round trip of %s:\n%s\n%s", input, first, second)
+		}
+	}
+	file := set.File()
+	if got := file.Projects[project].SeatMaximum; got == nil || *got != 3 {
+		t.Fatalf("copy = %v", got)
+	}
+	*file.Projects[project].SeatMaximum = 9
+	if got, _ := set.SeatMaximum(project); got.Value != 3 {
+		t.Errorf("a change to the copy reached the settings: %+v", got)
 	}
 }

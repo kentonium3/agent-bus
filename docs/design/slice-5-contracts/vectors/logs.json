@@ -250,6 +250,8 @@
                   {"name": "membership/agents", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
                   {"name": "membership/deadlines", "owner": "membership", "kind": "index", "records": 0, "read": "controller.status"},
                   {"name": "membership/join_intents", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "membership/join_seats", "owner": "membership", "kind": "index", "records": 0, "read": "controller.status"},
+                  {"name": "membership/seat_numbers", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
                   {"name": "membership/seats", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
                   {"name": "membership/session_by_conversation", "owner": "membership", "kind": "index", "records": 0, "read": "controller.status"},
                   {"name": "membership/sessions", "owner": "membership", "kind": "record", "records": 0, "read": "session.status"},

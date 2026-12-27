@@ -40,7 +40,8 @@
             "response_too_large",
             "could_not_check",
             "prerequisite_missing",
-            "busy"
+            "busy",
+            "seat_name_too_long"
           ]
         }
       }
@@ -176,7 +177,10 @@
                   "description": "A seat launch redeemed after its deadline when the role has no room. A role that has left the policy counts as full with no holder. Nothing changes, so the same launch can be redeemed once a slot is free.",
                   "properties": {
                     "reason": {
-                      "const": "role_full"
+                      "enum": [
+                        "role_full",
+                        "project_full"
+                      ]
                     },
                     "seat": {
                       "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
@@ -242,6 +246,41 @@
             },
             "required": [
               "reason"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "then": {
+        "properties": {
+          "next_step": {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "pattern": "seat status --seat "
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "D135: a launch redeemed into a full project names its seat and carries the same command. An offer acceptance that finds the project full has no seat and no seat command.",
+      "if": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "reason": {
+                "const": "project_full"
+              }
+            },
+            "required": [
+              "reason",
+              "seat"
             ]
           }
         },

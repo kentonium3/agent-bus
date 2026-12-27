@@ -15,7 +15,7 @@ type wakeSeat struct {
 	ID          string
 	Hold        *bool
 	Bound       string `json:"bound_session"`
-	Reservation struct {
+	Reservation *struct {
 		ID           string `json:"launch_id"`
 		Conversation string `json:"conversation_ref"`
 	}
@@ -33,7 +33,10 @@ func (s *supervisor) readSeat(ctx context.Context, session sessionView) (wakeSea
 	if json.Unmarshal(reply.Data, &result) != nil || seat.ID != *session.Seat || seat.Hold == nil {
 		return *seat, terminal{code: contract.CodeResponseInvalid}
 	}
-	if seat.Bound != session.ID || seat.Reservation.Conversation != s.conversation ||
+	if seat.Reservation == nil && seat.Bound == session.ID && session.launch == "" && s.launch == "" {
+		return *seat, terminal{code: contract.CodeOK} // A join seat: bound, never launched (D-9).
+	}
+	if seat.Reservation == nil || seat.Bound != session.ID || seat.Reservation.Conversation != s.conversation ||
 		!contract.ValidLaunchID(seat.Reservation.ID) || session.launch != "" && seat.Reservation.ID != session.launch ||
 		s.launch != "" && seat.Reservation.ID != s.launch {
 		return *seat, terminal{code: contract.CodeStateConflict}

@@ -325,6 +325,13 @@ func (s *Service) newJoin(c *op.Call, body joinBody, intents []intentRecord) (co
 	var full []fullRole
 	if open {
 		r.Scope = &core.IntentScope{Project: body.Project, Role: body.Role}
+		if r.LaunchID == nil {
+			// A launch keeps its configured seat id. Any other join is named
+			// at its mint, so a name that cannot fit is refused here (D135).
+			if _, _, _, err := s.nextAgentName(c.Tx, r.Principal.Agent, body.Project, body.Role); err != nil {
+				return contract.Result{}, err
+			}
+		}
 		policy, err = s.intentPolicy(c.Tx, r)
 		if err != nil {
 			return contract.Result{}, err
@@ -373,12 +380,8 @@ func (s *Service) joinRoleOpen(tx *storage.Tx, body joinBody) (bool, error) {
 	if body.Project == "" {
 		return false, nil
 	}
-	role, ok, err := s.deps.Policies.Role(tx, body.Project, body.Role)
-	if err != nil || !ok {
-		return false, err
-	}
-	occupied, err := s.occupancies(tx, "", tx.Now())
-	return occupied[core.IntentScope{Project: body.Project, Role: body.Role}].Holders < role.Limit, err
+	room, err := s.roleOccupancy(tx, core.IntentScope{Project: body.Project, Role: body.Role}, "", tx.Now())
+	return room.open(), err
 }
 
 func (s *Service) pendingJoinResult(c *op.Call, r intentRecord) (contract.Result, error) {
@@ -592,6 +595,14 @@ func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, inte
 		}
 	} else if retainedSeat.ID != "" {
 		if err := s.rotateSeatReadiness(c, retainedSeat, session.ID); err != nil {
+			return contract.Result{}, err
+		}
+	} else if joinSeat, own, err := s.ownJoinSeat(c.Tx, *session); err != nil {
+		return contract.Result{}, err
+	} else if own {
+		// The name stays with its conversation (D135).
+		bindJoinSeat(&joinSeat, session)
+		if err := s.saveSeat(c.Tx, joinSeat); err != nil {
 			return contract.Result{}, err
 		}
 	} else if session.Seat != nil {

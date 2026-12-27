@@ -60,6 +60,9 @@ func Encode(file File) []byte {
 		if len(project.RoleCapacity) != 0 {
 			entry[roleCapacity] = ints(project.RoleCapacity)
 		}
+		if project.SeatMaximum != nil {
+			entry[seatMaximum] = *project.SeatMaximum
+		}
 		projects[id] = entry
 	}
 	for id, entry := range file.ProgramFloors {

@@ -129,7 +129,7 @@ governance/approvals governance/policies governance/policy_current governance/pr
 identity/credential_by_hash identity/credentials identity/lockouts identity/registration_keys manager/alerts
 manager/commitments manager/lead_absence manager/operator_steps manager/signals manager/waits
 membership/acknowledgements membership/agents membership/deadlines membership/join_intents
-membership/seats membership/session_by_conversation membership/sessions
+membership/join_seats membership/seat_numbers membership/seats membership/session_by_conversation membership/sessions
 messaging/capacity messaging/cursors messaging/deadlines messaging/deliveries messaging/inbox messaging/message_ids
 messaging/messages messaging/obligations status/counters status/observations
 storage/meta storage/migrations storage/retry_keys`
@@ -139,7 +139,7 @@ storage/meta storage/migrations storage/retry_keys`
 		family := StatusFamily{Name: name, Owner: owner, Kind: "record", Records: 1, Read: "controller.status"}
 		switch name {
 		case "governance/policy_current", "identity/credential_by_hash", "identity/lockouts",
-			"membership/deadlines", "membership/session_by_conversation", "messaging/deadlines",
+			"membership/deadlines", "membership/join_seats", "membership/session_by_conversation", "messaging/deadlines",
 			"messaging/inbox", "messaging/message_ids":
 			family.Kind = "index"
 		case "membership/sessions":

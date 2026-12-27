@@ -41,10 +41,11 @@ func TestRoundTrips(t *testing.T) {
 		"storage":    {"meta": "S", "migrations": "U", "retry_keys": "S"},
 		"identity":   {"credentials": "S", "credential_by_hash": "S", "registration_keys": "S", "lockouts": "S"},
 		"governance": {"projects": "S", "roles": "SS", "policies": "SU", "policy_current": "S", "approvals": "S", "programs": "S"},
-		"membership": {"agents": "S", "join_intents": "S", "sessions": "S", "session_by_conversation": "SSSS", "acknowledgements": "SS", "seats": "S", "deadlines": "USS"},
-		"messaging":  {"messages": "U", "message_ids": "S", "deliveries": "S", "inbox": "SUS", "cursors": "S", "obligations": "SS", "deadlines": "USS"},
-		"manager":    {"alerts": "SSU"},
-		"status":     {"observations": "SS", "counters": "S"},
+		"membership": {"agents": "S", "join_intents": "S", "sessions": "S", "session_by_conversation": "SSSS", "acknowledgements": "SS", "seats": "S", "deadlines": "USS",
+			"seat_numbers": "SS", "join_seats": "S"},
+		"messaging": {"messages": "U", "message_ids": "S", "deliveries": "S", "inbox": "SUS", "cursors": "S", "obligations": "SS", "deadlines": "USS"},
+		"manager":   {"alerts": "SSU"},
+		"status":    {"observations": "SS", "counters": "S"},
 	} {
 		for family, shape := range families {
 			t.Run(bucket+"/"+family, func(t *testing.T) {

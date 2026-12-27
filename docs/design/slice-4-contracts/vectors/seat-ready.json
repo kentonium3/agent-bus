@@ -1802,7 +1802,7 @@
                     "session": "s-example0000000000000000023",
                     "agent": {
                       "id": "a-example0000000000000000008",
-                      "machine": "example-machine-worker",
+                      "machine": "example-m-worker",
                       "provider": "claude_code",
                       "model": "example-model",
                       "capabilities_declared": [],
@@ -1819,7 +1819,10 @@
                       "received_at": "2000-01-01T00:00:00.000Z",
                       "fresh": true
                     },
-                    "seat": null
+                    "seat": {
+                      "id": "example-seat",
+                      "state": "ready"
+                    }
                   },
                   {
                     "session": "s-example0000000000000000036",
@@ -1876,7 +1879,8 @@
               "/data/eligible/0/session": "worker.session",
               "/data/eligible/0/agent/id": "worker.agent",
               "/data/eligible/1/session": "worker2.session",
-              "/data/eligible/1/agent/id": "worker2.agent"
+              "/data/eligible/1/agent/id": "worker2.agent",
+              "/data/eligible/0/seat/id": "worker.session.seat"
             },
             "bind": {
               "/data/eligible/1/lease_deadline": "worker2.lease"
@@ -2000,7 +2004,7 @@
                             "session": "s-example0000000000000000023",
                             "agent": {
                               "id": "a-example0000000000000000008",
-                              "machine": "example-machine-worker",
+                              "machine": "example-m-worker",
                               "provider": "claude_code",
                               "model": "example-model",
                               "capabilities_declared": [],
@@ -2017,7 +2021,10 @@
                               "received_at": "2000-01-01T00:00:00.000Z",
                               "fresh": true
                             },
-                            "seat": null
+                            "seat": {
+                              "id": "example-seat",
+                              "state": "ready"
+                            }
                           }
                         ],
                         "excluded": [
@@ -2057,7 +2064,8 @@
                       "/data/eligible/0/agent/id": "worker.agent",
                       "/data/excluded/0/session": "worker2.session",
                       "/data/excluded/0/away/since": "worker2.lease",
-                      "/data/excluded/0/away/held_until": "t.ras.held"
+                      "/data/excluded/0/away/held_until": "t.ras.held",
+                      "/data/eligible/0/seat/id": "worker.session.seat"
                     }
                   },
                   "note": "Risk: a seated away worker is misclassified (shown eligible through its ready seat, excluded as seat_paused, or dropped). The lead sees the live same-role peer eligible and the seated away worker excluded with lease_expired first, then wake_stale, and its away detail."

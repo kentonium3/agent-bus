@@ -104,3 +104,5 @@ const (
 	CodeJoinAlreadyJoined         Code = "join_already_joined"
 	CodeJoinAcknowledgeUnexpected Code = "join_acknowledge_unexpected"
 )
+
+const CodeSeatNameTooLong Code = "seat_name_too_long" // D135: the agent name of a join would not fit a seat id.

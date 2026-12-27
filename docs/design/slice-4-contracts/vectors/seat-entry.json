@@ -2049,8 +2049,8 @@
               "cases": {
                 "reserved-slot": {
                   "given": "A role with limit 1, no holder, and an unexpired launch reservation for it",
-                  "when": "Another conversation joins the role through an ordinary join and acknowledges",
-                  "expect": "choice_required with limit 1, occupancy 1 and source admin_settings. The reservation is unchanged."
+                  "when": "Another conversation joins the role through an ordinary join",
+                  "expect": "ok with a menu that lists the role as full with limit 1 and 1 holder, and no choice for it. The reservation is unchanged."
                 },
                 "expired-reservation": {
                   "given": "The same reservation, past its join deadline and never bound",

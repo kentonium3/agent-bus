@@ -8,7 +8,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 )
 
-const CurrentFormat = 8
+const CurrentFormat = 9
 
 var openRecordShape = &contract.Shape{Kind: contract.ObjectKind, Open: true}
 

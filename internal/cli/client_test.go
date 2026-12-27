@@ -477,6 +477,8 @@ func TestAcceptReplyKeepsAdminSettingsServerCodes(t *testing.T) {
 	}{
 		{"governance.plan", 400, contract.Refuse(contract.CodeAdminSettingInExport).WithData(map[string]any{"members": []string{"/export/expiry"}, "required_version": 3})},
 		{"commitment.create", 409, contract.Refuse(contract.CodeRoleOwnerAmbiguous).WithData(map[string]any{"limit_not_one": map[string]int{"limit": 3}})},
+		// Risk: a name over 48 characters shows as response_invalid, not the refusal (r1 finding 8).
+		{"session.join", 409, contract.Refuse(contract.CodeSeatNameTooLong)},
 	} {
 		t.Run(string(tc.refusal.Code), func(t *testing.T) {
 			cmd, ok := commandFor(tc.operation)

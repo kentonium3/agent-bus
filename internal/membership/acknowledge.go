@@ -218,6 +218,8 @@ func (s *Service) mint(c *op.Call, r *intentRecord, approvalID string, seat seat
 		if err := s.bindSeat(c, seat, &session); err != nil {
 			return contract.Result{}, err
 		}
+	} else if err := s.nameSeat(c, r, &session); err != nil {
+		return contract.Result{}, s.nameRefused(c.Tx, r, err)
 	}
 	if _, err := s.deps.Credentials.CreateSession(c.Tx, r.BearerSHA256, session.Agent, id); err != nil {
 		return contract.Result{}, err
@@ -279,16 +281,20 @@ func (s *Service) arrived(c *op.Call, r *sessionRecord) (core.SessionView, error
 }
 
 func acknowledgementWarnings(_ json.RawMessage, data any) []contract.Warning {
-	// Seated launches expose readiness through their seat state. Preserve the
+	// A launch exposes readiness through its seat state. A join without one
+	// is named too (D135), so the launch decides, not the seat. Preserve the
 	// ordinary join warning on both the initial mint and receipt replay.
 	switch result := data.(type) {
 	case map[string]any:
-		if session, ok := result["session"].(core.SessionView); ok && session.Seat == nil {
+		if intent, ok := result["intent"].(core.IntentView); ok && intent.LaunchID == nil {
 			return []contract.Warning{{Code: contract.WarnWakeNotObserved}}
 		}
 	case json.RawMessage:
-		var saved struct{ Session *core.SessionView }
-		if json.Unmarshal(result, &saved) == nil && saved.Session != nil && saved.Session.Seat == nil {
+		var saved struct {
+			Intent  *core.IntentView
+			Session *core.SessionView
+		}
+		if json.Unmarshal(result, &saved) == nil && saved.Session != nil && saved.Intent != nil && saved.Intent.LaunchID == nil {
 			return []contract.Warning{{Code: contract.WarnWakeNotObserved}}
 		}
 	}

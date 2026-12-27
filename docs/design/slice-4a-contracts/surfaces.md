@@ -367,7 +367,10 @@ one round and one submission:
 - `message`: `Choose the project and role for this session.` When any pair is
   not accepting, a second paragraph follows, in list order: `Not accepting more
   agents: P · lead (taken), Q · worker (full).` The words are `taken` for
-  `lead_taken`, `full` for `role_full` and `not open` for `not_open`.
+  `lead_taken`, `full` for `role_full` and `not open` for `not_open`. D135
+  (amending D134) adds `project full` for `project_full` and `name too long`
+  for `name_too_long`. An older form shows an empty word for the two new
+  reasons.
 - `requestedSchema`:
 
   ```json

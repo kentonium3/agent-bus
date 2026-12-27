@@ -22,6 +22,8 @@ const (
 	acknowledgeCommand = "agent-bus governance acknowledge --conversation %s --intent %s --digest %s"
 	holdersCommand     = "agent-bus session status --project %s"
 	fullRoleMessage    = "All slots for %s in %s are held (%d of %d). The limit is an admin setting."
+	projectFullMessage = "Project %s is full (%d of %d). The limit is an admin setting."
+	reasonProjectFull  = "project_full"
 )
 
 type fullRole struct {
@@ -37,8 +39,9 @@ type fullRole struct {
 // joinMenu computes the menu for an open intent as it is now. Each published
 // role is a choice or a full role, in published order (AD-6). A reply never
 // shows the choices saved on an available intent (AD-7). A role is full by
-// its holders and the settings limit (D107): a reservation or a hold for
-// commitments can still refuse the join, and that refusal states why.
+// the admission count (D135, amending D107): its holders and reservations
+// against its limit, and the project's against its seat maximum, so the menu
+// offers exactly what admission would take.
 func (s *Service) joinMenu(tx *storage.Tx, r intentRecord) ([]intentChoice, []fullRole, error) {
 	roles, err := s.deps.Policies.Roles(tx)
 	if err != nil {
@@ -51,15 +54,21 @@ func (s *Service) joinMenu(tx *storage.Tx, r intentRecord) ([]intentChoice, []fu
 	var choices []intentChoice
 	full := []fullRole{}
 	for _, role := range roles {
-		holders := occupied[core.IntentScope{Project: role.Project, Role: role.Role}].Holders
-		if holders < role.Limit {
+		room, err := s.roomIn(tx, occupied, core.IntentScope{Project: role.Project, Role: role.Role}, role.Limit)
+		if err != nil {
+			return nil, nil, err
+		}
+		if room.open() {
 			command := fmt.Sprintf(menuJoinCommand, r.ConversationRef, role.Project, role.Role, r.ID)
 			choices = append(choices, intentChoice{Number: len(choices) + 1, Label: fmt.Sprintf(joinLabel, role.Project, role.Role), Command: &command, Approver: "agent"})
 			continue
 		}
-		full = append(full, fullRole{Project: role.Project, Role: role.Role, Limit: role.Limit, Holders: holders,
-			Message: fmt.Sprintf(fullRoleMessage, role.Role, role.Project, holders, role.Limit),
-			Command: fmt.Sprintf(holdersCommand, role.Project), Approver: "operator"})
+		message := fmt.Sprintf(fullRoleMessage, role.Role, role.Project, room.count(), room.Limit)
+		if room.projectFull() {
+			message = fmt.Sprintf(projectFullMessage, role.Project, room.ProjectCount, room.ProjectLimit)
+		}
+		full = append(full, fullRole{Project: role.Project, Role: role.Role, Limit: room.Limit, Holders: room.count(),
+			Message: message, Command: fmt.Sprintf(holdersCommand, role.Project), Approver: "operator"})
 	}
 	return append(choices, intentChoice{Number: len(choices) + 1, Label: waitAssignmentLabel, Approver: "agent"}), full, nil
 }
