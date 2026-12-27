@@ -279,7 +279,11 @@ func (s *Service) ReadinessAllowed(c *op.Call, positive bool) (bool, error) {
 		if seat, launch, err = s.boundLaunch(c.Tx, session); err != nil {
 			return false, err
 		}
-		unlaunched = launch == nil && seat.BoundSession != nil && *seat.BoundSession == session.ID
+		if launch == nil && seat.BoundSession != nil && *seat.BoundSession == session.ID {
+			if unlaunched, err = s.isJoinSeat(c.Tx, seat.ID); err != nil {
+				return false, err
+			}
+		}
 	}
 	if unlaunched {
 		return launchID == "" && confirmation == "" && nonce == "", nil

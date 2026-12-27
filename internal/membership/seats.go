@@ -296,6 +296,13 @@ func (s *Service) configureSeat(c *op.Call) (contract.Result, error) {
 	if body.Provider != "claude_code" && !(body.Backend == "hosted" && body.Provider == "codex") && !(body.Remove && body.Provider == r.Provider) {
 		return contract.Result{}, contract.Refuse(contract.CodeUnsupported).WithData(map[string]any{"supported": []string{"claude_code"}})
 	}
+	// A join seat is its conversation's name (D135): the operator may retire
+	// it, and nothing else hands it to another conversation.
+	if !body.Remove && r.ID != "" {
+		if err := s.joinSeatKept(c.Tx, r.ID); err != nil {
+			return contract.Result{}, err
+		}
+	}
 	if body.Expected != nil {
 		if err := s.freshFence(c, r, body.Seat, *body.Expected, body.Replace); err != nil {
 			return contract.Result{}, err

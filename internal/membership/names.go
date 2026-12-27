@@ -83,6 +83,15 @@ func (s *Service) isJoinSeat(tx *storage.Tx, id string) (bool, error) {
 	return listed, err
 }
 
+// joinSeatKept refuses an operator's configure or start of a join seat. The
+// name, and what its conversation owns by it, is never another conversation's.
+func (s *Service) joinSeatKept(tx *storage.Tx, id string) error {
+	if named, err := s.isJoinSeat(tx, id); err != nil || !named {
+		return err
+	}
+	return contract.Refuse(contract.CodeStateConflict).WithData(map[string]string{"seat": id})
+}
+
 // JoinSeat is isJoinSeat for the manager: a name must not add authority.
 func (s *Service) JoinSeat(tx *storage.Tx, id string) (bool, error) { return s.isJoinSeat(tx, id) }
 

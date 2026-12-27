@@ -365,6 +365,22 @@ func TestJoinSeatReadiness(t *testing.T) {
 	if allowed(nil) {
 		t.Fatal("a launched seat's readiness was allowed without its launch")
 	}
+	// Review round 1 (Codex 2): only a join seat may report with no launch. An
+	// operator's seat that is bound with no reservation is refused.
+	mustUpdate(t, store, after(5), func(tx *storage.Tx) error {
+		seat, err := s.seat(tx, *view.Seat)
+		if err != nil {
+			return err
+		}
+		seat.Reservation = nil
+		if err := s.saveSeat(tx, seat); err != nil {
+			return err
+		}
+		return s.owned.In(tx).Delete(joinSeatsFamily, []any{seat.ID})
+	})
+	if allowed(nil) {
+		t.Fatal("an operator seat bound with no reservation was allowed to report readiness without a launch")
+	}
 }
 
 // Risk (FR-008, NFR-001): a join whose name cannot be a seat id is presented
@@ -419,6 +435,36 @@ func TestSeatNameTooLong(t *testing.T) {
 			}
 			return err
 		})
+	})
+}
+
+// Risk (FR-003, review round 1 F1): a join by command mints a second seat for
+// a conversation that an operator's seat already records, so one conversation
+// holds two seats. The acknowledgement is refused state_conflict naming the
+// operator's seat, and nothing is written.
+func TestMintRefusedForOperatorSeatConversation(t *testing.T) {
+	s, store, base := namesStore(t, 2, "claude_code")
+	const conversation = "example-conv-desk"
+	joined, err := callMembership(t, store, base, after(1), s.join, map[string]any{"schema_version": 1, "conversation_ref": conversation,
+		"bearer_sha256": hashOf(1), "project": exampleProject, "role": "worker", "workspace_ref": "example-workspace"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := callMembership(t, store, admissionOperator, after(2), s.configureSeat, map[string]any{"schema_version": 1,
+		"seat": "example-desk", "project": exampleProject, "role": "worker", "machine": "example-m", "backend": "attended",
+		"provider": "claude_code", "workspace": "/example", "conversation_ref": conversation}); err != nil {
+		t.Fatal(err)
+	}
+	before := generation(t, store)
+	_, err = acknowledgeAt(t, s, store, base, joined, 3)
+	refusal := requireRefusal(t, err, contract.CodeStateConflict, false)
+	mustView(t, store, func(tx *storage.Tx) error {
+		sessions, err := s.sessions(tx, func(sessionRecord) bool { return true })
+		if !reflect.DeepEqual(refusal.Data, map[string]string{"seat": "example-desk"}) || len(sessions) != 0 || tx.Generation() != before {
+			t.Fatalf("refusal data %v, %d sessions, generation %d -> %d; want the operator's seat named and nothing written",
+				refusal.Data, len(sessions), before, tx.Generation())
+		}
+		return err
 	})
 }
 
