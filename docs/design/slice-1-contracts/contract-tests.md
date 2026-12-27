@@ -917,3 +917,32 @@ The named test drives a built `agent-bus attach` over stdio as a scripted MCP cl
 - its body does not call the attach harness helper (`startCandidateBus`) or has no `"attach"` literal.
 
 Limits. The gate reads source and runs nothing. A literal present in a test does not prove that the test asserts it. The gate also cannot prove that the executable was built from this tree, that the test calls no internal function, that a helper the test calls does not skip, or that a file name ending in an operating system or architecture does not keep the file out of a build. The gate fails until the named tests exist.
+
+## Agent names (D135)
+
+File `vectors/names.json`, surface `http`, setup `project`; `names-continuity-keeps-seat` uses `lease-expiry-team`. The vectors were frozen before the server named a join, so they fail against a binary from before D135. A name in these vectors is literal, not a bound variable: `<machine>-<project>-<role>-<N>`. Cites are to mission `agent-names-seat-limits-01MAV0GT`.
+
+| Vector | Risk guarded | Results | Cites |
+|---|---|---|---|
+| `names-first-join` | A join by command mints a session with no seat, or names it otherwise than `<machine>-<project>-<role>-1`. | `ok` | FR-001, D135 |
+| `names-second-join` | The number is counted for each machine, so two agents of one project and role both get 1. | `ok` | FR-001, FR-002, D135 |
+| `names-retired-not-reused` | The number of a seat whose session left is given again. | `ok` | FR-002, D135 |
+| `names-too-long` | A join whose name is longer than 48 characters is presented, or `enroll advance` hides the refusal. | `ok`, `seat_name_too_long` | FR-008, NFR-001, D135 |
+| `names-too-long-at-acknowledge` | The name is checked only when the join is presented, so a number that gained a digit meanwhile mints a seat id over the limit. | `ok`, `seat_name_too_long` | FR-008, FR-002, D135 |
+| `names-choices-too-long` | The join form offers a pair that the join then refuses for its name. | `ok` | FR-007, D135 |
+| `names-continuity-keeps-seat` | A conversation that comes back by a continuity rejoin is named as a new agent, or loses its seat. | `ok` | FR-003, D135 |
+
+## Project limits (D135)
+
+File `vectors/project-limits.json`, surface `http`, setup `project`; `limits-forbidden-session` uses `team`. The vectors were frozen before the route was served and before the project seat maximum was enforced. `limits-project-full-join` fixes the refusal's `reason`, `limit`, `occupancy` and `source` and leaves the menu and the full roles to the membership tests. Cites are to mission `agent-names-seat-limits-01MAV0GT`.
+
+| Vector | Risk guarded | Results | Cites |
+|---|---|---|---|
+| `limits-read` | The read shows a value other than the settings file's, does not say which values are built in, or lists roles in another order than lead first. | `ok` | FR-009, FR-005, D135 |
+| `limits-read-unset` | An unset seat maximum reads as a number. | `ok` | FR-009, FR-005, D135 |
+| `limits-forbidden-session` | A session bearer reads the operator's view of every project. | `forbidden` | FR-009, D135 |
+| `limits-forbidden-base` | A base bearer reads the operator's view of every project. | `forbidden` | FR-009, D135 |
+| `limits-forbidden-producer` | A producer credential is accepted on the read. | `ok`, `forbidden` | FR-009, D128, D135 |
+| `limits-busy` | The read answers a peer that is locked out of the operator class. | `unauthenticated`, `busy` | FR-009, D40, D135 |
+| `limits-project-full-join` | The project maximum is checked only when a join is presented, or the refusal reads as a full role. | `ok`, `choice_required` | FR-006, NFR-001, D135 |
+| `limits-project-full-choices` | The join form offers a role of a full project. | `ok` | FR-007, FR-006, D135 |

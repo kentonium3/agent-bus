@@ -1,6 +1,7 @@
 package gates
 
 import (
+	"bytes"
 	"crypto/sha256"
 	_ "embed"
 	"encoding/json"
@@ -8,6 +9,7 @@ import (
 	"maps"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -173,6 +175,7 @@ func checkFrozenPinnedReadTwins(root string) []string {
 			removeFrozenRoleFull(vector, 19, &failures)
 		}
 		restoreFrozenExportVersionOne(vector, twin.site.id, &failures)
+		revertFrozenAgentNames(vector)
 		if twin.site.id == "prj-approve-stale-role-http" {
 			revertFrozenTwinMenu(vector, &failures)
 		}
@@ -910,6 +913,7 @@ func applyFrozenFamilyChanges(id string, vector map[string]any) {
 	applyFrozenCommitmentFamilies(id, vector)
 	applyFrozenWaitFamily(id, vector)
 	applyFrozenSignalFamily(id, vector)
+	applyFrozenNameFamilies(id, vector)
 }
 
 // D104 (2026-12-21, commitments WP02) inserts manager/commitments,
@@ -933,19 +937,49 @@ func applyFrozenSignalFamily(id string, vector map[string]any) {
 	applyManagerFamilyDelta(id, vector, 35, 14, [][2]string{{"manager/signals", "signal.status"}})
 }
 
+// D135 (2026-12-27, agent-names-seat-limits WP02; class M of the amendment
+// script internal/contracttest/amendd135) adds membership/join_seats and
+// membership/seat_numbers after membership/join_intents and shifts every later
+// family count pointer by two. Where a read ignores the count of
+// membership/seats, it ignores the two new counts as well: a join writes all
+// three. The full comparison still rejects any other change to these vectors.
+func applyFrozenNameFamilies(id string, vector map[string]any) {
+	const at = 20
+	row := func(name, kind string) map[string]any {
+		return map[string]any{"name": name, "owner": "membership", "kind": kind, "records": json.Number("0"), "read": "controller.status"}
+	}
+	applyFrozenFamilyDelta(id, vector, 36, at, []any{row("membership/join_seats", "index"), row("membership/seat_numbers", "record")})
+	for _, site := range sliceFiveIndexedFamilySteps {
+		if site.id != id {
+			continue
+		}
+		fields, key := frozenStepField(vector, site.index, "/expect/ignore")
+		ignored := frozenArray(fields[key])
+		if seats := slices.Index(ignored, any(frozenFamilyCountPath(at+2))); seats >= 0 {
+			fields[key] = slices.Insert(ignored, seats, any(frozenFamilyCountPath(at)), any(frozenFamilyCountPath(at+1)))
+		}
+	}
+}
+
 func applyManagerFamilyDelta(id string, vector map[string]any, oldCount, at int, familiesToAdd [][2]string) {
+	var rows []any
+	for _, row := range familiesToAdd {
+		rows = append(rows, map[string]any{"name": row[0], "owner": "manager", "kind": "record",
+			"records": json.Number("0"), "read": row[1]})
+	}
+	applyFrozenFamilyDelta(id, vector, oldCount, at, rows)
+}
+
+// applyFrozenFamilyDelta inserts rows at one index of every status family list
+// that has oldCount rows, and moves every later count pointer of the vector.
+func applyFrozenFamilyDelta(id string, vector map[string]any, oldCount, at int, rows []any) {
 	insert := func(index int, path string) {
 		fields, key := frozenStepField(vector, index, path)
 		families := frozenArray(fields[key])
 		if len(families) != oldCount {
 			return
 		}
-		var rows []any
-		for _, row := range familiesToAdd {
-			rows = append(rows, map[string]any{"name": row[0], "owner": "manager", "kind": "record",
-				"records": json.Number("0"), "read": row[1]})
-		}
-		fields[key] = slices.Insert(families, at, rows...)
+		fields[key] = slices.Insert(families, at, slices.Clone(rows)...)
 	}
 	for _, site := range sliceFiveFamilySteps {
 		if site.id == id {
@@ -959,7 +993,7 @@ func applyManagerFamilyDelta(id string, vector map[string]any, oldCount, at int,
 		number, family := strings.CutPrefix(pointer, frozenFamilyCountPrefix)
 		number, count := strings.CutSuffix(number, "/records")
 		if i, err := strconv.Atoi(number); family && count && err == nil && i >= at {
-			return frozenFamilyCountPath(i + len(familiesToAdd))
+			return frozenFamilyCountPath(i + len(rows))
 		}
 		return pointer
 	}
@@ -1106,10 +1140,16 @@ func moveFrozenFamilyCount(vector map[string]any, index int, path string, from, 
 	}
 }
 
-// D104, D108 and D128 move the compared count from family 22 to 27.
+// D104, D108, D128 and D135 move the compared count from family 22 to 29.
 func TestFrozenSliceFiveFamilyChangesRejectOtherChanges(t *testing.T) {
 	checkFrozenSliceFiveSibling(t, frozenVectorStep{"stat-ok", 0}, "/expect/body/data/families/3/read", "controller.status", "work.read")
-	checkFrozenSliceFiveSibling(t, frozenVectorStep{"stat-index-refused", 1}, "/expect/body/data/families/27/records", json.Number("1"), json.Number("0"))
+	checkFrozenSliceFiveSibling(t, frozenVectorStep{"stat-index-refused", 1}, "/expect/body/data/families/29/records", json.Number("1"), json.Number("0"))
+	// D135: a new row of another kind, and a new count that is compared, are other changes.
+	checkFrozenSliceFiveSibling(t, frozenVectorStep{"stat-ok", 0}, "/expect/body/data/families/20/kind", "index", "record")
+	checkFrozenSliceFiveMutation(t, frozenVectorStep{"stat-ok", 0}, func(vector map[string]any) {
+		fields, key := frozenStepField(vector, 0, "/expect/ignore")
+		fields[key] = slices.DeleteFunc(frozenArray(fields[key]), func(pointer any) bool { return pointer == frozenFamilyCountPath(21) })
+	}, "/expect/ignore: value changed")
 }
 
 // D30 adds one workspace reference field at each of these restore join steps.
@@ -1272,7 +1312,7 @@ func checkFrozenAcknowledgeEnums(dir string) []string {
 		if surface == "cli" {
 			want = append(want, cliOnly...)
 		}
-		want = append(want, "busy")
+		want = append(want, "busy", "seat_name_too_long") // D135 adds the second.
 		if schema != nil {
 			allOf := frozenArray(frozenObject(schema.Doc)["allOf"])
 			if len(allOf) > 1 {
@@ -1418,6 +1458,7 @@ func compareFrozenDocument(label string, old, current map[string]any, readiness,
 		if label == rosterAvailableLabel && (index == 2 || index == 12) {
 			addFrozenRosterSelection(step)
 		}
+		applyFrozenAgentNames(label, step, currentSteps[index])
 		diffFrozenJSON(fmt.Sprintf("%s step %d", label, index), "", value, currentSteps[index], failures)
 	}
 	delete(old, "steps")
@@ -1585,7 +1626,18 @@ func checkFrozenLeaseExpiryFixtures(fixtures map[string]map[string]any, failures
 		{"vectors/fixtures/lease-expiry-project.json", "bbccf14285f518b7fb56739372cf17e772a7d9c4e6388a9aa13f0ff52668fea1"},
 		{"vectors/fixtures/lease-expiry-team.json", "be5b7aae6d185d9fda8b74425b4e0ccd9f6989c4aa5e39c1d3de59870fbb4e29"},
 	} {
+		// The digest is of the fixture before D135, so a copy is taken back.
+		var before map[string]any
 		raw, err := json.Marshal(fixtures[fixture.path])
+		if err == nil {
+			decoder := json.NewDecoder(bytes.NewReader(raw))
+			decoder.UseNumber()
+			err = decoder.Decode(&before)
+		}
+		if err == nil {
+			revertFrozenAgentNames(before)
+			raw, err = json.Marshal(before)
+		}
 		if err != nil || fmt.Sprintf("%x", sha256.Sum256(raw)) != fixture.want {
 			*failures = append(*failures, "frozen fixture "+fixture.path+": differs from D53")
 		}
@@ -2292,5 +2344,310 @@ func TestFrozenNextStepCommandsRejectOtherChanges(t *testing.T) {
 		if !slices.Equal(failures, want) {
 			t.Fatalf("failures = %q, want %q", failures, want)
 		}
+	}
+}
+
+// D135 (agent-names-seat-limits, 2026-12-27): a join from a session creates a
+// seat, so an ordinary session carries its agent name. The frozen vectors were
+// amended by the committed script internal/contracttest/amendd135, class by
+// class (freeze.md D135, item 5). Exactly these rewrites are applied to the
+// baseline, and only where the current vector holds the rewrite, so every
+// other field stays frozen:
+//   - a null seat of a session view, a stored session record or an away alert
+//     becomes the sample "example-seat", bound or compared as a variable
+//     named "<session variable>.seat", or left unruled inside an ignored
+//     subtree (classes A, B, C, E and G);
+//   - a null seat of a roster eligible entry becomes {id, state: ready} with
+//     the same rule at its id (class F);
+//   - a wait's declared_by gains the seat, and a role in end.by becomes the
+//     seat (classes H and I);
+//   - "seat none" in an away text becomes the seat, in the sample and in its
+//     template (class E);
+//   - the role_owner_ambiguous refusal gains its command (class J);
+//   - the machine names of the companion table are shortened.
+//
+// A session of a pinned earlier binary keeps its null seat (class D), which
+// needs no rule here.
+const frozenSeatSample = "example-seat"
+
+var frozenSeatVariable = regexp.MustCompile(`^[a-z0-9_.]+\.seat$`)
+var frozenAwayTemplate = regexp.MustCompile(`seat \{[a-z0-9_.]+\.seat\}`)
+var frozenOwnerSeatSample = regexp.MustCompile(`^agent-bus commitment create --conversation [a-z0-9-]+ --owner-seat example-seat --statement '<statement>'$`)
+var frozenOwnerSeatTemplate = regexp.MustCompile(`^agent-bus commitment create --conversation [a-z0-9-]+ --owner-seat \{[a-z0-9_.]+\.seat\} --statement '<statement>'$`)
+var frozenSeatViews = regexp.MustCompile(`^(/data/session|/data/sessions/[0-9]+|.*/alert/away|)$`)
+var frozenEligible = regexp.MustCompile(`^/data/eligible/[0-9]+$`)
+
+// The companion table of the script, by where a change is allowed: a fixture
+// file, a vector id, or "" for any frozen vector.
+var frozenMachineChanges = []struct{ where, old, new string }{
+	{"", "example-machine-worker", "example-m-worker"},
+	{"frozen fixture vectors/fixtures/project.json", "example-machine-worker", "example-m-worker"},
+	{"frozen fixture vectors/fixtures/project.json", "example-machine-reviewer", "example-m-reviewer"},
+	{"frozen fixture vectors/fixtures/lease-expiry-project.json", "example-machine-worker", "example-m-worker"},
+	{"frozen fixture vectors/fixtures/lease-expiry-project.json", "example-machine-reviewer", "example-m-reviewer"},
+	{"frozen fixture vectors/fixtures/program_team.json", "example-machine-other-worker", "example-m-other-worker"},
+	{"frozen fixture vectors/fixtures/program_team.json", "example-machine-other-worker-2", "example-m-other-worker-2"},
+	{"frozen vector roster-waits", "example-machine-reviewer", "example-m-reviewer"},
+	{"frozen vector join-slot-full", "example-machine-worker3", "example-m-worker3"},
+	{"frozen vector msg-operator-role-handoff", "example-machine-worker3", "example-m-worker3"},
+	{"frozen vector roster-available", "example-machine-worker3", "example-m-worker3"},
+	{"frozen vector roster-available", "example-machine-worker4", "example-m-worker4"},
+	{"frozen vector attach-readiness-timing", "example-machine-worker3", "example-m-w3"},
+	{"frozen vector rs-open-work-stalled", "example-machine-new-worker", "example-m-new-worker"},
+}
+
+func applyFrozenAgentNames(label string, old, current any) {
+	switch old := old.(type) {
+	case map[string]any:
+		current := frozenObject(current)
+		if current == nil {
+			return
+		}
+		if body, updated := frozenObject(old["body"]), frozenObject(current["body"]); body != nil && updated != nil {
+			names := frozenAgentNames{old: old, current: current}
+			names.owner(body, updated)
+			names.walk("", body, updated)
+		}
+		for key, value := range old {
+			if text, ok := value.(string); ok {
+				old[key] = frozenMachine(label, text, current[key])
+			} else {
+				applyFrozenAgentNames(label, value, current[key])
+			}
+		}
+	case []any:
+		current := frozenArray(current)
+		for i, value := range old {
+			if i >= len(current) {
+				return
+			}
+			if text, ok := value.(string); ok {
+				old[i] = frozenMachine(label, text, current[i])
+			} else {
+				applyFrozenAgentNames(label, value, current[i])
+			}
+		}
+	}
+}
+
+func frozenMachine(label, old string, current any) string {
+	for _, change := range frozenMachineChanges {
+		vector := strings.HasPrefix(label, "frozen vector ")
+		if old == change.old && current == change.new && (change.where == label || change.where == "" && vector) {
+			return change.new
+		}
+	}
+	return old
+}
+
+// frozenAgentNames is one compared body with its rules: an expectation or a
+// stored record, in the baseline and now.
+type frozenAgentNames struct{ old, current map[string]any }
+
+// ruled reports whether the current vector binds or compares pointer as a seat
+// variable, and gives the baseline the same rule; or whether pointer is not
+// compared at all.
+func (n frozenAgentNames) ruled(pointer string) bool {
+	for _, ignored := range frozenArray(n.current["ignore"]) {
+		if prefix, _ := ignored.(string); prefix == pointer || strings.HasPrefix(pointer, prefix+"/") {
+			return true
+		}
+	}
+	for _, kind := range []string{"bind", "vars"} {
+		name, _ := frozenObject(n.current[kind])[pointer].(string)
+		if !frozenSeatVariable.MatchString(name) {
+			continue
+		}
+		rules := frozenObject(n.old[kind])
+		if rules == nil {
+			rules = make(map[string]any)
+			n.old[kind] = rules
+		}
+		if _, exists := rules[pointer]; !exists {
+			rules[pointer] = name
+		}
+		return true
+	}
+	return false
+}
+
+func (n frozenAgentNames) walk(pointer string, old, current any) {
+	switch old := old.(type) {
+	case []any:
+		current := frozenArray(current)
+		for i, value := range old {
+			if i < len(current) {
+				n.walk(fmt.Sprintf("%s/%d", pointer, i), value, current[i])
+			}
+		}
+	case map[string]any:
+		current := frozenObject(current)
+		if current == nil {
+			return
+		}
+		n.seat(pointer, old, current)
+		n.wait(pointer, old, current)
+		n.awayText(pointer, old, current)
+		for key, value := range old {
+			n.walk(pointer+"/"+jsonPointerSegment(key), value, current[key])
+		}
+	}
+}
+
+func (n frozenAgentNames) seat(pointer string, old, current map[string]any) {
+	seat, exists := old["seat"]
+	if !exists || seat != nil {
+		return
+	}
+	eligible := map[string]any{"id": frozenSeatSample, "state": "ready"}
+	switch {
+	case frozenSeatViews.MatchString(pointer) && current["seat"] == frozenSeatSample && n.ruled(pointer+"/seat"):
+		old["seat"] = frozenSeatSample
+	case frozenEligible.MatchString(pointer) && reflect.DeepEqual(current["seat"], eligible) && n.ruled(pointer+"/seat/id"):
+		old["seat"] = eligible
+	}
+}
+
+func (n frozenAgentNames) wait(pointer string, old, current map[string]any) {
+	declarer, updated := frozenObject(old["declared_by"]), frozenObject(current["declared_by"])
+	if declarer == nil || updated == nil {
+		return
+	}
+	if _, exists := declarer["seat"]; !exists && updated["seat"] == frozenSeatSample && n.ruled(pointer+"/declared_by/seat") {
+		declarer["seat"] = frozenSeatSample
+	}
+	end, ended := frozenObject(old["end"]), frozenObject(current["end"])
+	if by, _ := end["by"].(string); slices.Contains([]string{"lead", "reviewer", "worker"}, by) &&
+		ended["by"] == frozenSeatSample && n.ruled(pointer+"/end/by") {
+		end["by"] = frozenSeatSample
+	}
+}
+
+func (n frozenAgentNames) awayText(pointer string, old, current map[string]any) {
+	const none = "seat none"
+	text, _ := old["body"].(string)
+	if away := frozenObject(frozenObject(old["alert"])["away"]); away == nil || !strings.Contains(text, none) {
+		return
+	}
+	if sample := strings.ReplaceAll(text, none, "seat "+frozenSeatSample); current["body"] == sample {
+		old["body"] = sample
+	}
+	at := pointer + "/body"
+	templates := frozenObject(n.old["templates"])
+	template, _ := templates[at].(string)
+	updated, _ := frozenObject(n.current["templates"])[at].(string)
+	if strings.Contains(template, none) && frozenAwayTemplate.ReplaceAllString(updated, none) == template {
+		templates[at] = updated
+	}
+}
+
+// owner is class J: the refusal of an ambiguous role owner now names the
+// command, with the owner's seat as a template.
+func (n frozenAgentNames) owner(old, current map[string]any) {
+	step, updated := frozenObject(old["next_step"]), frozenObject(current["next_step"])
+	command, _ := updated["command"].(string)
+	const at = "/next_step/command"
+	template, _ := frozenObject(n.current["templates"])[at].(string)
+	if old["code"] != "role_owner_ambiguous" || step == nil || step["command"] != nil ||
+		!frozenOwnerSeatSample.MatchString(command) || !frozenOwnerSeatTemplate.MatchString(template) ||
+		strings.Replace(template, strings.TrimSuffix(strings.SplitN(template, "--owner-seat ", 2)[1], " --statement '<statement>'"), frozenSeatSample, 1) != command {
+		return
+	}
+	step["command"] = command
+	templates := frozenObject(n.old["templates"])
+	if templates == nil {
+		templates = make(map[string]any)
+		n.old["templates"] = templates
+	}
+	if _, exists := templates[at]; !exists {
+		templates[at] = template
+	}
+}
+
+// revertFrozenAgentNames takes a document whose baseline is a digest back to
+// its form before D135: a session seat bound or compared as a seat variable
+// is null again with no rule, and the two fixture machines have their old
+// names. Anything else D135 might have changed stays, and fails the digest.
+func revertFrozenAgentNames(value any) {
+	machines := map[string]string{"example-m-worker": "example-machine-worker", "example-m-reviewer": "example-machine-reviewer"}
+	switch value := value.(type) {
+	case []any:
+		for i, item := range value {
+			if text, ok := item.(string); ok && machines[text] != "" {
+				value[i] = machines[text]
+			}
+			revertFrozenAgentNames(item)
+		}
+	case map[string]any:
+		body := frozenObject(value["body"])
+		for _, kind := range []string{"bind", "vars"} {
+			rules := frozenObject(value[kind])
+			for pointer, name := range rules {
+				view, isSeat := strings.CutSuffix(pointer, "/seat")
+				text, _ := name.(string)
+				if body == nil || !isSeat || !frozenSeatViews.MatchString(view) || !frozenSeatVariable.MatchString(text) {
+					continue
+				}
+				holder := map[string]any{"steps": []any{body}}
+				if fields, key := frozenStepField(holder, 0, pointer); fields[key] == frozenSeatSample {
+					fields[key] = nil
+					delete(rules, pointer)
+				}
+			}
+		}
+		for key, item := range value {
+			if text, ok := item.(string); ok && machines[text] != "" {
+				value[key] = machines[text]
+			}
+			revertFrozenAgentNames(item)
+		}
+	}
+}
+
+// Risk: the D135 allowance hides another change to a frozen vector. Each
+// change below is close to a class rewrite and is not one: a seat sample with
+// no rule, a seat compared as a variable that is not a seat variable, an
+// eligible seat in another state, another null that takes the sample, and a
+// machine name the companion table does not give that vector.
+func TestFrozenAgentNamesRejectsOtherChanges(t *testing.T) {
+	root, err := load.FindModuleRoot(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failures []string
+	before, _ := frozenDocuments(filepath.Join(root, "internal", "contracttest", "gates", "testdata", "pre-slice-2"), true, &failures)
+	after, _ := frozenDocuments(filepath.Join(root, sliceOne), false, &failures)
+	if len(failures) != 0 {
+		t.Fatal(failures)
+	}
+	const full, eligible, status = "join-slot-full", "roster-eligible", "ses-status"
+	compare := func(id string) {
+		workspace := slices.Contains(frozenWorkspaceIDs, id) || slices.Contains(frozenFirstUseWorkspaceIDs, id)
+		compareFrozenDocument("frozen vector "+id, before[id], after[id], slices.Contains(frozenReadinessIDs, id), slices.Contains(frozenWarningIDs, id), workspace, &failures)
+	}
+	rules, key := frozenStepField(after[full], 3, "/expect/bind/~1data~1session~1seat")
+	if rules[key] != "reviewer.session.seat" {
+		t.Fatalf("%s step 3 binds the seat as %v", full, rules[key])
+	}
+	delete(rules, key)
+	replaceFrozenField(after[full], 1, "/http/body/machine", "example-m-worker3", "example-m-worker4")
+	replaceFrozenField(after[eligible], 0, "/expect/body/data/eligible/0/seat/state", "ready", "vacant")
+	replaceFrozenField(after[status], 0, "/expect/vars/~1data~1sessions~10~1seat", "worker.session.seat", "worker.agent")
+	replaceFrozenField(after[status], 0, "/expect/body/next_step", nil, frozenSeatSample)
+	compare(full)
+	compare(eligible)
+	compare(status)
+	slices.Sort(failures)
+	want := []string{
+		"frozen vector " + full + " step 1 /http/body/machine: value changed",
+		"frozen vector " + full + " step 3 /expect/body/data/session/seat: value changed",
+		"frozen vector " + eligible + " step 0 /expect/body/data/eligible/0/seat: value changed",
+		"frozen vector " + eligible + " step 0 /expect/vars/~1data~1eligible~10~1seat~1id: field added",
+		"frozen vector " + status + " step 0 /expect/body/data/sessions/0/seat: value changed",
+		"frozen vector " + status + " step 0 /expect/body/next_step: value changed",
+		"frozen vector " + status + " step 0 /expect/vars/~1data~1sessions~10~1seat: field added",
+	}
+	if !slices.Equal(failures, want) {
+		t.Fatalf("failures = %q, want %q", failures, want)
 	}
 }

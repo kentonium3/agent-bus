@@ -475,7 +475,7 @@
               "lease_deadline": "2000-01-01T00:00:00.000Z",
               "retire_deadline": null,
               "incarnation": 1,
-              "seat": null,
+              "seat": "example-seat",
               "last_notified_at": null
             },
             "acknowledgement": {
@@ -499,7 +499,8 @@
           "/data/acknowledgement/acknowledged_at"
         ],
         "bind": {
-          "/data/session/id": "other_lead.session"
+          "/data/session/id": "other_lead.session",
+          "/data/session/seat": "other_lead.session.seat"
         },
         "vars": {
           "/data/intent/id": "other_lead.intent",
@@ -531,7 +532,7 @@
         "body": {
           "schema_version": 1,
           "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000007",
-          "machine": "example-machine-other-worker",
+          "machine": "example-m-other-worker",
           "provider": "claude_code",
           "model": "example-model",
           "capabilities_declared": []
@@ -553,7 +554,7 @@
           "data": {
             "agent": {
               "id": "a-example0000000000000000008",
-              "machine": "example-machine-other-worker",
+              "machine": "example-m-other-worker",
               "provider": "claude_code",
               "model": "example-model",
               "capabilities_declared": [],
@@ -733,7 +734,7 @@
               "lease_deadline": "2000-01-01T00:00:00.000Z",
               "retire_deadline": null,
               "incarnation": 1,
-              "seat": null,
+              "seat": "example-seat",
               "last_notified_at": null
             },
             "acknowledgement": {
@@ -757,7 +758,8 @@
           "/data/acknowledgement/acknowledged_at"
         ],
         "bind": {
-          "/data/session/id": "other_worker.session"
+          "/data/session/id": "other_worker.session",
+          "/data/session/seat": "other_worker.session.seat"
         },
         "vars": {
           "/data/intent/id": "other_worker.intent",
@@ -789,7 +791,7 @@
         "body": {
           "schema_version": 1,
           "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000007",
-          "machine": "example-machine-other-worker-2",
+          "machine": "example-m-other-worker-2",
           "provider": "claude_code",
           "model": "example-model",
           "capabilities_declared": []
@@ -811,7 +813,7 @@
           "data": {
             "agent": {
               "id": "a-example0000000000000000008",
-              "machine": "example-machine-other-worker-2",
+              "machine": "example-m-other-worker-2",
               "provider": "claude_code",
               "model": "example-model",
               "capabilities_declared": [],
@@ -991,7 +993,7 @@
               "lease_deadline": "2000-01-01T00:00:00.000Z",
               "retire_deadline": null,
               "incarnation": 1,
-              "seat": null,
+              "seat": "example-seat",
               "last_notified_at": null
             },
             "acknowledgement": {
@@ -1015,7 +1017,8 @@
           "/data/acknowledgement/acknowledged_at"
         ],
         "bind": {
-          "/data/session/id": "other_worker_2.session"
+          "/data/session/id": "other_worker_2.session",
+          "/data/session/seat": "other_worker_2.session.seat"
         },
         "vars": {
           "/data/intent/id": "other_worker_2.intent",
@@ -1486,7 +1489,7 @@
               "lease_deadline": "2000-01-01T00:00:00.000Z",
               "retire_deadline": null,
               "incarnation": 1,
-              "seat": null,
+              "seat": "example-seat",
               "last_notified_at": null
             },
             "acknowledgement": {
@@ -1510,7 +1513,8 @@
           "/data/acknowledgement/acknowledged_at"
         ],
         "bind": {
-          "/data/session/id": "third_lead.session"
+          "/data/session/id": "third_lead.session",
+          "/data/session/seat": "third_lead.session.seat"
         },
         "vars": {
           "/data/intent/id": "third_lead.intent",

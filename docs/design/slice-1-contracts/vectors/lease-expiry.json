@@ -75,7 +75,7 @@
                     "lease_deadline": "2000-01-01T00:00:00.000Z",
                     "retire_deadline": null,
                     "incarnation": 1,
-                    "seat": null,
+                    "seat": "example-seat",
                     "last_notified_at": null
                   }
                 ]
@@ -97,7 +97,8 @@
             },
             "vars": {
               "/data/sessions/0/id": "worker.session",
-              "/data/sessions/0/agent": "worker.agent"
+              "/data/sessions/0/agent": "worker.agent",
+              "/data/sessions/0/seat": "worker.session.seat"
             }
           },
           "note": "Four seconds past the unrenewed lease the session is away, not gone: no retirement deadline yet, and held_until is the lapsed lease deadline plus the 72-hour hold."
@@ -197,7 +198,7 @@
                             "lease_deadline": "2000-01-01T00:00:00.000Z",
                             "retire_deadline": "2000-01-01T00:00:00.000Z",
                             "incarnation": 1,
-                            "seat": null,
+                            "seat": "example-seat",
                             "last_notified_at": null
                           }
                         ]
@@ -216,7 +217,8 @@
                     ],
                     "vars": {
                       "/data/sessions/0/id": "worker.session",
-                      "/data/sessions/0/agent": "worker.agent"
+                      "/data/sessions/0/agent": "worker.agent",
+                      "/data/sessions/0/seat": "worker.session.seat"
                     }
                   }
                 },
@@ -449,7 +451,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 2,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "expiry": {
@@ -476,7 +478,8 @@
             },
             "vars": {
               "/data/session/id": "worker.session",
-              "/data/session/agent": "worker.agent"
+              "/data/session/agent": "worker.agent",
+              "/data/session/seat": "worker.session.seat"
             }
           },
           "note": "The gone session's own bearer is the continuity proof."
@@ -553,7 +556,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 2,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "expiry": {
@@ -576,7 +579,8 @@
             ],
             "vars": {
               "/data/session/id": "worker.session",
-              "/data/session/agent": "worker.agent"
+              "/data/session/agent": "worker.agent",
+              "/data/session/seat": "worker.session.seat"
             }
           }
         }
@@ -728,7 +732,7 @@
                     "lease_deadline": "2000-01-01T00:00:00.000Z",
                     "retire_deadline": null,
                     "incarnation": 1,
-                    "seat": null,
+                    "seat": "example-seat",
                     "last_notified_at": null,
                     "readiness": {
                       "value": null,
@@ -748,7 +752,7 @@
                     "lease_deadline": "2000-01-01T00:00:00.000Z",
                     "retire_deadline": null,
                     "incarnation": 1,
-                    "seat": null,
+                    "seat": "example-seat",
                     "last_notified_at": null
                   },
                   {
@@ -766,7 +770,7 @@
                     "lease_deadline": "2000-01-01T00:00:00.000Z",
                     "retire_deadline": null,
                     "incarnation": 1,
-                    "seat": null,
+                    "seat": "example-seat",
                     "last_notified_at": null
                   }
                 ]
@@ -791,7 +795,10 @@
               "/data/sessions/1/id": "reviewer.session",
               "/data/sessions/1/agent": "reviewer.agent",
               "/data/sessions/2/id": "worker.session",
-              "/data/sessions/2/agent": "worker.agent"
+              "/data/sessions/2/agent": "worker.agent",
+              "/data/sessions/0/seat": "lead.session.seat",
+              "/data/sessions/1/seat": "reviewer.session.seat",
+              "/data/sessions/2/seat": "worker.session.seat"
             },
             "bind": {
               "/data/sessions/2/away/held_until": "w.held"
@@ -894,7 +901,7 @@
                             "lease_deadline": "2000-01-01T00:00:00.000Z",
                             "retire_deadline": "2000-01-01T00:00:00.000Z",
                             "incarnation": 1,
-                            "seat": null,
+                            "seat": "example-seat",
                             "last_notified_at": null
                           }
                         ]
@@ -915,7 +922,8 @@
                     },
                     "vars": {
                       "/data/sessions/0/id": "worker.session",
-                      "/data/sessions/0/agent": "worker.agent"
+                      "/data/sessions/0/agent": "worker.agent",
+                      "/data/sessions/0/seat": "worker.session.seat"
                     }
                   }
                 }
@@ -978,7 +986,7 @@
                             "lease_deadline": "2000-01-01T00:00:00.000Z",
                             "retire_deadline": null,
                             "incarnation": 1,
-                            "seat": null,
+                            "seat": "example-seat",
                             "last_notified_at": null,
                             "readiness": {
                               "value": null,
@@ -998,7 +1006,7 @@
                             "lease_deadline": "2000-01-01T00:00:00.000Z",
                             "retire_deadline": null,
                             "incarnation": 1,
-                            "seat": null,
+                            "seat": "example-seat",
                             "last_notified_at": null
                           }
                         ]
@@ -1019,7 +1027,9 @@
                       "/data/sessions/0/id": "lead.session",
                       "/data/sessions/0/agent": "lead.agent",
                       "/data/sessions/1/id": "reviewer.session",
-                      "/data/sessions/1/agent": "reviewer.agent"
+                      "/data/sessions/1/agent": "reviewer.agent",
+                      "/data/sessions/0/seat": "lead.session.seat",
+                      "/data/sessions/1/seat": "reviewer.session.seat"
                     }
                   },
                   "note": "Departed sessions are left out by default; order is role, then session id."
@@ -1069,7 +1079,7 @@
                             "lease_deadline": "2000-01-01T00:00:00.000Z",
                             "retire_deadline": "2000-01-01T00:00:00.000Z",
                             "incarnation": 1,
-                            "seat": null,
+                            "seat": "example-seat",
                             "last_notified_at": null
                           }
                         ]
@@ -1089,7 +1099,8 @@
                       "/data/sessions/0/id": "worker.session",
                       "/data/sessions/0/agent": "worker.agent",
                       "/data/sessions/0/retire_deadline": "w.retire",
-                      "/data/sessions/0/retirement/at": "w.retire"
+                      "/data/sessions/0/retirement/at": "w.retire",
+                      "/data/sessions/0/seat": "worker.session.seat"
                     }
                   },
                   "note": "Retirement by rule records its cause; its time is the retire_deadline that passed, set at held_until."
@@ -1560,7 +1571,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "current": null
@@ -1579,7 +1590,8 @@
               "/data/delivery/message": "m.r",
               "/data/delivery/recipient": "worker.session",
               "/data/session/id": "worker.session",
-              "/data/session/agent": "worker.agent"
+              "/data/session/agent": "worker.agent",
+              "/data/session/seat": "worker.session.seat"
             }
           }
         },
@@ -1806,7 +1818,7 @@
                           "lease_deadline": "2000-01-01T00:00:00.000Z",
                           "retire_deadline": null,
                           "incarnation": 1,
-                          "seat": null,
+                          "seat": "example-seat",
                           "last_notified_at": null
                         },
                         "expiry": {
@@ -1827,7 +1839,8 @@
                     "vars": {
                       "/data/session/id": "worker.session",
                       "/data/session/agent": "worker.agent",
-                      "/data/session/lease_deadline": "t.since"
+                      "/data/session/lease_deadline": "t.since",
+                      "/data/session/seat": "worker.session.seat"
                     }
                   }
                 }
@@ -1887,7 +1900,7 @@
                             "lease_deadline": "2000-01-01T00:00:00.000Z",
                             "retire_deadline": null,
                             "incarnation": 1,
-                            "seat": null,
+                            "seat": "example-seat",
                             "last_notified_at": null
                           }
                         ]
@@ -1908,7 +1921,8 @@
                       "/data/sessions/0/agent": "worker.agent",
                       "/data/sessions/0/lease_deadline": "t.since",
                       "/data/sessions/0/away/since": "t.since",
-                      "/data/sessions/0/away/held_until": "t.held"
+                      "/data/sessions/0/away/held_until": "t.held",
+                      "/data/sessions/0/seat": "worker.session.seat"
                     }
                   }
                 }
@@ -2185,7 +2199,7 @@
                     "lease_deadline": "2000-01-01T00:00:00.000Z",
                     "retire_deadline": null,
                     "incarnation": 1,
-                    "seat": null,
+                    "seat": "example-seat",
                     "last_notified_at": null,
                     "readiness": {
                       "value": null,
@@ -2209,7 +2223,8 @@
             ],
             "vars": {
               "/data/sessions/0/id": "lead.session",
-              "/data/sessions/0/agent": "lead.agent"
+              "/data/sessions/0/agent": "lead.agent",
+              "/data/sessions/0/seat": "lead.session.seat"
             }
           },
           "note": "The lead is still idle 46 s after the plain read and 92 s after final authorization of the held read. The plain read renewed the lease, whose previous deadline passed about 8 s ago."
@@ -2395,7 +2410,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "current": null
@@ -2414,7 +2429,8 @@
               "/data/delivery/message": "m.f",
               "/data/delivery/recipient": "worker.session",
               "/data/session/id": "worker.session",
-              "/data/session/agent": "worker.agent"
+              "/data/session/agent": "worker.agent",
+              "/data/session/seat": "worker.session.seat"
             }
           }
         },
@@ -2519,7 +2535,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "expiry": {
@@ -2542,7 +2558,8 @@
             ],
             "vars": {
               "/data/session/id": "lead.session",
-              "/data/session/agent": "lead.agent"
+              "/data/session/agent": "lead.agent",
+              "/data/session/seat": "lead.session.seat"
             }
           }
         },
@@ -2582,7 +2599,7 @@
                     "lease_deadline": "2000-01-01T00:00:00.000Z",
                     "retire_deadline": null,
                     "incarnation": 1,
-                    "seat": null,
+                    "seat": "example-seat",
                     "last_notified_at": null
                   },
                   {
@@ -2596,7 +2613,7 @@
                     "lease_deadline": "2000-01-01T00:00:00.000Z",
                     "retire_deadline": null,
                     "incarnation": 1,
-                    "seat": null,
+                    "seat": "example-seat",
                     "last_notified_at": null
                   },
                   {
@@ -2610,7 +2627,7 @@
                     "lease_deadline": "2000-01-01T00:00:00.000Z",
                     "retire_deadline": null,
                     "incarnation": 1,
-                    "seat": null,
+                    "seat": "example-seat",
                     "last_notified_at": null
                   }
                 ]
@@ -2636,7 +2653,10 @@
               "/data/sessions/1/id": "reviewer.session",
               "/data/sessions/1/agent": "reviewer.agent",
               "/data/sessions/2/id": "worker.session",
-              "/data/sessions/2/agent": "worker.agent"
+              "/data/sessions/2/agent": "worker.agent",
+              "/data/sessions/0/seat": "lead.session.seat",
+              "/data/sessions/1/seat": "reviewer.session.seat",
+              "/data/sessions/2/seat": "worker.session.seat"
             },
             "bind": {
               "/data/sessions/2/lease_deadline": "floor.worker"
@@ -2729,7 +2749,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "expiry": {
@@ -2752,7 +2772,8 @@
             ],
             "vars": {
               "/data/session/id": "lead.session",
-              "/data/session/agent": "lead.agent"
+              "/data/session/agent": "lead.agent",
+              "/data/session/seat": "lead.session.seat"
             }
           }
         },
@@ -2809,7 +2830,7 @@
                     "lease_deadline": "2000-01-01T00:00:00.000Z",
                     "retire_deadline": null,
                     "incarnation": 1,
-                    "seat": null,
+                    "seat": "example-seat",
                     "last_notified_at": null
                   }
                 ]
@@ -2832,7 +2853,8 @@
               "/data/sessions/0/id": "worker.session",
               "/data/sessions/0/agent": "worker.agent",
               "/data/sessions/0/lease_deadline": "floor.worker",
-              "/data/sessions/0/away/since": "floor.worker"
+              "/data/sessions/0/away/since": "floor.worker",
+              "/data/sessions/0/seat": "worker.session.seat"
             }
           },
           "note": "Past the floor the worker is away since the floored lease deadline."
@@ -2985,7 +3007,7 @@
                         "away": {
                           "project": "example-project",
                           "role": "worker",
-                          "seat": null,
+                          "seat": "example-seat",
                           "since": "2000-01-01T00:00:00.000Z",
                           "held_until": "2000-01-01T00:00:00.000Z"
                         }
@@ -3010,7 +3032,8 @@
               "/data/items/0/message/alert/session": "worker.session",
               "/data/items/0/message/alert/away/since": "floor.worker",
               "/data/items/0/message/alert/away/held_until": "w.held",
-              "/scope/session": "lead.session"
+              "/scope/session": "lead.session",
+              "/data/items/0/message/alert/away/seat": "worker.session.seat"
             },
             "ignore": [
               "/data/items/0/message/sequence",
@@ -3059,7 +3082,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "expiry": {
@@ -3082,7 +3105,8 @@
             ],
             "vars": {
               "/data/session/id": "lead.session",
-              "/data/session/agent": "lead.agent"
+              "/data/session/agent": "lead.agent",
+              "/data/session/seat": "lead.session.seat"
             }
           }
         },
@@ -3208,7 +3232,7 @@
                             "lease_deadline": "2000-01-01T00:00:00.000Z",
                             "retire_deadline": "2000-01-01T00:00:00.000Z",
                             "incarnation": 1,
-                            "seat": null,
+                            "seat": "example-seat",
                             "last_notified_at": null
                           }
                         ]
@@ -3228,7 +3252,8 @@
                     "vars": {
                       "/data/sessions/0/id": "worker.session",
                       "/data/sessions/0/agent": "worker.agent",
-                      "/data/sessions/0/lease_deadline": "floor.worker"
+                      "/data/sessions/0/lease_deadline": "floor.worker",
+                      "/data/sessions/0/seat": "worker.session.seat"
                     }
                   }
                 },
@@ -3379,7 +3404,7 @@
                                 "away": {
                                   "project": "example-project",
                                   "role": "worker",
-                                  "seat": null,
+                                  "seat": "example-seat",
                                   "since": "2000-01-01T00:00:00.000Z",
                                   "held_until": "2000-01-01T00:00:00.000Z"
                                 }
@@ -3452,7 +3477,8 @@
                       "/data/items/0/message/alert/away/since": "floor.worker",
                       "/data/items/0/message/alert/away/held_until": "w.held",
                       "/data/items/0/delivery/id": "d.aw",
-                      "/data/items/0/message/id": "m.aw"
+                      "/data/items/0/message/id": "m.aw",
+                      "/data/items/0/message/alert/away/seat": "worker.session.seat"
                     }
                   },
                   "note": "The away note from the lapse, then the stall alert raised at held_until."
@@ -3492,7 +3518,7 @@
                           "lease_deadline": "2000-01-01T00:00:00.000Z",
                           "retire_deadline": null,
                           "incarnation": 1,
-                          "seat": null,
+                          "seat": "example-seat",
                           "last_notified_at": null
                         },
                         "expiry": {
@@ -3515,7 +3541,8 @@
                     ],
                     "vars": {
                       "/data/session/id": "lead.session",
-                      "/data/session/agent": "lead.agent"
+                      "/data/session/agent": "lead.agent",
+                      "/data/session/seat": "lead.session.seat"
                     }
                   }
                 }
@@ -3599,7 +3626,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "expiry": {
@@ -3622,7 +3649,8 @@
             ],
             "vars": {
               "/data/session/id": "worker.session",
-              "/data/session/agent": "worker.agent"
+              "/data/session/agent": "worker.agent",
+              "/data/session/seat": "worker.session.seat"
             }
           }
         },
@@ -3666,7 +3694,7 @@
                     "lease_deadline": "2000-01-01T00:00:00.000Z",
                     "retire_deadline": null,
                     "incarnation": 1,
-                    "seat": null,
+                    "seat": "example-seat",
                     "last_notified_at": null
                   }
                 ]
@@ -3684,7 +3712,8 @@
             ],
             "vars": {
               "/data/sessions/0/id": "worker.session",
-              "/data/sessions/0/agent": "worker.agent"
+              "/data/sessions/0/agent": "worker.agent",
+              "/data/sessions/0/seat": "worker.session.seat"
             },
             "bind": {
               "/data/sessions/0/lease_deadline": "lease.before"
@@ -3794,7 +3823,7 @@
                     "lease_deadline": "2000-01-01T00:00:00.000Z",
                     "retire_deadline": null,
                     "incarnation": 1,
-                    "seat": null,
+                    "seat": "example-seat",
                     "last_notified_at": null
                   }
                 ]
@@ -3812,7 +3841,8 @@
             ],
             "vars": {
               "/data/sessions/0/id": "worker.session",
-              "/data/sessions/0/agent": "worker.agent"
+              "/data/sessions/0/agent": "worker.agent",
+              "/data/sessions/0/seat": "worker.session.seat"
             },
             "differs": {
               "/data/sessions/0/lease_deadline": "lease.before"
@@ -3854,7 +3884,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "expiry": {
@@ -3877,7 +3907,8 @@
             ],
             "vars": {
               "/data/session/id": "worker.session",
-              "/data/session/agent": "worker.agent"
+              "/data/session/agent": "worker.agent",
+              "/data/session/seat": "worker.session.seat"
             }
           }
         },
@@ -3934,7 +3965,7 @@
                     "lease_deadline": "2000-01-01T00:00:00.000Z",
                     "retire_deadline": null,
                     "incarnation": 1,
-                    "seat": null,
+                    "seat": "example-seat",
                     "last_notified_at": null
                   }
                 ]
@@ -3957,7 +3988,8 @@
             },
             "vars": {
               "/data/sessions/0/id": "reviewer.session",
-              "/data/sessions/0/agent": "reviewer.agent"
+              "/data/sessions/0/agent": "reviewer.agent",
+              "/data/sessions/0/seat": "reviewer.session.seat"
             }
           },
           "note": "About 43 s past the R + 90 floor the unrefreshed reviewer is away, not gone."
@@ -4017,7 +4049,7 @@
                             "lease_deadline": "2000-01-01T00:00:00.000Z",
                             "retire_deadline": "2000-01-01T00:00:00.000Z",
                             "incarnation": 1,
-                            "seat": null,
+                            "seat": "example-seat",
                             "last_notified_at": null
                           }
                         ]
@@ -4037,7 +4069,8 @@
                     ],
                     "vars": {
                       "/data/sessions/0/id": "reviewer.session",
-                      "/data/sessions/0/agent": "reviewer.agent"
+                      "/data/sessions/0/agent": "reviewer.agent",
+                      "/data/sessions/0/seat": "reviewer.session.seat"
                     }
                   }
                 }
@@ -4155,7 +4188,7 @@
                           "lease_deadline": "2000-01-01T00:00:00.000Z",
                           "retire_deadline": null,
                           "incarnation": 1,
-                          "seat": null,
+                          "seat": "example-seat",
                           "last_notified_at": null
                         },
                         "expiry": {
@@ -4176,7 +4209,8 @@
                     "vars": {
                       "/data/session/id": "worker.session",
                       "/data/session/agent": "worker.agent",
-                      "/data/session/lease_deadline": "t.since"
+                      "/data/session/lease_deadline": "t.since",
+                      "/data/session/seat": "worker.session.seat"
                     }
                   }
                 }
@@ -4244,7 +4278,7 @@
                             "lease_deadline": "2000-01-01T00:00:00.000Z",
                             "retire_deadline": null,
                             "incarnation": 1,
-                            "seat": null,
+                            "seat": "example-seat",
                             "last_notified_at": null
                           }
                         ]
@@ -4262,7 +4296,8 @@
                       "/data/sessions/0/agent": "worker.agent",
                       "/data/sessions/0/lease_deadline": "t.since",
                       "/data/sessions/0/away/since": "t.since",
-                      "/data/sessions/0/away/held_until": "t.held"
+                      "/data/sessions/0/away/held_until": "t.held",
+                      "/data/sessions/0/seat": "worker.session.seat"
                     }
                   },
                   "note": "since is the lease deadline that lapsed; held_until is since plus the 72-hour hold; no retirement deadline exists while away."
@@ -4448,7 +4483,7 @@
                           "lease_deadline": "2000-01-01T00:00:00.000Z",
                           "retire_deadline": null,
                           "incarnation": 1,
-                          "seat": null,
+                          "seat": "example-seat",
                           "last_notified_at": null
                         },
                         "expiry": {
@@ -4469,7 +4504,8 @@
                     "vars": {
                       "/data/session/id": "worker.session",
                       "/data/session/agent": "worker.agent",
-                      "/data/session/lease_deadline": "t.since"
+                      "/data/session/lease_deadline": "t.since",
+                      "/data/session/seat": "worker.session.seat"
                     }
                   }
                 }
@@ -4537,7 +4573,7 @@
                             "lease_deadline": "2000-01-01T00:00:00.000Z",
                             "retire_deadline": null,
                             "incarnation": 1,
-                            "seat": null,
+                            "seat": "example-seat",
                             "last_notified_at": null
                           }
                         ]
@@ -4555,7 +4591,8 @@
                       "/data/sessions/0/agent": "worker.agent",
                       "/data/sessions/0/lease_deadline": "t.since",
                       "/data/sessions/0/away/since": "t.since",
-                      "/data/sessions/0/away/held_until": "t.held"
+                      "/data/sessions/0/away/held_until": "t.held",
+                      "/data/sessions/0/seat": "worker.session.seat"
                     }
                   }
                 },
@@ -4640,7 +4677,7 @@
                             "lease_deadline": "2000-01-01T00:00:00.000Z",
                             "retire_deadline": null,
                             "incarnation": 1,
-                            "seat": null,
+                            "seat": "example-seat",
                             "last_notified_at": null
                           }
                         ]
@@ -4656,7 +4693,8 @@
                     "vars": {
                       "/data/sessions/0/id": "worker.session",
                       "/data/sessions/0/agent": "worker.agent",
-                      "/data/sessions/0/lease_deadline": "t.lease2"
+                      "/data/sessions/0/lease_deadline": "t.lease2",
+                      "/data/sessions/0/seat": "worker.session.seat"
                     }
                   },
                   "note": "Returned in place: idle, the same incarnation, no away detail, and a lease that starts at the return."
@@ -4696,7 +4734,7 @@
                           "lease_deadline": "2000-01-01T00:00:00.000Z",
                           "retire_deadline": null,
                           "incarnation": 1,
-                          "seat": null,
+                          "seat": "example-seat",
                           "last_notified_at": null
                         },
                         "expiry": {
@@ -4717,7 +4755,8 @@
                     "vars": {
                       "/data/session/id": "worker.session",
                       "/data/session/agent": "worker.agent",
-                      "/data/session/lease_deadline": "t.lease2"
+                      "/data/session/lease_deadline": "t.lease2",
+                      "/data/session/seat": "worker.session.seat"
                     }
                   },
                   "note": "The credential did not rotate: the same bearer keeps working."
@@ -4835,7 +4874,7 @@
                           "lease_deadline": "2000-01-01T00:00:00.000Z",
                           "retire_deadline": null,
                           "incarnation": 1,
-                          "seat": null,
+                          "seat": "example-seat",
                           "last_notified_at": null
                         },
                         "expiry": {
@@ -4856,7 +4895,8 @@
                     "vars": {
                       "/data/session/id": "worker.session",
                       "/data/session/agent": "worker.agent",
-                      "/data/session/lease_deadline": "t.since"
+                      "/data/session/lease_deadline": "t.since",
+                      "/data/session/seat": "worker.session.seat"
                     }
                   }
                 }
@@ -4924,7 +4964,7 @@
                             "lease_deadline": "2000-01-01T00:00:00.000Z",
                             "retire_deadline": null,
                             "incarnation": 1,
-                            "seat": null,
+                            "seat": "example-seat",
                             "last_notified_at": null
                           }
                         ]
@@ -4942,7 +4982,8 @@
                       "/data/sessions/0/agent": "worker.agent",
                       "/data/sessions/0/lease_deadline": "t.since",
                       "/data/sessions/0/away/since": "t.since",
-                      "/data/sessions/0/away/held_until": "t.held"
+                      "/data/sessions/0/away/held_until": "t.held",
+                      "/data/sessions/0/seat": "worker.session.seat"
                     }
                   }
                 },
@@ -4982,7 +5023,7 @@
                           "lease_deadline": "2000-01-01T00:00:00.000Z",
                           "retire_deadline": null,
                           "incarnation": 1,
-                          "seat": null,
+                          "seat": "example-seat",
                           "last_notified_at": null
                         },
                         "expiry": {
@@ -5003,7 +5044,8 @@
                     "vars": {
                       "/data/session/id": "worker.session",
                       "/data/session/agent": "worker.agent",
-                      "/data/session/lease_deadline": "t.lease2"
+                      "/data/session/lease_deadline": "t.lease2",
+                      "/data/session/seat": "worker.session.seat"
                     }
                   },
                   "note": "The away session's first request is a refresh that supplies presence working: same session, same incarnation, same bearer."
@@ -5048,7 +5090,7 @@
                             "lease_deadline": "2000-01-01T00:00:00.000Z",
                             "retire_deadline": null,
                             "incarnation": 1,
-                            "seat": null,
+                            "seat": "example-seat",
                             "last_notified_at": null
                           }
                         ]
@@ -5064,7 +5106,8 @@
                     "vars": {
                       "/data/sessions/0/id": "worker.session",
                       "/data/sessions/0/agent": "worker.agent",
-                      "/data/sessions/0/lease_deadline": "t.lease2"
+                      "/data/sessions/0/lease_deadline": "t.lease2",
+                      "/data/sessions/0/seat": "worker.session.seat"
                     }
                   }
                 }
@@ -5181,7 +5224,7 @@
                           "lease_deadline": "2000-01-01T00:00:00.000Z",
                           "retire_deadline": null,
                           "incarnation": 1,
-                          "seat": null,
+                          "seat": "example-seat",
                           "last_notified_at": null
                         },
                         "expiry": {
@@ -5202,7 +5245,8 @@
                     "vars": {
                       "/data/session/id": "worker.session",
                       "/data/session/agent": "worker.agent",
-                      "/data/session/lease_deadline": "t.since"
+                      "/data/session/lease_deadline": "t.since",
+                      "/data/session/seat": "worker.session.seat"
                     }
                   }
                 }
@@ -5270,7 +5314,7 @@
                             "lease_deadline": "2000-01-01T00:00:00.000Z",
                             "retire_deadline": null,
                             "incarnation": 1,
-                            "seat": null,
+                            "seat": "example-seat",
                             "last_notified_at": null
                           }
                         ]
@@ -5288,7 +5332,8 @@
                       "/data/sessions/0/agent": "worker.agent",
                       "/data/sessions/0/lease_deadline": "t.since",
                       "/data/sessions/0/away/since": "t.since",
-                      "/data/sessions/0/away/held_until": "t.held"
+                      "/data/sessions/0/away/held_until": "t.held",
+                      "/data/sessions/0/seat": "worker.session.seat"
                     }
                   }
                 }
@@ -5424,7 +5469,7 @@
                             "lease_deadline": "2000-01-01T00:00:00.000Z",
                             "retire_deadline": "2000-01-01T00:00:00.000Z",
                             "incarnation": 1,
-                            "seat": null,
+                            "seat": "example-seat",
                             "last_notified_at": null
                           }
                         ]
@@ -5441,7 +5486,8 @@
                       "/data/sessions/0/id": "worker.session",
                       "/data/sessions/0/agent": "worker.agent",
                       "/data/sessions/0/lease_deadline": "t.since",
-                      "/data/sessions/0/retire_deadline": "t.retire"
+                      "/data/sessions/0/retire_deadline": "t.retire",
+                      "/data/sessions/0/seat": "worker.session.seat"
                     }
                   },
                   "note": "Gone at held_until, with retire_deadline = held_until + retirement."
@@ -5569,7 +5615,7 @@
                           "lease_deadline": "2000-01-01T00:00:00.000Z",
                           "retire_deadline": null,
                           "incarnation": 1,
-                          "seat": null,
+                          "seat": "example-seat",
                           "last_notified_at": null
                         },
                         "expiry": {
@@ -5590,7 +5636,8 @@
                     "vars": {
                       "/data/session/id": "worker.session",
                       "/data/session/agent": "worker.agent",
-                      "/data/session/lease_deadline": "t.since"
+                      "/data/session/lease_deadline": "t.since",
+                      "/data/session/seat": "worker.session.seat"
                     }
                   }
                 }
@@ -5671,7 +5718,7 @@
                                 "away": {
                                   "project": "example-project",
                                   "role": "worker",
-                                  "seat": null,
+                                  "seat": "example-seat",
                                   "since": "2000-01-01T00:00:00.000Z",
                                   "held_until": "2000-01-01T00:00:00.000Z"
                                 }
@@ -5696,7 +5743,8 @@
                       "/data/items/0/message/alert/session": "worker.session",
                       "/data/items/0/message/alert/away/since": "t.since",
                       "/data/items/0/message/alert/away/held_until": "t.held",
-                      "/scope/session": "lead.session"
+                      "/scope/session": "lead.session",
+                      "/data/items/0/message/alert/away/seat": "worker.session.seat"
                     },
                     "ignore": [
                       "/data/items/0/message/sequence",
@@ -5798,7 +5846,7 @@
                             "lease_deadline": "2000-01-01T00:00:00.000Z",
                             "retire_deadline": "2000-01-01T00:00:00.000Z",
                             "incarnation": 1,
-                            "seat": null,
+                            "seat": "example-seat",
                             "last_notified_at": null
                           }
                         ]
@@ -5816,7 +5864,8 @@
                       "/data/sessions/0/agent": "worker.agent",
                       "/data/sessions/0/lease_deadline": "t.since",
                       "/data/sessions/0/retire_deadline": "t.retire",
-                      "/data/sessions/0/retirement/at": "t.retire"
+                      "/data/sessions/0/retirement/at": "t.retire",
+                      "/data/sessions/0/seat": "worker.session.seat"
                     }
                   },
                   "note": "Catch-up applied away_hold and then retirement before readiness: retired by rule at held_until + retirement, not at the restart time."
@@ -5856,7 +5905,7 @@
                           "lease_deadline": "2000-01-01T00:00:00.000Z",
                           "retire_deadline": null,
                           "incarnation": 1,
-                          "seat": null,
+                          "seat": "example-seat",
                           "last_notified_at": null
                         },
                         "expiry": {
@@ -5879,7 +5928,8 @@
                     ],
                     "vars": {
                       "/data/session/id": "lead.session",
-                      "/data/session/agent": "lead.agent"
+                      "/data/session/agent": "lead.agent",
+                      "/data/session/seat": "lead.session.seat"
                     }
                   },
                   "note": "A stored live row keeps the restart floor; the lead is still live."
@@ -5941,7 +5991,7 @@
                                 "away": {
                                   "project": "example-project",
                                   "role": "worker",
-                                  "seat": null,
+                                  "seat": "example-seat",
                                   "since": "2000-01-01T00:00:00.000Z",
                                   "held_until": "2000-01-01T00:00:00.000Z"
                                 }
@@ -5968,7 +6018,8 @@
                       "/data/items/0/message/alert/away/held_until": "t.held",
                       "/data/items/0/delivery/id": "d.aw",
                       "/data/items/0/message/id": "m.aw",
-                      "/scope/session": "lead.session"
+                      "/scope/session": "lead.session",
+                      "/data/items/0/message/alert/away/seat": "worker.session.seat"
                     },
                     "ignore": [
                       "/data/items/0/message/sequence",
@@ -6091,7 +6142,7 @@
                           "lease_deadline": "2000-01-01T00:00:00.000Z",
                           "retire_deadline": null,
                           "incarnation": 1,
-                          "seat": null,
+                          "seat": "example-seat",
                           "last_notified_at": null
                         },
                         "expiry": {
@@ -6112,7 +6163,8 @@
                     "vars": {
                       "/data/session/id": "worker.session",
                       "/data/session/agent": "worker.agent",
-                      "/data/session/lease_deadline": "t.since"
+                      "/data/session/lease_deadline": "t.since",
+                      "/data/session/seat": "worker.session.seat"
                     }
                   }
                 }
@@ -6180,7 +6232,7 @@
                             "lease_deadline": "2000-01-01T00:00:00.000Z",
                             "retire_deadline": null,
                             "incarnation": 1,
-                            "seat": null,
+                            "seat": "example-seat",
                             "last_notified_at": null
                           }
                         ]
@@ -6198,7 +6250,8 @@
                       "/data/sessions/0/agent": "worker.agent",
                       "/data/sessions/0/lease_deadline": "t.since",
                       "/data/sessions/0/away/since": "t.since",
-                      "/data/sessions/0/away/held_until": "t.held"
+                      "/data/sessions/0/away/held_until": "t.held",
+                      "/data/sessions/0/seat": "worker.session.seat"
                     }
                   }
                 },
@@ -6288,7 +6341,7 @@
                             "lease_deadline": "2000-01-01T00:00:00.000Z",
                             "retire_deadline": null,
                             "incarnation": 1,
-                            "seat": null,
+                            "seat": "example-seat",
                             "last_notified_at": null
                           }
                         ]
@@ -6304,7 +6357,8 @@
                     "vars": {
                       "/data/sessions/0/id": "worker.session",
                       "/data/sessions/0/agent": "worker.agent",
-                      "/data/sessions/0/lease_deadline": "t.lease2"
+                      "/data/sessions/0/lease_deadline": "t.lease2",
+                      "/data/sessions/0/seat": "worker.session.seat"
                     }
                   },
                   "note": "The return committed in its own step: the session is live again although its request was refused."

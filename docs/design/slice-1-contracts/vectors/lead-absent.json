@@ -449,7 +449,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 2,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "expiry": {
@@ -475,7 +475,8 @@
             ],
             "vars": {
               "/data/session/id": "lead.session",
-              "/data/session/agent": "lead.agent"
+              "/data/session/agent": "lead.agent",
+              "/data/session/seat": "lead.session.seat"
             }
           },
           "note": "The lead returns."
@@ -525,7 +526,7 @@
                         "s-example0000000000000000020"
                       ],
                       "subject": "Session away",
-                      "body": "Session s-example0000000000000000020 (lead, seat none) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000020 --include-departed",
+                      "body": "Session s-example0000000000000000020 (lead, seat example-seat) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000020 --include-departed",
                       "reply_to": null,
                       "outcome": null,
                       "work_ref": null,
@@ -537,7 +538,7 @@
                         "away": {
                           "project": "example-project",
                           "role": "lead",
-                          "seat": null,
+                          "seat": "example-seat",
                           "since": "2000-01-01T00:00:00.000Z",
                           "held_until": "2000-01-01T00:00:00.000Z"
                         }
@@ -570,10 +571,11 @@
             "vars": {
               "/data/items/0/message/to/0": "lead.session",
               "/data/items/0/message/alert/session": "lead.session",
-              "/scope/session": "lead.session"
+              "/scope/session": "lead.session",
+              "/data/items/0/message/alert/away/seat": "lead.session.seat"
             },
             "templates": {
-              "/data/items/0/message/body": "Session {lead.session} (lead, seat none) went away at {lead.since1}; its claims are held until {lead.held1}.\nagent-bus session status --project example-project --conversation example-conv-lead --session {lead.session} --include-departed"
+              "/data/items/0/message/body": "Session {lead.session} (lead, seat {lead.session.seat}) went away at {lead.since1}; its claims are held until {lead.held1}.\nagent-bus session status --project example-project --conversation example-conv-lead --session {lead.session} --include-departed"
             }
           },
           "note": "Risk (FR-010): a project that owes nothing is raised when its lead goes away. No lead_absent alert was raised: the only alert is the lead's own away note, published on its return."
@@ -728,7 +730,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 3,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "expiry": {
@@ -754,7 +756,8 @@
             ],
             "vars": {
               "/data/session/id": "lead.session",
-              "/data/session/agent": "lead.agent"
+              "/data/session/agent": "lead.agent",
+              "/data/session/seat": "lead.session.seat"
             }
           },
           "note": "The lead returns 7 s into its absence."
@@ -804,7 +807,7 @@
                         "s-example0000000000000000020"
                       ],
                       "subject": "Session away",
-                      "body": "Session s-example0000000000000000020 (lead, seat none) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000020 --include-departed",
+                      "body": "Session s-example0000000000000000020 (lead, seat example-seat) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000020 --include-departed",
                       "reply_to": null,
                       "outcome": null,
                       "work_ref": null,
@@ -816,7 +819,7 @@
                         "away": {
                           "project": "example-project",
                           "role": "lead",
-                          "seat": null,
+                          "seat": "example-seat",
                           "since": "2000-01-01T00:00:00.000Z",
                           "held_until": "2000-01-01T00:00:00.000Z"
                         }
@@ -843,7 +846,7 @@
                         "s-example0000000000000000020"
                       ],
                       "subject": "Session away",
-                      "body": "Session s-example0000000000000000020 (lead, seat none) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000020 --include-departed",
+                      "body": "Session s-example0000000000000000020 (lead, seat example-seat) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000020 --include-departed",
                       "reply_to": null,
                       "outcome": null,
                       "work_ref": null,
@@ -855,7 +858,7 @@
                         "away": {
                           "project": "example-project",
                           "role": "lead",
-                          "seat": null,
+                          "seat": "example-seat",
                           "since": "2000-01-01T00:00:00.000Z",
                           "held_until": "2000-01-01T00:00:00.000Z"
                         }
@@ -896,11 +899,13 @@
               "/data/items/0/message/alert/session": "lead.session",
               "/data/items/1/message/to/0": "lead.session",
               "/data/items/1/message/alert/session": "lead.session",
-              "/scope/session": "lead.session"
+              "/scope/session": "lead.session",
+              "/data/items/0/message/alert/away/seat": "lead.session.seat",
+              "/data/items/1/message/alert/away/seat": "lead.session.seat"
             },
             "templates": {
-              "/data/items/0/message/body": "Session {lead.session} (lead, seat none) went away at {lead.since1}; its claims are held until {lead.held1}.\nagent-bus session status --project example-project --conversation example-conv-lead --session {lead.session} --include-departed",
-              "/data/items/1/message/body": "Session {lead.session} (lead, seat none) went away at {lead.since2}; its claims are held until {lead.held2}.\nagent-bus session status --project example-project --conversation example-conv-lead --session {lead.session} --include-departed"
+              "/data/items/0/message/body": "Session {lead.session} (lead, seat {lead.session.seat}) went away at {lead.since1}; its claims are held until {lead.held1}.\nagent-bus session status --project example-project --conversation example-conv-lead --session {lead.session} --include-departed",
+              "/data/items/1/message/body": "Session {lead.session} (lead, seat {lead.session.seat}) went away at {lead.since2}; its claims are held until {lead.held2}.\nagent-bus session status --project example-project --conversation example-conv-lead --session {lead.session} --include-departed"
             }
           },
           "note": "Risk (US5 scenario 2, FR-011): a lead that returns before T is raised, or the floor is ignored and the project's 4 s raises. Nothing was raised: only the second away note was added."
@@ -1063,7 +1068,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 4,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "expiry": {
@@ -1089,7 +1094,8 @@
             ],
             "vars": {
               "/data/session/id": "lead.session",
-              "/data/session/agent": "lead.agent"
+              "/data/session/agent": "lead.agent",
+              "/data/session/seat": "lead.session.seat"
             }
           },
           "note": "A lead arrives."
@@ -1139,7 +1145,7 @@
                         "s-example0000000000000000020"
                       ],
                       "subject": "Session away",
-                      "body": "Session s-example0000000000000000020 (lead, seat none) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000020 --include-departed",
+                      "body": "Session s-example0000000000000000020 (lead, seat example-seat) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000020 --include-departed",
                       "reply_to": null,
                       "outcome": null,
                       "work_ref": null,
@@ -1151,7 +1157,7 @@
                         "away": {
                           "project": "example-project",
                           "role": "lead",
-                          "seat": null,
+                          "seat": "example-seat",
                           "since": "2000-01-01T00:00:00.000Z",
                           "held_until": "2000-01-01T00:00:00.000Z"
                         }
@@ -1178,7 +1184,7 @@
                         "s-example0000000000000000020"
                       ],
                       "subject": "Session away",
-                      "body": "Session s-example0000000000000000020 (lead, seat none) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000020 --include-departed",
+                      "body": "Session s-example0000000000000000020 (lead, seat example-seat) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000020 --include-departed",
                       "reply_to": null,
                       "outcome": null,
                       "work_ref": null,
@@ -1190,7 +1196,7 @@
                         "away": {
                           "project": "example-project",
                           "role": "lead",
-                          "seat": null,
+                          "seat": "example-seat",
                           "since": "2000-01-01T00:00:00.000Z",
                           "held_until": "2000-01-01T00:00:00.000Z"
                         }
@@ -1249,7 +1255,7 @@
                         "s-example0000000000000000020"
                       ],
                       "subject": "Session away",
-                      "body": "Session s-example0000000000000000020 (lead, seat none) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000020 --include-departed",
+                      "body": "Session s-example0000000000000000020 (lead, seat example-seat) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000020 --include-departed",
                       "reply_to": null,
                       "outcome": null,
                       "work_ref": null,
@@ -1261,7 +1267,7 @@
                         "away": {
                           "project": "example-project",
                           "role": "lead",
-                          "seat": null,
+                          "seat": "example-seat",
                           "since": "2000-01-01T00:00:00.000Z",
                           "held_until": "2000-01-01T00:00:00.000Z"
                         }
@@ -1302,11 +1308,13 @@
               "/data/items/1/message/alert/away/held_until": "lead.held2",
               "/data/items/1/message/to/0": "lead.session",
               "/data/items/1/message/alert/session": "lead.session",
-              "/scope/session": "lead.session"
+              "/scope/session": "lead.session",
+              "/data/items/0/message/alert/away/seat": "lead.session.seat",
+              "/data/items/1/message/alert/away/seat": "lead.session.seat"
             },
             "templates": {
-              "/data/items/0/message/body": "Session {lead.session} (lead, seat none) went away at {lead.since1}; its claims are held until {lead.held1}.\nagent-bus session status --project example-project --conversation example-conv-lead --session {lead.session} --include-departed",
-              "/data/items/1/message/body": "Session {lead.session} (lead, seat none) went away at {lead.since2}; its claims are held until {lead.held2}.\nagent-bus session status --project example-project --conversation example-conv-lead --session {lead.session} --include-departed"
+              "/data/items/0/message/body": "Session {lead.session} (lead, seat {lead.session.seat}) went away at {lead.since1}; its claims are held until {lead.held1}.\nagent-bus session status --project example-project --conversation example-conv-lead --session {lead.session} --include-departed",
+              "/data/items/1/message/body": "Session {lead.session} (lead, seat {lead.session.seat}) went away at {lead.since2}; its claims are held until {lead.held2}.\nagent-bus session status --project example-project --conversation example-conv-lead --session {lead.session} --include-departed"
             }
           },
           "note": "Risk (FR-010, post-plan fold 1): no alert reaches the next lead, or the second create opens a second absence and a second step. Exactly two alerts were added on arrival: one lead_absent alert and the third away note. Their order at one publication is not specified, so those two positions assert the count only."
@@ -1368,7 +1376,7 @@
                         "s-example0000000000000000020"
                       ],
                       "subject": "Session away",
-                      "body": "Session s-example0000000000000000020 (lead, seat none) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000020 --include-departed",
+                      "body": "Session s-example0000000000000000020 (lead, seat example-seat) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000020 --include-departed",
                       "reply_to": null,
                       "outcome": null,
                       "work_ref": null,
@@ -1380,7 +1388,7 @@
                         "away": {
                           "project": "example-project",
                           "role": "lead",
-                          "seat": null,
+                          "seat": "example-seat",
                           "since": "2000-01-01T00:00:00.000Z",
                           "held_until": "2000-01-01T00:00:00.000Z"
                         }
@@ -1407,7 +1415,7 @@
                         "s-example0000000000000000020"
                       ],
                       "subject": "Session away",
-                      "body": "Session s-example0000000000000000020 (lead, seat none) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000020 --include-departed",
+                      "body": "Session s-example0000000000000000020 (lead, seat example-seat) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000020 --include-departed",
                       "reply_to": null,
                       "outcome": null,
                       "work_ref": null,
@@ -1419,7 +1427,7 @@
                         "away": {
                           "project": "example-project",
                           "role": "lead",
-                          "seat": null,
+                          "seat": "example-seat",
                           "since": "2000-01-01T00:00:00.000Z",
                           "held_until": "2000-01-01T00:00:00.000Z"
                         }
@@ -1478,7 +1486,7 @@
                         "s-example0000000000000000020"
                       ],
                       "subject": "Session away",
-                      "body": "Session s-example0000000000000000020 (lead, seat none) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000020 --include-departed",
+                      "body": "Session s-example0000000000000000020 (lead, seat example-seat) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000020 --include-departed",
                       "reply_to": null,
                       "outcome": null,
                       "work_ref": null,
@@ -1490,7 +1498,7 @@
                         "away": {
                           "project": "example-project",
                           "role": "lead",
-                          "seat": null,
+                          "seat": "example-seat",
                           "since": "2000-01-01T00:00:00.000Z",
                           "held_until": "2000-01-01T00:00:00.000Z"
                         }
@@ -1531,11 +1539,13 @@
               "/data/items/1/message/alert/away/held_until": "lead.held2",
               "/data/items/1/message/to/0": "lead.session",
               "/data/items/1/message/alert/session": "lead.session",
-              "/scope/session": "lead.session"
+              "/scope/session": "lead.session",
+              "/data/items/0/message/alert/away/seat": "lead.session.seat",
+              "/data/items/1/message/alert/away/seat": "lead.session.seat"
             },
             "templates": {
-              "/data/items/0/message/body": "Session {lead.session} (lead, seat none) went away at {lead.since1}; its claims are held until {lead.held1}.\nagent-bus session status --project example-project --conversation example-conv-lead --session {lead.session} --include-departed",
-              "/data/items/1/message/body": "Session {lead.session} (lead, seat none) went away at {lead.since2}; its claims are held until {lead.held2}.\nagent-bus session status --project example-project --conversation example-conv-lead --session {lead.session} --include-departed"
+              "/data/items/0/message/body": "Session {lead.session} (lead, seat {lead.session.seat}) went away at {lead.since1}; its claims are held until {lead.held1}.\nagent-bus session status --project example-project --conversation example-conv-lead --session {lead.session} --include-departed",
+              "/data/items/1/message/body": "Session {lead.session} (lead, seat {lead.session.seat}) went away at {lead.since2}; its claims are held until {lead.held2}.\nagent-bus session status --project example-project --conversation example-conv-lead --session {lead.session} --include-departed"
             }
           },
           "note": "Risk (NFR-002): the start delivers the step's alert or an away note again. Still four."
@@ -1897,7 +1907,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 5,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "expiry": {
@@ -1923,7 +1933,8 @@
             ],
             "vars": {
               "/data/session/id": "lead.session",
-              "/data/session/agent": "lead.agent"
+              "/data/session/agent": "lead.agent",
+              "/data/session/seat": "lead.session.seat"
             }
           },
           "note": "A lead arrives."
@@ -1973,7 +1984,7 @@
                         "s-example0000000000000000020"
                       ],
                       "subject": "Session away",
-                      "body": "Session s-example0000000000000000020 (lead, seat none) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000020 --include-departed",
+                      "body": "Session s-example0000000000000000020 (lead, seat example-seat) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000020 --include-departed",
                       "reply_to": null,
                       "outcome": null,
                       "work_ref": null,
@@ -1985,7 +1996,7 @@
                         "away": {
                           "project": "example-project",
                           "role": "lead",
-                          "seat": null,
+                          "seat": "example-seat",
                           "since": "2000-01-01T00:00:00.000Z",
                           "held_until": "2000-01-01T00:00:00.000Z"
                         }
@@ -2012,7 +2023,7 @@
                         "s-example0000000000000000020"
                       ],
                       "subject": "Session away",
-                      "body": "Session s-example0000000000000000020 (lead, seat none) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000020 --include-departed",
+                      "body": "Session s-example0000000000000000020 (lead, seat example-seat) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000020 --include-departed",
                       "reply_to": null,
                       "outcome": null,
                       "work_ref": null,
@@ -2024,7 +2035,7 @@
                         "away": {
                           "project": "example-project",
                           "role": "lead",
-                          "seat": null,
+                          "seat": "example-seat",
                           "since": "2000-01-01T00:00:00.000Z",
                           "held_until": "2000-01-01T00:00:00.000Z"
                         }
@@ -2083,7 +2094,7 @@
                         "s-example0000000000000000020"
                       ],
                       "subject": "Session away",
-                      "body": "Session s-example0000000000000000020 (lead, seat none) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000020 --include-departed",
+                      "body": "Session s-example0000000000000000020 (lead, seat example-seat) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000020 --include-departed",
                       "reply_to": null,
                       "outcome": null,
                       "work_ref": null,
@@ -2095,7 +2106,7 @@
                         "away": {
                           "project": "example-project",
                           "role": "lead",
-                          "seat": null,
+                          "seat": "example-seat",
                           "since": "2000-01-01T00:00:00.000Z",
                           "held_until": "2000-01-01T00:00:00.000Z"
                         }
@@ -2154,7 +2165,7 @@
                         "s-example0000000000000000020"
                       ],
                       "subject": "Session away",
-                      "body": "Session s-example0000000000000000020 (lead, seat none) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000020 --include-departed",
+                      "body": "Session s-example0000000000000000020 (lead, seat example-seat) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000020 --include-departed",
                       "reply_to": null,
                       "outcome": null,
                       "work_ref": null,
@@ -2166,7 +2177,7 @@
                         "away": {
                           "project": "example-project",
                           "role": "lead",
-                          "seat": null,
+                          "seat": "example-seat",
                           "since": "2000-01-01T00:00:00.000Z",
                           "held_until": "2000-01-01T00:00:00.000Z"
                         }
@@ -2209,11 +2220,13 @@
               "/data/items/1/message/alert/away/held_until": "lead.held2",
               "/data/items/1/message/to/0": "lead.session",
               "/data/items/1/message/alert/session": "lead.session",
-              "/scope/session": "lead.session"
+              "/scope/session": "lead.session",
+              "/data/items/0/message/alert/away/seat": "lead.session.seat",
+              "/data/items/1/message/alert/away/seat": "lead.session.seat"
             },
             "templates": {
-              "/data/items/0/message/body": "Session {lead.session} (lead, seat none) went away at {lead.since1}; its claims are held until {lead.held1}.\nagent-bus session status --project example-project --conversation example-conv-lead --session {lead.session} --include-departed",
-              "/data/items/1/message/body": "Session {lead.session} (lead, seat none) went away at {lead.since2}; its claims are held until {lead.held2}.\nagent-bus session status --project example-project --conversation example-conv-lead --session {lead.session} --include-departed"
+              "/data/items/0/message/body": "Session {lead.session} (lead, seat {lead.session.seat}) went away at {lead.since1}; its claims are held until {lead.held1}.\nagent-bus session status --project example-project --conversation example-conv-lead --session {lead.session} --include-departed",
+              "/data/items/1/message/body": "Session {lead.session} (lead, seat {lead.session.seat}) went away at {lead.since2}; its claims are held until {lead.held2}.\nagent-bus session status --project example-project --conversation example-conv-lead --session {lead.session} --include-departed"
             }
           },
           "note": "Risk (FR-010): an open obligation alone does not raise the absence. Two more alerts on arrival: a second lead_absent alert and the fourth away note (count only, as above)."

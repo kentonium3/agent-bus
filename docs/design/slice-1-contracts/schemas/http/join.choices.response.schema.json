@@ -57,12 +57,14 @@
                     },
                     "accepting": {
                       "type": "boolean",
-                      "description": "From the admission occupancy: holders and live reservations against the role's limit, which is reduced for a role with active commitments."
+                      "description": "From the admission occupancy: holders and live reservations against the role's limit, which is reduced for a role with active commitments, and the project's seat maximum, and whether the agent's name would fit in 48 characters (D135)."
                     },
                     "reason": {
                       "enum": [
                         "lead_taken",
                         "role_full",
+                        "project_full",
+                        "name_too_long",
                         "not_open"
                       ],
                       "description": "Present exactly when accepting is false. not_open is reserved: no policy state produces it yet."

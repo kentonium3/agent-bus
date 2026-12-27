@@ -12,13 +12,14 @@ package contract
 // judgment. A builder writes each one in single quotes, because an unquoted
 // one is a shell redirection.
 const (
-	PlaceholderOutcome  = "<outcome>"
-	PlaceholderAssignee = "<assignee>"
-	PlaceholderSubject  = "<subject>"
-	PlaceholderMessage  = "<message>"
+	PlaceholderOutcome   = "<outcome>"
+	PlaceholderAssignee  = "<assignee>"
+	PlaceholderSubject   = "<subject>"
+	PlaceholderMessage   = "<message>"
+	PlaceholderStatement = "<statement>" // D135: the role_owner_ambiguous command.
 )
 
-var Placeholders = []string{PlaceholderOutcome, PlaceholderAssignee, PlaceholderSubject, PlaceholderMessage}
+var Placeholders = []string{PlaceholderOutcome, PlaceholderAssignee, PlaceholderSubject, PlaceholderMessage, PlaceholderStatement}
 
 const bodyFromStdin = " --body-file -"
 

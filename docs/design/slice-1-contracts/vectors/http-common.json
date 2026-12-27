@@ -835,7 +835,7 @@
             "body": {
               "schema_version": 1,
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000027",
-              "machine": "example-machine-worker",
+              "machine": "example-m-worker",
               "provider": "claude_code",
               "model": "example-model",
               "capabilities_declared": []
@@ -1055,7 +1055,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "effects": [
@@ -1088,7 +1088,8 @@
               "/data/session/agent": "worker.agent",
               "/data/effects/0/target": "worker.session",
               "/data/effects/1/target": "worker.session",
-              "/data/effects/2/target": "worker.session"
+              "/data/effects/2/target": "worker.session",
+              "/data/session/seat": "worker.session.seat"
             }
           }
         },

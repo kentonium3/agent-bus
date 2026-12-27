@@ -686,5 +686,6 @@ func matcherError(err error) error {
 
 func notMinted(name string) bool {
 	// An attach command embeds the caller-supplied seat and configured account.
-	return name == "menu.choice" || strings.HasPrefix(name, "launch.") && strings.HasSuffix(name, ".attach_command")
+	// D135: a seat variable holds an agent name, which embeds the machine, project and role the caller supplied.
+	return name == "menu.choice" || strings.HasPrefix(name, "launch.") && strings.HasSuffix(name, ".attach_command") || strings.HasSuffix(name, ".seat")
 }
