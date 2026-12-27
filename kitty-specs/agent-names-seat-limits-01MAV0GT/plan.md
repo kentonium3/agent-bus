@@ -254,3 +254,19 @@ Plan approved by the lead after the post-plan cap, with no third round (m-xd936c
 | The `join_seats` index | Telling a vacant join seat from an operator attended seat, so a rejoin never binds an operator seat without a launch. | A new seat member changes the pinned seat schema and every seat vector. Shape or id derivation is unsafe (research 1.6). |
 | The scripted vector amendment | Every ordinary join now carries a seat id (FR-001). | An `agent_names` setting would exist only to keep fixtures unchanged (lead ruling L1). |
 | Attach change for an unlaunched seat | A bound seat without a reservation exists only after S3. | Giving join seats a fake reservation would make them count toward occupancy and need launch evidence. |
+
+## In-mission rulings during implementation (added 2026-12-27)
+
+Each entry cites the ruling and adds to the plan above without rewriting it.
+
+- **A name adds no authority** (lead m-deml3vbtncz9stoog2ynvkwklc, restated in m-ts2360m6fgdossejs6pf8ejphl). A name must not add authority that protects someone else's records or outlives a safety check.
+  - Waits: a join seat gets no declarer authority at `internal/manager/waits.go:580`, so a named declarer that has lost its lease is refused. The frozen wait-end step 113 stays as it is, and `TestJoinSeatAddsNoWaitAuthority` owns the rule.
+  - Seat-owned commitments are a deliberate grant: a named worker may create and operate a commitment whose `owner_seat` is its own name (`internal/manager/commitments.go:251`). It reaches nobody else's records. `TestSeatOwnedCommitmentIsItsOwnersOnly` shows a non-lead session cannot create, keep, withdraw or wait on a commitment owned by another seat. Both rulings are recorded in D135.
+- **A commitment owned by a join seat whose session ends** (the lead's condition in m-ts2360m6fgdossejs6pf8ejphl; traced in code by the WP05 implementer):
+  - It stays active and does not vanish. Its owner is not live (`internal/membership/owner.go:24`).
+  - It is not silent. The commitment ladder still moves through quiet, unresponsive and abandoned, and notifies the lead at each step with `owner_unreachable` set (`internal/manager/ladder.go:244-268`). The first notice comes one quiet window after the clock starts, not when the session ends.
+  - The lead or an operator can withdraw it (`internal/manager/lifecycle.go:147-166`). No operation changes a commitment's owner, for any kind of owner.
+  - When the session is gone, the seat is vacant, and the same conversation gets it back on a rejoin or resume. When the session left, was retired, was removed or was superseded, the seat is retired for good and the name is never reused, so the commitment can only be withdrawn.
+  - This is the behaviour a commitment owned by an unbound operator seat already had. S3 makes it reachable for every joined session.
+  - Known limits, with no change: a departed member's commitment can only be withdrawn; `commitment.create` accepts an `owner_seat` naming a join seat that is already vacant or retired; the roster doesn't list a retired owner, so its commitment shows under nobody.
+- **Class N covers slices 1, 5 and 6** (lead m-cjz7xtvu4aelukce9sq40l5wd6 and m-jqut8ruh225t5g90cq47mgg2nd). The slice-6 gate is CI-only on this host and was proven on draft PR agent-bus#440: passed 80/79/80, with 0 product failures. **Class O** is the reserved-slot prose (m-9wth4jttwilfjs2x0emo2fsbud). The **class H extension** covers the waits step 72 seed and wait-end steps 106, 107 and 144 (m-deml3vbtncz9stoog2ynvkwklc).
