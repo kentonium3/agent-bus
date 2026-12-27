@@ -877,7 +877,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "effects": [
@@ -911,7 +911,8 @@
               "/data/session/agent": "worker.agent",
               "/data/effects/0/target": "worker.session",
               "/data/effects/1/target": "worker.session",
-              "/data/effects/2/target": "worker.session"
+              "/data/effects/2/target": "worker.session",
+              "/data/session/seat": "worker.session.seat"
             },
             "bind": {
               "/data/effects_sha256": "replay.digest"
@@ -965,7 +966,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "effects": [
@@ -999,7 +1000,8 @@
               "/data/session/agent": "worker.agent",
               "/data/effects/0/target": "worker.session",
               "/data/effects/1/target": "worker.session",
-              "/data/effects/2/target": "worker.session"
+              "/data/effects/2/target": "worker.session",
+              "/data/session/seat": "worker.session.seat"
             }
           }
         },
@@ -1209,7 +1211,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "acknowledgement": {
@@ -1233,7 +1235,8 @@
               "/data/acknowledgement/acknowledged_at"
             ],
             "bind": {
-              "/data/session/id": "worker.session.new"
+              "/data/session/id": "worker.session.new",
+              "/data/session/seat": "worker.session.new.seat"
             },
             "vars": {
               "/data/intent/id": "worker.intent.new",
@@ -1561,7 +1564,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "current": null
@@ -1580,7 +1583,8 @@
               "/data/delivery/message": "m.r",
               "/data/delivery/recipient": "worker.session",
               "/data/session/id": "worker.session",
-              "/data/session/agent": "worker.agent"
+              "/data/session/agent": "worker.agent",
+              "/data/session/seat": "worker.session.seat"
             }
           }
         },
@@ -3398,7 +3402,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "effects": [
@@ -3433,7 +3437,8 @@
               "/data/session/agent": "reviewer.agent",
               "/data/effects/0/target": "reviewer.session",
               "/data/effects/1/target": "reviewer.session",
-              "/data/effects/2/target": "reviewer.session"
+              "/data/effects/2/target": "reviewer.session",
+              "/data/session/seat": "reviewer.session.seat"
             }
           }
         },
@@ -3480,7 +3485,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "effects": [
@@ -3514,7 +3519,8 @@
               "/data/session/agent": "reviewer.agent",
               "/data/effects/0/target": "reviewer.session",
               "/data/effects/1/target": "reviewer.session",
-              "/data/effects/2/target": "reviewer.session"
+              "/data/effects/2/target": "reviewer.session",
+              "/data/session/seat": "reviewer.session.seat"
             }
           },
           "note": "The removal result shows the cause: retirement.cause deliberate (D109)."
@@ -3652,7 +3658,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "effects": [
@@ -3687,7 +3693,8 @@
               "/data/session/agent": "reviewer.agent",
               "/data/effects/0/target": "reviewer.session",
               "/data/effects/1/target": "reviewer.session",
-              "/data/effects/2/target": "reviewer.session"
+              "/data/effects/2/target": "reviewer.session",
+              "/data/session/seat": "reviewer.session.seat"
             }
           }
         }
@@ -4547,7 +4554,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 2,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "expiry": {
@@ -4574,7 +4581,8 @@
             },
             "vars": {
               "/data/session/id": "worker.session",
-              "/data/session/agent": "worker.agent"
+              "/data/session/agent": "worker.agent",
+              "/data/session/seat": "worker.session.seat"
             },
             "exit": 0
           },
@@ -4629,7 +4637,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "current": {
@@ -4654,7 +4662,8 @@
               "/data/delivery/recipient": "worker.session",
               "/data/session/id": "worker.session",
               "/data/session/agent": "worker.agent",
-              "/data/current/holder": "worker.session"
+              "/data/current/holder": "worker.session",
+              "/data/session/seat": "worker.session.seat"
             }
           },
           "note": "Same membership after a bearer rotation: the attempt's session matches, so the replay is sent and returns the historical grant (the positive control for XV-01)."
@@ -4733,7 +4742,7 @@
                     "lease_deadline": "2000-01-01T00:00:00.000Z",
                     "retire_deadline": null,
                     "incarnation": 1,
-                    "seat": null,
+                    "seat": "example-seat",
                     "last_notified_at": null
                   },
                   {
@@ -4747,7 +4756,7 @@
                     "lease_deadline": "2000-01-01T00:00:00.000Z",
                     "retire_deadline": null,
                     "incarnation": 1,
-                    "seat": null,
+                    "seat": "example-seat",
                     "last_notified_at": null
                   },
                   {
@@ -4761,7 +4770,7 @@
                     "lease_deadline": "2000-01-01T00:00:00.000Z",
                     "retire_deadline": null,
                     "incarnation": 1,
-                    "seat": null,
+                    "seat": "example-seat",
                     "last_notified_at": null
                   }
                 ]
@@ -4785,7 +4794,10 @@
               "/data/sessions/1/id": "reviewer.session",
               "/data/sessions/1/agent": "reviewer.agent",
               "/data/sessions/2/id": "worker.session",
-              "/data/sessions/2/agent": "worker.agent"
+              "/data/sessions/2/agent": "worker.agent",
+              "/data/sessions/0/seat": "lead.session.seat",
+              "/data/sessions/1/seat": "reviewer.session.seat",
+              "/data/sessions/2/seat": "worker.session.seat"
             }
           }
         }
@@ -5265,7 +5277,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "acknowledgement": {
@@ -5289,7 +5301,8 @@
               "/data/acknowledgement/acknowledged_at"
             ],
             "bind": {
-              "/data/session/id": "worker3.session"
+              "/data/session/id": "worker3.session",
+              "/data/session/seat": "worker3.session.seat"
             },
             "vars": {
               "/data/intent/id": "worker3.intent",
@@ -5370,7 +5383,7 @@
               "--hat",
               "example-hat",
               "--machine",
-              "example-machine-worker",
+              "example-m-worker",
               "--trust-root-file",
               "/example/path",
               "--connect",
@@ -5395,7 +5408,7 @@
                 "config_file": "/example/path",
                 "origin": "https://other.example.test:8443",
                 "hat": "example-hat",
-                "machine": "example-machine-worker"
+                "machine": "example-m-worker"
               },
               "next_step": null,
               "warnings": [],
@@ -5451,7 +5464,7 @@
               "--hat",
               "example-hat",
               "--machine",
-              "example-machine-worker",
+              "example-m-worker",
               "--trust-root-file",
               "/example/path",
               "--connect",
@@ -5476,7 +5489,7 @@
                 "config_file": "/example/path",
                 "origin": "https://bus.example.test:8443",
                 "hat": "example-hat",
-                "machine": "example-machine-worker"
+                "machine": "example-m-worker"
               },
               "next_step": null,
               "warnings": [],
@@ -7475,7 +7488,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "current": null
@@ -7494,7 +7507,8 @@
               "/data/delivery/message": "m.r",
               "/data/delivery/recipient": "worker.session",
               "/data/session/id": "worker.session",
-              "/data/session/agent": "worker.agent"
+              "/data/session/agent": "worker.agent",
+              "/data/session/seat": "worker.session.seat"
             }
           },
           "note": "Begin the request so its leased delivery can be resolved from the worker’s session."
@@ -7605,7 +7619,8 @@
                   },
                   "reason": "Waiting for the named event.",
                   "declared_by": {
-                    "role": "worker"
+                    "role": "worker",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "deadline": "2000-01-01T00:00:00.000Z",
@@ -7628,7 +7643,8 @@
               "/data/wait/deadline": "dl.declare",
               "/data/wait/spell_start": "wt.req.at",
               "/data/wait/subject/request": "m.r",
-              "/data/wait/subject/delivery": "d.r"
+              "/data/wait/subject/delivery": "d.r",
+              "/data/wait/declared_by/seat": "worker.session.seat"
             }
           },
           "note": "A fresh declaration with an absolute deadline inside the cap returns the held request and its resolved delivery.",
@@ -7675,7 +7691,8 @@
                   },
                   "reason": "Waiting for the named event.",
                   "declared_by": {
-                    "role": "worker"
+                    "role": "worker",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "deadline": "2000-01-01T00:00:00.000Z",
@@ -7696,7 +7713,8 @@
               "/data/wait/subject/request": "m.r",
               "/data/wait/subject/delivery": "d.r",
               "/data/wait/id": "wt.req",
-              "/data/wait/declared_at": "wt.req.at"
+              "/data/wait/declared_at": "wt.req.at",
+              "/data/wait/declared_by/seat": "worker.session.seat"
             }
           },
           "note": "The session renewal maps --wait to the wait id and keeps an absolute timestamp intact. It uses the deadline the refusal offered, which is later than the declared one, so it extends the wait and is charged (D108 point 10).",
@@ -7743,7 +7761,8 @@
                   },
                   "reason": "Waiting for the named event.",
                   "declared_by": {
-                    "role": "worker"
+                    "role": "worker",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "deadline": "2000-01-01T00:00:00.000Z",
@@ -7752,7 +7771,7 @@
                   "state": "cleared",
                   "end": {
                     "at": "2000-01-01T00:00:00.000Z",
-                    "by": "worker",
+                    "by": "example-seat",
                     "reason": "Checks are no longer needed."
                   }
                 }
@@ -7771,7 +7790,9 @@
               "/data/wait/subject/request": "m.r",
               "/data/wait/subject/delivery": "d.r",
               "/data/wait/id": "wt.req",
-              "/data/wait/declared_at": "wt.req.at"
+              "/data/wait/declared_at": "wt.req.at",
+              "/data/wait/declared_by/seat": "worker.session.seat",
+              "/data/wait/end/by": "worker.session.seat"
             }
           },
           "note": "The holder’s optional reason reaches the terminal view.",

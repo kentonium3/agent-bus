@@ -143,7 +143,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 2,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "expiry": {
@@ -171,7 +171,8 @@
             },
             "vars": {
               "/data/session/id": "worker.session",
-              "/data/session/agent": "worker.agent"
+              "/data/session/agent": "worker.agent",
+              "/data/session/seat": "worker.session.seat"
             },
             "exit": 0
           }
@@ -540,7 +541,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "acknowledgement": {
@@ -565,7 +566,8 @@
               "/warnings"
             ],
             "bind": {
-              "/data/session/id": "worker3.session"
+              "/data/session/id": "worker3.session",
+              "/data/session/seat": "worker3.session.seat"
             },
             "vars": {
               "/data/intent/id": "worker3.intent",
@@ -721,7 +723,7 @@
                     "lease_deadline": "2000-01-01T00:00:00.000Z",
                     "retire_deadline": null,
                     "incarnation": 2,
-                    "seat": null,
+                    "seat": "example-seat",
                     "last_notified_at": null
                   }
                 ]
@@ -741,7 +743,8 @@
             "vars": {
               "/data/sessions/0/id": "worker3.session",
               "/data/sessions/0/agent": "worker3.agent",
-              "/data/sessions/0/conversation_ref": "wake.conv"
+              "/data/sessions/0/conversation_ref": "wake.conv",
+              "/data/sessions/0/seat": "worker3.session.seat"
             }
           },
           "note": "The operator reads the status: the fixture lead's own lease ended during the crossing."
@@ -1064,7 +1067,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "acknowledgement": {
@@ -1089,7 +1092,8 @@
               "/data/acknowledgement/acknowledged_at"
             ],
             "bind": {
-              "/data/session/id": "worker3.session"
+              "/data/session/id": "worker3.session",
+              "/data/session/seat": "worker3.session.seat"
             },
             "vars": {
               "/data/intent/id": "worker3.intent",
@@ -1650,7 +1654,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "acknowledgement": {
@@ -1674,7 +1678,8 @@
               "/data/acknowledgement/acknowledged_at"
             ],
             "bind": {
-              "/data/session/id": "worker4.session"
+              "/data/session/id": "worker4.session",
+              "/data/session/seat": "worker4.session.seat"
             },
             "vars": {
               "/data/intent/id": "worker4.intent",
@@ -1906,7 +1911,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 2,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "expiry": {
@@ -1934,7 +1939,8 @@
             },
             "vars": {
               "/data/session/id": "worker.session",
-              "/data/session/agent": "worker.agent"
+              "/data/session/agent": "worker.agent",
+              "/data/session/seat": "worker.session.seat"
             },
             "exit": 0
           }

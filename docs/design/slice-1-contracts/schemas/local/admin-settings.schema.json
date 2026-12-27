@@ -157,6 +157,11 @@
         "lead_absent_seconds": {
           "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/long_timer"
         },
+        "seat_maximum": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
         "role_limits": {
           "type": "object",
           "propertyNames": {

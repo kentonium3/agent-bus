@@ -245,6 +245,7 @@ var (
 	_ SessionGate                 = (*membership.Service)(nil)
 	_ membership.Credentials      = (*identity.Service)(nil)
 	_ membership.Policies         = (*governance.Service)(nil)
+	_ membership.ProjectLimits    = (*governance.Service)(nil)
 	_ membership.Holds            = (*messaging.Service)(nil)
 	_ membership.AssigneeHolds    = (*messaging.Service)(nil)
 	_ membership.LeadHook         = (*manager.Service)(nil)

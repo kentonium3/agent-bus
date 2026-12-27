@@ -1,0 +1,1210 @@
+{
+  "schema_version": 1,
+  "suite": "project-limits",
+  "title": "Project limits: the operator read and the project seat maximum (D135)",
+  "surface": "http",
+  "setup": "project",
+  "vectors": [
+    {
+      "id": "limits-read",
+      "title": "The operator reads each project's seat maximum and role limits, with where each value comes from",
+      "cites": [
+        "agent-names-seat-limits-01MAV0GT#FR-009",
+        "agent-names-seat-limits-01MAV0GT#FR-005",
+        "D135"
+      ],
+      "admin_settings": {
+        "projects": {
+          "example-project": {
+            "seat_maximum": 8
+          }
+        }
+      },
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/project/limits",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.limits.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.project.limits.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.limits",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "projects": [
+                  {
+                    "project": "example-project",
+                    "seat_maximum": {
+                      "value": 8,
+                      "source": "projects"
+                    },
+                    "roles": [
+                      {
+                        "role": "lead",
+                        "limit": 1,
+                        "source": "built_in"
+                      },
+                      {
+                        "role": "reviewer",
+                        "limit": 1,
+                        "source": "built_in"
+                      },
+                      {
+                        "role": "worker",
+                        "limit": 3,
+                        "source": "projects"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "note": "Risk: the read shows a value other than the one the settings file gives, or does not say which values are built in. The maximum and the worker limit come from the file; lead and reviewer have the built-in limit of 1. Roles are listed lead first."
+        }
+      ]
+    },
+    {
+      "id": "limits-read-unset",
+      "title": "A project with no seat maximum reads as no limit",
+      "cites": [
+        "agent-names-seat-limits-01MAV0GT#FR-009",
+        "agent-names-seat-limits-01MAV0GT#FR-005",
+        "D135"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/project/limits",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.limits.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.project.limits.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.limits",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "projects": [
+                  {
+                    "project": "example-project",
+                    "seat_maximum": {
+                      "value": null,
+                      "source": "built_in"
+                    },
+                    "roles": [
+                      {
+                        "role": "lead",
+                        "limit": 1,
+                        "source": "built_in"
+                      },
+                      {
+                        "role": "reviewer",
+                        "limit": 1,
+                        "source": "built_in"
+                      },
+                      {
+                        "role": "worker",
+                        "limit": 3,
+                        "source": "projects"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "note": "Risk: an unset maximum reads as a number, which a control screen would show as a limit. The value is null and its source is built_in."
+        }
+      ]
+    },
+    {
+      "id": "limits-forbidden-session",
+      "title": "A session bearer cannot read the limits",
+      "cites": [
+        "agent-names-seat-limits-01MAV0GT#FR-009",
+        "D135"
+      ],
+      "setup": "team",
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/project/limits",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.limits.request:1",
+          "expect": {
+            "status": 403,
+            "schema": "urn:agent-bus:contract:op.project.limits.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.limits",
+              "status": "refused",
+              "code": "forbidden",
+              "message": "The credential does not allow this action on this resource.",
+              "data": {
+                "capability": "operator"
+              },
+              "next_step": {
+                "text": "Ask the operator or lead for the capability in data.capability.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "note": "Risk: an agent reads the operator's view of every project. The refusal names the capability the route needs."
+        }
+      ]
+    },
+    {
+      "id": "limits-forbidden-base",
+      "title": "A base bearer cannot read the limits",
+      "cites": [
+        "agent-names-seat-limits-01MAV0GT#FR-009",
+        "D135"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/project/limits",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.limits.request:1",
+          "expect": {
+            "status": 403,
+            "schema": "urn:agent-bus:contract:op.project.limits.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.limits",
+              "status": "refused",
+              "code": "forbidden",
+              "message": "The credential does not allow this action on this resource.",
+              "data": {
+                "capability": "operator"
+              },
+              "next_step": {
+                "text": "Ask the operator or lead for the capability in data.capability.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "note": "Risk: an agent with no session reads the operator's view of every project."
+        }
+      ]
+    },
+    {
+      "id": "limits-forbidden-producer",
+      "title": "A producer credential cannot read the limits",
+      "cites": [
+        "agent-names-seat-limits-01MAV0GT#FR-009",
+        "D135",
+        "D128"
+      ],
+      "admin_settings": {
+        "signal_delivery": {
+          "power": {}
+        }
+      },
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/signal/issue",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-limits-producer-01",
+            "body": {
+              "schema_version": 1,
+              "name": "ups",
+              "types": [
+                "power"
+              ],
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000041"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.signal.issue.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:producer.bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.signal.issue.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "signal.issue",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "producer": {
+                  "id": "c-example0000000000000000041",
+                  "name": "ups",
+                  "types": [
+                    "power"
+                  ],
+                  "issued_at": "2000-01-01T00:00:00.000Z",
+                  "valid": true,
+                  "reason": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/producer/issued_at"
+            ],
+            "bind": {
+              "/data/producer/id": "producer.id"
+            }
+          },
+          "note": "The operator issues a producer credential for the power type."
+        },
+        {
+          "http": {
+            "actor": "producer",
+            "method": "GET",
+            "path": "/v1/project/limits",
+            "auth": {
+              "bearer": "producer.bearer"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.limits.request:1",
+          "expect": {
+            "status": 403,
+            "schema": "urn:agent-bus:contract:op.project.limits.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.limits",
+              "status": "refused",
+              "code": "forbidden",
+              "message": "The credential does not allow this action on this resource.",
+              "data": {
+                "capability": "operator"
+              },
+              "next_step": {
+                "text": "Ask the operator or lead for the capability in data.capability.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "note": "Risk: a producer credential is accepted on a route other than signal.emit."
+        }
+      ]
+    },
+    {
+      "id": "limits-busy",
+      "title": "The read answers busy to a peer locked out of the operator class",
+      "cites": [
+        "agent-names-seat-limits-01MAV0GT#FR-009",
+        "D135",
+        "D40"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/project/limits",
+            "auth": {
+              "bearer": "unregistered.bearer1"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.limits.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.project.limits.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.limits",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "note": "A failed operator-class authentication from this peer; the fifth locks the class."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/project/limits",
+            "auth": {
+              "bearer": "unregistered.bearer2"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.limits.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.project.limits.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.limits",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "note": "A failed operator-class authentication from this peer; the fifth locks the class."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/project/limits",
+            "auth": {
+              "bearer": "unregistered.bearer3"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.limits.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.project.limits.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.limits",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "note": "A failed operator-class authentication from this peer; the fifth locks the class."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/project/limits",
+            "auth": {
+              "bearer": "unregistered.bearer4"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.limits.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.project.limits.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.limits",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "note": "A failed operator-class authentication from this peer; the fifth locks the class."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/project/limits",
+            "auth": {
+              "bearer": "unregistered.bearer5"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.limits.request:1",
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.project.limits.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.limits",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "note": "A failed operator-class authentication from this peer; the fifth locks the class."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/project/limits",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.limits.request:1",
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.project.limits.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.limits",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          },
+          "note": "Risk: the read answers a locked-out peer, so it becomes the one operator route that skips the lockout."
+        }
+      ]
+    },
+    {
+      "id": "limits-project-full-join",
+      "title": "An acknowledgement into a full project is refused choice_required with reason project_full",
+      "cites": [
+        "agent-names-seat-limits-01MAV0GT#FR-006",
+        "agent-names-seat-limits-01MAV0GT#NFR-001",
+        "D135"
+      ],
+      "admin_settings": {
+        "projects": {
+          "example-project": {
+            "seat_maximum": 1
+          }
+        }
+      },
+      "steps": [
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "reviewer.base_bearer"
+            },
+            "idempotency_key": "example-key-limits-full-01",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-reviewer",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000018",
+              "project": "example-project",
+              "role": "reviewer",
+              "workspace_ref": "example-workspace-reviewer"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:reviewer.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000025",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "reviewer"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus governance acknowledge --intent j-example --digest example",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": {
+                  "digest": "000000000000000000000000000000000000000000000000000000000000000f",
+                  "policy": {
+                    "schema_version": 1,
+                    "project": "example-project",
+                    "role": {
+                      "role": "reviewer",
+                      "limit": 1,
+                      "capacity": 0,
+                      "needs_approval": false,
+                      "instructions": "Example reviewer instructions.",
+                      "grants": []
+                    },
+                    "expiry": {
+                      "session_lease_seconds": 6,
+                      "heartbeat_seconds": 2,
+                      "retirement_seconds": 12,
+                      "observation_interval_seconds": 2,
+                      "handover_lease_seconds": 4,
+                      "join_intent_seconds": 120,
+                      "launch_join_seconds": 4,
+                      "stall_not_begun_seconds": 8
+                    }
+                  }
+                },
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "reviewer.intent"
+            },
+            "vars": {
+              "/data/policy/digest": "reviewer.digest"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-reviewer --intent {reviewer.intent} --digest {reviewer.digest}"
+            }
+          },
+          "note": "The project holds nobody yet, so the reviewer join is presented."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-key-limits-full-02",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
+              "project": "example-project",
+              "role": "worker",
+              "workspace_ref": "example-workspace-worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus governance acknowledge --intent j-example --digest example",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "policy": {
+                    "schema_version": 1,
+                    "project": "example-project",
+                    "role": {
+                      "role": "worker",
+                      "limit": 3,
+                      "capacity": 2,
+                      "needs_approval": false,
+                      "instructions": "Example worker instructions.",
+                      "grants": [
+                        "send",
+                        "respond",
+                        "work",
+                        "observe",
+                        "wake",
+                        "reconcile"
+                      ]
+                    },
+                    "expiry": {
+                      "session_lease_seconds": 6,
+                      "heartbeat_seconds": 2,
+                      "retirement_seconds": 12,
+                      "observation_interval_seconds": 2,
+                      "handover_lease_seconds": 4,
+                      "join_intent_seconds": 120,
+                      "launch_join_seconds": 4,
+                      "stall_not_begun_seconds": 8
+                    }
+                  }
+                },
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker.intent"
+            },
+            "vars": {
+              "/data/policy/digest": "worker.digest"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-worker --intent {worker.intent} --digest {worker.digest}"
+            }
+          },
+          "note": "A worker join is presented too."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/governance/acknowledge",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-key-limits-full-03",
+            "body": {
+              "schema_version": 1,
+              "intent": "j-example0000000000000000022",
+              "digest": "0000000000000000000000000000000000000000000000000000000000000010"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.acknowledge.request:1",
+          "subst": {
+            "/http/body/intent": "worker.intent",
+            "/http/body/digest": "worker.digest"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.acknowledge.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "joined",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "session": {
+                  "id": "s-example0000000000000000023",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": "example-m-worker-example-project-worker-1",
+                  "last_notified_at": null
+                },
+                "acknowledgement": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "state": "current",
+                  "acknowledged_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "wake_not_observed",
+                  "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
+                }
+              ],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline",
+              "/data/session/lease_deadline",
+              "/data/acknowledgement/acknowledged_at"
+            ],
+            "bind": {
+              "/data/session/id": "worker.session"
+            },
+            "vars": {
+              "/data/intent/id": "worker.intent",
+              "/data/session/agent": "worker.agent",
+              "/data/acknowledgement/digest": "worker.digest"
+            }
+          },
+          "note": "The worker takes the project's one place."
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/governance/acknowledge",
+            "auth": {
+              "bearer": "reviewer.base_bearer"
+            },
+            "idempotency_key": "example-key-limits-full-04",
+            "body": {
+              "schema_version": 1,
+              "intent": "j-example0000000000000000025",
+              "digest": "000000000000000000000000000000000000000000000000000000000000000f"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.acknowledge.request:1",
+          "subst": {
+            "/http/body/intent": "reviewer.intent",
+            "/http/body/digest": "reviewer.digest"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.governance.acknowledge.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "refused",
+              "code": "choice_required",
+              "message": "A decision is needed before this can go ahead; no session or launch was created.",
+              "data": {
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Wait to be assigned",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "full_roles": [
+                  {
+                    "project": "example-project",
+                    "role": "lead",
+                    "limit": 1,
+                    "holders": 0,
+                    "message": "Project example-project is full (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
+                  },
+                  {
+                    "project": "example-project",
+                    "role": "reviewer",
+                    "limit": 1,
+                    "holders": 0,
+                    "message": "Project example-project is full (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
+                  },
+                  {
+                    "project": "example-project",
+                    "role": "worker",
+                    "limit": 3,
+                    "holders": 1,
+                    "message": "Project example-project is full (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
+                  }
+                ],
+                "intent": {
+                  "id": "j-example0000000000000000025",
+                  "state": "available",
+                  "scope": null,
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "limit": 1,
+                "occupancy": 1,
+                "source": "admin_settings",
+                "reason": "project_full"
+              },
+              "next_step": {
+                "text": "Re-run with one of the commands in data.choices.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline",
+              "/data/choices",
+              "/data/full_roles"
+            ],
+            "vars": {
+              "/data/intent/id": "reviewer.intent"
+            }
+          },
+          "note": "Risk: the project maximum is checked only when a join is presented, or the refusal reads as a full role. The reviewer role has room (0 of 1); the project does not (1 of 1), so the acknowledgement is refused with reason project_full and the project's limit, occupancy and source. The menu and the full roles are a sample and are not compared here: in a full project the menu offers only waiting and lists every role as full. The membership tests own their text."
+        }
+      ]
+    },
+    {
+      "id": "limits-project-full-choices",
+      "title": "join.choices lists every role of a full project as not accepting, with the reason project_full",
+      "cites": [
+        "agent-names-seat-limits-01MAV0GT#FR-007",
+        "agent-names-seat-limits-01MAV0GT#FR-006",
+        "D135"
+      ],
+      "admin_settings": {
+        "projects": {
+          "example-project": {
+            "seat_maximum": 1
+          }
+        }
+      },
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-key-limits-choices-01",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
+              "project": "example-project",
+              "role": "worker",
+              "workspace_ref": "example-workspace-worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus governance acknowledge --intent j-example --digest example",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "policy": {
+                    "schema_version": 1,
+                    "project": "example-project",
+                    "role": {
+                      "role": "worker",
+                      "limit": 3,
+                      "capacity": 2,
+                      "needs_approval": false,
+                      "instructions": "Example worker instructions.",
+                      "grants": [
+                        "send",
+                        "respond",
+                        "work",
+                        "observe",
+                        "wake",
+                        "reconcile"
+                      ]
+                    },
+                    "expiry": {
+                      "session_lease_seconds": 6,
+                      "heartbeat_seconds": 2,
+                      "retirement_seconds": 12,
+                      "observation_interval_seconds": 2,
+                      "handover_lease_seconds": 4,
+                      "join_intent_seconds": 120,
+                      "launch_join_seconds": 4,
+                      "stall_not_begun_seconds": 8
+                    }
+                  }
+                },
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker.intent"
+            },
+            "vars": {
+              "/data/policy/digest": "worker.digest"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-worker --intent {worker.intent} --digest {worker.digest}"
+            }
+          },
+          "note": "A worker join is presented."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/governance/acknowledge",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-key-limits-choices-02",
+            "body": {
+              "schema_version": 1,
+              "intent": "j-example0000000000000000022",
+              "digest": "0000000000000000000000000000000000000000000000000000000000000010"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.acknowledge.request:1",
+          "subst": {
+            "/http/body/intent": "worker.intent",
+            "/http/body/digest": "worker.digest"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.acknowledge.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "joined",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "session": {
+                  "id": "s-example0000000000000000023",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": "example-m-worker-example-project-worker-1",
+                  "last_notified_at": null
+                },
+                "acknowledgement": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "state": "current",
+                  "acknowledged_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "wake_not_observed",
+                  "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
+                }
+              ],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline",
+              "/data/session/lease_deadline",
+              "/data/acknowledgement/acknowledged_at"
+            ],
+            "bind": {
+              "/data/session/id": "worker.session"
+            },
+            "vars": {
+              "/data/intent/id": "worker.intent",
+              "/data/session/agent": "worker.agent",
+              "/data/acknowledgement/digest": "worker.digest"
+            }
+          },
+          "note": "The worker takes the project's one place."
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "GET",
+            "path": "/v1/join/choices",
+            "auth": {
+              "bearer": "reviewer.base_bearer"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.join.choices.request:1",
+          "note": "Risk: the join form offers a role of a full project. Every role has room of its own and none is accepting; project_full comes before every other reason.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.join.choices.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "join.choices",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "pairs": [
+                  {
+                    "project": "example-project",
+                    "role": "lead",
+                    "accepting": false,
+                    "reason": "project_full"
+                  },
+                  {
+                    "project": "example-project",
+                    "role": "reviewer",
+                    "accepting": false,
+                    "reason": "project_full"
+                  },
+                  {
+                    "project": "example-project",
+                    "role": "worker",
+                    "accepting": false,
+                    "reason": "project_full"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

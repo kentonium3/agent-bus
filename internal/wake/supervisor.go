@@ -236,9 +236,11 @@ func (s *supervisor) run(ctx context.Context) terminal {
 			if end.code != contract.CodeOK {
 				return end
 			}
-			session.launch = seat.Reservation.ID
-			session.currentChallenge = useCurrentChallenge
-			nonce = "" // The enrollment nonce precedes seat binding.
+			if seat.Reservation != nil { // An unlaunched join seat takes the ordinary readiness path (D-9).
+				session.launch = seat.Reservation.ID
+				session.currentChallenge = useCurrentChallenge
+				nonce = "" // The enrollment nonce precedes seat binding.
+			}
 		} else if s.launch != "" {
 			return terminal{code: contract.CodeStateConflict}
 		}

@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
+	"net/http"
 	"net/url"
 	"runtime"
 	"slices"
@@ -57,6 +59,7 @@ func TestCommandTable(t *testing.T) {
 		"signal.revoke producer",
 		"signal.emit type level deadline-seconds credential-file", // Risk: the producer's report must stay unkeyed, with its secret named by file only.
 		"signal.status",
+		"project.limits", // Risk: the operator's read of the seat maximum is missing, or gains an option.
 		"governance.convert export-file out root", // Risk: the converter is local; it must not gain a bearer, a route or a retry key.
 		"governance.plan export-file",
 		"governance.publish export-file digest expected-revision",
@@ -144,8 +147,8 @@ func TestCommandTable(t *testing.T) {
 			t.Errorf("%s options = %v, want %v", c.operation, names, expect)
 		}
 	}
-	if len(resultShapes) != 70 {
-		t.Errorf("got %d result shape rows, want 70", len(resultShapes))
+	if len(resultShapes) != 71 {
+		t.Errorf("got %d result shape rows, want 71", len(resultShapes))
 	}
 }
 
@@ -380,6 +383,7 @@ func TestEveryCommandHasOneSurfaceClass(t *testing.T) {
 		"governance.publish": operator, "seat.start": operator, "message.read": everyday, "capacity.request": everyday,
 		"hosted.pair": admin, "seat.status": operator, "launch.print": operator, "claude": operator,
 		"signal.issue": admin, "signal.revoke": admin, "signal.emit": admin, "signal.status": admin,
+		"project.limits": admin, // The maximum is an admin setting (P18).
 	} {
 		if c, _ := commandFor(operation); c.class != want {
 			t.Errorf("%s is %q, want %q", operation, c.class, want)
@@ -427,5 +431,22 @@ func TestHostedAttachTextsAreTheShippedOnes(t *testing.T) {
 	var stdout strings.Builder
 	if exit := HostedAttachCommand(nil, nil, &stdout); exit != 2 || !strings.Contains(stdout.String(), HostedAttachUsage) {
 		t.Errorf("hosted attach usage: exit %d, output %q, want %q in it", exit, stdout.String(), HostedAttachUsage)
+	}
+}
+
+// Risk: the CLI mis-decodes the limits read, or sends it with a bearer other
+// than the operator's.
+func TestProjectLimitsCommand(t *testing.T) {
+	envelope := contract.Envelope("project.limits", contract.Result{Code: contract.CodeOK, Data: json.RawMessage(
+		`{"projects":[{"project":"example-a","seat_maximum":{"value":4,"source":"projects"},"roles":[{"role":"worker","limit":3,"source":"projects"}]},` +
+			`{"project":"example-b","seat_maximum":{"value":null,"source":"built_in"},"roles":[{"role":"lead","limit":1,"source":"built_in"}]}]}`)})
+	startTLSFixture(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != get || r.URL.Path != "/v1/project/limits" || r.Header.Get("Authorization") != "Bearer example-operator" {
+			t.Error("project limits sent the wrong route or credential")
+		}
+		_, _ = w.Write(envelope)
+	}))
+	if exit, stdout, stderr := sigRun(t, nil, "project", "limits", "--json"); exit != 0 || strings.TrimSpace(stdout) != string(bytes.TrimSpace(envelope)) {
+		t.Fatalf("exit %d, printed %s%s", exit, stdout, stderr)
 	}
 }

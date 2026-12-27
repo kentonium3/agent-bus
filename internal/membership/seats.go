@@ -184,8 +184,23 @@ func (s *Service) seatSession(tx *storage.Tx, r seatRecord) (sessionRecord, bool
 		return sessionRecord{}, false, nil
 	}
 	sessions, err := s.sessions(tx, func(session sessionRecord) bool {
-		return session.ConversationRef == *r.ConversationRef && session.Project == r.Project && session.Role == r.Role &&
-			(session.Seat == nil || *session.Seat == r.ID)
+		return session.ConversationRef == *r.ConversationRef && session.Project == r.Project && session.Role == r.Role
+	})
+	// A session a join named is seated on its conversation's own join seat
+	// (D135), which only an operator's seat adopts: a join seat carries its
+	// own session alone. One seated anywhere else is another seat's.
+	sessions = slices.DeleteFunc(sessions, func(session sessionRecord) bool {
+		if session.Seat != nil && *session.Seat == r.ID {
+			return false
+		}
+		joinSeat, jerr := s.isJoinSeat(tx, r.ID)
+		if err = cmp.Or(err, jerr); joinSeat || session.Seat == nil {
+			return joinSeat
+		}
+		named, jerr := s.isJoinSeat(tx, *session.Seat)
+		seat, serr := s.seat(tx, *session.Seat)
+		err = cmp.Or(err, jerr, serr)
+		return !named || seat.ConversationRef == nil || *seat.ConversationRef != *r.ConversationRef
 	})
 	if err != nil || len(sessions) == 0 {
 		return sessionRecord{}, false, err
@@ -212,9 +227,9 @@ func (s *Service) conversationJoined(c *op.Call, r seatRecord) (joined, live boo
 
 // conversationUnowned refuses a conversation that another seat owns: one a
 // non-retired seat records, or one an outstanding reservation holds (C-3).
-func (s *Service) conversationUnowned(tx *storage.Tx, seat, conversation string) error {
+func (s *Service) conversationUnowned(tx *storage.Tx, seat, own, conversation string) error {
 	return s.scanSeats(tx, func(other seatRecord) error {
-		if other.ID != seat && other.State != "retired" && (other.ConversationRef != nil && *other.ConversationRef == conversation ||
+		if other.ID != seat && other.ID != own && other.State != "retired" && (other.ConversationRef != nil && *other.ConversationRef == conversation ||
 			other.Reservation != nil && other.Reservation.Conversation == conversation) {
 			return contract.Refuse(contract.CodeStateConflict).WithData(map[string]string{"seat": other.ID})
 		}
@@ -284,6 +299,13 @@ func (s *Service) configureSeat(c *op.Call) (contract.Result, error) {
 	if err != nil {
 		return contract.Result{}, err
 	}
+	// A join seat is its conversation's name (D135): the operator may retire
+	// it, and nothing else hands it to another conversation.
+	if !body.Remove && r.ID != "" {
+		if err := s.joinSeatKept(c.Tx, r.ID); err != nil {
+			return contract.Result{}, err
+		}
+	}
 	role, exists, err := s.deps.Policies.Role(c.Tx, body.Project, body.Role)
 	if err != nil {
 		return contract.Result{}, err
@@ -291,7 +313,9 @@ func (s *Service) configureSeat(c *op.Call) (contract.Result, error) {
 	if !exists || body.Remove && r.ID == "" {
 		return contract.Result{}, contract.Refuse(contract.CodeNotFound)
 	}
-	if body.Provider != "claude_code" && !(body.Backend == "hosted" && body.Provider == "codex") {
+	// A join names a Codex agent's attended seat (D135). Removing it repeats
+	// the provider the seat records; configure still creates none.
+	if body.Provider != "claude_code" && !(body.Backend == "hosted" && body.Provider == "codex") && !(body.Remove && body.Provider == r.Provider) {
 		return contract.Result{}, contract.Refuse(contract.CodeUnsupported).WithData(map[string]any{"supported": []string{"claude_code"}})
 	}
 	if body.Expected != nil {
@@ -347,18 +371,30 @@ func (s *Service) configureSeat(c *op.Call) (contract.Result, error) {
 		// Only a vacant seat changes. A bound conversation is never replaced.
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 	case next.ConversationRef != nil && (r.ConversationRef == nil || *r.ConversationRef != *next.ConversationRef || r.Project != next.Project || r.Role != next.Role):
-		if err := s.conversationUnowned(c.Tx, next.ID, *next.ConversationRef); err != nil {
+		// A conversation that has joined anywhere is taken only by attended
+		// adoption, in the project and role it joined in. Adoption alone
+		// leaves out the adopted session's own join seat (D135).
+		joined, _, err := s.conversationJoined(c, next)
+		session, eligible, scoped := s.seatSession(c.Tx, next)
+		own := next.ID
+		if adopts := joined && eligible && next.Backend == "attended"; adopts && session.Seat != nil {
+			own = *session.Seat
+		}
+		if err := cmp.Or(err, scoped, s.conversationUnowned(c.Tx, next.ID, own, *next.ConversationRef)); err != nil {
 			return contract.Result{}, err
 		}
-		// A conversation that has joined anywhere is taken only by attended
-		// adoption, in the project and role it joined in.
-		joined, _, err := s.conversationJoined(c, next)
-		if _, eligible, scoped := s.seatSession(c.Tx, next); err != nil || scoped != nil || joined && !(eligible && next.Backend == "attended") {
-			return contract.Result{}, cmp.Or(err, scoped, error(contract.Refuse(contract.CodeStateConflict)))
+		if joined && !(eligible && next.Backend == "attended") {
+			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 		}
 	}
 	if err := s.saveSeat(c.Tx, next); err != nil {
 		return contract.Result{}, err
+	}
+	if r.ID == "" || r.Project != next.Project || r.Role != next.Role {
+		// An id that fits its new or changed pair's pattern is counted, so no join gets it.
+		if err := s.bumpCounter(c.Tx, next.Project, next.Role, next.ID); err != nil {
+			return contract.Result{}, err
+		}
 	}
 	return s.configureResult(c, next, contract.CodeOK, entry)
 }
@@ -523,7 +559,8 @@ func (s *Service) seatMenu(c *op.Call) (contract.Result, error) {
 		}
 		valid = found
 	}
-	seats, err := s.menuSeats(c.Tx, c.Query["all"] == "true")
+	all := c.Query["all"] == "true"
+	seats, err := s.menuSeats(c.Tx, all)
 	if err != nil {
 		return contract.Result{}, err
 	}
@@ -533,6 +570,12 @@ func (s *Service) seatMenu(c *op.Call) (contract.Result, error) {
 	}
 	choices := make([]map[string]any, 0, len(seats))
 	for _, seat := range seats {
+		// A join seat cannot be started, so only the full list shows it (D135).
+		if joined, err := s.isJoinSeat(c.Tx, seat.ID); err != nil {
+			return contract.Result{}, err
+		} else if joined && !all {
+			continue
+		}
 		if !valid || seat.Project == project && seat.Role == role {
 			view, err := s.seatEntryView(c, seat)
 			if err == nil {

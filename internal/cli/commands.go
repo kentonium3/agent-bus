@@ -160,7 +160,7 @@ const everyday, operator, admin = "everyday", "operator", "admin"
 var classes = map[string]string{
 	admin: "hosted.pair controller.compact controller.configure controller.migrate controller.restore controller.run controller.settings.check controller.settings.init controller.snapshot controller.start controller.stop " +
 		"install.configure install.plan install.apply install.register install.remove install.repair install.status install.verify install.rollback " +
-		"identity.issue identity.revoke identity.list signal.issue signal.revoke signal.emit signal.status",
+		"identity.issue identity.revoke identity.list signal.issue signal.revoke signal.emit signal.status project.limits",
 	operator: "claude controller.status launch.print governance.plan governance.publish governance.convert project.configure program.configure " +
 		"seat.add seat.configure seat.pause seat.report seat.status seat.questions seat.list seat.attach seat.start session.stop commitment.pause commitment.resume",
 	everyday: "attach status.line enroll.advance join.choices identity.register identity.renew governance.acknowledge governance.inspect governance.status " +
@@ -260,6 +260,7 @@ var commands = slices.Concat([]command{
 	define("signal.revoke", post, operatorBearer, 200, true, "producer:ID", ""),
 	define("signal.emit", post, producerBearer, 200, false, "type:T level:notice|urgent|clear [deadline-seconds:N] credential-file:F", ""),
 	define("signal.status", get, operatorBearer, 200, false, "", ""),
+	define("project.limits", get, operatorBearer, 200, false, "", ""),
 	define("governance.convert", "", noBearer, 0, false, "export-file:F out:G [root:P]", ""),
 	define("governance.plan", post, operatorBearer, 200, false, "export-file:F", ""),
 	define("governance.publish", post, operatorBearer, 200, true, "export-file:F digest:D expected-revision:N", ""),
@@ -379,10 +380,11 @@ var commandDescriptions = map[string]string{
 	"controller.stop":  "Stop the bus controller service for --root and wait until its store is free.",
 
 	// External signals: a hook on the bus host reports, and the admin sets it up.
-	"signal.issue":  "Issue a producer credential for a host hook. The secret is written to --secret-out and nowhere else; the bus keeps only its hash.",
-	"signal.revoke": "End a producer credential by its id, as signal status lists it.",
-	"signal.emit":   "Report a signal level from the bus host with the secret in --credential-file. It needs the account's client configuration and no stored credential. --deadline-seconds is required with urgent and refused otherwise. If the bus can't be reached it retries every 2 seconds for up to 60 seconds.",
-	"signal.status": "Show each producer credential and whether it is valid, each signal type that is on, and each signal with every project's stage and who has not acknowledged.",
+	"signal.issue":   "Issue a producer credential for a host hook. The secret is written to --secret-out and nowhere else; the bus keeps only its hash.",
+	"signal.revoke":  "End a producer credential by its id, as signal status lists it.",
+	"signal.emit":    "Report a signal level from the bus host with the secret in --credential-file. It needs the account's client configuration and no stored credential. --deadline-seconds is required with urgent and refused otherwise. If the bus can't be reached it retries every 2 seconds for up to 60 seconds.",
+	"signal.status":  "Show each producer credential and whether it is valid, each signal type that is on, and each signal with every project's stage and who has not acknowledged.",
+	"project.limits": "Show each project's seat maximum and role limits, with where each value comes from (admin settings or built-in). Read only.",
 
 	// The admin settings commands.
 	"controller.settings.check": "Validate the bus settings file of --root and print each project's effective values with their sources. Checks that need the store are reported as unchecked while the controller runs.",

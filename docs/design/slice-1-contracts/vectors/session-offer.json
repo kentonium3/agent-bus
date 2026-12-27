@@ -195,7 +195,7 @@
                     "session": "s-example0000000000000000023",
                     "agent": {
                       "id": "a-example0000000000000000008",
-                      "machine": "example-machine-worker",
+                      "machine": "example-m-worker",
                       "provider": "claude_code",
                       "model": "example-model",
                       "capabilities_declared": [],
@@ -212,7 +212,10 @@
                       "received_at": "2000-01-01T00:00:00.000Z",
                       "fresh": true
                     },
-                    "seat": null
+                    "seat": {
+                      "id": "example-seat",
+                      "state": "ready"
+                    }
                   }
                 ],
                 "excluded": [],
@@ -253,7 +256,8 @@
             "vars": {
               "/data/eligible/0/session": "worker.session",
               "/data/eligible/0/agent/id": "worker.agent",
-              "/data/available/0/agent/id": "worker3.agent"
+              "/data/available/0/agent/id": "worker3.agent",
+              "/data/eligible/0/seat/id": "worker.session.seat"
             },
             "bind": {
               "/data/available/0/selection": "worker3.selection"
@@ -669,7 +673,7 @@
                     "session": "s-example0000000000000000023",
                     "agent": {
                       "id": "a-example0000000000000000008",
-                      "machine": "example-machine-worker",
+                      "machine": "example-m-worker",
                       "provider": "claude_code",
                       "model": "example-model",
                       "capabilities_declared": [],
@@ -686,7 +690,10 @@
                       "received_at": "2000-01-01T00:00:00.000Z",
                       "fresh": true
                     },
-                    "seat": null
+                    "seat": {
+                      "id": "example-seat",
+                      "state": "ready"
+                    }
                   }
                 ],
                 "excluded": [],
@@ -727,7 +734,8 @@
             "vars": {
               "/data/eligible/0/session": "worker.session",
               "/data/eligible/0/agent/id": "worker.agent",
-              "/data/available/0/agent/id": "worker3.agent"
+              "/data/available/0/agent/id": "worker3.agent",
+              "/data/eligible/0/seat/id": "worker.session.seat"
             },
             "bind": {
               "/data/available/0/selection": "worker3.selection"
@@ -1713,7 +1721,7 @@
                     "session": "s-example0000000000000000023",
                     "agent": {
                       "id": "a-example0000000000000000008",
-                      "machine": "example-machine-worker",
+                      "machine": "example-m-worker",
                       "provider": "claude_code",
                       "model": "example-model",
                       "capabilities_declared": [],
@@ -1730,7 +1738,10 @@
                       "received_at": "2000-01-01T00:00:00.000Z",
                       "fresh": true
                     },
-                    "seat": null
+                    "seat": {
+                      "id": "example-seat",
+                      "state": "ready"
+                    }
                   }
                 ],
                 "excluded": [],
@@ -1771,7 +1782,8 @@
             "vars": {
               "/data/eligible/0/session": "worker.session",
               "/data/eligible/0/agent/id": "worker.agent",
-              "/data/available/0/agent/id": "worker3.agent"
+              "/data/available/0/agent/id": "worker3.agent",
+              "/data/eligible/0/seat/id": "worker.session.seat"
             },
             "bind": {
               "/data/available/0/selection": "worker3.selection"
@@ -2269,7 +2281,7 @@
                     "session": "s-example0000000000000000023",
                     "agent": {
                       "id": "a-example0000000000000000008",
-                      "machine": "example-machine-worker",
+                      "machine": "example-m-worker",
                       "provider": "claude_code",
                       "model": "example-model",
                       "capabilities_declared": [],
@@ -2286,7 +2298,10 @@
                       "received_at": "2000-01-01T00:00:00.000Z",
                       "fresh": true
                     },
-                    "seat": null
+                    "seat": {
+                      "id": "example-seat",
+                      "state": "ready"
+                    }
                   }
                 ],
                 "excluded": [],
@@ -2327,7 +2342,8 @@
             "vars": {
               "/data/eligible/0/session": "worker.session",
               "/data/eligible/0/agent/id": "worker.agent",
-              "/data/available/0/agent/id": "worker3.agent"
+              "/data/available/0/agent/id": "worker3.agent",
+              "/data/eligible/0/seat/id": "worker.session.seat"
             },
             "bind": {
               "/data/available/0/selection": "worker3.selection"
@@ -2637,7 +2653,7 @@
                     "session": "s-example0000000000000000023",
                     "agent": {
                       "id": "a-example0000000000000000008",
-                      "machine": "example-machine-worker",
+                      "machine": "example-m-worker",
                       "provider": "claude_code",
                       "model": "example-model",
                       "capabilities_declared": [],
@@ -2654,7 +2670,10 @@
                       "received_at": "2000-01-01T00:00:00.000Z",
                       "fresh": true
                     },
-                    "seat": null
+                    "seat": {
+                      "id": "example-seat",
+                      "state": "ready"
+                    }
                   }
                 ],
                 "excluded": [],
@@ -2695,7 +2714,8 @@
             "vars": {
               "/data/eligible/0/session": "worker.session",
               "/data/eligible/0/agent/id": "worker.agent",
-              "/data/available/0/agent/id": "worker3.agent"
+              "/data/available/0/agent/id": "worker3.agent",
+              "/data/eligible/0/seat/id": "worker.session.seat"
             },
             "bind": {
               "/data/available/0/selection": "worker3.selection"
@@ -3217,7 +3237,7 @@
                     "session": "s-example0000000000000000023",
                     "agent": {
                       "id": "a-example0000000000000000008",
-                      "machine": "example-machine-worker",
+                      "machine": "example-m-worker",
                       "provider": "claude_code",
                       "model": "example-model",
                       "capabilities_declared": [],
@@ -3234,7 +3254,10 @@
                       "received_at": "2000-01-01T00:00:00.000Z",
                       "fresh": true
                     },
-                    "seat": null
+                    "seat": {
+                      "id": "example-seat",
+                      "state": "ready"
+                    }
                   }
                 ],
                 "excluded": [],
@@ -3275,7 +3298,8 @@
             "vars": {
               "/data/eligible/0/session": "worker.session",
               "/data/eligible/0/agent/id": "worker.agent",
-              "/data/available/0/agent/id": "worker3.agent"
+              "/data/available/0/agent/id": "worker3.agent",
+              "/data/eligible/0/seat/id": "worker.session.seat"
             },
             "bind": {
               "/data/available/0/selection": "worker3.selection"
@@ -3809,7 +3833,7 @@
                     "session": "s-example0000000000000000023",
                     "agent": {
                       "id": "a-example0000000000000000008",
-                      "machine": "example-machine-worker",
+                      "machine": "example-m-worker",
                       "provider": "claude_code",
                       "model": "example-model",
                       "capabilities_declared": [],
@@ -3826,7 +3850,10 @@
                       "received_at": "2000-01-01T00:00:00.000Z",
                       "fresh": true
                     },
-                    "seat": null
+                    "seat": {
+                      "id": "example-seat",
+                      "state": "ready"
+                    }
                   }
                 ],
                 "excluded": [],
@@ -3867,7 +3894,8 @@
             "vars": {
               "/data/eligible/0/session": "worker.session",
               "/data/eligible/0/agent/id": "worker.agent",
-              "/data/available/0/agent/id": "worker3.agent"
+              "/data/available/0/agent/id": "worker3.agent",
+              "/data/eligible/0/seat/id": "worker.session.seat"
             },
             "bind": {
               "/data/available/0/selection": "worker3.selection"
@@ -4269,7 +4297,7 @@
                     "session": "s-example0000000000000000023",
                     "agent": {
                       "id": "a-example0000000000000000008",
-                      "machine": "example-machine-worker",
+                      "machine": "example-m-worker",
                       "provider": "claude_code",
                       "model": "example-model",
                       "capabilities_declared": [],
@@ -4286,7 +4314,10 @@
                       "received_at": "2000-01-01T00:00:00.000Z",
                       "fresh": true
                     },
-                    "seat": null
+                    "seat": {
+                      "id": "example-seat",
+                      "state": "ready"
+                    }
                   }
                 ],
                 "excluded": [],
@@ -4327,7 +4358,8 @@
             "vars": {
               "/data/eligible/0/session": "worker.session",
               "/data/eligible/0/agent/id": "worker.agent",
-              "/data/available/0/agent/id": "worker3.agent"
+              "/data/available/0/agent/id": "worker3.agent",
+              "/data/eligible/0/seat/id": "worker.session.seat"
             },
             "bind": {
               "/data/available/0/selection": "worker3.selection"
@@ -4800,7 +4832,7 @@
                     "session": "s-example0000000000000000023",
                     "agent": {
                       "id": "a-example0000000000000000008",
-                      "machine": "example-machine-worker",
+                      "machine": "example-m-worker",
                       "provider": "claude_code",
                       "model": "example-model",
                       "capabilities_declared": [],
@@ -4817,7 +4849,10 @@
                       "received_at": "2000-01-01T00:00:00.000Z",
                       "fresh": true
                     },
-                    "seat": null
+                    "seat": {
+                      "id": "example-seat",
+                      "state": "ready"
+                    }
                   }
                 ],
                 "excluded": [],
@@ -4858,7 +4893,8 @@
             "vars": {
               "/data/eligible/0/session": "worker.session",
               "/data/eligible/0/agent/id": "worker.agent",
-              "/data/available/0/agent/id": "worker3.agent"
+              "/data/available/0/agent/id": "worker3.agent",
+              "/data/eligible/0/seat/id": "worker.session.seat"
             },
             "bind": {
               "/data/available/0/selection": "worker3.selection"
@@ -5358,7 +5394,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "acknowledgement": {
@@ -5382,7 +5418,8 @@
               "/data/acknowledgement/acknowledged_at"
             ],
             "bind": {
-              "/data/session/id": "worker.session"
+              "/data/session/id": "worker.session",
+              "/data/session/seat": "worker.session.seat"
             },
             "vars": {
               "/data/intent/id": "worker.intent",

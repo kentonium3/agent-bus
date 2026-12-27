@@ -1417,7 +1417,8 @@
                       "join_choice_stale",
                       "join_choice_conflict",
                       "join_form_busy",
-                      "join_already_joined"
+                      "join_already_joined",
+                      "seat_name_too_long"
                     ]
                   }
                 }
@@ -1554,7 +1555,8 @@
                       "unsupported",
                       "conversation_held",
                       "join_form_unavailable",
-                      "join_acknowledge_unexpected"
+                      "join_acknowledge_unexpected",
+                      "seat_name_too_long"
                     ]
                   }
                 }
@@ -1689,6 +1691,17 @@
               "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
             }
           ]
+        },
+        "seat": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+            }
+          ],
+          "description": "The agent's name, when the session is bound to a seat (D135). Optional."
         },
         "choices": {
           "type": "array",
@@ -1827,12 +1840,14 @@
         },
         "accepting": {
           "type": "boolean",
-          "description": "From the admission occupancy: holders and live reservations against the role's limit, which is reduced for a role with active commitments."
+          "description": "From the admission occupancy: holders and live reservations against the role's limit, which is reduced for a role with active commitments, and the project's seat maximum, and whether the agent's name would fit in 48 characters (D135)."
         },
         "reason": {
           "enum": [
             "lead_taken",
             "role_full",
+            "project_full",
+            "name_too_long",
             "not_open"
           ],
           "description": "Present exactly when accepting is false. not_open is reserved: no policy state produces it yet."

@@ -1,0 +1,127 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-27T05:46:19.851175Z",
+      "decision_id": "01MAV0J6TBD1AZ17SW0W0RAXAC",
+      "final_answer": "A: a join creates an attended seat whose id is the name; a restart in a new conversation on the same machine is offered 'Resume <name>' as a numbered form choice (lead ruling m-5wu7ma3ytqlvc5uaz46cfc0w1g, 2026-12-27; Kent to confirm the form behaviour before any implement claim)",
+      "input_key": "name_carrier",
+      "mission_id": "01MAV0GTH1JEK80S9QS72BP9EQ",
+      "mission_slug": "agent-names-seat-limits-01MAV0GT",
+      "opened_by": "cli",
+      "options": [
+        "A: join creates a seat; Resume <name> in the form",
+        "B: name on the session; same conversation only",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "What carries an agent's name, and what counts as a restart that keeps it? (A) A join creates an attended seat whose id is the name; a restart in a new conversation on the same machine is offered 'Resume <name>' as a numbered choice in the form. (B) The name lives on the session; only the same conversation resuming keeps it, a fresh conversation gets N+1.",
+      "rationale": null,
+      "resolved_at": "2026-12-27T05:47:16.891129Z",
+      "resolved_by": null,
+      "slot_key": "specify.names.carrier",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-27T05:46:21.062769Z",
+      "decision_id": "01MAV0J806ZHPT193X0YEG3EMR",
+      "final_answer": "As recommended: holders plus live reservations across all roles incl. lead; every admission site role limits use; project_full; no default limit; menu holders-only check aligned (lead ruling m-5wu7ma3ytqlvc5uaz46cfc0w1g)",
+      "input_key": "project_max_semantics",
+      "mission_id": "01MAV0GTH1JEK80S9QS72BP9EQ",
+      "mission_slug": "agent-names-seat-limits-01MAV0GT",
+      "opened_by": "cli",
+      "options": [
+        "As recommended",
+        "Join form only",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "How does the project seat maximum count and where is it enforced? Recommend: it counts holders plus live reservations across all roles including lead, the same count as role limits; a pair is offered only when both the role and the project have room; enforced at every admission site role limits use; a full project is listed as not accepting with a new reason project_full; default no limit.",
+      "rationale": null,
+      "resolved_at": "2026-12-27T05:47:18.073281Z",
+      "resolved_by": null,
+      "slot_key": "specify.limits.project_max_semantics",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-27T05:46:22.228465Z",
+      "decision_id": "01MAV0J94MTA9MFYP4KMRXP23H",
+      "final_answer": "A: keep the 48 cap; where the name would not fit, the form lists that project/role as not accepting with its reason; a catalogued code; admin docs (lead ruling m-5wu7ma3ytqlvc5uaz46cfc0w1g)",
+      "input_key": "name_length",
+      "mission_id": "01MAV0GTH1JEK80S9QS72BP9EQ",
+      "mission_slug": "agent-names-seat-limits-01MAV0GT",
+      "opened_by": "cli",
+      "options": [
+        "A: keep 48, refuse with a code",
+        "B: separate name field",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Seat ids are slugs capped at 48 characters, so a long machine-project-role-N cannot be a seat id. What happens? (A) Keep the cap; a join whose name would exceed it is refused with a catalogued code naming the limit. (B) The name becomes its own field (longer cap) separate from the seat id.",
+      "rationale": null,
+      "resolved_at": "2026-12-27T05:47:19.256539Z",
+      "resolved_by": null,
+      "slot_key": "specify.names.length",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-27T05:46:23.466809Z",
+      "decision_id": "01MAV0JABASRFRGTK84W3QQ7HX",
+      "final_answer": "a: operator-authenticated read only, in scope for the security review; no write surface (lead ruling m-5wu7ma3ytqlvc5uaz46cfc0w1g)",
+      "input_key": "settings_api",
+      "mission_id": "01MAV0GTH1JEK80S9QS72BP9EQ",
+      "mission_slug": "agent-names-seat-limits-01MAV0GT",
+      "opened_by": "cli",
+      "options": [
+        "a: read API now, write later",
+        "b: read and write now",
+        "c: none now",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Admin settings today are a file read at controller start, with no API. What does keep it behind the API mean for S3? (a) Add an operator-authenticated read of the project maximums and role limits now; writing stays file plus restart until the control suite. (b) Read and write now, with live apply. (c) No API now; the spec only keeps it API-shaped.",
+      "rationale": null,
+      "resolved_at": "2026-12-27T05:47:20.432806Z",
+      "resolved_by": null,
+      "slot_key": "specify.settings.api",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-27T05:46:24.660306Z",
+      "decision_id": "01MAV0JBGMNB4YF3JBJD4NRD5W",
+      "final_answer": "Approved: stored high-water mark per (project, role), store format 9 with a migration step; nothing on the live bus without Kent's word (lead ruling m-5wu7ma3ytqlvc5uaz46cfc0w1g)",
+      "input_key": "store_counter",
+      "mission_id": "01MAV0GTH1JEK80S9QS72BP9EQ",
+      "mission_slug": "agent-names-seat-limits-01MAV0GT",
+      "opened_by": "cli",
+      "options": [
+        "Approve format 9 counter family",
+        "Derive from seat records instead",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "The never-reused number needs a stored high-water mark per project and role, because seat ids can be reconfigured or collide with the pattern. That is a new store family and store format 9 with a migration step. Approve?",
+      "rationale": null,
+      "resolved_at": "2026-12-27T05:47:21.638540Z",
+      "resolved_by": null,
+      "slot_key": "specify.store.counter",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MAV0GTH1JEK80S9QS72BP9EQ",
+  "version": 1
+}

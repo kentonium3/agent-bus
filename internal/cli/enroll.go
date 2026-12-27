@@ -87,6 +87,7 @@ type enrollData struct {
 	Instructions *enrollInstructions `json:"instructions,omitempty"`
 	Waited       int                 `json:"waited_seconds"`
 	Next         *string             `json:"next_command"`
+	Seat         *string             `json:"seat,omitempty"`
 }
 
 // enrollWait is a status entry of the server's menu: it has no command, so it
@@ -634,6 +635,10 @@ func (c *Client) enrollSession(ctx context.Context, conversation, session string
 		return contract.Result{}, contract.Refuse(contract.CodeResponseInvalid)
 	}
 	data := enrollData{Conversation: conversation, Boundary: "channel", Actor: "agent", Session: &session, Choices: []enrollChoice{}, Waited: waited}
+	// The agent's name is the seat saved with this session's bearer; wake.status rows carry none.
+	if saved, ok := before.sessionFor(conversation); ok && saved.Session == session && saved.Seat != "" {
+		data.Seat = &saved.Seat
+	}
 	for _, s := range status.Sessions {
 		if s.Session != session {
 			continue
@@ -784,6 +789,9 @@ func renderEnroll(w io.Writer, reply Reply, exit int) int {
 		status = decoded.Data.Boundary
 	}
 	fmt.Fprintf(&text, "%s: %s\n", reply.Code, status)
+	if decoded.Data.Seat != nil {
+		fmt.Fprintf(&text, "Agent name: %s\n", *decoded.Data.Seat)
+	}
 	for _, warning := range decoded.Warnings {
 		printWarning(&text, warning)
 	}

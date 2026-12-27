@@ -104,7 +104,8 @@
         "signal.issue",
         "signal.revoke",
         "signal.emit",
-        "signal.status"
+        "signal.status",
+        "project.limits"
       ]
     },
     "status": {

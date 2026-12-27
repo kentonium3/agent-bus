@@ -38,7 +38,8 @@ var (
 	// and programs. A later format changes format7 in the same way.
 	format7 = widen(format6, format7Changes(format6))
 	// The format after format 7 is signalsFormat (step8.go, D128).
-	frozenFamilies = [...][]storage.Family{nil, format1, format2, format3, format4, format5, format6, format7, signalsFormat}
+	// The format after format 8 is namesFormat (step9.go, D135).
+	frozenFamilies = [...][]storage.Family{nil, format1, format2, format3, format4, format5, format6, format7, signalsFormat, namesFormat}
 )
 
 func familyShape(families []storage.Family, name string) *contract.Shape {

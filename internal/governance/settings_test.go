@@ -373,3 +373,17 @@ func TestSignalPolicyServesTheAdminsChoice(t *testing.T) {
 		t.Errorf("no settings: %+v, on %t", got, isOn)
 	}
 }
+
+// Risk: membership counts a project's seats against the wrong maximum, or
+// treats a project with no setting as full at zero (FR-005).
+func TestSeatMaximumComesFromTheSettings(t *testing.T) {
+	limit := 3
+	service := New(storagetest.TempStore(t, Families(), nil).Owner("governance"), nil, Deps{Settings: settingstest.Of(t,
+		adminsettings.File{Projects: map[string]adminsettings.Project{settingsProject: {SeatMaximum: &limit}}})})
+	if got, set, err := service.SeatMaximum(nil, settingsProject); got != 3 || !set || err != nil {
+		t.Errorf("set = %d, %t, %v", got, set, err)
+	}
+	if got, set, err := service.SeatMaximum(nil, "example-open"); got != 0 || set || err != nil {
+		t.Errorf("unset = %d, %t, %v", got, set, err)
+	}
+}

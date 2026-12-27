@@ -183,7 +183,7 @@ func TestAcknowledgeMint(t *testing.T) {
 			view := data["session"].(core.SessionView)
 			if view.ID != credentialSession || view.Agent != p.AgentID || view.ConversationRef != exampleConversation ||
 				view.Role != role || view.Project != exampleProject || view.State != "idle" || view.Presence != "idle" ||
-				view.Incarnation != 1 || view.Seat != nil || view.RetireDeadline != nil || view.LastNotifiedAt != nil ||
+				view.Incarnation != 1 || view.Seat == nil || *view.Seat != "example-"+exampleProject+"-"+role+"-1" || view.RetireDeadline != nil || view.LastNotifiedAt != nil ||
 				view.LeaseDeadline != contract.FormatTime(at.Add(time.Minute)) ||
 				!slices.Equal(result.Warnings, []contract.Warning{{Code: contract.WarnWakeNotObserved}}) ||
 				!slices.Equal(result.Warnings, acknowledgementWarnings(nil, data)) {

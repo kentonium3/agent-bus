@@ -106,3 +106,37 @@ func TestCheckReportsValuesSourcesAndWarnings(t *testing.T) {
 		t.Errorf("checked warnings = %v, want %v", got, want)
 	}
 }
+
+// Risk: the check hides a project's seat maximum, shows a number for a
+// project that has no limit, or warns about a maximum below the seats in use,
+// which is allowed (FR-005).
+func TestCheckReportsTheSeatMaximum(t *testing.T) {
+	limit := 2
+	file := File{Hat: "example", Projects: map[string]Project{"example-capped": {SeatMaximum: &limit}, "example-open": {}}}
+	facts := &Facts{Roles: map[string][]string{"example-capped": {"worker"}, "example-open": {"worker"}}}
+	rows := func(file File) (out map[string][]CheckValue, warnings []CheckWarning) {
+		settings, failures := Parse(Encode(file), "example")
+		if len(failures) != 0 {
+			t.Fatal(failures)
+		}
+		check := settings.Check(facts)
+		out = map[string][]CheckValue{}
+		for _, p := range check.Projects {
+			for _, v := range p.Values {
+				if v.Name == "seat_maximum" {
+					out[p.Project] = append(out[p.Project], v)
+				}
+			}
+		}
+		return out, check.Warnings
+	}
+	got, warnings := rows(file)
+	want := map[string][]CheckValue{"example-capped": {{"seat_maximum", "", 2, SourceProjects, "/projects/example-capped/seat_maximum"}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("rows = %+v, want %+v", got, want)
+	}
+	file.Projects["example-capped"] = Project{}
+	if _, plain := rows(file); !reflect.DeepEqual(warnings, plain) {
+		t.Errorf("the seat maximum added a warning: %+v, without it %+v", warnings, plain)
+	}
+}
