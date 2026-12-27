@@ -216,6 +216,9 @@
       "last_event_id": "01MAVR5R390VGMGM041292B9MQ",
       "last_transition_at": "2026-12-27T12:38:57.385622+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Ready for review: commit 4b9e811a. Attach on an unlaunched join seat (D-9), form words, agent name in the enroll result, project limits command, seat_name_too_long refusal row. Untagged go test ./... green; tagged hostedintegration, contractclock and both together green on api, cli, wake, install; attach/join/recovery vectors 20 of 20 and slice-4a 40 of 40 on the real binary. Caps: wake +6, cli +10, api +1 (out-of-map wire.go assertion, sanctioned by the lead). No supervisor_test row added: the api attach acceptance tests own the named-session-reaches-ready behaviour."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 2164928,
