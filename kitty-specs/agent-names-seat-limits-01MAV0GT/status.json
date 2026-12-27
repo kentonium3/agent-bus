@@ -166,7 +166,7 @@
     },
     "WP05": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": "claude::reviewer-renata",
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 4,
@@ -181,7 +181,8 @@
         "WP05 round 3, the one small pass (lead m-n5llrnno8vvsibeupr97z4bjxf). 1: the non-remove join-seat configure guard in seats.go now runs right after the seat lookup, so a Codex join seat is refused state_conflict with data.seat, not unsupported; asserted in TestJoinSeatInSeatSurfaces. 2: TestMintRefusedForOperatorSeatConversation has a row for an operator seat whose reservation alone names the conversation; in a scratch copy with only the reservation comparison in operatorSeatOwns removed, that row is red and the other passes. Nothing else changed. Gates: gofmt clean; membership ok; the api takeover test ok; untagged go test ./... exit 1 with the same 12 expected D-9 reds and no others; size gate passes with no cap change.",
         "Review passed (cycle 3): reviewer-renata (Claude Opus 5.5, same-vendor; implementer Fable 5.2) R1 APPROVE+F1, R2 APPROVE, R3 delta APPROVE. Codex gpt-6.2-astra medium security: R1 CHANGES NEEDED (join-seat takeover via configure/start) fixed; R2 route confirmed closed, 2 small findings fixed in the lead-allowed pass (m-n5llrnno8vvsibeupr97z4bjxf). Wait authority per lead ruling (B); seat-owned commitments deliberate grant. Expected red until WP06: 12 D-9 Go tests, 11 attach vectors; until WP03: 8 limits-*. Notes: reviews/wp05-review-{1,2,3}.md, wp05-codex{,-r2}.md",
         "Review round 4 fix fe217ab6: attended adoption leaves out the adopted session's own join seat (seats.go), and a conversation an operator seat only records joins unnamed (names.go), per lead rulings m-3ypuseukfz2y2x9dgvt562zvg8 and m-4ut3fxwxycg5s3kx2kxblitu08. membership and manager green; only the 12 expected D-9 reds in go test ./...; entry-live-new passes on the real binary; cap +23.",
-        "Adoption fix review round 1 (069b479f): the four points of wp05-feedback-5.md. A join seat's view carries only its own session; the name-length preview is skipped for a recorded-only join; the commitment test checks the lead's retained alert; the mint test has the recorded-and-reserved row and the counter assertion. Only the 12 expected D-9 reds in go test ./...; entry-live-new passes on the real binary; cap +9."
+        "Adoption fix review round 1 (069b479f): the four points of wp05-feedback-5.md. A join seat's view carries only its own session; the name-length preview is skipped for a recorded-only join; the commitment test checks the lead's retained alert; the mint test has the recorded-and-reserved row and the counter assertion. Only the 12 expected D-9 reds in go test ./...; entry-live-new passes on the real binary; cap +9.",
+        "Review passed (adoption fix, 2 rounds): fe217ab6 + 069b479f. R1: reviewer-renata (Claude Opus 5.5, same-vendor; implementer Fable 5.2) APPROVE, Codex gpt-6.2-astra medium security CHANGES (4, folded). R2: both APPROVE. Lead rulings m-3ypuseukfz2y2x9dgvt562zvg8, m-fcohrgy5gthzygx8uysv6rtemv, m-4ut3fxwxycg5s3kx2kxblitu08. Known limits: no test for a newer session on a second join seat (cap reached); too-long name on a reserved conversation refuses seat_name_too_long, not state_conflict. Notes: reviews/wp05-review-4.md, wp05-review-5.md, wp05-fix4-codex.md, wp05-fix5-codex.md"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
