@@ -118,10 +118,10 @@
       "criterion_id": "FR-012",
       "description": "Verify FR-012 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "amendd135 -check classes A-O exit 0; existing suites unchanged and green; membership TestAttendedAdoptionOfNamedConversation and slice-4 entry-live-new (Mission C adoption restored); G3 60b1f5b9 local: untagged go test ./... exit 0; slice 1 (8 shards) 0/0, slice 5 0/0, slice 4a 0/0",
+      "pass_fail": "pass",
+      "verified_by": "claude::lab-worker-b",
+      "verified_at": "2026-12-27T14:47:36.223009+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
