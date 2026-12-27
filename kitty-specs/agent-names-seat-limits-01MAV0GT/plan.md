@@ -296,3 +296,14 @@ Each entry cites the ruling and adds to the plan above without rewriting it.
 - Known limits (review bar): no test covers a newer session seated on a second join seat (the code is right; the round cap was reached). A too-long name on a reserved conversation is refused as `seat_name_too_long` rather than `state_conflict`; both refuse.
 - Size cap: membership +32 more (7645 -> 7677) for the fix.
 - Gate gap: G1 to G3 ran slices 1 and 5 locally, and slice 4 only on CI. From now on, slice 4 runs in the local gates.
+
+### Landing route (added 2026-12-27)
+
+- `spec-kitty consolidate` refused lane-c as stale against lane-b, over the cap table and the slice-4b pins, and rolled back cleanly. This is open-kitty/spec-kitty#8480; a read-only merge-tree replay showed that every later lane would refuse the same way.
+- Kent approved landing through a PR instead on 2026-12-27, relayed by the lead (m-wij9ushx6xqnexmk4459w0zl35, with the correction in m-aij8oi2rohu7wwi5kpe5n6s660).
+  - The landing branch merged lane-h, which holds every approved lane, with the mission branch (70b50cde).
+  - It was merged into the target `feat/agent-names-seat-limits` by agent-bus#445, as merge commit 81c625fd with first parent f187d543.
+  - The merge was recorded with `migrate backfill-merge-commit --attest-first-landing-commit`, with evidence `merge-commit-parent-attested`. Its uncommitted record was committed with plain git (open-kitty/spec-kitty#8395).
+- Post-merge review, Codex gpt-6.2-astra at high effort, two rounds:
+  - Fixes 32155ff0 and 655e9488: join-seat reach is null, the counter rises on reconfigure, and the docs, vectors and schema were corrected. The Opus 5.5 re-review approved.
+  - The rest is recorded as known limits in the PR, with follow-up agent-bus#444 for the same-machine seat-add race.
