@@ -131,7 +131,7 @@
     },
     "WP04": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": "claude::reviewer-renata",
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 1,
@@ -142,7 +142,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "Ready for review: project seat maximum inside roleOccupancy through the optional ProjectLimits interface; project_full wins over a full role; joinMenu and joinRoleOpen on the admission count via roomIn (D135, amending D107); launch redemption keeps the project_full reason. Out-of-map: joinRoleOpen body in join.go (sanctioned), membership cap row +48 (7319 -> 7367). Vector entry-admission case reserved-slot: its Go driver now asserts the menu at the join (lead ruling B); the frozen when/expect prose is unedited and needs amending. Gates green: gofmt, vet, membership/api/governance, hostedintegration membership/api, buildgate, contract-test validate slices 1 and 4, untagged go test ./... . Combined hostedintegration,contractclock not run (agent-bus#348); real-binary vector run not run.",
-        "Cycle 2: class O only. The when/expect prose of entry-admission/reserved-slot in slice-4 seat-entry.json is amended to the approved text, D135 records class O, and the D135 freeze-row pin and the slice-4b seat-entry pins were regenerated through their update flags. Code unchanged since ff6838ba; the Go driver still asserts the reservation is unchanged. Green: contract-test validate slice 4, the gates package, gofmt, untagged go test ./... ."
+        "Cycle 2: class O only. The when/expect prose of entry-admission/reserved-slot in slice-4 seat-entry.json is amended to the approved text, D135 records class O, and the D135 freeze-row pin and the slice-4b seat-entry pins were regenerated through their update flags. Code unchanged since ff6838ba; the Go driver still asserts the reservation is unchanged. Green: contract-test validate slice 4, the gates package, gofmt, untagged go test ./... .",
+        "Review passed (cycle 2): reviewer-renata (Claude Opus 5.5, same-vendor; implementer Fable 5.2). Round 1 APPROVE code ff6838ba (1 plausible carried to WP06: compile-time ProjectLimits assertion; 2 rare known limits). Round 2 APPROVE class O delta 8544967f (lead ruling m-9wth4jttwilfjs2x0emo2fsbud). Notes: reviews/wp04-review-1.md, wp04-review-2.md"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
