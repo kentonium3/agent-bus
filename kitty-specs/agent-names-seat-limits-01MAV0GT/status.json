@@ -1,7 +1,7 @@
 {
-  "event_count": 5,
-  "last_event_id": "01MAV4WEZHWJN64CY3VPZM91FA",
-  "materialized_at": "2026-12-27T07:01:50.193892+00:00",
+  "event_count": 6,
+  "last_event_id": "01MAV4WFEAY2DF54PA44NGEGEP",
+  "materialized_at": "2026-12-27T07:01:50.666045+00:00",
   "mission_number": "",
   "mission_slug": "agent-names-seat-limits-01MAV0GT",
   "mission_type": "software-dev",
@@ -15,7 +15,7 @@
     "for_review": 0,
     "in_progress": 0,
     "in_review": 0,
-    "planned": 5
+    "planned": 6
   },
   "work_packages": {
     "WP01": {
@@ -52,6 +52,13 @@
       "lane": "planned",
       "last_event_id": "01MAV4WEZHWJN64CY3VPZM91FA",
       "last_transition_at": "2026-12-27T07:01:50.193892+00:00"
+    },
+    "WP06": {
+      "actor": "finalize-tasks",
+      "force_count": 0,
+      "lane": "planned",
+      "last_event_id": "01MAV4WFEAY2DF54PA44NGEGEP",
+      "last_transition_at": "2026-12-27T07:01:50.666045+00:00"
     }
   }
 }
