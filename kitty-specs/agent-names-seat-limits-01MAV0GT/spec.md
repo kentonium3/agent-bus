@@ -129,7 +129,7 @@ Scripted and attended seats configured by the operator, and joins by command, be
 | FR-009 | Operator read of limits | As the operator, and later a control screen, I want an operator-authenticated read, over HTTP and CLI, that returns each project's seat maximum and role limits with their source (admin settings or built-in default). Every other bearer is refused. There is no write surface. | Medium | Open | [build] | no |
 | FR-010 | Store upgrade keeps everything | As the admin, I want a bus whose store is on the current format to upgrade to the new format at the documented step, keeping every record, with each project and role's counter starting above every existing seat id that matches the name pattern. | High | Open | [build] | no |
 | FR-011 | Seat add uses numbered defaults | As the operator, I want `install seat add` without an explicit seat name to name the seat `<machine>-<project>-<role>-<N>` from the same counter. An explicit name still works as before. | Medium | Open | [build] | no |
-| FR-012 | Existing seats and command joins unchanged | As the operator, I want seats configured before this change, scripted and attended, and joins through those seats, to keep their names and behaviour. | High | Open | [ratchet] | yes |
+| FR-012 | Existing seats and command joins unchanged | As the operator, I want seats configured before this change, scripted and attended, and joins through those seats, to keep their names and behaviour. The only visible change for an ordinary join is that it now carries a seat name (SC-005). | High | Open | [ratchet] | yes |
 | FR-013 | Docs say what needs a restart | As the admin, I want the admin and operator docs to say which changes need a controller restart (a settings edit, the upgrade to the new store format), plus the name rules and the 48-character limit, and that the form prevents accidents but is not a security boundary. | Medium | Open | [build] | no |
 
 FR-012 is a ratchet: a do-nothing change passes it, by design. It is checked by the existing seat and launch tests and vectors, run beside the new rows for FR-001, FR-002 and FR-003, which a do-nothing change fails. FR-004 is withdrawn and folded into FR-003.
@@ -164,6 +164,8 @@ FR-012 is a ratchet: a do-nothing change passes it, by design. It is checked by 
 
 ## Assumptions
 
+- Upgrade order (lead ruling m-juq3hzjb67m19bmhlvsb8cs3ur): every client and attach is updated before the controller. The plan and admin docs say so.
+
 - The machine name comes from the agent's registration, which already records it, and already satisfies the seat-id character rules.
 - "A join from a session" covers both the join form and `enroll advance` by command; a join through an operator-configured seat is not a join from a session.
 - What happens to a join-created seat once its conversation can no longer come back is settled in the plan, within the rulings: it never counts toward a limit by itself, and its number is never reused.
@@ -176,4 +178,4 @@ FR-012 is a ratchet: a do-nothing change passes it, by design. It is checked by 
 - **SC-002**: A restarted conversation keeps its name, and a fresh conversation in the same pair gets the next number, in 100% of runs. — [build] · no-op passable: no
 - **SC-003**: After a seat is retired, the next join for the pair gets a higher number in 100% of runs; no name is ever given twice. — [build] · no-op passable: no
 - **SC-004**: With a project maximum of N and N agents present, 0 joins are admitted by any route, and the form lists the project as not accepting with its reason. — [build] · no-op passable: no
-- **SC-005**: Every existing seat, launch and enrolment test and vector passes unchanged. — [ratchet] · no-op passable: yes
+- **SC-005**: Every existing seat, launch and enrolment test and vector passes. The one change to existing vectors is a scripted amendment, recorded in the new freeze row: where an ordinary join's `seat` was `null`, it is now a bound variable for the assigned name. The diff is checked to contain nothing else (lead ruling m-juq3hzjb67m19bmhlvsb8cs3ur, 2026-12-27). — [ratchet] · no-op passable: yes
