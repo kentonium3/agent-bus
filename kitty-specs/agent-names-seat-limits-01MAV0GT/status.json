@@ -1,7 +1,7 @@
 {
-  "event_count": 31,
-  "last_event_id": "01MAVD7ZG4RQSAQN11CPRFNXAS",
-  "materialized_at": "2026-12-27T09:27:56.164791+00:00",
+  "event_count": 32,
+  "last_event_id": "01MAVD9YS8YJ3XFWBS4YVMAFPF",
+  "materialized_at": "2026-12-27T09:29:00.968241+00:00",
   "mission_number": "",
   "mission_slug": "agent-names-seat-limits-01MAV0GT",
   "mission_type": "software-dev",
@@ -12,10 +12,10 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 1,
+    "for_review": 0,
     "in_progress": 0,
     "in_review": 1,
-    "planned": 4
+    "planned": 5
   },
   "work_packages": {
     "WP01": {
@@ -61,11 +61,11 @@
       "agent": "claude",
       "agent_profile": "implementer-ivan",
       "agent_profile_version": "1.0",
-      "force_count": 1,
+      "force_count": 2,
       "implementer_of_record": "claude",
-      "lane": "for_review",
-      "last_event_id": "01MAVD7ZG4RQSAQN11CPRFNXAS",
-      "last_transition_at": "2026-12-27T09:27:56.164791+00:00",
+      "lane": "planned",
+      "last_event_id": "01MAVD9YS8YJ3XFWBS4YVMAFPF",
+      "last_transition_at": "2026-12-27T09:29:00.968241+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Ready for review: store format 9 (step9, two additive families, layouts, schemas), controller.status rows (38), class M of the D135 amendment (30 arrays in 7 files; -check from 20294c06 exit 0), caps storage +109, membership +6, status +2. Commit c92b1892. Out-of-map edits are listed in the hand-back.",
@@ -75,8 +75,8 @@
       "provider": "__resolved_provider_absent__",
       "review": null,
       "review_result": {
-        "feedback_path": "kitty-specs/agent-names-seat-limits-01MAV0GT/tasks/WP02-store-format-9/review-cycle-2.md",
-        "reference": "review-cycle://agent-names-seat-limits-01MAV0GT/WP02-store-format-9/review-cycle-2.md",
+        "feedback_path": "kitty-specs/agent-names-seat-limits-01MAV0GT/tasks/WP02-store-format-9/review-cycle-3.md",
+        "reference": "review-cycle://agent-names-seat-limits-01MAV0GT/WP02-store-format-9/review-cycle-3.md",
         "reviewer": "claude::reviewer-renata",
         "verdict": "changes_requested"
       },
