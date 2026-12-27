@@ -370,7 +370,7 @@ func (s hostedSuite) checkDisable(ctx context.Context, snapshot HostedSnapshot) 
 	}
 	var blockers []string
 	for _, seat := range seats {
-		if !slugShape.Pattern.MatchString(seat.ID) || seat.Backend != "terminal" && seat.Backend != "hosted" {
+		if !slugShape.Pattern.MatchString(seat.ID) || seat.Backend != "terminal" && seat.Backend != "hosted" && seat.Backend != "attended" {
 			return contract.Refuse(contract.CodeCouldNotCheck)
 		}
 		if seat.Backend == "hosted" && (seat.Live || seat.Away || seat.Outstanding || seat.Unresolved) {

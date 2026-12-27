@@ -533,3 +533,25 @@ func TestHostedSwitchRejectsReplacementDuringSnapshot(t *testing.T) {
 		})
 	}
 }
+
+// Risk (post-plan r2 finding 7): every join leaves an attended seat, so a
+// check that knows only terminal and hosted could never disable the hosted
+// backend on a bus with joins; or the fix stops a live hosted seat or an
+// unknown backend from holding the disable.
+func TestCheckDisableAcceptsAttended(t *testing.T) {
+	suite := hostedSuite{root: "example-root", hat: "example-hat", origin: testOrigin}
+	check := func(seats ...HostedSeat) error {
+		return suite.checkDisable(t.Context(), func(context.Context, string, string, string) ([]HostedSeat, error) { return seats, nil })
+	}
+	attended := HostedSeat{ID: "example-m-example-proj-worker-1", Backend: "attended", Live: true}
+	if err := check(attended, HostedSeat{ID: "example-quiet", Backend: "hosted"}); err != nil {
+		t.Errorf("an attended seat beside a quiet hosted seat blocks the disable: %v", err)
+	}
+	var refusal *contract.Refusal
+	if err := check(attended, HostedSeat{ID: "example-live", Backend: "hosted", Live: true}); !errors.As(err, &refusal) || refusal.Code != contract.CodeStateConflict {
+		t.Errorf("a live hosted seat beside an attended seat: %v, want state_conflict", err)
+	}
+	if err := check(attended, HostedSeat{ID: "example-other", Backend: "example-backend"}); !errors.As(err, &refusal) || refusal.Code != contract.CodeCouldNotCheck {
+		t.Errorf("an unknown backend: %v, want could_not_check", err)
+	}
+}

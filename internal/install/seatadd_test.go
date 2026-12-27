@@ -38,6 +38,7 @@ type seatBus struct {
 	mu              sync.Mutex
 	repos           []map[string]string
 	seat            map[string]any // the stored seat, nil until configured
+	menu            []string       // the ids the full seat list shows
 	reads           []string
 	writes          []seatWrite
 	onWrite         func(n int, body map[string]any)
@@ -194,6 +195,17 @@ func (b *seatBus) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Write(contract.Envelope("governance.inspect", contract.Result{Code: contract.CodeOK, Scope: scope, Data: data}))
 	case "/v1/seat/status":
+		if query := r.URL.Query(); query.Get("menu") == "true" {
+			b.reads = append(b.reads, "seat.list all="+query.Get("all"))
+			choices := []map[string]any{}
+			for i, id := range b.menu {
+				choices = append(choices, map[string]any{"number": i + 1, "seat": map[string]any{"id": id, "project": "example-proj", "role": "worker",
+					"machine": "example-machine", "backend": "terminal", "provider": "claude_code", "workspace": nil, "state": "vacant", "hold": false, "hold_epoch": 0,
+					"reservation": nil, "bound_session": nil, "session_state": nil, "conversation_ref": nil}})
+			}
+			w.Write(contract.Envelope("seat.status", contract.Result{Code: contract.CodeOK, Scope: scope, Data: map[string]any{"fallback": true, "choices": choices}}))
+			return
+		}
 		b.reads = append(b.reads, "seat.status")
 		if b.seat == nil {
 			w.WriteHeader(http.StatusNotFound)
@@ -662,5 +674,78 @@ func TestSeatAddUnprovisionedProfile(t *testing.T) {
 				t.Errorf("an unprovisioned profile wrote the seat: %+v", bus.writes)
 			}
 		})
+	}
+}
+
+// forget clears the scratch bus's one stored seat, so the next add is a new seat.
+func (b *seatBus) forget() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.seat = nil
+}
+
+// Risk (FR-011): an add with no --seat takes a default name outside the agent
+// name pattern, or a number a join, a retired seat or another machine's seat of
+// the pair already has; or an explicit --seat stops being taken as given.
+func TestSeatAddNumberedDefault(t *testing.T) {
+	bus := seatAddFixture(t, "owner/name")
+	bus.menu = []string{"example-machine-example-proj-worker-2", "example-machine-example-proj-worker-5", "example-n-example-proj-worker-6",
+		"example-proj-worker-example-machine", "example-machine-example-proj-worker-09", "example-proj-worker-11", "example-machine-example-proj-lead-12"}
+	args := []string{"--project", "example-proj", "--role", "worker"}
+	if got := bus.add(contract.CodeOK, append(args, "--seat", "example-desk")...); got.Data["seat"] != "example-desk" || len(bus.reads) != 2 {
+		t.Fatalf("an explicit seat: %v after reads %v, want example-desk and no list read", got.Data["seat"], bus.reads)
+	}
+	bus.forget()
+	const want = "example-machine-example-proj-worker-7"
+	got := bus.add(contract.CodeOK, args...)
+	if got.Data["seat"] != want || len(bus.writes) != 4 || bus.writes[2].body["seat"] != want || bus.writes[3].body["seat"] != want {
+		t.Errorf("the default seat: %v, configured as %v; want %s", got.Data["seat"], bus.writes[2:], want)
+	}
+	// The number is read from the full list, which alone shows retired and join seats.
+	if !slices.Contains(bus.reads, "seat.list all=true") || slices.Contains(bus.reads, "seat.list all=") {
+		t.Errorf("reads %v, want the full seat list", bus.reads)
+	}
+	// A default name over the 48-character seat id limit is a usage refusal; nothing is written.
+	bus.add(contract.CodeUsageInvalid, "--project", "example-project-with-a-long-name", "--role", "worker")
+	if len(bus.writes) != 4 {
+		t.Errorf("a refused name wrote a seat: %v", bus.writes[4:])
+	}
+}
+
+// Risk (post-plan r1 finding 11): the rerun of an interrupted add with no
+// --seat takes a new number, which strands the first number's clone,
+// conversation and checkpoint; or a finished add or another recipe is resumed.
+func TestSeatAddResumesCheckpoint(t *testing.T) {
+	bus := seatAddFixture(t, "owner/name", "owner/other")
+	bus.menu = []string{"example-machine-example-proj-worker-2"}
+	args := []string{"--project", "example-proj", "--role", "worker", "--repo", "owner/name"}
+	const third = "example-machine-example-proj-worker-3"
+	provisionFault = func(string) error { return os.ErrInvalid }
+	t.Cleanup(func() { provisionFault = func(string) error { return nil } })
+	bus.add(contract.CodeUnsafeLocation, args...)
+	interrupted, _ := bus.checkpoint(third)
+	if interrupted.Step != "requested" {
+		t.Fatalf("the interrupted checkpoint is at %q", interrupted.Step)
+	}
+	// The list now shows the interrupted seat, so numbering would move on to 4.
+	bus.menu = append(bus.menu, third)
+	// Another recipe does not resume it: the lead's add gets the lead's own first number.
+	other := bus.add(contract.CodeChoiceRequired, "--project", "example-proj", "--role", "lead")
+	if other.Data["seat"] != "example-machine-example-proj-lead-1" {
+		t.Errorf("another recipe was named %v", other.Data["seat"])
+	}
+	provisionFault = func(string) error { return nil }
+	reads := len(bus.reads)
+	done := bus.add(contract.CodeOK, args...)
+	saved, _ := bus.checkpoint(third)
+	if done.Data["seat"] != third || done.Data["conversation"] != interrupted.Conversation || saved.RetryKeys != interrupted.RetryKeys || saved.Step != "approved" ||
+		len(bus.reads) != reads {
+		t.Errorf("the rerun: seat %v, conversation %v, keys %v after reads %v; want %s resumed with %s and %v and no read",
+			done.Data["seat"], done.Data["conversation"], saved.RetryKeys, bus.reads[reads:], third, interrupted.Conversation, interrupted.RetryKeys)
+	}
+	// A finished checkpoint is not resumed: the same command adds the next seat.
+	bus.forget()
+	if next := bus.add(contract.CodeOK, args...); next.Data["seat"] != "example-machine-example-proj-worker-4" {
+		t.Errorf("after a finished add the next seat is %v", next.Data["seat"])
 	}
 }
