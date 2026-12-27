@@ -68,10 +68,10 @@
       "criterion_id": "FR-007",
       "description": "Verify FR-007 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "membership TestJoinChoicesReasons, TestJoinChoicesWritesNothing, TestJoinMenu; wake TestJoinFormOutcomes; G3 60b1f5b9 local: untagged go test ./... exit 0; slice 1 (8 shards) 0/0, slice 5 0/0, slice 4a 0/0",
+      "pass_fail": "pass",
+      "verified_by": "claude::lab-worker-b",
+      "verified_at": "2026-12-27T14:47:25.206800+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
