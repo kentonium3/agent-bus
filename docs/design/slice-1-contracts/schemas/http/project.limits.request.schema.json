@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.project.limits.request:1",
+  "title": "project.limits request query, version 1",
+  "description": "As operator, read each project's seat maximum and each role's limit, with where each value comes from. A pure read: it changes nothing and there is no write surface. The values are the configured ones, not a limit reduced for active commitments (D135).",
+  "type": "object",
+  "properties": {},
+  "required": [],
+  "additionalProperties": false
+}

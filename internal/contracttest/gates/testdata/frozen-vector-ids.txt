@@ -788,3 +788,19 @@ cl-install-agents
 # D134 operator join form
 jc-choices-busy
 jc-choices-read
+# D135 agent names and project limits
+limits-busy
+limits-forbidden-base
+limits-forbidden-producer
+limits-forbidden-session
+limits-project-full-choices
+limits-project-full-join
+limits-read
+limits-read-unset
+names-choices-too-long
+names-continuity-keeps-seat
+names-first-join
+names-retired-not-reused
+names-second-join
+names-too-long
+names-too-long-at-acknowledge

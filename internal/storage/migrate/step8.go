@@ -31,9 +31,13 @@ var (
 // rollback snapshot would hold a row the older reader refuses.
 func applySignalsFormat(tx *storage.Tx) error {
 	changes := signalsChanges(signalsSource)
-	return tx.ValidateMigrationSource(slices.DeleteFunc(slices.Clone(signalsSource), func(family storage.Family) bool {
+	if err := tx.ValidateMigrationSource(slices.DeleteFunc(slices.Clone(signalsSource), func(family storage.Family) bool {
 		return changes[family.Name] == nil
-	}))
+	})); err != nil {
+		return err
+	}
+	// Only a final step is validated by migrate; the names format follows this one.
+	return tx.ValidateMigrationTarget(signalsFormat)
 }
 
 // signalsChanges derives the two widened shapes from the format before.

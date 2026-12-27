@@ -92,8 +92,8 @@ func (d *shapeDiagnostics) Errorf(format string, args ...any) {
 func TestMembershipStoreShapes(t *testing.T) {
 	const prefix = "urn:agent-bus:contract:"
 	families := Families()
-	if len(families) != 7 {
-		t.Fatalf("registered %d families, want 7", len(families))
+	if len(families) != 9 {
+		t.Fatalf("registered %d families, want 9", len(families))
 	}
 	samples := unvectoredStoreFixtures()
 	for _, family := range families {
@@ -136,6 +136,10 @@ func unvectoredStoreFixtures() map[string]any {
 		"seats": seatRecord{RecordMeta: seatMeta, State: "vacant", seatConfiguration: seatConfiguration{
 			Project: exampleProject, Role: "worker", Machine: "example-machine", Provider: "codex", Backend: "terminal"}},
 		"session_by_conversation": sessionByConversationRecord{SchemaVersion: 1, Target: sessionID},
+		// Store format 9 (D135). No frozen vector reads these two families.
+		"seat_numbers": map[string]any{"schema_version": 1, "id": exampleProject + "/worker", "revision": 1, "generation": 1,
+			"created_at": stamp, "updated_at": stamp, "last_change": meta.LastChange, "project": exampleProject, "role": "worker", "highest": 1},
+		"join_seats": map[string]any{"schema_version": 1},
 	}
 }
 

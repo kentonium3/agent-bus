@@ -309,7 +309,7 @@
     },
     "full_role": {
       "type": "object",
-      "description": "A published role whose slot holders (idle, working or gone sessions) are at or above its limit. Returned beside a join menu so a missing choice has a reason.",
+      "description": "A published role with occupancy (holders and live reservations) at or above the effective limit, or the project at its seat maximum, or a name that would not fit. Returned beside a join menu so a missing choice has a reason. holders carries the admission occupancy (D135, amending D107).",
       "properties": {
         "project": {
           "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
@@ -2068,7 +2068,8 @@
                 "not_local",
                 "type_not_issued",
                 "type_not_configured",
-                "out_of_date"
+                "out_of_date",
+                "project_full"
               ]
             },
             "disposition": {
@@ -2283,7 +2284,7 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 64,
-              "description": "With occupancy and source on an over-limit refusal; each operation that sends them requires the three together."
+              "description": "With occupancy and source on an over-limit refusal; each operation that sends them requires the three together. The role's or, with reason project_full, the project's limit (D135)."
             },
             "occupancy": {
               "type": "integer",
