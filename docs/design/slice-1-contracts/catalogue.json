@@ -921,6 +921,18 @@
       "message": "No accepted join in this session presented that digest; nothing changed.",
       "next_step": "Invoke agent-bus to join first.",
       "owner": "lifecycle"
+    },
+    {
+      "code": "seat_name_too_long",
+      "status": "refused",
+      "exit": 2,
+      "http": [
+        409
+      ],
+      "retry": false,
+      "message": "The agent name would be longer than the 48-character limit for a seat id.",
+      "next_step": "Ask the operator to pick another project or role, or to shorten the machine, project or role name; nothing joined.",
+      "owner": "lifecycle"
     }
   ],
   "warnings": [

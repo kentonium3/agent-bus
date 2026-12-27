@@ -24,7 +24,8 @@
             "internal_error",
             "retry_key_reused",
             "forbidden",
-            "busy"
+            "busy",
+            "seat_name_too_long"
           ]
         },
         "operation": {

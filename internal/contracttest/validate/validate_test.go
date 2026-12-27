@@ -455,9 +455,10 @@ func TestTransportSliceOne(t *testing.T) {
 		"POST /v1/signal/revoke":          {"signal.revoke", 200},
 		"POST /v1/signal/emit":            {"signal.emit", 200},
 		"GET /v1/signal/status":           {"signal.status", 200},
+		"GET /v1/project/limits":          {"project.limits", 200},
 	}
-	if len(table) != 56 {
-		t.Errorf("got %d Transport rows, want 56", len(table))
+	if len(table) != 57 {
+		t.Errorf("got %d Transport rows, want 57", len(table))
 	}
 	for route, expected := range want {
 		row, ok := table[route]
@@ -506,8 +507,8 @@ func TestTransportCoversSliceOneOkSteps(t *testing.T) {
 		t.Fatalf("package findings: %v", findings)
 	}
 	table, findings := loadTransport(root)
-	if len(findings) != 0 || len(table) != 56 {
-		t.Fatalf("got %d Transport rows, want 56; findings: %v", len(table), findings)
+	if len(findings) != 0 || len(table) != 57 {
+		t.Fatalf("got %d Transport rows, want 57; findings: %v", len(table), findings)
 	}
 
 	count := 0

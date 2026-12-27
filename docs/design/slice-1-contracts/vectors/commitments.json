@@ -417,10 +417,13 @@
               },
               "next_step": {
                 "text": "Ask the bus administrator to allow one holder for the role, or wait until the role has one holder, as data shows; run next_step.command when one is given.",
-                "command": null
+                "command": "agent-bus commitment create --conversation example-conv-worker --owner-seat example-seat --statement '<statement>'"
               },
               "warnings": [],
               "exclusions": []
+            },
+            "templates": {
+              "/next_step/command": "agent-bus commitment create --conversation example-conv-worker --owner-seat {worker.session.seat} --statement '<statement>'"
             }
           }
         },
@@ -1699,7 +1702,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "acknowledgement": {
@@ -1723,7 +1726,8 @@
               "/data/acknowledgement/acknowledged_at"
             ],
             "bind": {
-              "/data/session/id": "lead2.session"
+              "/data/session/id": "lead2.session",
+              "/data/session/seat": "lead2.session.seat"
             },
             "vars": {
               "/data/intent/id": "lead2.intent",
