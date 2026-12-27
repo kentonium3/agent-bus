@@ -706,9 +706,9 @@ func TestSeatAddNumberedDefault(t *testing.T) {
 		t.Errorf("reads %v, want the full seat list", bus.reads)
 	}
 	// A default name over the 48-character seat id limit is a usage refusal; nothing is written.
-	bus.add(contract.CodeUsageInvalid, "--project", "example-project-with-a-long-name", "--role", "worker")
-	if len(bus.writes) != 4 {
-		t.Errorf("a refused name wrote a seat: %v", bus.writes[4:])
+	long := bus.add(contract.CodeUsageInvalid, "--project", "example-project-with-a-long-name", "--role", "worker")
+	if !reflect.DeepEqual(long.Data, map[string]any{"pointer": "/seat", "reason": "format"}) || len(bus.writes) != 4 {
+		t.Errorf("a name over the limit: data %v and writes %v, want the /seat format refusal and no write", long.Data, bus.writes[4:])
 	}
 }
 
