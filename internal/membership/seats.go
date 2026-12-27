@@ -184,8 +184,23 @@ func (s *Service) seatSession(tx *storage.Tx, r seatRecord) (sessionRecord, bool
 		return sessionRecord{}, false, nil
 	}
 	sessions, err := s.sessions(tx, func(session sessionRecord) bool {
-		return session.ConversationRef == *r.ConversationRef && session.Project == r.Project && session.Role == r.Role &&
-			(session.Seat == nil || *session.Seat == r.ID)
+		return session.ConversationRef == *r.ConversationRef && session.Project == r.Project && session.Role == r.Role
+	})
+	// A session a join named is seated on its conversation's own join seat
+	// (D135), which only an operator's seat adopts: a join seat carries its
+	// own session alone. One seated anywhere else is another seat's.
+	sessions = slices.DeleteFunc(sessions, func(session sessionRecord) bool {
+		if session.Seat != nil && *session.Seat == r.ID {
+			return false
+		}
+		joinSeat, jerr := s.isJoinSeat(tx, r.ID)
+		if err = cmp.Or(err, jerr); joinSeat || session.Seat == nil {
+			return joinSeat
+		}
+		named, jerr := s.isJoinSeat(tx, *session.Seat)
+		seat, serr := s.seat(tx, *session.Seat)
+		err = cmp.Or(err, jerr, serr)
+		return !named || seat.ConversationRef == nil || *seat.ConversationRef != *r.ConversationRef
 	})
 	if err != nil || len(sessions) == 0 {
 		return sessionRecord{}, false, err
@@ -212,9 +227,9 @@ func (s *Service) conversationJoined(c *op.Call, r seatRecord) (joined, live boo
 
 // conversationUnowned refuses a conversation that another seat owns: one a
 // non-retired seat records, or one an outstanding reservation holds (C-3).
-func (s *Service) conversationUnowned(tx *storage.Tx, seat, conversation string) error {
+func (s *Service) conversationUnowned(tx *storage.Tx, seat, own, conversation string) error {
 	return s.scanSeats(tx, func(other seatRecord) error {
-		if other.ID != seat && other.State != "retired" && (other.ConversationRef != nil && *other.ConversationRef == conversation ||
+		if other.ID != seat && other.ID != own && other.State != "retired" && (other.ConversationRef != nil && *other.ConversationRef == conversation ||
 			other.Reservation != nil && other.Reservation.Conversation == conversation) {
 			return contract.Refuse(contract.CodeStateConflict).WithData(map[string]string{"seat": other.ID})
 		}
@@ -356,14 +371,20 @@ func (s *Service) configureSeat(c *op.Call) (contract.Result, error) {
 		// Only a vacant seat changes. A bound conversation is never replaced.
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 	case next.ConversationRef != nil && (r.ConversationRef == nil || *r.ConversationRef != *next.ConversationRef || r.Project != next.Project || r.Role != next.Role):
-		if err := s.conversationUnowned(c.Tx, next.ID, *next.ConversationRef); err != nil {
+		// A conversation that has joined anywhere is taken only by attended
+		// adoption, in the project and role it joined in. Adoption alone
+		// leaves out the adopted session's own join seat (D135).
+		joined, _, err := s.conversationJoined(c, next)
+		session, eligible, scoped := s.seatSession(c.Tx, next)
+		own := next.ID
+		if adopts := joined && eligible && next.Backend == "attended"; adopts && session.Seat != nil {
+			own = *session.Seat
+		}
+		if err := cmp.Or(err, scoped, s.conversationUnowned(c.Tx, next.ID, own, *next.ConversationRef)); err != nil {
 			return contract.Result{}, err
 		}
-		// A conversation that has joined anywhere is taken only by attended
-		// adoption, in the project and role it joined in.
-		joined, _, err := s.conversationJoined(c, next)
-		if _, eligible, scoped := s.seatSession(c.Tx, next); err != nil || scoped != nil || joined && !(eligible && next.Backend == "attended") {
-			return contract.Result{}, cmp.Or(err, scoped, error(contract.Refuse(contract.CodeStateConflict)))
+		if joined && !(eligible && next.Backend == "attended") {
+			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 		}
 	}
 	if err := s.saveSeat(c.Tx, next); err != nil {
