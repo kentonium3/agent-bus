@@ -44,6 +44,7 @@ func (s *Service) governanceOps() []op.Op {
 		{Name: "program.configure", Method: http.MethodPost, Bearers: op.Operator, Policy: keyed, Owner: "governance", OK: http.StatusOK, Shape: programConfigureShape, Obsolete: obsoleteProgram, Handle: s.configureProgram},
 		{Name: "governance.inspect", Method: http.MethodGet, Bearers: op.Operator | op.Session, Policy: unkeyed, Owner: "governance", OK: http.StatusOK, Shape: inspectShape, Handle: s.inspect},
 		{Name: "governance.status", Method: http.MethodGet, Bearers: op.Operator | op.Session, Policy: unkeyed, Owner: "governance", OK: http.StatusOK, Shape: statusShape, Handle: s.status},
+		s.limitsOp(),
 	}
 }
 
