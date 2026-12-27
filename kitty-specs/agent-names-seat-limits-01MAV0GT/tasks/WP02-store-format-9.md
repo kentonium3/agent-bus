@@ -12,6 +12,9 @@ requirement_refs:
 planning_base_branch: feat/agent-names-seat-limits
 merge_target_branch: feat/agent-names-seat-limits
 branch_strategy: Planning artifacts for this mission were generated on feat/agent-names-seat-limits. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/agent-names-seat-limits unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-agent-names-seat-limits-01MAV0GT
+base_commit: 634b656adce6a5d8a5453b0302344690cc39df89
+created_at: '2026-12-27T08:26:57.310707+00:00'
 subtasks:
 - T011
 - T012
