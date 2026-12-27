@@ -291,7 +291,9 @@ func (s *Service) configureSeat(c *op.Call) (contract.Result, error) {
 	if !exists || body.Remove && r.ID == "" {
 		return contract.Result{}, contract.Refuse(contract.CodeNotFound)
 	}
-	if body.Provider != "claude_code" && !(body.Backend == "hosted" && body.Provider == "codex") {
+	// A join names a Codex agent's attended seat (D135). Removing it repeats
+	// the provider the seat records; configure still creates none.
+	if body.Provider != "claude_code" && !(body.Backend == "hosted" && body.Provider == "codex") && !(body.Remove && body.Provider == r.Provider) {
 		return contract.Result{}, contract.Refuse(contract.CodeUnsupported).WithData(map[string]any{"supported": []string{"claude_code"}})
 	}
 	if body.Expected != nil {
@@ -359,6 +361,12 @@ func (s *Service) configureSeat(c *op.Call) (contract.Result, error) {
 	}
 	if err := s.saveSeat(c.Tx, next); err != nil {
 		return contract.Result{}, err
+	}
+	if r.ID == "" {
+		// A new id that fits the name pattern is counted, so no join gets it.
+		if err := s.bumpCounter(c.Tx, next.Project, next.Role, next.ID); err != nil {
+			return contract.Result{}, err
+		}
 	}
 	return s.configureResult(c, next, contract.CodeOK, entry)
 }
@@ -523,7 +531,8 @@ func (s *Service) seatMenu(c *op.Call) (contract.Result, error) {
 		}
 		valid = found
 	}
-	seats, err := s.menuSeats(c.Tx, c.Query["all"] == "true")
+	all := c.Query["all"] == "true"
+	seats, err := s.menuSeats(c.Tx, all)
 	if err != nil {
 		return contract.Result{}, err
 	}
@@ -533,6 +542,12 @@ func (s *Service) seatMenu(c *op.Call) (contract.Result, error) {
 	}
 	choices := make([]map[string]any, 0, len(seats))
 	for _, seat := range seats {
+		// A join seat cannot be started, so only the full list shows it (D135).
+		if joined, err := s.isJoinSeat(c.Tx, seat.ID); err != nil {
+			return contract.Result{}, err
+		} else if joined && !all {
+			continue
+		}
 		if !valid || seat.Project == project && seat.Role == role {
 			view, err := s.seatEntryView(c, seat)
 			if err == nil {

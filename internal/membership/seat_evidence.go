@@ -214,6 +214,10 @@ func (s *Service) seatSessionEnded(tx *storage.Tx, session sessionRecord) error 
 		return nil
 	}
 	r, err := s.seat(tx, *session.Seat)
+	if err == nil && r.Reservation == nil {
+		// No launch, so no stop evidence would ever release it (D135).
+		return s.endJoinSeat(tx, session, session.departed())
+	}
 	if err != nil || r.BoundSession == nil || *r.BoundSession != session.ID || r.State == "uncertain" {
 		return err
 	}
@@ -260,21 +264,28 @@ func (s *Service) boundSeatForHold(tx *storage.Tx, sessionID string) (seatRecord
 }
 
 // ReadinessAllowed authenticates positive readiness from the current launch.
+// A session with no launch reports without one: a session with no seat, or
+// one bound to a seat that has no reservation, which is its join seat (D135).
 func (s *Service) ReadinessAllowed(c *op.Call, positive bool) (bool, error) {
 	launchID, confirmation, nonce := c.Query["launch_id"], c.Query["launch_confirmation"], c.Query["launch_nonce"]
 	session, found, err := s.loadSession(c.Tx, c.Principal.SessionID)
 	if err != nil || !found {
 		return false, err
 	}
-	if session.Seat == nil {
+	var seat seatRecord
+	var launch *seatLaunch
+	unlaunched := session.Seat == nil
+	if !unlaunched {
+		if seat, launch, err = s.boundLaunch(c.Tx, session); err != nil {
+			return false, err
+		}
+		unlaunched = launch == nil && seat.BoundSession != nil && *seat.BoundSession == session.ID
+	}
+	if unlaunched {
 		return launchID == "" && confirmation == "" && nonce == "", nil
 	}
-	if launchID == "" {
+	if launch == nil || launchID == "" || launch.ID != launchID || seat.hostedLaunchClosed() {
 		return false, nil
-	}
-	seat, launch, err := s.boundLaunch(c.Tx, session)
-	if err != nil || launch == nil || launch.ID != launchID || seat.hostedLaunchClosed() {
-		return false, err
 	}
 	if !positive {
 		return true, nil

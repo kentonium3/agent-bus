@@ -77,6 +77,8 @@ type Members interface {
 	RoleHolders(tx *storage.Tx, project, role string, at time.Time) ([]core.SessionView, error)
 	// Present lists every session that has not left or retired, away and gone ones included.
 	Present(tx *storage.Tx, at time.Time) ([]core.SessionView, error)
+	// JoinSeat reports whether seat is only an agent's name (D135), which adds no authority.
+	JoinSeat(tx *storage.Tx, seat string) (bool, error)
 }
 
 // Policy reads published roles (the limit-1 owner check), project existence,

@@ -133,9 +133,13 @@ func (s *Service) remove(c *op.Call) (contract.Result, error) {
 	return s.departureResult(c.Tx, &r, contract.CodeOK, effects)
 }
 
-// supersedeRule makes a rule retirement deliberate and keeps its time.
+// supersedeRule makes a rule retirement deliberate and keeps its time. The
+// conversation can no longer come back, so its join seat is retired (D135).
 func (s *Service) supersedeRule(tx *storage.Tx, r *sessionRecord) ([]contract.Effect, error) {
 	r.Retirement = &core.SessionRetirement{Cause: "deliberate", At: r.Retirement.At}
+	if err := s.endJoinSeat(tx, *r, true); err != nil {
+		return nil, err
+	}
 	return []contract.Effect{{Kind: "session_record", Target: r.ID, Result: "applied"}}, s.saveSession(tx, r)
 }
 

@@ -52,6 +52,10 @@ type machineChange struct {
 	count        int
 }
 
+// wording reports a class O row: a case's wording, which has spaces, where a
+// machine name has none.
+func (c machineChange) wording() bool { return strings.Contains(c.old, " ") }
+
 var machineChanges = func() []machineChange {
 	const one = "slice-1-contracts/vectors/"
 	changes := []machineChange{
@@ -88,6 +92,14 @@ var machineChanges = func() []machineChange {
 	} {
 		changes = append(changes, machineChange{echo.file, "", "example-machine-worker", "example-m-worker", echo.count})
 	}
+	// Class O (lead ruling m-9wth4jttwilfjs2x0emo2fsbud): the join menu uses the
+	// admission count, so the reserved-slot case of entry-admission reads so.
+	const entry = "slice-4-contracts/vectors/seat-entry.json"
+	changes = append(changes,
+		machineChange{entry, "", "Another conversation joins the role through an ordinary join and acknowledges",
+			"Another conversation joins the role through an ordinary join", 1},
+		machineChange{entry, "", "choice_required with limit 1, occupancy 1 and source admin_settings. The reservation is unchanged.",
+			"ok with a menu that lists the role as full with limit 1 and 1 holder, and no choice for it. The reservation is unchanged.", 1})
 	return changes
 }()
 
@@ -186,6 +198,9 @@ type classCounts struct {
 	ignored                      map[string]int // literal-only rewrites inside an ignored subtree, by class
 	machines, machineRows        int
 	hOld, iOld                   int
+	hSeed, hStored               int // harness sites of class H: a seeded wait record, a stored declared_by expectation
+	hSession, hEnd               int // and with them: a stored session seat expectation, an end.by where clause
+	o                            int // class O: case wordings replaced
 	m, mMoved, mIgnored          int
 	mFiles                       map[string]bool
 	nSteps, nRows, nIgnored      int
@@ -213,6 +228,8 @@ func (c classCounts) lines() []string {
 		fmt.Sprintf("class G  stored session record: %d%s", c.g, note("G")),
 		fmt.Sprintf("class H  wait declared_by of a session declarer: %d%s; left unchanged for an earlier binary's session: %d", c.h, note("H"), c.hOld),
 		fmt.Sprintf("class I  wait end.by role string: %d%s; left unchanged for an earlier binary's session: %d", c.i, note("I"), c.iOld),
+		fmt.Sprintf("class H  harness sites that seed or read a named session's stored record: seeded wait declarers given the seat: %d; "+
+			"stored declared_by expectations: %d; stored session seat expectations: %d; end.by where clauses: %d", c.hSeed, c.hStored, c.hSession, c.hEnd),
 		fmt.Sprintf("class J  role_owner_ambiguous command: %d", c.j),
 		fmt.Sprintf("class M  controller.status families arrays given the two new rows: %d in %d files; count pointers moved by two: %d; "+
 			"counts of the new rows ignored where the seats count is: %d; compared counts raised: 0 (no read compares the seats count)",
@@ -223,6 +240,7 @@ func (c classCounts) lines() []string {
 		fmt.Sprintf("class N  titles and notes of those vectors that name the format: %d", c.nWords),
 		fmt.Sprintf("class N  slice 6: vectors with a store format sample: %d; samples raised by one: store_format %d, target_format %d, format %d, binary_format %d",
 			c.nSixVectors, c.nSix["store_format"], c.nSix["target_format"], c.nSix["format"], c.nSix["binary_format"]),
+		fmt.Sprintf("class O  wording of the reserved-slot case of entry-admission: %d strings", c.o),
 		fmt.Sprintf("companion  machine names shortened: %d strings in %d table rows", c.machines, c.machineRows),
 		fmt.Sprintf("preflight  joins on an open pair checked: %d; join.choices reads checked: %d; mints checked: %d (machine not known: %d)",
 			c.joinsChecked, c.choicesChecked, c.mintsChecked, c.mintsUnknown),
@@ -348,6 +366,10 @@ func (a *amender) changeMachines(name string, src []byte) []byte {
 		}
 		middle := bytes.ReplaceAll(src[start:end], old, replacement)
 		src = slices.Concat(src[:start], middle, src[end:])
+		if change.wording() {
+			a.counts.o += change.count
+			continue
+		}
 		a.counts.machines += change.count
 		a.counts.machineRows++
 	}
@@ -508,6 +530,7 @@ func (a *amender) steps(doc *document, st *state, steps *node, base, vector stri
 		for _, m := range bodies {
 			a.classify(st, c, m)
 		}
+		a.harnessSeats(doc, st, step, pointer, c.subst)
 		if nested := harness.member("args").member("steps"); nested != nil && nested.kind == '[' {
 			a.steps(doc, st, nested, pointer+"/harness/args/steps", vector, fixture)
 		}
@@ -781,6 +804,84 @@ func (a *amender) waitDeclarer(st *state, c call, m *matchable, pointer string, 
 	add()
 	doc.rule(a, m, kind, at, session+seatSuffix)
 	a.counts.h++
+}
+
+// harnessSeats extends class H to the harness (lead ruling
+// m-deml3vbtncz9stoog2ynvkwklc): a step that seeds a wait record, or reads a
+// stored record of a named session, states what the store now holds. The
+// classes above reach replies and store records only.
+func (a *amender) harnessSeats(doc *document, st *state, step *node, pointer string, subst map[string]string) {
+	var added [][2]string
+	name := func(at, session, class string, write func()) bool {
+		switch {
+		case session == "" || !st.seatBound[session]:
+			a.refuse(doc.name, pointer+at, "class "+class+" (harness): no named session identifies this seat")
+		case subst[at] != "":
+			a.refuse(doc.name, pointer+at, "class "+class+" (harness): a subst rule exists already at this pointer")
+		case !st.fromEarlier[session]:
+			write()
+			added = append(added, [2]string{at, quoted(session + seatSuffix)})
+			return true
+		}
+		return false
+	}
+	declarer := func(at string, by *node, wait string, count *int) {
+		if by == nil || by.kind != '{' || by.member("seat") != nil {
+			return
+		}
+		session := st.waitDeclarer[wait]
+		if role := by.member("role").text(); session != "" && st.sessionRole[session] != "" && st.sessionRole[session] != role {
+			a.refuse(doc.name, pointer+at, fmt.Sprintf("class H (harness): declarer role %q is not the role of %s", role, session))
+			return
+		}
+		if name(at+"/seat", session, "H", func() { doc.addMember(by, "seat", quoted(seatSample)) }) {
+			*count++
+		}
+	}
+	if write := step.member("store_write"); write.member("family").text() == "waits" {
+		declarer("/store_write/record/declared_by", write.member("record").member("declared_by"), subst["/store_write/key/1"], &a.counts.hSeed)
+	}
+	args := step.member("harness").member("args")
+	bucket, family, member, expect := args.member("bucket").text(), args.member("family").text(), args.member("member").text(), args.member("expect")
+	switch action := step.member("harness").member("action").text(); {
+	case action == "store_record_replace_member" && bucket == "manager" && family == "waits" && member == "declared_by":
+		declarer("/harness/args/expect", expect, subst["/harness/args/key/1"], &a.counts.hStored)
+	case action == "store_record_replace_member" && bucket == "membership" && family == "sessions" && member == "seat" && expect != nil && expect.kind == 'n':
+		if name("/harness/args/expect", subst["/harness/args/key/0"], "G", func() { doc.replace(expect, quoted(seatSample)) }) {
+			a.counts.hSession++
+		}
+	case action == "store_record_members" && bucket == "manager" && family == "waits":
+		by := args.member("where").member("/end/by")
+		if by == nil || !slices.Contains(sessionRoles, by.str) {
+			break
+		}
+		var holders []string
+		for session, role := range st.sessionRole {
+			if role == by.str && !st.fromEarlier[session] {
+				holders = append(holders, session)
+			}
+		}
+		if len(holders) != 1 {
+			a.refuse(doc.name, pointer+"/harness/args/where", fmt.Sprintf("class I (harness): %d sessions hold role %q, so end.by is not determined", len(holders), by.str))
+		} else if name("/harness/args/where/~1end~1by", holders[0], "I", func() { doc.replace(by, quoted(seatSample)) }) {
+			a.counts.hEnd++
+		}
+	}
+	if len(added) == 0 {
+		return
+	}
+	if existing := step.member("subst"); existing != nil && existing.kind == '{' && len(existing.vals) != 0 {
+		for _, rule := range added {
+			doc.addMember(existing, rule[0], rule[1])
+		}
+		return
+	}
+	open, shut := "{", "}"
+	if bytes.IndexByte(doc.src[step.start:step.kpos[0]], '\n') >= 0 {
+		indent := doc.indent(step.kpos[len(step.kpos)-1])
+		open, shut = "{\n"+indent+"  ", "\n"+indent+"}"
+	}
+	doc.addMember(step, "subst", open+quoted(added[0][0])+": "+added[0][1]+shut)
 }
 
 var sessionRoles = []string{"lead", "reviewer", "worker"}

@@ -578,7 +578,10 @@ func (s *Service) authorizeWaitChange(c *op.Call, request *waitChangeRequest) (w
 	}
 	declarer, _ := w.DeclaredBy.(map[string]any)
 	if caller.Seat != nil && declarer["seat"] == *caller.Seat {
-		return w, caller, nil
+		// A join seat is the agent's name and adds no authority (D135).
+		if named, err := s.deps.Members.JoinSeat(c.Tx, *caller.Seat); err != nil || !named {
+			return w, caller, err
+		}
 	}
 	if w.Subject.Request != "" {
 		delivery, leased, err := s.deps.Requests.Holder(c.Tx, w.Subject.Request, caller.ID)

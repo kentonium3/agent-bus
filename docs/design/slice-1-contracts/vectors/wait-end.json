@@ -6591,7 +6591,8 @@
               ],
               "member": "declared_by",
               "expect": {
-                "role": "worker"
+                "role": "worker",
+                "seat": "example-seat"
               },
               "value": {
                 "role": "worker",
@@ -6600,7 +6601,8 @@
             }
           },
           "subst": {
-            "/harness/args/key/1": "wait.seated"
+            "/harness/args/key/1": "wait.seated",
+            "/harness/args/expect/seat": "worker.session.seat"
           },
           "note": "The original worker held both the delivery and this seat when declaring the wait."
         },
@@ -6614,12 +6616,13 @@
                 "s-example0000000000000000026"
               ],
               "member": "seat",
-              "expect": null,
+              "expect": "example-seat",
               "value": "example-declarer"
             }
           },
           "subst": {
-            "/harness/args/key/0": "reviewer.session"
+            "/harness/args/key/0": "reviewer.session",
+            "/harness/args/expect": "reviewer.session.seat"
           },
           "note": "The reviewer now holds the declaring seat. The original worker still holds the delivery."
         },
@@ -8115,13 +8118,16 @@
               "where": {
                 "/reason": "wait.long",
                 "/state": "met",
-                "/end/by": "reviewer",
+                "/end/by": "example-seat",
                 "/end/event_ref": "pr:x#10"
               },
               "count": 1
             }
           },
-          "note": "The exact external report records its reporter and the precise event ref."
+          "note": "The exact external report records its reporter and the precise event ref.",
+          "subst": {
+            "/harness/args/where/~1end~1by": "reviewer.session.seat"
+          }
         }
       ]
     }
