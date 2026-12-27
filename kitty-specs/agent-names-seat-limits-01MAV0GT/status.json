@@ -166,7 +166,7 @@
     },
     "WP05": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": null,
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 1,
@@ -179,6 +179,7 @@
         "WP05 at cc92ac43. Names, the join-seat lifecycle, readiness, join.choices reasons, and the ruling \"a name must not add authority\" (wait declarer fix in internal/manager, D135 updated).\n\nExpected red until WP06 (D-9: the attach client must accept a bound seat with no reservation). 12 Go tests, each proven green in a scratch copy with only that client change: internal/api TestRunningAttachAcceptance, TestAttachWaitSlowAcknowledgement, TestAttachWaitPicksUpWithinOneSecond, TestAttachWaitRecoveryByOneCommand, TestAttachWaitUncertainReplay, TestAttachWaitStatus, TestAttachAutomaticContinuityAfterPolicyChange, TestEnrollAdvanceBoundaries, TestJoinFormClaudeRehearsal; internal/e2e TestSignalRestoreAndPolicy, TestSignalQuickstart; internal/wake TestJoinAcknowledge/accepted_join.\n\nSlice-1 vectorgate on the final tree (8 namespace shards, contractclock build): 437 passed, 19 product failures, 0 harness gaps. 11 attach vectors, expected red until WP06 (not proven against the client change): attach-ack-out-of-band, attach-answer-stale, attach-duplicate-refused, attach-last-notified, attach-muted-replacement, attach-readiness-timing, attach-restart, attach-restart-expired, attach-wake-hint, attach-wrong-nonce, rec-attach-rotation-lost. 8 limits vectors need WP03: limits-busy, limits-forbidden-base, limits-forbidden-producer, limits-forbidden-session, limits-project-full-choices, limits-project-full-join, limits-read, limits-read-unset. attach-reconnect-current-binding and attach-resume-launch-first failed once under load with a hosted test driver error and pass on the final run.\n\nOut-of-map edits, each by lead ruling: internal/manager/waits.go and api.go with waitauthority_test.go; internal/contracttest/amendd135/main.go (class H harness sites, class O held by the script; -check from 20294c06 exits 0); vectors waits.json and wait-end.json through that script; freeze.md D135 and its pin; internal/buildgate/gates_test.go (membership 7367 to 7621, manager 3780 to 3785, measured); internal/wake/joinform_test.go (fixture role one character over the name limit). safe-commit printed ACTIVE_WP_SCOPE_VIOLATION warnings for these and committed.\n\nStore families are bucket-relative (\"seat_numbers\", \"join_seats\"), not the membership/ form in the prompt. Seat authority audit and the commitment trace are in the lead's notes folder (seat-authority-audit.md, seat-commitment-retire.md)."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/agent-names-seat-limits-01MAV0GT/tasks/WP05-names-join-seat-lifecycle/review-cycle-1.md",
         "reference": "review-cycle://agent-names-seat-limits-01MAV0GT/WP05-names-join-seat-lifecycle/review-cycle-1.md",
@@ -186,19 +187,19 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 1858978,
-      "shell_pid_created_at": "1798370164.28",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T029": "done",
-        "T030": "done",
-        "T031": "done",
-        "T032": "done",
-        "T033": "done",
-        "T034": "done",
-        "T035": "done",
-        "T036": "done",
-        "T037": "done",
-        "T038": "done"
+        "T029": "planned",
+        "T030": "planned",
+        "T031": "planned",
+        "T032": "planned",
+        "T033": "planned",
+        "T034": "planned",
+        "T035": "planned",
+        "T036": "planned",
+        "T037": "planned",
+        "T038": "planned"
       }
     },
     "WP06": {
