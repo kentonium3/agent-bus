@@ -309,7 +309,7 @@
     },
     "full_role": {
       "type": "object",
-      "description": "A published role with occupancy (holders and live reservations) at or above the effective limit, or the project at its seat maximum, or a name that would not fit. Returned beside a join menu so a missing choice has a reason. holders carries the admission occupancy (D135, amending D107).",
+      "description": "A published role with occupancy (holders and live reservations) at or above the effective limit, or the project at its seat maximum. Returned beside a join menu so a missing choice has a reason. holders carries the admission occupancy (D135, amending D107).",
       "properties": {
         "project": {
           "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"

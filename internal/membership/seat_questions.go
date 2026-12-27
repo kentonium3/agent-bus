@@ -228,6 +228,10 @@ func (s *Service) fillQuestions(c *op.Call, r seatRecord, entry *seatEntry, idx 
 	}
 	questions, err := s.seatQuestions(c, r, idx)
 	entry.Questions, entry.Reach = len(questions), r.reach()
+	// A join seat is never started (joinSeatKept), so it offers no command.
+	if joined, jerr := s.isJoinSeat(c.Tx, r.ID); jerr != nil || joined {
+		entry.Reach, err = json.RawMessage("null"), cmp.Or(err, jerr)
+	}
 	return err
 }
 

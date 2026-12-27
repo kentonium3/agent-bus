@@ -6,7 +6,7 @@
 e64137ca542b2f3b68b245706836a7f6f4074b8b398de7c917dcc0421bf31b04  docs/design/slice-1-contracts/schemas/cli/governance.inspect.response.schema.json
 2499c74fc6a3dfd0c6c52cd1a045d8855ae4aa27960badd7e9f5cf10b0d47f71  docs/design/slice-1-contracts/schemas/cli/launch.print.response.schema.json
 aea123021f755077f7330923bae3e980bd1e2bcdd38d5fd262ab69c0f1cfa28f  docs/design/slice-1-contracts/schemas/cli/session.join.response.schema.json
-8d454ab7ddfadf542810478fcb016772b1b78b53040ee93356f16294089a22f2  docs/design/slice-1-contracts/schemas/common.schema.json
+7aeb64641d03fa5657cb8a6c641fe6c2ba4dd126dcecb5dca37d36afdd40c61e  docs/design/slice-1-contracts/schemas/common.schema.json
 c93c1f4c9821ef3222a870c141a172530bd6b3ac9665bebe1c076ecb2e613bc1  docs/design/slice-1-contracts/schemas/envelope.schema.json
 7b35577a5a7bf8cc4d7ff1538a8a7a7286c9ca981d518c6ba79a07308ce1aa3c  docs/design/slice-1-contracts/schemas/events/alert.schema.json
 4b50dd7a5eda11148b66e02c374c6111d2ec8a7920bfe8eee2170c1f4291c5f0  docs/design/slice-1-contracts/schemas/http/governance.inspect.response.schema.json

@@ -200,6 +200,17 @@ func TestNamesNeverReused(t *testing.T) {
 		t.Fatalf("a refused mint left the seat %+v", seat)
 	}
 	named(t, s, store, base, 230, exampleName+"10")
+
+	// Risk (post-merge r1 finding 3): a vacant operator seat that moves into
+	// a pair is not counted there, so a join from another machine takes the
+	// number it already carries and two seats of one pair share a number.
+	if err := operatorSeat("example-desk-example-project-worker-11", map[string]any{"role": "reviewer"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := operatorSeat("example-desk-example-project-worker-11", nil); err != nil {
+		t.Fatal(err)
+	}
+	named(t, s, store, base, 240, exampleName+"12")
 }
 
 // Risk (FR-003, SC-002): the same conversation loses its name when it comes
@@ -520,7 +531,9 @@ func TestMintRefusedForOperatorSeatConversation(t *testing.T) {
 // Risk (D-10, D-12, review r2 finding 7): a join seat shows in the default
 // seat menu as if it could be started; the hosted snapshot loses it; an
 // operator cannot retire a vacant Codex join seat; or a configure adopts a
-// conversation a join seat already records.
+// conversation a join seat already records. Risk (post-merge r1 finding 7):
+// the full list gives a join seat `agent-bus start --seat` as its reach, and
+// the operator who follows it gets state_conflict.
 func TestJoinSeatInSeatSurfaces(t *testing.T) {
 	s, store, base := namesStore(t, 2, "codex")
 	name := exampleName + "1"
@@ -539,7 +552,11 @@ func TestJoinSeatInSeatSurfaces(t *testing.T) {
 				return err
 			}
 			for _, choice := range result.Data.(map[string]any)["choices"].([]map[string]any) {
-				ids = append(ids, choice["seat"].(seatView).ID)
+				seat := choice["seat"].(seatView)
+				if reach, _ := json.Marshal(seat.Reach); string(reach) != "null" {
+					t.Fatalf("join seat %s reach = %s, want null: seat.start refuses a join seat", seat.ID, reach)
+				}
+				ids = append(ids, seat.ID)
 			}
 			return nil
 		})

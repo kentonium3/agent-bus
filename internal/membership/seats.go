@@ -390,8 +390,8 @@ func (s *Service) configureSeat(c *op.Call) (contract.Result, error) {
 	if err := s.saveSeat(c.Tx, next); err != nil {
 		return contract.Result{}, err
 	}
-	if r.ID == "" {
-		// A new id that fits the name pattern is counted, so no join gets it.
+	if r.ID == "" || r.Project != next.Project || r.Role != next.Role {
+		// An id that fits its new or changed pair's pattern is counted, so no join gets it.
 		if err := s.bumpCounter(c.Tx, next.Project, next.Role, next.ID); err != nil {
 			return contract.Result{}, err
 		}

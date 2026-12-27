@@ -884,18 +884,6 @@
                 "choices": [
                   {
                     "number": 1,
-                    "label": "Join example-project as lead",
-                    "command": "agent-bus session join --project example-project --role lead",
-                    "approver": "agent"
-                  },
-                  {
-                    "number": 2,
-                    "label": "Join example-project as worker",
-                    "command": "agent-bus session join --project example-project --role worker",
-                    "approver": "agent"
-                  },
-                  {
-                    "number": 3,
                     "label": "Wait to be assigned",
                     "command": null,
                     "approver": "agent"
@@ -904,10 +892,28 @@
                 "full_roles": [
                   {
                     "project": "example-project",
+                    "role": "lead",
+                    "limit": 1,
+                    "holders": 0,
+                    "message": "Project example-project is full (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
+                  },
+                  {
+                    "project": "example-project",
                     "role": "reviewer",
                     "limit": 1,
+                    "holders": 0,
+                    "message": "Project example-project is full (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
+                  },
+                  {
+                    "project": "example-project",
+                    "role": "worker",
+                    "limit": 3,
                     "holders": 1,
-                    "message": "All slots for reviewer in example-project are held (1 of 1). The limit is an admin setting.",
+                    "message": "Project example-project is full (1 of 1). The limit is an admin setting.",
                     "command": "agent-bus session status --project example-project",
                     "approver": "operator"
                   }
@@ -940,7 +946,7 @@
               "/data/intent/id": "reviewer.intent"
             }
           },
-          "note": "Risk: the project maximum is checked only when a join is presented, or the refusal reads as a full role. The reviewer role has room (0 of 1); the project does not (1 of 1), so the acknowledgement is refused with reason project_full and the project's limit, occupancy and source. The menu and the full roles are not fixed here; the membership tests own their text."
+          "note": "Risk: the project maximum is checked only when a join is presented, or the refusal reads as a full role. The reviewer role has room (0 of 1); the project does not (1 of 1), so the acknowledgement is refused with reason project_full and the project's limit, occupancy and source. The menu and the full roles are a sample and are not compared here: in a full project the menu offers only waiting and lists every role as full. The membership tests own their text."
         }
       ]
     },
