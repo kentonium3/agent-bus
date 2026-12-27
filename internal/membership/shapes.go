@@ -143,6 +143,12 @@ func membershipFamilies() []storage.Family {
 			contract.RequiredMember("returned_at", nullable(ts)))},
 		{Name: "membership/session_by_conversation", Kind: storage.Index, Shape: versioned(contract.RequiredMember("target", sessionIDShape))},
 		{Name: "membership/deadlines", Kind: storage.Index, Shape: versioned()},
+		// Store format 9 (D135): the highest number given for a project and role,
+		// and the seats a join created. Both are additive: a store holds them from
+		// the first numbered seat on.
+		{Name: "membership/seat_numbers", Kind: storage.Record, Additive: true, Shape: storage.RecordShape(nil,
+			contract.RequiredMember("project", slugShape), contract.RequiredMember("role", slugShape), contract.RequiredMember("highest", positive))},
+		{Name: "membership/join_seats", Kind: storage.Index, Additive: true, Shape: versioned()},
 	}
 }
 

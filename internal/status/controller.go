@@ -51,6 +51,8 @@ var familyReads = map[string]string{
 	"membership/agents":                  statusRead,
 	"membership/deadlines":               statusRead,
 	"membership/join_intents":            statusRead,
+	"membership/join_seats":              statusRead,
+	"membership/seat_numbers":            statusRead,
 	"membership/seats":                   statusRead,
 	"membership/session_by_conversation": statusRead,
 	"membership/sessions":                "session.status",

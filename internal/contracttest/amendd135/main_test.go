@@ -1,6 +1,7 @@
 package main
 
 import (
+	"maps"
 	"strings"
 	"testing"
 )
@@ -240,6 +241,30 @@ const testVectors = `{
           }
         }
       ]
+    },
+    {
+      "id": "example-m",
+      "steps": [
+        {
+          "http": {"method": "GET", "path": "/v1/controller/status", "auth": {"bearer": "operator.bearer"}},
+          "expect": {
+            "body": {
+              "data": {
+                "families": [
+                  {"name": "membership/agents", "kind": "record", "records": 0},
+                  {"name": "membership/join_intents", "kind": "record", "records": 0},
+                  {"name": "membership/seats", "kind": "record", "records": 0},
+                  {"name": "storage/meta", "kind": "record", "records": 1}
+                ]
+              }
+            },
+            "ignore": ["/data/families/0/records", "/data/families/2/records"],
+            "bind": {
+              "/data/families/3/records": "example.count"
+            }
+          }
+        }
+      ]
     }
   ]
 }
@@ -307,6 +332,12 @@ func TestAmendD135Classes(t *testing.T) {
 		{vectors, "I sample", `"by": "example-seat"`},
 		{vectors, "J command sample", `"command": "agent-bus commitment create --conversation example-conv-worker --owner-seat example-seat --statement '<statement>'"`},
 		{vectors, "J template", `--owner-seat {worker.session.seat} --statement`},
+		{vectors, "M rows after join_intents", `{"name": "membership/join_intents", "kind": "record", "records": 0},
+                  {"name": "membership/join_seats", "kind": "index", "records": 0},
+                  {"name": "membership/seat_numbers", "kind": "record", "records": 0},
+                  {"name": "membership/seats", "kind": "record", "records": 0},`},
+		{vectors, "M ignores the new counts where the seats count is ignored, and moves it", `"ignore": ["/data/families/0/records", "/data/families/2/records", "/data/families/3/records", "/data/families/4/records"],`},
+		{vectors, "M moves a later count pointer", `"/data/families/5/records": "example.count"`},
 	} {
 		if !strings.Contains(string(out[tc.file]), tc.text) {
 			t.Errorf("%s: %s is not in the rewritten %s", tc.class, tc.text, tc.file)
@@ -319,7 +350,8 @@ func TestAmendD135Classes(t *testing.T) {
 	// end.by: every other line of the input is still there, in order.
 	rest := string(out[vectors])
 	for _, line := range strings.Split(testVectors, "\n") {
-		if strings.Contains(line, `"seat": null`) || strings.Contains(line, "seat none") || strings.Contains(line, `"by": "worker"`) || strings.Contains(line, `"command": null`) {
+		if strings.Contains(line, `"seat": null`) || strings.Contains(line, "seat none") || strings.Contains(line, `"by": "worker"`) || strings.Contains(line, `"command": null`) ||
+			strings.Contains(line, `"/data/families/`) {
 			continue
 		}
 		// A line that ended an object may gain a comma where a member was added.
@@ -336,6 +368,17 @@ func TestAmendD135Classes(t *testing.T) {
 		t.Errorf("an unclassified seat was not refused: %v", refusals)
 	}
 	delete(files, other)
+
+	// Class M: one array, one moved bind pointer and one moved ignore pointer,
+	// two new ignored counts; a read that compares the seats count is refused.
+	if counts.m != 1 || counts.mMoved != 2 || counts.mIgnored != 2 || len(counts.mFiles) != 1 {
+		t.Errorf("class M counts = %d arrays, %d moved, %d ignored, %d files", counts.m, counts.mMoved, counts.mIgnored, len(counts.mFiles))
+	}
+	compared := strings.Replace(testVectors, `, "/data/families/2/records"],`, `],`, 1)
+	_, _, refusals = amend(map[string][]byte{fixture: []byte(testFixture), vectors: []byte(compared)}, nil)
+	if len(refusals) != 1 || !strings.Contains(refusals[0], "class M: this read compares the count of membership/seats") {
+		t.Errorf("a compared seats count was not refused: %v", refusals)
+	}
 
 	// The same seat with nothing that says whose it is.
 	nameless := strings.Replace(testVectors, `"/data/session/id": "worker.session"`, `"/data/session/agent": "worker.agent"`, 1)
@@ -357,5 +400,155 @@ func TestAmendD135Classes(t *testing.T) {
 	table[0] = machineChange{"example-contracts/vectors/absent.json", "", "s-example", "s-example-b", 1}
 	if _, _, refusals = amend(files, table); len(refusals) != 1 || !strings.Contains(refusals[0], "does not exist") {
 		t.Errorf("a companion row for a missing file was not refused: %v", refusals)
+	}
+}
+
+// Two of the vectors class N lists, cut down: a plan, and a migration with its journal.
+const testFormatNine = `{
+  "vectors": [
+    {
+      "id": "mig-plan-format-2",
+      "steps": [
+        {
+          "expect": {
+            "body": {
+              "data": {
+                "to_version": 8,
+                "pending": [
+                  {"from": 6, "to": 7, "name": "format-7"},
+                  {"from": 7, "to": 8, "name": "format-8"}
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "mig-journal-applied",
+      "steps": [
+        {
+          "expect": {
+            "body": {
+              "data": {
+                "to_version": 8,
+                "steps": [
+                  {"from": 7, "to": 8, "name": "format-8", "generation_before": 6, "generation_after": 7}
+                ]
+              }
+            },
+            "ignore": ["/data/steps/0/generation_after"]
+          }
+        },
+        {
+          "expect": {
+            "body": {
+              "data": {
+                "rows": [
+                  {"sequence": 6, "from_version": 6, "to_version": 7, "generation_after": 6, "result": "applied"},
+                  {"sequence": 7, "from_version": 7, "to_version": 8, "generation_after": 7, "result": "applied"}
+                ]
+              }
+            },
+            "ignore": [
+              "/data/rows/0/result",
+              "/data/rows/1/result"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
+`
+
+// Risk: class N changes a byte that is not the format-9 step, its journal row,
+// the ignore rules of the entry before it or a listed value; or passes over a
+// listed vector that names no format-8 site.
+func TestAmendD135FormatNine(t *testing.T) {
+	const file = "slice-5-contracts/vectors/migrate-report.json"
+	out, counts, refusals := amend(map[string][]byte{file: []byte(testFormatNine)}, nil)
+	if len(refusals) != 0 {
+		t.Fatalf("class N was refused: %v", refusals)
+	}
+	if counts.nVectors != 2 || counts.nSteps != 2 || counts.nRows != 1 || counts.nIgnored != 2 || counts.nLiterals != 2 {
+		t.Errorf("class N counts = %+v", counts)
+	}
+	want := testFormatNine
+	for _, change := range [][2]string{
+		{"\"to_version\": 8,\n", "\"to_version\": 9,\n"},
+		{`{"from": 7, "to": 8, "name": "format-8"}`, `{"from": 7, "to": 8, "name": "format-8"},
+                  {"from": 8, "to": 9, "name": "format-9"}`},
+		{`"generation_before": 6, "generation_after": 7}`, `"generation_before": 6, "generation_after": 7}, {"from": 8, "to": 9, "name": "format-9", "generation_before": 7, "generation_after": 8}`},
+		{`["/data/steps/0/generation_after"]`, `["/data/steps/0/generation_after", "/data/steps/1/generation_after"]`},
+		{`"to_version": 8, "generation_after": 7, "result": "applied"}`, `"to_version": 8, "generation_after": 7, "result": "applied"},
+                  {"sequence": 8, "from_version": 8, "to_version": 9, "generation_after": 8, "result": "applied"}`},
+		{`"/data/rows/1/result"`, `"/data/rows/1/result",
+              "/data/rows/2/result"`},
+	} {
+		if !strings.Contains(want, change[0]) {
+			t.Fatalf("the test input lacks %s", change[0])
+		}
+		want = strings.ReplaceAll(want, change[0], change[1])
+	}
+	if got := string(out[file]); got != want {
+		t.Errorf("class N wrote:\n%s\nwant:\n%s", got, want)
+	}
+	stale := strings.ReplaceAll(testFormatNine, `"to": 8, "name": "format-8"`, `"to": 7, "name": "format-7"`)
+	if _, _, refusals = amend(map[string][]byte{file: []byte(stale)}, nil); len(refusals) != 1 || !strings.Contains(refusals[0], "mig-plan-format-2: class N: the vector names no format-8 site") {
+		t.Errorf("a listed vector with no format-8 site was not refused: %v", refusals)
+	}
+}
+
+const testFormatNineSix = `{
+  "vectors": [
+    {
+      "id": "in-rollback-store-written",
+      "title": "Example with 8 in the title",
+      "steps": [
+        {"harness": {"action": "release_fixture", "args": {"into": "old", "binary": "secondary", "version": "1.0.0", "store_format": 2}}},
+        {"harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 9}}},
+        {"expect": {"body": {"data": {"plan": {"target_format": 8, "release": {"store_format": 8}, "store": {"format": 8, "generation": 8}}, "live": {"binary_format": 8}, "count": 8}}}},
+        {}, {}, {}, {}, {}, {}, {},
+        {"harness": {"action": "store_record_replace_member", "args": {"member": "generation", "expect": 7, "value": 8}}},
+        {"harness": {"action": "store_stamp", "args": {"expect": {"format": 8, "generation": 8}}}}
+      ]
+    },
+    {"id": "example-no-format", "steps": [{"harness": {"args": {"value": 8}}}]}
+  ]
+}
+`
+
+// Risk: class N raises a slice-6 number that is not a store format, or leaves
+// one that is.
+func TestAmendD135FormatNineSliceSix(t *testing.T) {
+	const file = "slice-6-contracts/vectors/install-rollback.json"
+	out, counts, refusals := amend(map[string][]byte{file: []byte(testFormatNineSix)}, nil)
+	if len(refusals) != 0 {
+		t.Fatalf("class N was refused: %v", refusals)
+	}
+	if counts.nSixVectors != 1 || counts.nVectors != 0 || counts.nLiterals != 3 ||
+		!maps.Equal(counts.nSix, map[string]int{"store_format": 2, "target_format": 1, "format": 2, "binary_format": 1}) {
+		t.Errorf("class N counts = %+v", counts)
+	}
+	want := testFormatNineSix
+	for _, change := range [][2]string{
+		{`"store_format": 9`, `"store_format": 10`},
+		{`"target_format": 8, "release": {"store_format": 8}, "store": {"format": 8,`, `"target_format": 9, "release": {"store_format": 9}, "store": {"format": 9,`},
+		{`"binary_format": 8`, `"binary_format": 9`},
+		{`"expect": 7, "value": 8`, `"expect": 8, "value": 9`},
+		{`{"format": 8, "generation": 8}}}}`, `{"format": 9, "generation": 9}}}}`},
+	} {
+		if !strings.Contains(want, change[0]) {
+			t.Fatalf("the test input lacks %s", change[0])
+		}
+		want = strings.ReplaceAll(want, change[0], change[1])
+	}
+	if got := string(out[file]); got != want {
+		t.Errorf("class N wrote:\n%s\nwant:\n%s", got, want)
+	}
+	odd := strings.ReplaceAll(testFormatNineSix, `"store_format": 2`, `"store_format": 7`)
+	if _, _, refusals = amend(map[string][]byte{file: []byte(odd)}, nil); len(refusals) != 1 || !strings.Contains(refusals[0], "class N: a store format that is not 2, 8 or 9") {
+		t.Errorf("an unknown store format was not refused: %v", refusals)
 	}
 }

@@ -913,6 +913,7 @@ func applyFrozenFamilyChanges(id string, vector map[string]any) {
 	applyFrozenCommitmentFamilies(id, vector)
 	applyFrozenWaitFamily(id, vector)
 	applyFrozenSignalFamily(id, vector)
+	applyFrozenNameFamilies(id, vector)
 }
 
 // D104 (2026-12-21, commitments WP02) inserts manager/commitments,
@@ -936,19 +937,49 @@ func applyFrozenSignalFamily(id string, vector map[string]any) {
 	applyManagerFamilyDelta(id, vector, 35, 14, [][2]string{{"manager/signals", "signal.status"}})
 }
 
+// D135 (2026-12-27, agent-names-seat-limits WP02; class M of the amendment
+// script internal/contracttest/amendd135) adds membership/join_seats and
+// membership/seat_numbers after membership/join_intents and shifts every later
+// family count pointer by two. Where a read ignores the count of
+// membership/seats, it ignores the two new counts as well: a join writes all
+// three. The full comparison still rejects any other change to these vectors.
+func applyFrozenNameFamilies(id string, vector map[string]any) {
+	const at = 20
+	row := func(name, kind string) map[string]any {
+		return map[string]any{"name": name, "owner": "membership", "kind": kind, "records": json.Number("0"), "read": "controller.status"}
+	}
+	applyFrozenFamilyDelta(id, vector, 36, at, []any{row("membership/join_seats", "index"), row("membership/seat_numbers", "record")})
+	for _, site := range sliceFiveIndexedFamilySteps {
+		if site.id != id {
+			continue
+		}
+		fields, key := frozenStepField(vector, site.index, "/expect/ignore")
+		ignored := frozenArray(fields[key])
+		if seats := slices.Index(ignored, any(frozenFamilyCountPath(at+2))); seats >= 0 {
+			fields[key] = slices.Insert(ignored, seats, any(frozenFamilyCountPath(at)), any(frozenFamilyCountPath(at+1)))
+		}
+	}
+}
+
 func applyManagerFamilyDelta(id string, vector map[string]any, oldCount, at int, familiesToAdd [][2]string) {
+	var rows []any
+	for _, row := range familiesToAdd {
+		rows = append(rows, map[string]any{"name": row[0], "owner": "manager", "kind": "record",
+			"records": json.Number("0"), "read": row[1]})
+	}
+	applyFrozenFamilyDelta(id, vector, oldCount, at, rows)
+}
+
+// applyFrozenFamilyDelta inserts rows at one index of every status family list
+// that has oldCount rows, and moves every later count pointer of the vector.
+func applyFrozenFamilyDelta(id string, vector map[string]any, oldCount, at int, rows []any) {
 	insert := func(index int, path string) {
 		fields, key := frozenStepField(vector, index, path)
 		families := frozenArray(fields[key])
 		if len(families) != oldCount {
 			return
 		}
-		var rows []any
-		for _, row := range familiesToAdd {
-			rows = append(rows, map[string]any{"name": row[0], "owner": "manager", "kind": "record",
-				"records": json.Number("0"), "read": row[1]})
-		}
-		fields[key] = slices.Insert(families, at, rows...)
+		fields[key] = slices.Insert(families, at, slices.Clone(rows)...)
 	}
 	for _, site := range sliceFiveFamilySteps {
 		if site.id == id {
@@ -962,7 +993,7 @@ func applyManagerFamilyDelta(id string, vector map[string]any, oldCount, at int,
 		number, family := strings.CutPrefix(pointer, frozenFamilyCountPrefix)
 		number, count := strings.CutSuffix(number, "/records")
 		if i, err := strconv.Atoi(number); family && count && err == nil && i >= at {
-			return frozenFamilyCountPath(i + len(familiesToAdd))
+			return frozenFamilyCountPath(i + len(rows))
 		}
 		return pointer
 	}
@@ -1109,10 +1140,16 @@ func moveFrozenFamilyCount(vector map[string]any, index int, path string, from, 
 	}
 }
 
-// D104, D108 and D128 move the compared count from family 22 to 27.
+// D104, D108, D128 and D135 move the compared count from family 22 to 29.
 func TestFrozenSliceFiveFamilyChangesRejectOtherChanges(t *testing.T) {
 	checkFrozenSliceFiveSibling(t, frozenVectorStep{"stat-ok", 0}, "/expect/body/data/families/3/read", "controller.status", "work.read")
-	checkFrozenSliceFiveSibling(t, frozenVectorStep{"stat-index-refused", 1}, "/expect/body/data/families/27/records", json.Number("1"), json.Number("0"))
+	checkFrozenSliceFiveSibling(t, frozenVectorStep{"stat-index-refused", 1}, "/expect/body/data/families/29/records", json.Number("1"), json.Number("0"))
+	// D135: a new row of another kind, and a new count that is compared, are other changes.
+	checkFrozenSliceFiveSibling(t, frozenVectorStep{"stat-ok", 0}, "/expect/body/data/families/20/kind", "index", "record")
+	checkFrozenSliceFiveMutation(t, frozenVectorStep{"stat-ok", 0}, func(vector map[string]any) {
+		fields, key := frozenStepField(vector, 0, "/expect/ignore")
+		fields[key] = slices.DeleteFunc(frozenArray(fields[key]), func(pointer any) bool { return pointer == frozenFamilyCountPath(21) })
+	}, "/expect/ignore: value changed")
 }
 
 // D30 adds one workspace reference field at each of these restore join steps.

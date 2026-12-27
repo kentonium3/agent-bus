@@ -52,6 +52,10 @@ type machineChange struct {
 	count        int
 }
 
+// wording reports a class O row: a case's wording, which has spaces, where a
+// machine name has none.
+func (c machineChange) wording() bool { return strings.Contains(c.old, " ") }
+
 var machineChanges = func() []machineChange {
 	const one = "slice-1-contracts/vectors/"
 	changes := []machineChange{
@@ -88,6 +92,14 @@ var machineChanges = func() []machineChange {
 	} {
 		changes = append(changes, machineChange{echo.file, "", "example-machine-worker", "example-m-worker", echo.count})
 	}
+	// Class O (lead ruling m-9wth4jttwilfjs2x0emo2fsbud): the join menu uses the
+	// admission count, so the reserved-slot case of entry-admission reads so.
+	const entry = "slice-4-contracts/vectors/seat-entry.json"
+	changes = append(changes,
+		machineChange{entry, "", "Another conversation joins the role through an ordinary join and acknowledges",
+			"Another conversation joins the role through an ordinary join", 1},
+		machineChange{entry, "", "choice_required with limit 1, occupancy 1 and source admin_settings. The reservation is unchanged.",
+			"ok with a menu that lists the role as full with limit 1 and 1 holder, and no choice for it. The reservation is unchanged.", 1})
 	return changes
 }()
 
@@ -186,6 +198,15 @@ type classCounts struct {
 	ignored                      map[string]int // literal-only rewrites inside an ignored subtree, by class
 	machines, machineRows        int
 	hOld, iOld                   int
+	hSeed, hStored               int // harness sites of class H: a seeded wait record, a stored declared_by expectation
+	hSession, hEnd               int // and with them: a stored session seat expectation, an end.by where clause
+	o                            int // class O: case wordings replaced
+	m, mMoved, mIgnored          int
+	mFiles                       map[string]bool
+	nSteps, nRows, nIgnored      int
+	nLiterals, nVectors          int
+	nWords, nSixVectors          int
+	nSix                         map[string]int // slice-6 store format samples raised, by key
 	joinsChecked, choicesChecked int
 	mintsChecked, mintsUnknown   int
 }
@@ -207,7 +228,19 @@ func (c classCounts) lines() []string {
 		fmt.Sprintf("class G  stored session record: %d%s", c.g, note("G")),
 		fmt.Sprintf("class H  wait declared_by of a session declarer: %d%s; left unchanged for an earlier binary's session: %d", c.h, note("H"), c.hOld),
 		fmt.Sprintf("class I  wait end.by role string: %d%s; left unchanged for an earlier binary's session: %d", c.i, note("I"), c.iOld),
+		fmt.Sprintf("class H  harness sites that seed or read a named session's stored record: seeded wait declarers given the seat: %d; "+
+			"stored declared_by expectations: %d; stored session seat expectations: %d; end.by where clauses: %d", c.hSeed, c.hStored, c.hSession, c.hEnd),
 		fmt.Sprintf("class J  role_owner_ambiguous command: %d", c.j),
+		fmt.Sprintf("class M  controller.status families arrays given the two new rows: %d in %d files; count pointers moved by two: %d; "+
+			"counts of the new rows ignored where the seats count is: %d; compared counts raised: 0 (no read compares the seats count)",
+			c.m, len(c.mFiles), c.mMoved, c.mIgnored),
+		fmt.Sprintf("class N  migration vectors taken to format 9: %d; format-9 step appended to a steps or pending list: %d; journal rows appended: %d; "+
+			"ignore pointers added for them: %d; literals raised (to_version samples, journal counts, a later generation, the two reopen sites): %d",
+			c.nVectors, c.nSteps, c.nRows, c.nIgnored, c.nLiterals),
+		fmt.Sprintf("class N  titles and notes of those vectors that name the format: %d", c.nWords),
+		fmt.Sprintf("class N  slice 6: vectors with a store format sample: %d; samples raised by one: store_format %d, target_format %d, format %d, binary_format %d",
+			c.nSixVectors, c.nSix["store_format"], c.nSix["target_format"], c.nSix["format"], c.nSix["binary_format"]),
+		fmt.Sprintf("class O  wording of the reserved-slot case of entry-admission: %d strings", c.o),
 		fmt.Sprintf("companion  machine names shortened: %d strings in %d table rows", c.machines, c.machineRows),
 		fmt.Sprintf("preflight  joins on an open pair checked: %d; join.choices reads checked: %d; mints checked: %d (machine not known: %d)",
 			c.joinsChecked, c.choicesChecked, c.mintsChecked, c.mintsUnknown),
@@ -225,7 +258,7 @@ func amend(files map[string][]byte, changes []machineChange) (map[string][]byte,
 		fixtures: make(map[string]*document),
 		after:    make(map[string]*state),
 	}
-	a.counts.ignored = make(map[string]int)
+	a.counts.ignored, a.counts.mFiles, a.counts.nSix = make(map[string]int), make(map[string]bool), make(map[string]int)
 	out := make(map[string][]byte, len(files))
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		src := a.changeMachines(name, files[name])
@@ -273,6 +306,8 @@ func amend(files map[string][]byte, changes []machineChange) (map[string][]byte,
 	}
 	for _, name := range slices.Sorted(maps.Keys(a.docs)) {
 		doc := a.docs[name]
+		a.families(doc)
+		a.formatNine(doc)
 		doc.flushRules(a)
 		result, err := doc.apply()
 		if err != nil {
@@ -331,6 +366,10 @@ func (a *amender) changeMachines(name string, src []byte) []byte {
 		}
 		middle := bytes.ReplaceAll(src[start:end], old, replacement)
 		src = slices.Concat(src[:start], middle, src[end:])
+		if change.wording() {
+			a.counts.o += change.count
+			continue
+		}
 		a.counts.machines += change.count
 		a.counts.machineRows++
 	}
@@ -491,6 +530,7 @@ func (a *amender) steps(doc *document, st *state, steps *node, base, vector stri
 		for _, m := range bodies {
 			a.classify(st, c, m)
 		}
+		a.harnessSeats(doc, st, step, pointer, c.subst)
 		if nested := harness.member("args").member("steps"); nested != nil && nested.kind == '[' {
 			a.steps(doc, st, nested, pointer+"/harness/args/steps", vector, fixture)
 		}
@@ -766,6 +806,84 @@ func (a *amender) waitDeclarer(st *state, c call, m *matchable, pointer string, 
 	a.counts.h++
 }
 
+// harnessSeats extends class H to the harness (lead ruling
+// m-deml3vbtncz9stoog2ynvkwklc): a step that seeds a wait record, or reads a
+// stored record of a named session, states what the store now holds. The
+// classes above reach replies and store records only.
+func (a *amender) harnessSeats(doc *document, st *state, step *node, pointer string, subst map[string]string) {
+	var added [][2]string
+	name := func(at, session, class string, write func()) bool {
+		switch {
+		case session == "" || !st.seatBound[session]:
+			a.refuse(doc.name, pointer+at, "class "+class+" (harness): no named session identifies this seat")
+		case subst[at] != "":
+			a.refuse(doc.name, pointer+at, "class "+class+" (harness): a subst rule exists already at this pointer")
+		case !st.fromEarlier[session]:
+			write()
+			added = append(added, [2]string{at, quoted(session + seatSuffix)})
+			return true
+		}
+		return false
+	}
+	declarer := func(at string, by *node, wait string, count *int) {
+		if by == nil || by.kind != '{' || by.member("seat") != nil {
+			return
+		}
+		session := st.waitDeclarer[wait]
+		if role := by.member("role").text(); session != "" && st.sessionRole[session] != "" && st.sessionRole[session] != role {
+			a.refuse(doc.name, pointer+at, fmt.Sprintf("class H (harness): declarer role %q is not the role of %s", role, session))
+			return
+		}
+		if name(at+"/seat", session, "H", func() { doc.addMember(by, "seat", quoted(seatSample)) }) {
+			*count++
+		}
+	}
+	if write := step.member("store_write"); write.member("family").text() == "waits" {
+		declarer("/store_write/record/declared_by", write.member("record").member("declared_by"), subst["/store_write/key/1"], &a.counts.hSeed)
+	}
+	args := step.member("harness").member("args")
+	bucket, family, member, expect := args.member("bucket").text(), args.member("family").text(), args.member("member").text(), args.member("expect")
+	switch action := step.member("harness").member("action").text(); {
+	case action == "store_record_replace_member" && bucket == "manager" && family == "waits" && member == "declared_by":
+		declarer("/harness/args/expect", expect, subst["/harness/args/key/1"], &a.counts.hStored)
+	case action == "store_record_replace_member" && bucket == "membership" && family == "sessions" && member == "seat" && expect != nil && expect.kind == 'n':
+		if name("/harness/args/expect", subst["/harness/args/key/0"], "G", func() { doc.replace(expect, quoted(seatSample)) }) {
+			a.counts.hSession++
+		}
+	case action == "store_record_members" && bucket == "manager" && family == "waits":
+		by := args.member("where").member("/end/by")
+		if by == nil || !slices.Contains(sessionRoles, by.str) {
+			break
+		}
+		var holders []string
+		for session, role := range st.sessionRole {
+			if role == by.str && !st.fromEarlier[session] {
+				holders = append(holders, session)
+			}
+		}
+		if len(holders) != 1 {
+			a.refuse(doc.name, pointer+"/harness/args/where", fmt.Sprintf("class I (harness): %d sessions hold role %q, so end.by is not determined", len(holders), by.str))
+		} else if name("/harness/args/where/~1end~1by", holders[0], "I", func() { doc.replace(by, quoted(seatSample)) }) {
+			a.counts.hEnd++
+		}
+	}
+	if len(added) == 0 {
+		return
+	}
+	if existing := step.member("subst"); existing != nil && existing.kind == '{' && len(existing.vals) != 0 {
+		for _, rule := range added {
+			doc.addMember(existing, rule[0], rule[1])
+		}
+		return
+	}
+	open, shut := "{", "}"
+	if bytes.IndexByte(doc.src[step.start:step.kpos[0]], '\n') >= 0 {
+		indent := doc.indent(step.kpos[len(step.kpos)-1])
+		open, shut = "{\n"+indent+"  ", "\n"+indent+"}"
+	}
+	doc.addMember(step, "subst", open+quoted(added[0][0])+": "+added[0][1]+shut)
+}
+
 var sessionRoles = []string{"lead", "reviewer", "worker"}
 
 // waitEnd is class I: a session that ends a wait is named by its seat, not its
@@ -832,6 +950,286 @@ func (a *amender) ambiguousOwner(st *state, c call, m *matchable) {
 		m.doc.replace(command, quoted(fmt.Sprintf(text, seatSample)))
 		m.doc.rule(a, m, "templates", "/next_step/command", fmt.Sprintf(text, "{"+session+seatSuffix+"}"))
 		a.counts.j++
+	}
+}
+
+// The two families of store format 9, in name order after membership/join_intents.
+var newFamilies = [][2]string{{"membership/join_seats", "index"}, {"membership/seat_numbers", "record"}}
+
+// families is class M: every controller.status body lists the two families of
+// store format 9 after membership/join_intents, each written as that row is.
+// Every rule pointer into a later row moves by two. Where a read ignores the
+// count of membership/seats it ignores the counts of the new rows too: joins
+// write all three. A read that compares the seats count is refused, because
+// its new value is not known here.
+func (a *amender) families(doc *document) {
+	doc.root.walk("", func(pointer string, holder *node) {
+		list := holder.member("body").member("data").member("families")
+		if list == nil || list.kind != '[' {
+			return
+		}
+		at := slices.IndexFunc(list.vals, func(row *node) bool { return row.member("name").text() == "membership/join_intents" })
+		if at < 0 || at+1 >= len(list.vals) || list.vals[at+1].member("name").text() != "membership/seats" {
+			a.refuse(doc.name, pointer, "class M: the families array does not hold membership/join_intents before membership/seats")
+			return
+		}
+		row, text := list.vals[at], ""
+		separator := string(doc.src[row.end:list.vals[at+1].start])
+		for _, family := range newFamilies {
+			written := strings.Replace(string(doc.src[row.start:row.end]), `"membership/join_intents"`, quoted(family[0]), 1)
+			written = strings.Replace(written, `"record"`, quoted(family[1]), 1)
+			if parsed, err := parse([]byte(written)); err != nil || parsed.member("name").text() != family[0] || parsed.member("kind").text() != family[1] ||
+				row.member("kind").text() != "record" || row.member("records") == nil || string(doc.src[row.member("records").start:row.member("records").end]) != "0" {
+				a.refuse(doc.name, pointer, "class M: the membership/join_intents row is not one this script can copy")
+				return
+			}
+			text += separator + written
+		}
+		doc.edits = append(doc.edits, edit{row.end, row.end, text})
+		a.counts.m++
+		a.counts.mFiles[doc.name] = true
+
+		count := func(index int) string { return fmt.Sprintf("/data/families/%d/records", index) }
+		moved := func(pointer string) (string, bool) {
+			rest, ok := strings.CutPrefix(pointer, "/data/families/")
+			number, _, _ := strings.Cut(rest, "/")
+			index, err := strconv.Atoi(number)
+			if !ok || err != nil || index <= at {
+				return pointer, false
+			}
+			return fmt.Sprintf("/data/families/%d%s", index+len(newFamilies), strings.TrimPrefix(rest, number)), true
+		}
+		ignoresSeats := false
+		for i, member := range holder.vals {
+			if holder.keys[i] == "body" {
+				continue
+			}
+			member.walk("", func(_ string, n *node) {
+				for k, key := range n.keys {
+					if to, ok := moved(key); n.kind == '{' && ok {
+						end := n.kpos[k] + len(quoted(key))
+						if string(doc.src[n.kpos[k]:end]) != quoted(key) {
+							a.refuse(doc.name, pointer, "class M: a rule pointer is not in its plain spelling: "+key)
+							continue
+						}
+						doc.edits = append(doc.edits, edit{n.kpos[k], end, quoted(to)})
+						a.counts.mMoved++
+					}
+				}
+				if n.kind != '"' {
+					return
+				}
+				if holder.keys[i] == "ignore" && (n.str == "/data/families" || n.str == count(at+1)) {
+					ignoresSeats = true
+				}
+				if holder.keys[i] == "ignore" && n.str == count(at+1) {
+					doc.edits = append(doc.edits, edit{n.start, n.start, quoted(count(at+1)) + ", " + quoted(count(at+2)) + ", "})
+					a.counts.mIgnored += len(newFamilies)
+				}
+				if to, ok := moved(n.str); ok {
+					doc.replace(n, quoted(to))
+					a.counts.mMoved++
+				}
+			})
+		}
+		if strings.HasSuffix(pointer, "/expect") && !ignoresSeats {
+			a.refuse(doc.name, pointer, "class M: this read compares the count of membership/seats; set its new value by hand")
+		}
+	})
+}
+
+// nineVectors are the frozen migration vectors that named format 8 as the
+// newest format (gate G1; lead ruling m-cjz7xtvu4aelukce9sq40l5wd6).
+var nineVectors = map[string][]string{
+	"slice-1-contracts/vectors/store-migrate.json": {"st-migrate-slice1", "st-migrate-format-2", "st-migrate-format-4-acknowledgements",
+		"st-migrate-format-5", "st-migrate-format-5-rollback", "st-migrate-legacy-approval", "st-migrate-scoped-approval",
+		"st-migrate-corrupt-identity-rollback"},
+	"slice-5-contracts/vectors/migrate-report.json": {"mig-plan-format-1", "mig-plan-format-2", "mig-journal-applied"},
+	"slice-1-contracts/vectors/store-reopen.json":   {"st-newer-format-3", "st-format-4-binary-refuses-format-5"},
+}
+
+// nineLiterals are the single values class N raises: the journal has one more
+// row, a record written after the migration is one generation later, the
+// future-format store is one past the new format, and the pinned format-4
+// binary meets a format-9 store. old and new are source spellings; inside a
+// string they are a part of it.
+var nineLiterals = []struct{ vector, pointer, old, new string }{
+	{"st-migrate-slice1", "/steps/4/harness/args/count", "7", "8"},
+	{"st-migrate-slice1", "/steps/12/store/records/0/body/generation", "23", "24"},
+	{"st-migrate-format-2", "/steps/4/harness/args/count", "6", "7"},
+	{"st-migrate-corrupt-identity-rollback", "/steps/19/harness/args/count", "6", "7"},
+	{"st-newer-format-3", "/steps/1/store_write/raw_text", `\"format_version\":9,`, `\"format_version\":10,`},
+	{"st-newer-format-3", "/steps/5/expect/body/data/from_version", "9", "10"},
+	{"st-newer-format-3", "/steps/6/expect/body/data/from_version", "9", "10"},
+	{"st-format-4-binary-refuses-format-5", "/steps/1/harness/args/expect/format_version", "8", "9"},
+	{"st-format-4-binary-refuses-format-5", "/steps/5/expect/body/data/from_version", "8", "9"},
+	// Slice 6: a store taken from format 2 to 9 is at generation 8, and the
+	// vector writes the next one.
+	{"in-rollback-store-written", "/steps/10/harness/args/expect", "7", "8"},
+	{"in-rollback-store-written", "/steps/10/harness/args/value", "8", "9"},
+	{"in-rollback-store-written", "/steps/11/harness/args/expect/generation", "8", "9"},
+}
+
+// nineWords are the titles and notes of the listed vectors that name the
+// newest format, or the one past it.
+var nineWords = []struct{ vector, pointer, old, new string }{
+	{"st-migrate-slice1", "/title", "from format 1 to 8", "from format 1 to 9"},
+	{"st-migrate-legacy-approval", "/title", "survives 2 to 8", "survives 2 to 9"},
+	{"st-migrate-scoped-approval", "/title", "survive 2 to 8", "survive 2 to 9"},
+	{"st-migrate-format-4-acknowledgements", "/title", "Format 3 to 8", "Format 3 to 9"},
+	{"st-newer-format-3", "/title", "refuse a format-9 store", "refuse a format-10 store"},
+	{"st-newer-format-3", "/note", "now 9 (D128)", "now 10 (D135)"},
+	{"st-format-4-binary-refuses-format-5", "/title", "refuses a format-8 store", "refuses a format-9 store"},
+}
+
+// sixVectors is where the slice-6 vectors live. Class N covers all of them:
+// each store_format, target_format, format and binary_format sample there is a
+// store format, 8 for the newest and 9 for a release one past it, and both
+// move up by one. Nothing else in slice 6 holds a format number but the one
+// controller migrate reply and the three values in nineLiterals.
+const sixVectors = "slice-6-contracts/vectors/"
+
+var sixKeys = []string{"store_format", "target_format", "format", "binary_format"}
+
+// formatNine is class N: store format 9 adds one migration step. In the
+// listed vectors every reply that lists the steps to the newest format gains
+// the format-9 step, with the generations that follow the step before it; the
+// to_version sample beside it becomes 9; every journal list gains the row of
+// that step; and where the rules ignore a member of the last entry they ignore
+// it in the new one. The single values of nineLiterals follow.
+func (a *amender) formatNine(doc *document) {
+	for _, vector := range doc.root.member("vectors").list() {
+		id := vector.member("id").text()
+		listed, six := slices.Contains(nineVectors[doc.name], id), strings.HasPrefix(doc.name, sixVectors)
+		if !listed && !six {
+			continue
+		}
+		before := len(doc.edits)
+		vector.walk("", func(pointer string, holder *node) {
+			for i, key := range holder.keys {
+				if value := holder.vals[i]; six && value.kind == '0' && slices.Contains(sixKeys, key) {
+					switch written := string(doc.src[value.start:value.end]); written {
+					case "8", "9":
+						doc.replace(value, map[string]string{"8": "9", "9": "10"}[written])
+						a.counts.nSix[key]++
+					case "2":
+					default:
+						a.refuse(doc.name, id+pointer+"/"+key, "class N: a store format that is not 2, 8 or 9")
+					}
+				}
+			}
+			data := holder.member("body").member("data")
+			for _, list := range []struct {
+				member, last string
+				bump         []string
+				count        *int
+			}{
+				{"steps", `"format-8"`, []string{"from", "to", "generation_before", "generation_after"}, &a.counts.nSteps},
+				{"pending", `"format-8"`, []string{"from", "to"}, &a.counts.nSteps},
+				{"rows", "", []string{"sequence", "from_version", "to_version", "generation_before", "generation_after"}, &a.counts.nRows},
+				{"migrations", "", []string{"sequence", "from_version", "to_version", "generation_before", "generation_after"}, &a.counts.nRows},
+			} {
+				entries := data.member(list.member).list()
+				if len(entries) == 0 {
+					continue
+				}
+				index := len(entries) - 1
+				last := entries[index]
+				newest := last.member("to")
+				if list.last == "" {
+					newest = last.member("to_version")
+				}
+				if newest == nil || string(doc.src[newest.start:newest.end]) != "8" {
+					continue
+				}
+				// The new entry is the last one, each number one higher.
+				text, cursor := "", last.start
+				for i, value := range last.vals {
+					written := string(doc.src[value.start:value.end])
+					switch {
+					case slices.Contains(list.bump, last.keys[i]):
+						number, err := strconv.Atoi(written)
+						if err != nil {
+							a.refuse(doc.name, id+pointer, "class N: a step number is not an integer")
+							return
+						}
+						written = strconv.Itoa(number + 1)
+					case last.keys[i] == "name":
+						if written != list.last {
+							a.refuse(doc.name, id+pointer, "class N: the last step is not format-8")
+							return
+						}
+						written = `"format-9"`
+					}
+					text += string(doc.src[cursor:value.start]) + written
+					cursor = value.end
+				}
+				text += string(doc.src[cursor:last.end])
+				separator := ", "
+				if index > 0 {
+					separator = string(doc.src[entries[index-1].end:last.start])
+				}
+				doc.edits = append(doc.edits, edit{last.end, last.end, separator + text})
+				*list.count++
+				if sample := data.member("to_version"); list.last != "" && sample != nil && string(doc.src[sample.start:sample.end]) == "8" {
+					doc.replace(sample, "9")
+					a.counts.nLiterals++
+				}
+				// The ignored members of the last entry, for the new one, after them.
+				prefix := fmt.Sprintf("/data/%s/%d/", list.member, index)
+				ignored := holder.member("ignore").list()
+				var added string
+				var after *node
+				for i, rule := range ignored {
+					if member, ok := strings.CutPrefix(rule.text(), prefix); ok {
+						separator := ", "
+						if i > 0 {
+							separator = string(doc.src[ignored[i-1].end:rule.start])
+						}
+						added += "," + strings.TrimPrefix(separator, ",") + quoted(fmt.Sprintf("/data/%s/%d/%s", list.member, index+1, member))
+						after = rule
+						a.counts.nIgnored++
+					}
+				}
+				if after != nil {
+					doc.edits = append(doc.edits, edit{after.end, after.end, added})
+				}
+			}
+		})
+		for _, literal := range nineLiterals {
+			if literal.vector != id {
+				continue
+			}
+			value := vector.at(literal.pointer)
+			if value == nil || !strings.Contains(string(doc.src[value.start:value.end]), literal.old) ||
+				value.kind != '"' && string(doc.src[value.start:value.end]) != literal.old {
+				a.refuse(doc.name, id+literal.pointer, "class N: the value is not "+literal.old)
+				continue
+			}
+			doc.replaceText(value, literal.old, literal.new)
+			a.counts.nLiterals++
+		}
+		for _, word := range nineWords {
+			if word.vector != id {
+				continue
+			}
+			value := vector.at(word.pointer)
+			if value == nil || value.kind != '"' || !strings.Contains(string(doc.src[value.start:value.end]), word.old) {
+				a.refuse(doc.name, id+word.pointer, "class N: the text lacks "+word.old)
+				continue
+			}
+			doc.replaceText(value, word.old, word.new)
+			a.counts.nWords++
+		}
+		switch {
+		case len(doc.edits) == before && listed:
+			a.refuse(doc.name, id, "class N: the vector names no format-8 site")
+		case len(doc.edits) == before:
+		case six:
+			a.counts.nSixVectors++
+		default:
+			a.counts.nVectors++
+		}
 	}
 }
 

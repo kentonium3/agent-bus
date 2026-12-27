@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"maps"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -101,6 +103,21 @@ func admit(t *testing.T, s *Service, store *storage.Store, base op.Principal, n 
 		t.Fatalf("join at %d: %v", n, err)
 	}
 	return acknowledgeAt(t, s, store, base, result, n+1)
+}
+
+// requireFullAtJoin joins the worker role from a fresh conversation at second
+// n and requires the menu in place of the policy: worker is listed as full
+// and is not a choice (D135).
+func requireFullAtJoin(t *testing.T, s *Service, store *storage.Store, base op.Principal, n, limit, occupied int) {
+	t.Helper()
+	result, err := callMembership(t, store, base, after(n), s.join, map[string]any{"schema_version": 1,
+		"conversation_ref": fmt.Sprintf("example-conv-%d", n), "bearer_sha256": hashOf(n),
+		"project": exampleProject, "role": "worker", "workspace_ref": "example-workspace"})
+	data, _ := result.Data.(joinData)
+	if want := []fullRole{wantFullRole("worker", occupied, limit)}; err != nil || data.Intent.State != intentAvailable ||
+		!reflect.DeepEqual(data.FullRoles, want) || !reflect.DeepEqual(choiceLabels(data.Choices), []string{waitAssignmentLabel}) {
+		t.Fatalf("join at %d = %+v, %v; want the menu with %+v", n, data, err, want)
+	}
 }
 
 func acknowledgeAt(t *testing.T, s *Service, store *storage.Store, base op.Principal, joined contract.Result, n int) (contract.Result, error) {
@@ -244,6 +261,8 @@ func loweredLimitSparesHoldersAndStopsAdditions(t *testing.T) {
 // though its timer was never applied. The late redemption is refused
 // role_full with nothing changed, and succeeds once the slot is free. While
 // the reservation is expired its conversation still cannot join without it.
+// The ordinary join is refused at the join itself: the menu lists the role as
+// full by the admission count, and offers no choice for it (D135).
 func reservationHoldsASlotOnlyUntilItsLaunchDeadline(t *testing.T) {
 	s, store, base := admissionStore(t, map[string]int{"worker": 1})
 	launch, err := reserve(t, s, store, "seat-a", 0)
@@ -251,8 +270,7 @@ func reservationHoldsASlotOnlyUntilItsLaunchDeadline(t *testing.T) {
 		t.Fatal(err)
 	}
 	entryCase(t, "reserved-slot", func(t *testing.T) {
-		_, err := admit(t, s, store, base, 1)
-		requireComparison(t, err, contract.CodeChoiceRequired, true, full(1, 1))
+		requireFullAtJoin(t, s, store, base, 1, 1, 1)
 		if r := readSeat(t, s, store, "seat-a"); r.State != "starting" || r.Reservation == nil || r.Reservation.ID != launch.ID {
 			t.Fatalf("the refused join changed the reservation: %+v", r)
 		}
@@ -409,16 +427,191 @@ func (o ownedRoles) RoleOwnsCommitments(*storage.Tx, string, string) (bool, erro
 
 // Risk (FR-016): a role that owns commitments gets a second holder when its
 // limit is raised, and its commitments lose their one owner. Additions are
-// held at 1 while it owns any, and follow the setting once it owns none.
+// held at 1 while it owns any, and follow the setting once it owns none. The
+// menu states the held limit at the join, as admission would (D135).
 func TestRoleOwningCommitmentsAdmitsOne(t *testing.T) {
 	s, store, base := admissionStore(t, map[string]int{"worker": 2})
 	hook := &ownedRoles{&fakeLeadHook{}, true}
 	s.deps.LeadHook = hook
 	seedResumeSession(t, s, store, 1, base.AgentID, "worker", exampleConversation, "idle", "", after(3600))
-	_, err := admit(t, s, store, base, 1)
-	requireComparison(t, err, contract.CodeChoiceRequired, true, full(1, 1))
+	requireFullAtJoin(t, s, store, base, 1, 1, 1)
 	hook.owns = false
 	if _, err := admit(t, s, store, base, 3); err != nil {
 		t.Fatalf("a join once the role owns no commitment: %v", err)
+	}
+}
+
+// limitedPolicies is a Policies that also carries project seat maximums, as
+// governance does: a project missing from the map has no maximum.
+type limitedPolicies struct {
+	*fakePolicies
+	maximum map[string]int
+}
+
+func (p limitedPolicies) SeatMaximum(_ *storage.Tx, project string) (int, bool, error) {
+	n, ok := p.maximum[project]
+	return n, ok, nil
+}
+
+func projectFull(limit, occupancy int) map[string]any {
+	return map[string]any{"reason": "project_full", "limit": limit, "occupancy": occupancy, "source": "admin_settings"}
+}
+
+// Risk: NFR-004, the form or the menu offers a pair that admission refuses, or
+// hides one it would admit; FR-006, a full project admits; and a lowered
+// maximum removes a holder. Every row reads admission (roleOccupancy), the
+// server menu (joinMenu), joinRoleOpen and join.choices from one state, and
+// all four must give the same answer for every published role.
+func TestAdmissionAgreesWithMenu(t *testing.T) {
+	type seeded struct{ state, role string }
+	roles := []string{"lead", "reviewer", "worker"}
+	for _, row := range []struct {
+		name     string
+		limits   map[string]int
+		maximum  int // 0: no project maximum
+		sessions []seeded
+		reserved string // a role with a live, unbound seat reservation
+		holders  int
+		closed   map[string]map[string]any // the refusal data of each role that is not open
+	}{
+		{name: "no maximum", limits: map[string]int{"lead": 1, "reviewer": 2, "worker": 2},
+			sessions: []seeded{{"idle", "lead"}, {"idle", "worker"}, {"idle", "reviewer"}, {"idle", "reviewer"}}, holders: 4,
+			closed: map[string]map[string]any{"lead": full(1, 1), "reviewer": full(2, 2)}},
+		{name: "project full across lead and worker", limits: map[string]int{"lead": 1, "reviewer": 2, "worker": 5}, maximum: 3,
+			sessions: []seeded{{"idle", "lead"}, {"idle", "worker"}, {"idle", "worker"}}, holders: 3,
+			closed: map[string]map[string]any{"lead": projectFull(3, 3), "reviewer": projectFull(3, 3), "worker": projectFull(3, 3)}},
+		{name: "role full, project has room", limits: map[string]int{"lead": 1, "reviewer": 2, "worker": 1}, maximum: 3,
+			sessions: []seeded{{"idle", "lead"}, {"idle", "worker"}}, holders: 2,
+			closed: map[string]map[string]any{"lead": full(1, 1), "worker": full(1, 1)}},
+		{name: "both full: the project wins", limits: map[string]int{"lead": 1, "reviewer": 2, "worker": 1}, maximum: 2,
+			sessions: []seeded{{"idle", "lead"}, {"idle", "worker"}}, holders: 2,
+			closed: map[string]map[string]any{"lead": projectFull(2, 2), "reviewer": projectFull(2, 2), "worker": projectFull(2, 2)}},
+		{name: "US3.4: lead held, project has room", limits: map[string]int{"lead": 1, "reviewer": 2, "worker": 2}, maximum: 5,
+			sessions: []seeded{{"idle", "lead"}}, holders: 1,
+			closed: map[string]map[string]any{"lead": full(1, 1)}},
+		{name: "a live reservation counts toward the project", limits: map[string]int{"lead": 1, "reviewer": 2, "worker": 3}, maximum: 2,
+			sessions: []seeded{{"idle", "lead"}}, reserved: "worker", holders: 1,
+			closed: map[string]map[string]any{"lead": projectFull(2, 2), "reviewer": projectFull(2, 2), "worker": projectFull(2, 2)}},
+		{name: "a vacant seat does not count", limits: map[string]int{"lead": 1, "reviewer": 2, "worker": 3}, maximum: 3,
+			sessions: []seeded{{"idle", "lead"}}, reserved: "worker", holders: 1,
+			closed: map[string]map[string]any{"lead": full(1, 1)}},
+		{name: "a gone session counts", limits: map[string]int{"lead": 1, "reviewer": 2, "worker": 5}, maximum: 2,
+			sessions: []seeded{{"idle", "lead"}, {"gone", "worker"}, {"left", "worker"}, {"retired", "worker"}}, holders: 2,
+			closed: map[string]map[string]any{"lead": projectFull(2, 2), "reviewer": projectFull(2, 2), "worker": projectFull(2, 2)}},
+		{name: "left and retired sessions do not count", limits: map[string]int{"lead": 1, "reviewer": 2, "worker": 5}, maximum: 3,
+			sessions: []seeded{{"idle", "lead"}, {"gone", "worker"}, {"left", "worker"}, {"retired", "worker"}}, holders: 2,
+			closed: map[string]map[string]any{"lead": full(1, 1)}},
+		{name: "a lowered maximum removes nobody and admits nobody", limits: map[string]int{"lead": 1, "reviewer": 2, "worker": 5}, maximum: 2,
+			sessions: []seeded{{"idle", "lead"}, {"idle", "worker"}, {"away", "worker"}}, holders: 3,
+			closed: map[string]map[string]any{"lead": projectFull(2, 3), "reviewer": projectFull(2, 3), "worker": projectFull(2, 3)}},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			s, store, p := joinStore(t)
+			policies := s.deps.Policies.(*fakePolicies)
+			policies.RoleFunc = func(_ *storage.Tx, project, role string) (core.RoleEntry, bool, error) {
+				limit, ok := row.limits[role]
+				return core.RoleEntry{Role: role, Limit: limit, Instructions: "Example instructions"}, ok && project == exampleProject, nil
+			}
+			policies.RolesFunc = func(*storage.Tx) ([]core.ProjectRole, error) {
+				var published []core.ProjectRole
+				for _, role := range roles {
+					published = append(published, core.ProjectRole{Project: exampleProject, Role: role, Limit: row.limits[role]})
+				}
+				return published, nil
+			}
+			limited := limitedPolicies{policies, map[string]int{}}
+			if row.maximum != 0 {
+				limited.maximum[exampleProject] = row.maximum
+			}
+			s.deps.Policies = limited
+			for n, session := range row.sessions {
+				seedSession(t, s, store, n+1, session.state, session.role, exampleTime.Add(time.Hour))
+			}
+			workspace := "/example"
+			mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+				// A vacant seat with no reservation never counts.
+				seat := seatRecord{RecordMeta: storage.RecordMeta{ID: "example-vacant"}, State: "vacant",
+					seatConfiguration: seatConfiguration{Project: exampleProject, Role: "worker", Machine: "example", Backend: "terminal", Provider: "claude_code", Workspace: &workspace}}
+				if err := s.saveSeat(tx, seat); err != nil || row.reserved == "" {
+					return err
+				}
+				seat.ID, seat.State, seat.Role = "example-reserved", "starting", row.reserved
+				seat.Reservation = &seatLaunch{seatLaunchView: seatLaunchView{ID: exampleID('l', 1), Conversation: "example-launched", Mode: "new",
+					ReservedAt: contract.FormatTime(exampleTime), Deadline: contract.FormatTime(exampleTime.Add(time.Minute)), Dispatch: "completed", Process: "alive"},
+					Launcher: exampleID('c', 9), Proof: exampleJoinHash}
+				return s.saveSeat(tx, seat)
+			})
+
+			mustView(t, store, func(tx *storage.Tx) error {
+				now := exampleTime.Add(time.Second)
+				tx.SetNow(now)
+				choices, fullRoles, err := s.joinMenu(tx, intentRecord{ConversationRef: "example-conversation"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				result, err := s.joinChoices(&op.Call{Tx: tx, Now: now, Principal: p})
+				if err != nil {
+					t.Fatal(err)
+				}
+				pairs := result.Data.(map[string]any)["pairs"].([]joinPair)
+				for _, role := range roles {
+					wantData, closed := row.closed[role]
+					room, err := s.roleOccupancy(tx, core.IntentScope{Project: exampleProject, Role: role}, "", now)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if room.open() == closed || closed && !reflect.DeepEqual(room.data(), wantData) {
+						t.Errorf("%s: admission open = %t, data = %v; want open = %t, data = %v", role, room.open(), room.data(), !closed, wantData)
+					}
+					offered := slices.ContainsFunc(choices, func(c intentChoice) bool { return c.Label == fmt.Sprintf(joinLabel, exampleProject, role) })
+					listedFull := slices.IndexFunc(fullRoles, func(f fullRole) bool { return f.Role == role })
+					if offered == closed || (listedFull >= 0) != closed {
+						t.Errorf("%s: menu offers = %t, lists as full = %t; want open = %t", role, offered, listedFull >= 0, !closed)
+					}
+					if closed && listedFull >= 0 {
+						message := fmt.Sprintf("All slots for %s in example-project are held (%d of %d). The limit is an admin setting.", role, room.count(), room.Limit)
+						if wantData["reason"] == "project_full" {
+							message = fmt.Sprintf("Project example-project is full (%d of %d). The limit is an admin setting.", wantData["occupancy"], wantData["limit"])
+						}
+						if got := fullRoles[listedFull]; got.Limit != room.Limit || got.Holders != room.count() || got.Message != message {
+							t.Errorf("%s: full role = %+v; want limit %d, holders %d and message %q", role, got, room.Limit, room.count(), message)
+						}
+					}
+					if open, err := s.joinRoleOpen(tx, joinBody{Project: exampleProject, Role: role}); err != nil || open == closed {
+						t.Errorf("%s: joinRoleOpen = %t, %v; want %t", role, open, err, !closed)
+					}
+					if at := slices.IndexFunc(pairs, func(pair joinPair) bool { return pair.Role == role }); at < 0 || pairs[at].Accepting == closed {
+						t.Errorf("%s: join.choices = %+v; want accepting = %t", role, pairs, !closed)
+					}
+				}
+				// Nobody is removed: every holder is still one.
+				if held, err := s.holders(tx, now); err != nil || len(held) != row.holders {
+					t.Errorf("holders = %d, %v; want %d", len(held), err, row.holders)
+				}
+				return nil
+			})
+		})
+	}
+}
+
+// Risk (T027, C3): a launch redeemed into a full project is reported as
+// role_full, so the operator frees a role place that would not help. The role
+// has room here; only the project is full.
+func TestLateRedemptionIntoAFullProject(t *testing.T) {
+	s, store, base := admissionStore(t, map[string]int{"worker": 2})
+	s.deps.Policies = limitedPolicies{s.deps.Policies.(*fakePolicies), map[string]int{exampleProject: 1}}
+	launch, err := reserve(t, s, store, "seat-a", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admit(t, s, store, base, 31); err != nil {
+		t.Fatalf("a join after the launch deadline: %v", err)
+	}
+	_, err = redeem(t, s, store, base, "seat-a", launch, 34)
+	want := projectFull(1, 1)
+	want["seat"] = "seat-a"
+	r := requireRefusal(t, err, contract.CodeStateConflict, false)
+	if !reflect.DeepEqual(r.Data, want) || r.Command != "agent-bus seat status --seat seat-a" {
+		t.Fatalf("late redemption = %#v, command %q; want %v", r.Data, r.Command, want)
 	}
 }

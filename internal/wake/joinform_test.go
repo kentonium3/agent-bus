@@ -408,7 +408,7 @@ func TestJoinFormOutcomes(t *testing.T) {
 	// carries the wait as a status entry: no command, no number, and the only
 	// choice is the operator's approval.
 	t.Run("the approval wait is a status entry", func(t *testing.T) {
-		const reviewer = "example-reviewer"
+		const reviewer = "example-review" // With the fixture's machine and project, the agent's name must fit 48 characters (D135).
 		role := func(name string, approval bool) object {
 			return object{"role": name, "needs_approval": approval, "instructions": "Read the policy.", "grants": []string{"observe", "wake"}}
 		}

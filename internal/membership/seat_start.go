@@ -80,6 +80,10 @@ func (s *Service) startSeatWithAdmission(c *op.Call, admitted bool) (contract.Re
 	if r.State != "vacant" {
 		return s.occupiedSeatStart(c, r, body.Probe)
 	}
+	// No launch is reserved on a join seat: it would bind another conversation to the name.
+	if err := s.joinSeatKept(c.Tx, r.ID); err != nil {
+		return contract.Result{}, err
+	}
 	role, ok, err := s.deps.Policies.Role(c.Tx, r.Project, r.Role)
 	if err != nil || !ok {
 		return contract.Result{}, missingSeat(err)

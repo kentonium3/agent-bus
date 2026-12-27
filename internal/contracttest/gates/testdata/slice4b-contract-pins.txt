@@ -131,8 +131,8 @@ e28adec79a44a1d68ee6fc5b45b66a9979faecf778a91e27b7bd46078fc976c8  docs/design/sl
 8534facf29b6c6612dbc9f21f516430bd9140d34f9072708fd6e059fedecf4fc  docs/design/slice-4-contracts/vectors/seat-acceptance.json#accept-waiter-exit-deadline
 543200fdf6193f40728819d47ca452f8823977a0691f5750d74d886239b994ce  docs/design/slice-4-contracts/vectors/seat-acceptance.json#accept-waiting-cli-abandonment
 4871b3b279aeff92cd0369ae55cd4c872c081284b1e19d6163ae68a86cf63e82  docs/design/slice-4-contracts/vectors/seat-acceptance.json#accept-waiting-cli-stop
-3f78c0990415f4ddcd9f2f4a553224f25b8cacdc2e4c48ad22ba7b5fbe5b9d3d  docs/design/slice-4-contracts/vectors/seat-entry.json
-6f7c043ee25423aa57160d7df945a2e93ac0aa1a171641cfc3f76c7e83ad31d1  docs/design/slice-4-contracts/vectors/seat-entry.json#entry-admission
+fe3d7c4d696beec7070fbb149e45a63017126379fa273a377e32c7ae9a67a0a3  docs/design/slice-4-contracts/vectors/seat-entry.json
+68adbacecbfc83e97b56147efef090d74584e406524913537069c3175e386077  docs/design/slice-4-contracts/vectors/seat-entry.json#entry-admission
 c792edb7cc35b10d17d52348f07285be783c80c9761740fdf6318a5ea3a9e81e  docs/design/slice-4-contracts/vectors/seat-entry.json#entry-configure
 5caac9ad7e48649d36a6ce602a06979fe12a7ceb6d2f7b463334e3ba1aef3b3c  docs/design/slice-4-contracts/vectors/seat-entry.json#entry-consent
 30d1d7bc2692ae092ef573a02197e3f750cba6d1b6441ee483888ca6ab4dc081  docs/design/slice-4-contracts/vectors/seat-entry.json#entry-foreign-directory
@@ -188,8 +188,8 @@ b07e26de2203e5abced67aeee6b277e90ecda7714007a564a5547a4ae5f6161f  docs/design/sl
 230b05196e871890c83009a589fb35cd44c6fd32ad9545c72d8c1fc661d5a2c9  docs/design/slice-4-contracts/vectors/wake-wait.json
 14bfd498a2494588af99c9eb477e937c14306692d3478239c60e5ccbfaeb9726  docs/design/slice-4-contracts/vectors/wake-wait.json#wake-status-ack-saving
 e6284100562356ede5f49ea91eca6d8bd50f0030707355d02143d848e65162ef  docs/design/slice-4a-contracts/vectors/seat-entry.json
-2371dc2668493bc35feb2e175fa8d5b01ae2e1824134d4a54054af317acf5b85  docs/design/slice-5-contracts/schemas/cli/controller.status.response.schema.json
-b9c22e2fd0fd0a6d088032301d366517cf0726bacbc6870c5edb9eb86dd96a94  docs/design/slice-5-contracts/schemas/http/controller.status.response.schema.json
+c6eee4add4e0cd6eaecf9472d1a68e112b144a2e4904866a23b4526248a02cf8  docs/design/slice-5-contracts/schemas/cli/controller.status.response.schema.json
+f272155dde88b5ec88cb5b038b77dbc36f3ca5faa82d7f0897371432d343ca45  docs/design/slice-5-contracts/schemas/http/controller.status.response.schema.json
 01c28ef4a84a7b4a1049d71db012a3310b546f3a2434b3d7417c8d37362003a7  docs/design/slice-5-contracts/schemas/local/log-line.schema.json
 daaf6dc466f51fefbc37e7d0896267070c95eec5f50324269da126b098158d0a  docs/design/slice-6-contracts/schemas/cli/autostart.disable.response.schema.json
 5118fd2d767a4910737fa65f6fd1e3b208d2e3798a2b4893b33106879f7d2692  docs/design/slice-6-contracts/schemas/cli/autostart.enable.response.schema.json

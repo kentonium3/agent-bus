@@ -4714,7 +4714,8 @@
               },
               "reason": "Waiting for the named event.",
               "declared_by": {
-                "role": "lead"
+                "role": "lead",
+                "seat": "example-seat"
               },
               "declared_at": "2000-01-01T00:00:00.000Z",
               "deadline": "2000-01-01T00:00:00.000Z",
@@ -4739,7 +4740,8 @@
             "/store_write/record/spell_start": "wait.second.at",
             "/store_write/record/id": "wait.second",
             "/store_write/record/declared_at": "wait.second.at",
-            "/store_write/record/end/at": "cm.two.kept_at"
+            "/store_write/record/end/at": "cm.two.kept_at",
+            "/store_write/record/declared_by/seat": "lead2.session.seat"
           },
           "note": "Seed a schema-validated terminal wait at its original key in the stopped fixture so state filtering can be checked before the lifecycle operations land."
         },

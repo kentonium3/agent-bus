@@ -10,8 +10,9 @@ import (
 )
 
 const (
-	reasonLeadTaken = "lead_taken"
-	reasonRoleFull  = "role_full"
+	reasonLeadTaken   = "lead_taken"
+	reasonRoleFull    = "role_full"
+	reasonNameTooLong = "name_too_long"
 )
 
 // joinPair is one published role in the join.choices answer (D134). Reason is
@@ -31,10 +32,13 @@ func (s *Service) joinChoicesOp() op.Op {
 }
 
 // joinChoices lists every role the join menu would list, from the same policy
-// read, with the answer admission would give: roleOccupancy, so a reserved
+// read, with the answer admission would give: the one count, so a reserved
 // place and a role held at 1 by its commitments count (R2-new2). Projects keep
 // the policy read's order, and in each project lead comes first (D1).
-// Known limit: roleOccupancy recounts holders and seats for every role.
+//
+// A pair that is not accepting says why, the first that applies (D135): the
+// project is full, then the role is, then the asking agent's name would not
+// fit a seat id. The last is this agent's alone; the join menu does not list it.
 func (s *Service) joinChoices(c *op.Call) (contract.Result, error) {
 	roles, err := s.deps.Policies.Roles(c.Tx)
 	if err != nil {
@@ -53,19 +57,34 @@ func (s *Service) joinChoices(c *op.Call) (contract.Result, error) {
 		}
 		return leadLast(a) - leadLast(b)
 	})
+	occupied, err := s.occupancies(c.Tx, "", c.Tx.Now())
+	if err != nil {
+		return contract.Result{}, err
+	}
+	agent, _, err := loadMembershipRecord[agentRecord](s, c.Tx, "agents", c.Principal.AgentID)
+	if err != nil {
+		return contract.Result{}, err
+	}
 	pairs := make([]joinPair, 0, len(roles))
 	for _, role := range roles {
-		o, err := s.roleOccupancy(c.Tx, core.IntentScope{Project: role.Project, Role: role.Role}, "", c.Tx.Now())
+		room, err := s.roomIn(c.Tx, occupied, core.IntentScope{Project: role.Project, Role: role.Role}, role.Limit)
 		if err != nil {
 			return contract.Result{}, err
 		}
-		pair := joinPair{Project: role.Project, Role: role.Role, Accepting: o.open()}
+		pair := joinPair{Project: role.Project, Role: role.Role, Accepting: room.open()}
 		switch {
-		case pair.Accepting:
-		case leadLast(role) == 0:
+		case room.projectFull():
+			pair.Reason = reasonProjectFull
+		case !pair.Accepting && leadLast(role) == 0:
 			pair.Reason = reasonLeadTaken
-		default:
+		case !pair.Accepting:
 			pair.Reason = reasonRoleFull
+		default:
+			if _, _, err := s.nextName(c.Tx, agent.Machine, role.Project, role.Role); nameTooLong(err) {
+				pair.Accepting, pair.Reason = false, reasonNameTooLong
+			} else if err != nil {
+				return contract.Result{}, err
+			}
 		}
 		pairs = append(pairs, pair)
 	}
