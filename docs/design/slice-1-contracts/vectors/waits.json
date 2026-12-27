@@ -264,7 +264,8 @@
                   },
                   "reason": "Waiting for the named event.",
                   "declared_by": {
-                    "role": "reviewer"
+                    "role": "reviewer",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "deadline": "2000-01-01T00:00:00.000Z",
@@ -285,7 +286,8 @@
             "vars": {
               "/data/wait/subject/commitment": "cm.one",
               "/data/wait/deadline": "deadline.hour",
-              "/data/wait/spell_start": "wait.owner.at"
+              "/data/wait/spell_start": "wait.owner.at",
+              "/data/wait/declared_by/seat": "reviewer.session.seat"
             }
           },
           "subst": {
@@ -349,7 +351,8 @@
                   },
                   "reason": "Waiting for the named event.",
                   "declared_by": {
-                    "role": "lead"
+                    "role": "lead",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "deadline": "2000-01-01T00:00:00.000Z",
@@ -371,7 +374,8 @@
               "/data/wait/subject/commitment": "cm.one",
               "/data/wait/awaited/ref": "cm.two",
               "/data/wait/deadline": "deadline.hour",
-              "/data/wait/spell_start": "wait.owner.at"
+              "/data/wait/spell_start": "wait.owner.at",
+              "/data/wait/declared_by/seat": "lead.session.seat"
             }
           },
           "subst": {
@@ -691,7 +695,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "current": null
@@ -710,7 +714,8 @@
               "/data/delivery/message": "m.r",
               "/data/delivery/recipient": "worker.session",
               "/data/session/id": "worker.session",
-              "/data/session/agent": "worker.agent"
+              "/data/session/agent": "worker.agent",
+              "/data/session/seat": "worker.session.seat"
             }
           },
           "note": "Begin the assigned delivery so the worker can declare."
@@ -773,7 +778,8 @@
                   },
                   "reason": "Waiting for the named event.",
                   "declared_by": {
-                    "role": "worker"
+                    "role": "worker",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "deadline": "2000-01-01T00:00:00.000Z",
@@ -795,7 +801,8 @@
               "/data/wait/subject/request": "m.r",
               "/data/wait/subject/delivery": "d.r",
               "/data/wait/deadline": "deadline.hour",
-              "/data/wait/spell_start": "wait.holder.at"
+              "/data/wait/spell_start": "wait.holder.at",
+              "/data/wait/declared_by/seat": "worker.session.seat"
             }
           },
           "subst": {
@@ -949,7 +956,8 @@
                   },
                   "reason": "Waiting for the named event.",
                   "declared_by": {
-                    "role": "reviewer"
+                    "role": "reviewer",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "deadline": "2000-01-01T00:00:00.000Z",
@@ -971,7 +979,8 @@
               "/data/wait/subject/commitment": "cm.one",
               "/data/wait/awaited/ref": "m.r",
               "/data/wait/deadline": "deadline.hour",
-              "/data/wait/spell_start": "wait.owner.at"
+              "/data/wait/spell_start": "wait.owner.at",
+              "/data/wait/declared_by/seat": "reviewer.session.seat"
             }
           },
           "subst": {
@@ -1196,7 +1205,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "acknowledgement": {
@@ -1220,7 +1229,8 @@
               "/data/acknowledgement/acknowledged_at"
             ],
             "bind": {
-              "/data/session/id": "worker3.session"
+              "/data/session/id": "worker3.session",
+              "/data/session/seat": "worker3.session.seat"
             },
             "vars": {
               "/data/intent/id": "worker3.intent",
@@ -1827,7 +1837,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "acknowledgement": {
@@ -1851,7 +1861,8 @@
               "/data/acknowledgement/acknowledged_at"
             ],
             "bind": {
-              "/data/session/id": "lead2.session"
+              "/data/session/id": "lead2.session",
+              "/data/session/seat": "lead2.session.seat"
             },
             "vars": {
               "/data/intent/id": "lead2.intent",
@@ -2204,7 +2215,8 @@
                   },
                   "reason": "Waiting for the named event.",
                   "declared_by": {
-                    "role": "reviewer"
+                    "role": "reviewer",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "deadline": "2000-01-01T00:00:00.000Z",
@@ -2225,7 +2237,8 @@
             "vars": {
               "/data/wait/subject/commitment": "cm.one",
               "/data/wait/deadline": "offered.external",
-              "/data/wait/spell_start": "wait.owner.at"
+              "/data/wait/spell_start": "wait.owner.at",
+              "/data/wait/declared_by/seat": "reviewer.session.seat"
             }
           },
           "subst": {
@@ -2272,7 +2285,8 @@
                   },
                   "reason": "Waiting for the named event.",
                   "declared_by": {
-                    "role": "reviewer"
+                    "role": "reviewer",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "deadline": "2000-01-01T00:00:00.000Z",
@@ -2281,7 +2295,7 @@
                   "state": "cleared",
                   "end": {
                     "at": "2000-01-01T00:00:00.000Z",
-                    "by": "reviewer"
+                    "by": "example-seat"
                   }
                 }
               },
@@ -2294,7 +2308,9 @@
               "/data/wait/deadline": "offered.external",
               "/data/wait/spell_start": "wait.owner.at",
               "/data/wait/id": "wait.external.retry",
-              "/data/wait/declared_at": "wait.external.retry.at"
+              "/data/wait/declared_at": "wait.external.retry.at",
+              "/data/wait/declared_by/seat": "reviewer.session.seat",
+              "/data/wait/end/by": "reviewer.session.seat"
             },
             "ignore": [
               "/data/wait/end/at"
@@ -2370,7 +2386,8 @@
                   },
                   "reason": "Waiting for the named event.",
                   "declared_by": {
-                    "role": "reviewer"
+                    "role": "reviewer",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "deadline": "2000-01-01T00:00:00.000Z",
@@ -2391,7 +2408,8 @@
             "vars": {
               "/data/wait/subject/commitment": "cm.one",
               "/data/wait/deadline": "deadline.three",
-              "/data/wait/spell_start": "wait.owner.at"
+              "/data/wait/spell_start": "wait.owner.at",
+              "/data/wait/declared_by/seat": "reviewer.session.seat"
             }
           },
           "subst": {
@@ -2566,7 +2584,8 @@
                   },
                   "reason": "Waiting for the named event.",
                   "declared_by": {
-                    "role": "reviewer"
+                    "role": "reviewer",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "deadline": "2000-01-01T00:00:00.000Z",
@@ -2586,7 +2605,8 @@
               "/data/wait/deadline": "deadline.hour",
               "/data/wait/spell_start": "wait.owner.at",
               "/data/wait/id": "wait.owner",
-              "/data/wait/declared_at": "wait.owner.at"
+              "/data/wait/declared_at": "wait.owner.at",
+              "/data/wait/declared_by/seat": "reviewer.session.seat"
             }
           },
           "subst": {
@@ -2678,7 +2698,8 @@
                     },
                     "reason": "Waiting for the named event.",
                     "declared_by": {
-                      "role": "reviewer"
+                      "role": "reviewer",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "deadline": "2000-01-01T00:00:00.000Z",
@@ -2699,7 +2720,8 @@
                     },
                     "reason": "Waiting for the named event.",
                     "declared_by": {
-                      "role": "lead"
+                      "role": "lead",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "deadline": "2000-01-01T00:00:00.000Z",
@@ -2740,7 +2762,8 @@
                     },
                     "reason": "Waiting for the named event.",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "deadline": "2000-01-01T00:00:00.000Z",
@@ -2781,7 +2804,8 @@
                     },
                     "reason": "Waiting for the named event.",
                     "declared_by": {
-                      "role": "reviewer"
+                      "role": "reviewer",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "deadline": "2000-01-01T00:00:00.000Z",
@@ -2802,7 +2826,8 @@
                     },
                     "reason": "Waiting for the named event.",
                     "declared_by": {
-                      "role": "reviewer"
+                      "role": "reviewer",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "deadline": "2000-01-01T00:00:00.000Z",
@@ -2863,7 +2888,12 @@
               "/data/items/6/deadline": "deadline.three",
               "/data/items/6/spell_start": "wait.owner.at",
               "/data/items/6/id": "wait.boundary",
-              "/data/items/6/declared_at": "wait.boundary.at"
+              "/data/items/6/declared_at": "wait.boundary.at",
+              "/data/items/0/declared_by/seat": "reviewer.session.seat",
+              "/data/items/1/declared_by/seat": "lead.session.seat",
+              "/data/items/3/declared_by/seat": "worker.session.seat",
+              "/data/items/5/declared_by/seat": "reviewer.session.seat",
+              "/data/items/6/declared_by/seat": "reviewer.session.seat"
             }
           }
         },
@@ -2905,7 +2935,8 @@
                     },
                     "reason": "Waiting for the named event.",
                     "declared_by": {
-                      "role": "reviewer"
+                      "role": "reviewer",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "deadline": "2000-01-01T00:00:00.000Z",
@@ -2926,7 +2957,8 @@
                     },
                     "reason": "Waiting for the named event.",
                     "declared_by": {
-                      "role": "reviewer"
+                      "role": "reviewer",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "deadline": "2000-01-01T00:00:00.000Z",
@@ -2957,7 +2989,9 @@
               "/data/items/1/deadline": "deadline.three",
               "/data/items/1/spell_start": "wait.owner.at",
               "/data/items/1/id": "wait.boundary",
-              "/data/items/1/declared_at": "wait.boundary.at"
+              "/data/items/1/declared_at": "wait.boundary.at",
+              "/data/items/0/declared_by/seat": "reviewer.session.seat",
+              "/data/items/1/declared_by/seat": "reviewer.session.seat"
             }
           }
         },
@@ -3126,7 +3160,8 @@
                   },
                   "reason": "Waiting for the named event.",
                   "declared_by": {
-                    "role": "lead"
+                    "role": "lead",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "deadline": "2000-01-01T00:00:00.000Z",
@@ -3147,7 +3182,8 @@
             "vars": {
               "/data/wait/subject/commitment": "cm.other",
               "/data/wait/deadline": "deadline.hour",
-              "/data/wait/spell_start": "wait.second.at"
+              "/data/wait/spell_start": "wait.second.at",
+              "/data/wait/declared_by/seat": "lead2.session.seat"
             }
           },
           "subst": {
@@ -3191,7 +3227,8 @@
                     },
                     "reason": "Waiting for the named event.",
                     "declared_by": {
-                      "role": "reviewer"
+                      "role": "reviewer",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "deadline": "2000-01-01T00:00:00.000Z",
@@ -3212,7 +3249,8 @@
                     },
                     "reason": "Waiting for the named event.",
                     "declared_by": {
-                      "role": "lead"
+                      "role": "lead",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "deadline": "2000-01-01T00:00:00.000Z",
@@ -3253,7 +3291,8 @@
                     },
                     "reason": "Waiting for the named event.",
                     "declared_by": {
-                      "role": "worker"
+                      "role": "worker",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "deadline": "2000-01-01T00:00:00.000Z",
@@ -3294,7 +3333,8 @@
                     },
                     "reason": "Waiting for the named event.",
                     "declared_by": {
-                      "role": "reviewer"
+                      "role": "reviewer",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "deadline": "2000-01-01T00:00:00.000Z",
@@ -3315,7 +3355,8 @@
                     },
                     "reason": "Waiting for the named event.",
                     "declared_by": {
-                      "role": "reviewer"
+                      "role": "reviewer",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "deadline": "2000-01-01T00:00:00.000Z",
@@ -3336,7 +3377,8 @@
                     },
                     "reason": "Waiting for the named event.",
                     "declared_by": {
-                      "role": "lead"
+                      "role": "lead",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "deadline": "2000-01-01T00:00:00.000Z",
@@ -3399,7 +3441,13 @@
               "/data/items/7/deadline": "deadline.hour",
               "/data/items/7/spell_start": "wait.second.at",
               "/data/items/7/id": "wait.second",
-              "/data/items/7/declared_at": "wait.second.at"
+              "/data/items/7/declared_at": "wait.second.at",
+              "/data/items/0/declared_by/seat": "reviewer.session.seat",
+              "/data/items/1/declared_by/seat": "lead.session.seat",
+              "/data/items/3/declared_by/seat": "worker.session.seat",
+              "/data/items/5/declared_by/seat": "reviewer.session.seat",
+              "/data/items/6/declared_by/seat": "reviewer.session.seat",
+              "/data/items/7/declared_by/seat": "lead2.session.seat"
             }
           }
         },
@@ -3451,7 +3499,8 @@
                   },
                   "reason": "Waiting for the named event.",
                   "declared_by": {
-                    "role": "worker"
+                    "role": "worker",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "deadline": "2000-01-01T00:00:00.000Z",
@@ -3473,7 +3522,8 @@
               "/data/wait/subject/request": "m.r",
               "/data/wait/subject/delivery": "d.r",
               "/data/wait/deadline": "deadline.hour",
-              "/data/wait/spell_start": "wait.resolved.at"
+              "/data/wait/spell_start": "wait.resolved.at",
+              "/data/wait/declared_by/seat": "worker.session.seat"
             }
           },
           "subst": {
@@ -4216,7 +4266,8 @@
                   },
                   "reason": "Waiting for the named event.",
                   "declared_by": {
-                    "role": "reviewer"
+                    "role": "reviewer",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "deadline": "2000-01-01T00:00:00.000Z",
@@ -4242,7 +4293,8 @@
               "/data/wait/deadline": "deadline.hour",
               "/data/wait/spell_start": "wait.owner.at",
               "/data/wait/id": "wait.owner",
-              "/data/wait/declared_at": "wait.owner.at"
+              "/data/wait/declared_at": "wait.owner.at",
+              "/data/wait/declared_by/seat": "reviewer.session.seat"
             }
           },
           "subst": {
@@ -4306,7 +4358,8 @@
                   },
                   "reason": "Waiting for the named event.",
                   "declared_by": {
-                    "role": "reviewer"
+                    "role": "reviewer",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "deadline": "2000-01-01T00:00:00.000Z",
@@ -4333,7 +4386,8 @@
             "vars": {
               "/data/wait/subject/commitment": "cm.one",
               "/data/wait/deadline": "deadline.hour",
-              "/data/wait/spell_start": "wait.owner.at"
+              "/data/wait/spell_start": "wait.owner.at",
+              "/data/wait/declared_by/seat": "reviewer.session.seat"
             }
           },
           "subst": {
@@ -4379,7 +4433,8 @@
                     },
                     "reason": "Waiting for the named event.",
                     "declared_by": {
-                      "role": "reviewer"
+                      "role": "reviewer",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "deadline": "2000-01-01T00:00:00.000Z",
@@ -4400,7 +4455,8 @@
                     },
                     "reason": "Waiting for the named event.",
                     "declared_by": {
-                      "role": "reviewer"
+                      "role": "reviewer",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "deadline": "2000-01-01T00:00:00.000Z",
@@ -4437,7 +4493,9 @@
               "/data/items/1/deadline": "deadline.three",
               "/data/items/1/spell_start": "wait.owner.at",
               "/data/items/1/id": "wait.boundary",
-              "/data/items/1/declared_at": "wait.boundary.at"
+              "/data/items/1/declared_at": "wait.boundary.at",
+              "/data/items/0/declared_by/seat": "reviewer.session.seat",
+              "/data/items/1/declared_by/seat": "reviewer.session.seat"
             }
           }
         },
@@ -4485,7 +4543,8 @@
                   },
                   "reason": "Waiting for the named event.",
                   "declared_by": {
-                    "role": "reviewer"
+                    "role": "reviewer",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "deadline": "2000-01-01T00:00:00.000Z",
@@ -4510,7 +4569,8 @@
               "/data/wait/deadline": "offered.external",
               "/data/wait/spell_start": "wait.owner.at",
               "/data/wait/id": "wait.stale",
-              "/data/wait/declared_at": "wait.stale.at"
+              "/data/wait/declared_at": "wait.stale.at",
+              "/data/wait/declared_by/seat": "reviewer.session.seat"
             }
           }
         },
@@ -4556,7 +4616,8 @@
                   },
                   "reason": "Waiting for the named event.",
                   "declared_by": {
-                    "role": "reviewer"
+                    "role": "reviewer",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "deadline": "2000-01-01T00:00:00.000Z",
@@ -4565,7 +4626,7 @@
                   "state": "cleared",
                   "end": {
                     "at": "2000-01-01T00:00:00.000Z",
-                    "by": "reviewer"
+                    "by": "example-seat"
                   }
                 }
               },
@@ -4584,7 +4645,9 @@
               "/data/wait/deadline": "offered.external",
               "/data/wait/spell_start": "wait.owner.at",
               "/data/wait/id": "wait.stale",
-              "/data/wait/declared_at": "wait.stale.at"
+              "/data/wait/declared_at": "wait.stale.at",
+              "/data/wait/declared_by/seat": "reviewer.session.seat",
+              "/data/wait/end/by": "reviewer.session.seat"
             },
             "ignore": [
               "/data/wait/end/at"
@@ -4767,7 +4830,8 @@
                     },
                     "reason": "Waiting for the named event.",
                     "declared_by": {
-                      "role": "lead"
+                      "role": "lead",
+                      "seat": "example-seat"
                     },
                     "declared_at": "2000-01-01T00:00:00.000Z",
                     "deadline": "2000-01-01T00:00:00.000Z",
@@ -4798,7 +4862,8 @@
               "/data/items/0/spell_start": "wait.second.at",
               "/data/items/0/id": "wait.second",
               "/data/items/0/declared_at": "wait.second.at",
-              "/data/items/0/end/at": "cm.two.kept_at"
+              "/data/items/0/end/at": "cm.two.kept_at",
+              "/data/items/0/declared_by/seat": "lead2.session.seat"
             }
           }
         },
