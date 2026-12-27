@@ -1,7 +1,7 @@
 {
-  "event_count": 91,
-  "last_event_id": "01MAVY3EDM5PZ7BZP48V3FQBT3",
-  "materialized_at": "2026-12-27T14:22:33.263827+00:00",
+  "event_count": 92,
+  "last_event_id": "01MAVY6BVKE4XT7DXEENKBCPDQ",
+  "materialized_at": "2026-12-27T14:24:09.075154+00:00",
   "mission_number": "",
   "mission_slug": "agent-names-seat-limits-01MAV0GT",
   "mission_type": "software-dev",
@@ -12,8 +12,8 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 0,
-    "in_progress": 1,
+    "for_review": 1,
+    "in_progress": 0,
     "in_review": 0,
     "planned": 0
   },
@@ -284,9 +284,9 @@
       "agent_profile_version": "1.0",
       "force_count": 1,
       "implementer_of_record": "claude",
-      "lane": "in_progress",
-      "last_event_id": "01MAVY3EDM5PZ7BZP48V3FQBT3",
-      "last_transition_at": "2026-12-27T14:22:33.263827+00:00",
+      "lane": "for_review",
+      "last_event_id": "01MAVY6BVKE4XT7DXEENKBCPDQ",
+      "last_transition_at": "2026-12-27T14:24:09.075154+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Ready for review: docs commit 12c56ec6 (admin-settings.md, concepts.md, deployment.md), written from the code and D135. Every size cap row re-measured and equal to its cap; none moved. Gates green: gofmt, size gate -v, contract-test validate slices 1, 4, 4a and 5, ./internal/contracttest/..., hygiene, one untagged go test ./... The tagged run and vectorgate were not run here: the lead runs G3 on b996b3eb. Lean audit and PR notes are in the hand-back."
