@@ -114,7 +114,7 @@ Each item is detailed, with code citations, in research.md.
   - Companion changes (lead ruling Q2, m-07odwffex2yemu3ovec1wuusia: approved (a) to (d), recorded in D135 as part of L1; the script states a count per class and fails on anything outside the classes; the WP01 reviewer checks each class; the notMinted exemption is limited to seat variables): the `notMinted` rule for seat variables, the shorter reviewer machine in the `project` and `lease-expiry-project` fixtures (51 → 45 characters), and per-vector machine changes for the joins the script lists.
   - The WP01 review checks the diff against these rules, and that the script reproduces it exactly from the base. D135 records the classes, the companion changes and the script path.
 
-- **D-12 Join seats and other seat readers** (review r2 #6, #7). The default seat menu (`seat.status?menu=true` without `all`) leaves out seats listed in `join_seats`, because a join seat cannot be started (D121). `seat list --all` shows them, and `install seat add` numbering reads that list. The hosted-disable check accepts `attended` as a known backend (pending lead confirmation of the menu rule).
+- **D-12 Join seats and other seat readers** (review r2 #6, #7). The default seat menu (`seat.status?menu=true` without `all`) leaves out seats listed in `join_seats`, because a join seat cannot be started (D121). `seat list --all` shows them, and `install seat add` numbering reads that list. The hosted-disable check accepts `attended` as a known backend (lead ruling m-xd936c1b06omojocyku5tb7ydq).
 
 ### What a gone agent's seat does to the project maximum (lead's question)
 
@@ -242,7 +242,9 @@ admin-settings.md and the operator docs: the restart and upgrade order, the name
 - **G3:** the full CI-faithful vectorgate (8 shards) after WP06 and WP07, before WP08. Zero product failures.
 - Then WP08 (IC-08).
 
-Codex reviews: WP02 (migration), WP03 (operator authentication) and WP05 (seat binding and state release), at medium effort. The other WPs get Opus per-WP reviews.
+Codex reviews: WP03 (operator authentication) and WP05 (seat binding and state release), at medium effort. The other WPs, WP02 included, get Opus per-WP reviews (lead routing, m-xd936c1b06omojocyku5tb7ydq, under the 12-23 Codex budget ruling).
+
+Plan approved by the lead after the post-plan cap, with no third round (m-xd936c1b06omojocyku5tb7ydq, 2026-12-27).
 
 ## Complexity Tracking
 
