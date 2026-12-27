@@ -150,6 +150,7 @@ Every CLI result under `--json` and every HTTP response body uses
 | `signal.revoke` | `POST /v1/signal/revoke` | operator | yes | 200 |
 | `signal.emit` | `POST /v1/signal/emit` | producer, from the controller's own host only ([External signals](#external-signals-d128)) | no | 200 |
 | `signal.status` | `GET /v1/signal/status` | operator |  | 200 |
+| `project.limits` | `GET /v1/project/limits` | operator |  | 200 |
 
 - **Bearers.** Five kinds, each an opaque secret the client generated and of
   which the server stores only the SHA-256: the **operator** bearer (written by
@@ -1372,17 +1373,44 @@ agent-bus join choices [--json]
 - **Result.** `data.pairs`, one item for every published role of every project the agent may see ([HTTP](schemas/http/join.choices.response.schema.json), [CLI](schemas/cli/join.choices.response.schema.json)):
 
   ```json
-  {"pairs": [{"project": "…", "role": "…", "accepting": true}, {"project": "…", "role": "…", "accepting": false, "reason": "lead_taken | role_full | not_open"}]}
+  {"pairs": [{"project": "…", "role": "…", "accepting": true}, {"project": "…", "role": "…", "accepting": false, "reason": "lead_taken | role_full | project_full | name_too_long | not_open"}]}
   ```
 
-  `reason` is present exactly when `accepting` is false. `lead_taken`: the `lead` role has no free place. `role_full`: another role has no free place. `not_open` is reserved; no policy state produces it yet.
-- **Accepting.** The answer admission would give. It comes from the admission occupancy (`roleOccupancy` in `internal/membership/occupancy.go`): the role's holders and live reservations against its limit, with the reduced limit of a role that has active commitments. It is not the join menu's holder count, so a role whose last place is reserved is not accepting.
+  `reason` is present exactly when `accepting` is false. `lead_taken`: the `lead` role has no free place. `role_full`: another role has no free place. `project_full`: the project is at its seat maximum; it comes before `lead_taken` and `role_full`. `name_too_long`: the calling agent's next name for the pair would be longer than 48 characters; it comes after the other three, because they say whether anyone can join. `not_open` is reserved; no policy state produces it yet. `project_full` and `name_too_long` are D135's, and amend D134.
+- **Accepting.** The answer admission would give. It comes from the admission occupancy (`roleOccupancy` in `internal/membership/occupancy.go`): the role's holders and live reservations against its limit, with the reduced limit of a role that has active commitments. Since D135 it also covers the project's seat maximum and whether the calling agent's name would fit. It is not the join menu's holder count, so a role whose last place is reserved is not accepting.
 - **Order.** Projects in the operator's project order. Within a project `lead` first, then the other roles in the server's order.
 - **It writes nothing.** No join starts, no intent is created, changed or superseded, and no waiting-pool entry appears. The store revision and every intent are the same after the read as before it.
 - **Codes.** `ok`; `busy` for a locked-out peer, as on every authenticated route; and the shared request and credential refusals in the schemas.
 
 **Limits of the join form (D134).** The join form prevents accidents. It is not a security boundary. In normal use the operator, not the model, picks the project and role. A model with a shell could still run the join command (`agent-bus enroll advance --conversation C --project P --role R`) or drive the server itself, and a Claude Code `Elicitation` hook can answer a form with no form shown. No requirement claims otherwise.
 
+
+## Agent names and the project seat maximum (D135)
+
+- **Names.** A join from a session that commits without a launch (the join form, `enroll advance` or `session join` by command) creates an attended seat in the transaction that mints the session, and binds the session to it. The seat id is the agent's name, `<machine>-<project>-<role>-<N>`, and the join and acknowledgement replies, the roster and `session.status` report it as `session.seat`. The CLI `enroll.advance` result carries it as the optional `data.seat`.
+- **Numbers.** N is one more than the highest number given for the project and role, skipping ids that exist, and is never given again. The same conversation keeps its name through away, a continuity rejoin and a resume inside the window. A new conversation gets the next number.
+- **`seat_name_too_long`.** A join by command for an open pair whose name would be longer than 48 characters is refused `seat_name_too_long` (409, `data` null) and nothing joins. The acknowledgement that mints refuses the same way when the number gained a digit meanwhile. `join.choices` lists such a pair as `accepting: false` with `reason: "name_too_long"`. The join menu does not check the name.
+- **Project seat maximum.** `projects.<P>.seat_maximum` in the admin settings (1 to 64; unset means no limit) bounds a project's holders and live reservations across all roles. Every admission that compares a role's room compares the project's too. A full project is refused as a full role is, with `reason: "project_full"` beside `limit`, `occupancy` and `source`, where `limit` is the project's maximum. `project_full` comes before a full role. A launch redeemed into a full project is `state_conflict` with `reason: "project_full"`, `seat` and the `seat status --seat` command, as for `role_full`. The join menu and `full_roles` use the admission occupancy, so `holders` counts live reservations too (amending D107).
+- **Sessions from before D135** have no seat: `session.seat` stays null for them.
+
+## Project limits: agent-bus project limits (D135)
+
+```text
+agent-bus project limits [--json]
+```
+
+- **Operation.** `project.limits`, `GET /v1/project/limits`. Operator only: any other bearer is refused `forbidden` with `data.capability: "operator"`.
+- **Request.** No query member and no body ([`op.project.limits.request`](schemas/http/project.limits.request.schema.json)).
+- **Result.** `data.projects`, one item for each project ([HTTP](schemas/http/project.limits.response.schema.json), [CLI](schemas/cli/project.limits.response.schema.json)):
+
+  ```json
+  {"projects": [{"project": "…", "seat_maximum": {"value": 8, "source": "projects"}, "roles": [{"role": "…", "limit": 1, "source": "projects | built_in"}]}]}
+  ```
+
+  `seat_maximum.value` is null with `source: "built_in"` when the project has no maximum. A project with no published policy is listed with no roles.
+- **It is a pure read.** It changes nothing, and there is no write surface: the values are set in the admin settings file and take effect at the next start.
+- **Known limit.** The values are the configured ones. A role's limit is not shown reduced for active commitments.
+- **Codes.** `ok`; `forbidden`; `busy` for a locked-out peer; and the shared request and credential refusals in the schemas.
 
 ## Sessions
 
@@ -1567,9 +1595,10 @@ rule (D102).
 **Returned commands (D111).** A `next_step.command` named in this section
 carries every required option. `<C>` is the caller's conversation reference,
 and ids are the ones the refusal is about. A value that only the caller can
-choose is one of four placeholders, always in single quotes: `'<outcome>'`,
-`'<assignee>'`, `'<subject>'` and `'<message>'`. The caller replaces each with
-one quoted argument. A command never contains the caller's subject or body.
+choose is one of five placeholders, always in single quotes: `'<outcome>'`,
+`'<assignee>'`, `'<subject>'`, `'<message>'` and, since D135, `'<statement>'`
+(the `--owner-seat` command of the `role_owner_ambiguous` refusal). The caller
+replaces each with one quoted argument. A command never contains the caller's subject or body.
 
 **Kinds in a project conversation.** `message send` takes `question`,
 `progress` and `blocker`; `blocked` is accepted as `blocker` with warning
@@ -2752,6 +2781,7 @@ any JSON, with or without `--json` (OI-47 retired, F12).
 | `agent-bus project configure` | `project.configure` | `--project P` and one of `--create`, `--approve-intent J --role R`, `--approve-workspace J` |
 | `agent-bus session join` | `session.join` | `--conversation C [--project P --role R] [--from-intent J] [--choice accept_offer\|decline_offer] [--launch-id L] [--workspace-ref REF]` |
 | `agent-bus join choices` | `join.choices` | None. Internal: called by attach for the join form (D134). See [Join choices](#join-choices-agent-bus-join-choices-d134). |
+| `agent-bus project limits` | `project.limits` | None. Operator only. See [Project limits](#project-limits-agent-bus-project-limits-d135). |
 | `agent-bus governance acknowledge` | `governance.acknowledge` | Join with `--conversation C --intent J --digest D [--channel-nonce N]`. Acknowledge as a session with `--conversation C --digest D [--scope SCOPE]`. |
 | `agent-bus session refresh` | `session.refresh` | `--conversation C [--presence idle\|working]` |
 | `agent-bus session leave` | `session.leave` | `--conversation C` |

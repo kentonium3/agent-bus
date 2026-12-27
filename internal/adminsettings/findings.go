@@ -153,6 +153,9 @@ func (s *Settings) Check(facts *Facts) Check {
 				entry.Values = append(entry.Values, CheckValue{v.Name, role, v.Value, v.Source, v.Pointer})
 			}
 		}
+		if v, set := s.SeatMaximum(project); set { // unset is no limit, which has no number
+			entry.Values = append(entry.Values, CheckValue{v.Name, "", v.Value, v.Source, v.Pointer})
+		}
 		out.Projects = append(out.Projects, entry)
 	}
 	for _, w := range s.Warnings(projects) {

@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.project.limits.response:1",
+  "title": "agent-bus CLI result for project.limits, version 1",
+  "description": "As operator, read each project's seat maximum and each role's limit, with where each value comes from. A pure read: it changes nothing and there is no write surface. The values are the configured ones, not a limit reduced for active commitments (D135).",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "project.limits"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "request_invalid",
+            "request_too_large",
+            "method_not_allowed",
+            "unauthenticated",
+            "forbidden",
+            "busy",
+            "internal_error",
+            "usage_invalid",
+            "confirmation_required",
+            "interrupted",
+            "credential_missing",
+            "insecure_endpoint",
+            "root_not_found",
+            "unsafe_location",
+            "outcome_unknown",
+            "bus_unreachable",
+            "response_invalid",
+            "redirect_refused",
+            "response_too_large",
+            "could_not_check",
+            "prerequisite_missing"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "projects": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "project": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                    },
+                    "seat_maximum": {
+                      "type": "object",
+                      "description": "value null with source built_in: no limit.",
+                      "properties": {
+                        "value": {
+                          "oneOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 64
+                            }
+                          ]
+                        },
+                        "source": {
+                          "enum": [
+                            "projects",
+                            "built_in"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "value",
+                        "source"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "roles": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "role": {
+                            "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                          },
+                          "limit": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 64
+                          },
+                          "source": {
+                            "enum": [
+                              "projects",
+                              "built_in"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "role",
+                          "limit",
+                          "source"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "project",
+                    "seat_maximum",
+                    "roles"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "projects"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    }
+  ]
+}

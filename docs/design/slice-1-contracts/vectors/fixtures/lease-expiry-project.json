@@ -134,7 +134,7 @@
         "body": {
           "schema_version": 1,
           "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000007",
-          "machine": "example-machine-worker",
+          "machine": "example-m-worker",
           "provider": "claude_code",
           "model": "example-model",
           "capabilities_declared": []
@@ -156,7 +156,7 @@
           "data": {
             "agent": {
               "id": "a-example0000000000000000008",
-              "machine": "example-machine-worker",
+              "machine": "example-m-worker",
               "provider": "claude_code",
               "model": "example-model",
               "capabilities_declared": [],
@@ -195,7 +195,7 @@
         "body": {
           "schema_version": 1,
           "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000000a",
-          "machine": "example-machine-reviewer",
+          "machine": "example-m-reviewer",
           "provider": "claude_code",
           "model": "example-model",
           "capabilities_declared": []
@@ -217,7 +217,7 @@
           "data": {
             "agent": {
               "id": "a-example0000000000000000011",
-              "machine": "example-machine-reviewer",
+              "machine": "example-m-reviewer",
               "provider": "claude_code",
               "model": "example-model",
               "capabilities_declared": [],

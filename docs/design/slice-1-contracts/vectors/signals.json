@@ -1604,7 +1604,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "effects": [
@@ -1637,7 +1637,8 @@
               "/data/session/agent": "lead.agent",
               "/data/effects/0/target": "lead.session",
               "/data/effects/1/target": "lead.session",
-              "/data/effects/2/target": "lead.session"
+              "/data/effects/2/target": "lead.session",
+              "/data/session/seat": "lead.session.seat"
             }
           },
           "note": "The lead leaves: the project has no live lead."
@@ -5705,7 +5706,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "effects": [
@@ -5738,7 +5739,8 @@
               "/data/session/agent": "lead.agent",
               "/data/effects/0/target": "lead.session",
               "/data/effects/1/target": "lead.session",
-              "/data/effects/2/target": "lead.session"
+              "/data/effects/2/target": "lead.session",
+              "/data/session/seat": "lead.session.seat"
             }
           },
           "note": "The lead leaves, so the seats will be told directly and a lead can arrive later."
@@ -6583,7 +6585,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "acknowledgement": {
@@ -6607,7 +6609,8 @@
               "/data/acknowledgement/acknowledged_at"
             ],
             "bind": {
-              "/data/session/id": "lead.session2"
+              "/data/session/id": "lead.session2",
+              "/data/session/seat": "lead.session2.seat"
             },
             "vars": {
               "/data/intent/id": "lead.intent2",

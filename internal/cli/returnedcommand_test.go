@@ -28,10 +28,11 @@ var operatorPlaceholders = map[string]string{
 // agentPlaceholderValues gives each contract.Placeholders entry a value the
 // grammar accepts.
 var agentPlaceholderValues = map[string]string{
-	"<outcome>":  "completed",
-	"<assignee>": "s-example0000000000000000023",
-	"<subject>":  "example",
-	"<message>":  "m-example0000000000000000001",
+	"<outcome>":   "completed",
+	"<assignee>":  "s-example0000000000000000023",
+	"<subject>":   "example",
+	"<message>":   "m-example0000000000000000001",
+	"<statement>": "Example statement.",
 }
 
 var (

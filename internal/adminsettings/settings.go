@@ -22,6 +22,7 @@ const (
 	SourceProgramFloors = "program_floors"
 
 	roleLimits, roleCapacity, programFloors = "role_limits", "role_capacity", "program_floors"
+	seatMaximum                             = "seat_maximum"
 	longTimer                               = 31536000
 )
 
@@ -71,8 +72,8 @@ func timerNamed(name string) (timer, bool) {
 
 // Bounds returns the lowest and highest value of a setting: a timer or
 // threshold by its name, and one role's entry in the role limit or role
-// capacity group by the group's name. The file and the export converter both
-// read their bounds here.
+// capacity group by the group's name, and a project's seat maximum. The file
+// and the export converter both read their bounds here.
 func Bounds(name string) (min, max int, ok bool) {
 	if t, found := timerNamed(name); found {
 		return t.min, t.max, true
@@ -82,6 +83,8 @@ func Bounds(name string) (min, max int, ok bool) {
 		return 1, 64, true
 	case roleCapacity:
 		return 0, 64, true
+	case seatMaximum:
+		return 1, 64, true
 	case leadStep:
 		return 30, 300, true
 	}
@@ -90,20 +93,23 @@ func Bounds(name string) (min, max int, ok bool) {
 
 // Names lists every setting name the file can hold: the 14 timers and
 // thresholds, then the role limit, role capacity and program floor groups,
-// then the signal group and its lead step. deliver is left out on purpose: it
-// is an ordinary word, and the everyday-surface scan matches whole words.
+// then the signal group and its lead step, then a project's seat maximum.
+// deliver is left out on purpose: it is an ordinary word, and the
+// everyday-surface scan matches whole words.
 func Names() []string {
-	return append(timerNames(), roleLimits, roleCapacity, programFloors, SourceSignalDelivery, leadStep)
+	return append(timerNames(), roleLimits, roleCapacity, programFloors, SourceSignalDelivery, leadStep, seatMaximum)
 }
 
 // Values holds what one group sets, by setting name. An absent name is unset.
 type Values map[string]int
 
-// Project is one entry of the projects group.
+// Project is one entry of the projects group. A nil SeatMaximum is unset:
+// the project has no limit on its seats.
 type Project struct {
 	Timers       Values
 	RoleLimits   map[string]int
 	RoleCapacity map[string]int
+	SeatMaximum  *int
 }
 
 // File is the content of the settings file. Its schema_version is SchemaVersion.
@@ -148,7 +154,11 @@ func (s *Settings) File() File {
 	}
 	out := File{Hat: s.file.Hat, Defaults: maps.Clone(s.file.Defaults), Projects: map[string]Project{}, ProgramFloors: map[string]Values{}}
 	for id, p := range s.file.Projects {
-		out.Projects[id] = Project{Timers: maps.Clone(p.Timers), RoleLimits: maps.Clone(p.RoleLimits), RoleCapacity: maps.Clone(p.RoleCapacity)}
+		entry := Project{Timers: maps.Clone(p.Timers), RoleLimits: maps.Clone(p.RoleLimits), RoleCapacity: maps.Clone(p.RoleCapacity)}
+		if p.SeatMaximum != nil {
+			entry.SeatMaximum = new(*p.SeatMaximum)
+		}
+		out.Projects[id] = entry
 	}
 	for id, floors := range s.file.ProgramFloors {
 		out.ProgramFloors[id] = maps.Clone(floors)
@@ -246,6 +256,15 @@ func (s *Settings) RoleLimit(project, role string) Value { return s.role(project
 // RoleCapacity returns the role's capacity: the project's entry, else the built-in 0.
 func (s *Settings) RoleCapacity(project, role string) Value {
 	return s.role(project, role, roleCapacity, 0)
+}
+
+// SeatMaximum returns the most seats the project may hold, and whether the
+// file sets one. Unset is no limit: the value is then 0 from the built-in.
+func (s *Settings) SeatMaximum(project string) (Value, bool) {
+	if limit := s.data().Projects[project].SeatMaximum; limit != nil {
+		return Value{seatMaximum, *limit, SourceProjects, pointer("projects", project, seatMaximum)}, true
+	}
+	return Value{Name: seatMaximum, Source: SourceBuiltIn}, false
 }
 
 // Warning kinds and reasons. A warning never refuses a file.

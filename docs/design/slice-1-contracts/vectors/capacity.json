@@ -115,7 +115,7 @@
                     "session": "s-example0000000000000000023",
                     "agent": {
                       "id": "a-example0000000000000000008",
-                      "machine": "example-machine-worker",
+                      "machine": "example-m-worker",
                       "provider": "claude_code",
                       "model": "example-model",
                       "capabilities_declared": [],
@@ -132,7 +132,10 @@
                       "received_at": "2000-01-01T00:00:00.000Z",
                       "fresh": true
                     },
-                    "seat": null
+                    "seat": {
+                      "id": "example-seat",
+                      "state": "ready"
+                    }
                   }
                 ],
                 "excluded": [],
@@ -157,7 +160,8 @@
             ],
             "vars": {
               "/data/eligible/0/session": "worker.session",
-              "/data/eligible/0/agent/id": "worker.agent"
+              "/data/eligible/0/agent/id": "worker.agent",
+              "/data/eligible/0/seat/id": "worker.session.seat"
             }
           },
           "note": "Baseline roster eligibility for the worker role (capacity_available 2)."
@@ -927,7 +931,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "acknowledgement": {
@@ -951,7 +955,8 @@
               "/data/acknowledgement/acknowledged_at"
             ],
             "bind": {
-              "/data/session/id": "lead2.session"
+              "/data/session/id": "lead2.session",
+              "/data/session/seat": "lead2.session.seat"
             },
             "vars": {
               "/data/intent/id": "lead2.intent",
@@ -1178,7 +1183,7 @@
                     "session": "s-example0000000000000000023",
                     "agent": {
                       "id": "a-example0000000000000000008",
-                      "machine": "example-machine-worker",
+                      "machine": "example-m-worker",
                       "provider": "claude_code",
                       "model": "example-model",
                       "capabilities_declared": [],
@@ -1195,7 +1200,10 @@
                       "received_at": "2000-01-01T00:00:00.000Z",
                       "fresh": true
                     },
-                    "seat": null
+                    "seat": {
+                      "id": "example-seat",
+                      "state": "ready"
+                    }
                   }
                 ],
                 "excluded": [],
@@ -1220,7 +1228,8 @@
             ],
             "vars": {
               "/data/eligible/0/session": "worker.session",
-              "/data/eligible/0/agent/id": "worker.agent"
+              "/data/eligible/0/agent/id": "worker.agent",
+              "/data/eligible/0/seat/id": "worker.session.seat"
             }
           },
           "note": "Risk: a proposal changes roster eligibility. The worker's capacity_available is still 2."

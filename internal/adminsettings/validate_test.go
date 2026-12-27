@@ -50,7 +50,11 @@ func boundCases() []validationCase {
 	}
 	add(`"projects":{"alpha":{"role_limits":{%q:%d}}}`, "/projects/alpha/role_limits", "worker", 1, 64)
 	add(`"projects":{"alpha":{"role_capacity":{%q:%d}}}`, "/projects/alpha/role_capacity", "worker", 0, 64)
-	return cases
+	add(`"projects":{"alpha":{%q:%d}}`, "/projects/alpha", "seat_maximum", 1, 64)
+	// The seat maximum is a project setting only, and a number.
+	return append(cases,
+		validationCase{name: "seat_maximum as a string", input: body(`"projects":{"alpha":{"seat_maximum":"3"}}`), want: []string{"/projects/alpha/seat_maximum wrong_type"}},
+		validationCase{name: "seat_maximum in defaults", input: body(`"defaults":{"seat_maximum":3}`), want: []string{"/defaults/seat_maximum unknown_member"}})
 }
 
 // signalCases are the signal_delivery group through both validators: what the
