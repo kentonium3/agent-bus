@@ -96,6 +96,8 @@ Requirements: FR-002 (the storage side), FR-010, NFR-003.
 
 **Purpose**: pin lossless, idempotent, suffix seeding before the step exists.
 
+**Schemas first (P2, analysis C1 fold):** before writing any Go code in this WP, write the store schemas of T014 and the `controller.status` schema edits of T015 step 2, then the tests, then the code.
+
 **Steps**:
 1. Read `step8_test.go` and `step7_test.go` for the fixture pattern (a format-8 store built in `t.TempDir()`, `Migrate(root, storage.CurrentFormat, snapshots)`, `assertFormat`).
 2. `TestStep9` with a `// Risk:` comment naming NFR-003 and FR-010. The format-8 fixture holds:
@@ -147,6 +149,7 @@ Requirements: FR-002 (the storage side), FR-010, NFR-003.
 2. slice-5 `controller.status.response.schema.json` (http and cli): insert two `families.prefixItems` entries after `membership/join_intents`, in name order: `membership/join_seats` (index, read `controller.status`) then `membership/seat_numbers` (record, read `controller.status`), and set `minItems` from 36 to 38 (C6a).
 3. `status/types_test.go` `statusContractFamilies`: add both names in order and their kinds.
 4. Both schemas are slice-4b pinned. Regenerate `internal/contracttest/gates/testdata/slice4b-contract-pins.txt` with the pins test's update flag. That file is owned by WP01 (approved before you start); the regeneration is a sanctioned out-of-map edit. Only the two status schema pins may move; anything else is a stop.
+5. **Class M** (analysis A1 fold, 2026-12-27): add the class M rule to WP01's amendment script (`internal/contracttest/amendd135/`): in the slice-5 `controller.status` `families` arrays (30 arrays in 7 files), add the two rows `membership/join_seats` (index) and `membership/seat_numbers` (record) after `membership/join_intents`, and raise `membership/seats` and the new families' `records` where joins happened before the read. Run the script; it prints the class M count, and every changed byte must be class M. Add the class M allowance to `frozen_fields_test.go` and the D135 class list in `freeze.md`, and regenerate any pin it moves. All of these are WP01's files, finished by then: they are sanctioned out-of-map edits, listed in your hand-off.
 
 ## Subtask T016 - The family matrix
 

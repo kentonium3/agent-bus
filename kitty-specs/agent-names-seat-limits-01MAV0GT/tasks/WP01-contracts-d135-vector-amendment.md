@@ -206,7 +206,7 @@ Go tests tie four schemas to live code that WP02 writes, so WP02 owns them: `sch
 | I | wait `end.by` role strings (`worker` 40, `reviewer` 4, `lead` 1); `operator`, `rule` and session ids unchanged | role -> seat variable | 45 |
 | J | `role_owner_ambiguous` in `commitments.json:418` | `next_step.command: null` -> a `templates` rule with `--owner-seat {var}` (the form at `internal/manager/commitments.go:307-326`) | 1 |
 | L | `jc-choices-read` reviewer pair (49 characters) | `accepting: false, reason: "name_too_long"`, and its step note | 1 |
-| M | slice-5 `controller.status` `families` arrays | add the two rows (`membership/join_seats` index, `membership/seat_numbers` record, after `membership/join_intents`), and raise `membership/seats` and the new families' `records` where joins happened before the read | 30 arrays in 7 files |
+| M | slice-5 `controller.status` `families` arrays | **not applied in WP01**: the status schemas that allow the two new rows land in WP02, so WP02 adds the class M rule to this script and applies it there (analysis A1 fold, 2026-12-27). WP01's script leaves these arrays unchanged, and its reproduction check and per-class counts exclude class M. | (WP02) |
 
 There is no class K: the default seat menu leaves out join seats (D-12, WP05), so seat menus do not change.
 
@@ -233,7 +233,7 @@ There is no class K: the default seat menu leaves out join seats (D-12, WP05), s
 1. `vectors/names.json`, setup `project`: `names-first-join` (`session.seat` ends `-1`), `names-second-join` (`-2`), `names-retired-not-reused` (leave, then a new conversation gets `-3`), `names-too-long` (`seat_name_too_long` by command on an open pair whose name exceeds 48), `names-continuity-keeps-seat` (a continuity `session.join` keeps the name). Each step's `note` names the risk.
 2. `vectors/project-limits.json`: `limits-read`; `limits-forbidden-session`, `limits-forbidden-base`, `limits-forbidden-producer` (`forbidden`, `data.capability: "operator"`); `limits-project-full-join` (a fixture `admin_settings.projects.P.seat_maximum`, an acknowledgement refused `choice_required` with `reason: project_full`); `limits-project-full-choices` (`join.choices` with `project_full`). Read how D112's settings fixture value is set (the precedent at `frozen_fields_test.go:1579`).
 3. Add every new id to `internal/contracttest/gates/testdata/frozen-vector-ids.txt` in the file's order; add both files to `contract-tests.md` in the style of the neighbouring rows.
-4. These vectors fail against today's binary. Record the failing step of one vector from each file for the hand-off; they turn green in WP03 and WP05 (G2).
+4. These vectors fail against today's binary. Record the failing step of one vector from each file for the hand-off; they turn green in WP03, WP04 and WP05 (G2).
 
 ## Subtask T009 - Gate allowances and pins
 

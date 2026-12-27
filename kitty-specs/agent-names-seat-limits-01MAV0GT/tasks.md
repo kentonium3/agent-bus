@@ -15,6 +15,8 @@ Eight work packages, one per implementation concern IC-01 to IC-08 of the plan, 
 - Each WP that grows a Go package edits its own cap row in `internal/buildgate/gates_test.go`. The file is owned by WP08, which only re-measures.
 - WP04 edits the body of `joinRoleOpen` in `internal/membership/join.go` (owned by WP05, which starts after WP04 is approved) so the menu and admission share one predicate.
 - WP02 regenerates `internal/contracttest/gates/testdata/slice4b-contract-pins.txt` (owned by WP01, finished by then), because the slice-5 `controller.status` response schemas it edits are pinned.
+- WP02 applies class M of the vector amendment (the slice-5 `controller.status` `families` arrays) by adding its rule to WP01's script and running it, with the matching `frozen_fields_test.go` allowance, the D135 class list entry and any pin it moves, all in WP01's finished files (analysis A1 fold, 2026-12-27).
+- WP03 may add a row to a per-route test table in `internal/api` (for example `lockout_test.go`) if one needs it for green (analysis U2 fold).
 - WP05 may amend an existing test outside its owned files only when it breaks because every ordinary join now carries a seat (the FR-001 effect). The edit is minimal, never weakens an assertion, and is listed in the hand-off.
 - A gate run (G1, G2, G3) that shows a frozen vector needs a further amendment goes to the lead first. If the lead rules it in, the WP whose code makes it pass edits the vector as a sanctioned out-of-map edit (the vectors are owned by WP01) and records it in D135's class list through the lead.
 

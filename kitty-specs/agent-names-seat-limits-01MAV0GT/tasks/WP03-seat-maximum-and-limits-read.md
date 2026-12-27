@@ -129,7 +129,7 @@ Requirements: FR-005, FR-009 (server side), NFR-005.
    - an operator bearer gets `ok` with the expected projects, maximum and sources (one project with `seat_maximum` 3 from fake settings, one without);
    - base, session, registration and producer bearers each get `forbidden` with `data.capability: "operator"`;
    - the store's domain families are byte-identical before and after an operator read (lockout bookkeeping on authentication, `pipeline.go:224-230` and `343-345`, is expected and excluded).
-2. `routes_test.go` `TestTransportTable`: the count rises by one and the row `{"project.limits", "GET", "/v1/project/limits", 200}` is added. If `lockout_test.go` or another per-route table needs a row for green, add only that.
+2. `routes_test.go` `TestTransportTable`: the count rises by one and the row `{"project.limits", "GET", "/v1/project/limits", 200}` is added. If `lockout_test.go` or another per-route table in `internal/api` needs a row for green, add only that row, as a sanctioned out-of-map edit recorded in your hand-off (analysis U2 fold).
 3. `limits_test.go` (governance unit): project and role order follow the policy, not the alphabet (r1 finding 13); a project with no policy has no roles.
 
 ## Subtask T023 - Caps and gates

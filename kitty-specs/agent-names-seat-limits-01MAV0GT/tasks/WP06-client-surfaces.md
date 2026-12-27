@@ -121,7 +121,7 @@ Requirements: FR-001 (the result), FR-004 (traceability), FR-007 (form words), F
 **Steps**:
 1. `commands.go`: `define("project.limits", get, operatorBearer, 200, false, "", "")` beside `signal.status`, and a help line: "Show each project's seat maximum and role limits, with where each value comes from (admin settings or built-in). Read only."
 2. `shapes.go`: add `project.limits` to the `loadResultShapes` list. The CLI schema from WP01 uses `oneOf` for `seat_maximum.value`; the loader loads at init, so `go test ./internal/cli/` is the check that it does not panic.
-3. `commands_test.go` `TestCommandTable`: add the row `"project.limits"`.
+3. `commands_test.go` `TestCommandTable`: add the row `"project.limits"`. In the `classes` map (`commands.go:160-172`), put `project.limits` in the **`admin`** class, beside `controller.settings.check` and `signal.status`. The reason: the maximum is an admin setting, not an operator or agent surface (lead brief), so P18 keeps it off everyday surfaces. `classFaults` (`commands_test.go:345`) and `TestEverydaySurfacesNameNoAdminCommandOrSetting` (`wake/surface_test.go:93`) must stay green (analysis U1 fold, 2026-12-27).
 4. `TestProjectLimitsCommand` (in `commands_test.go` or `client_test.go`, beside the nearest operator-read test), `// Risk:` the CLI mis-decodes the read or sends it with a non-operator bearer: a fake server reply with one project with a maximum and one without decodes; the request uses the operator bearer.
 
 ## Subtask T043 - The new code

@@ -81,7 +81,7 @@ Requirements: FR-008 (the docs half), FR-013, C-001, C-004, C-006.
 **Steps**:
 1. "Inventory" (line 23) and "Schema" (line 60): add `projects.<P>.seat_maximum`, 1 to 64, unset meaning no limit; it counts holders and live reservations across every role, lead included, the same count role limits use.
 2. "Activation: when a change takes effect" (line 142): a `seat_maximum` edit takes effect after `controller settings check` and `agent-bus controller start --restart`; lowering it below occupancy removes nobody and admits nobody new until occupancy drops.
-3. "Surfaces and the admin role" (line 184): the maximum is readable through `agent-bus project limits` (operator only, read only) and `controller settings check`; no agent surface changes it (P18).
+3. "Surfaces and the admin role" (line 184): the maximum is readable through `agent-bus project limits` (operator credential, read only, admin class) and `controller settings check`; no agent surface changes it (P18). Add `project limits` to the "Command classification (today)" table (about lines 194-203) in the admin class (analysis U1 fold).
 4. The name rule and the 48-character limit: `len(machine) + len(project) + len(role) + len(N) + 3 <= 48`; a worked example (`office4-vikunja-worker-2` is 24); a pair that would not fit is listed "name too long" in the form and refused `seat_name_too_long` by command.
 
 ## Subtask T051 - `docs/concepts.md`
