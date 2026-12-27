@@ -172,7 +172,12 @@ func TestFrozenFamilyNamesKindsAndKeyLayouts(t *testing.T) {
 	// Formats 5 to 7 change shapes only: no family, kind or key layout. The
 	// signals format adds one family, which no earlier frozen list may gain.
 	signals := slices.Concat(v4, []definition{{"manager/signals", "s", record}})
-	for format, want := range map[int][]definition{1: v1, 2: v2, 3: v2, 4: v4, 5: v4, 6: v4, 7: v4, len(frozenFamilies) - 1: signals} {
+	// The names format (D135) adds the seat numbers and the join seat index.
+	names := slices.Concat(signals, []definition{{"membership/seat_numbers", "ss", record}, {"membership/join_seats", "s", index}})
+	if len(frozenFamilies) != 10 {
+		t.Fatalf("%d frozen formats, but the matrix below names 1 to 9", len(frozenFamilies)-1)
+	}
+	for format, want := range map[int][]definition{1: v1, 2: v2, 3: v2, 4: v4, 5: v4, 6: v4, 7: v4, 8: signals, 9: names} {
 		got := frozenFamilies[format]
 		if len(got) != len(want) {
 			t.Fatalf("format %d has %d families, want %d", format, len(got), len(want))

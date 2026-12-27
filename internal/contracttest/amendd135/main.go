@@ -186,6 +186,8 @@ type classCounts struct {
 	ignored                      map[string]int // literal-only rewrites inside an ignored subtree, by class
 	machines, machineRows        int
 	hOld, iOld                   int
+	m, mMoved, mIgnored          int
+	mFiles                       map[string]bool
 	joinsChecked, choicesChecked int
 	mintsChecked, mintsUnknown   int
 }
@@ -208,6 +210,9 @@ func (c classCounts) lines() []string {
 		fmt.Sprintf("class H  wait declared_by of a session declarer: %d%s; left unchanged for an earlier binary's session: %d", c.h, note("H"), c.hOld),
 		fmt.Sprintf("class I  wait end.by role string: %d%s; left unchanged for an earlier binary's session: %d", c.i, note("I"), c.iOld),
 		fmt.Sprintf("class J  role_owner_ambiguous command: %d", c.j),
+		fmt.Sprintf("class M  controller.status families arrays given the two new rows: %d in %d files; count pointers moved by two: %d; "+
+			"counts of the new rows ignored where the seats count is: %d; compared counts raised: 0 (no read compares the seats count)",
+			c.m, len(c.mFiles), c.mMoved, c.mIgnored),
 		fmt.Sprintf("companion  machine names shortened: %d strings in %d table rows", c.machines, c.machineRows),
 		fmt.Sprintf("preflight  joins on an open pair checked: %d; join.choices reads checked: %d; mints checked: %d (machine not known: %d)",
 			c.joinsChecked, c.choicesChecked, c.mintsChecked, c.mintsUnknown),
@@ -225,7 +230,7 @@ func amend(files map[string][]byte, changes []machineChange) (map[string][]byte,
 		fixtures: make(map[string]*document),
 		after:    make(map[string]*state),
 	}
-	a.counts.ignored = make(map[string]int)
+	a.counts.ignored, a.counts.mFiles = make(map[string]int), make(map[string]bool)
 	out := make(map[string][]byte, len(files))
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		src := a.changeMachines(name, files[name])
@@ -273,6 +278,7 @@ func amend(files map[string][]byte, changes []machineChange) (map[string][]byte,
 	}
 	for _, name := range slices.Sorted(maps.Keys(a.docs)) {
 		doc := a.docs[name]
+		a.families(doc)
 		doc.flushRules(a)
 		result, err := doc.apply()
 		if err != nil {
@@ -833,6 +839,91 @@ func (a *amender) ambiguousOwner(st *state, c call, m *matchable) {
 		m.doc.rule(a, m, "templates", "/next_step/command", fmt.Sprintf(text, "{"+session+seatSuffix+"}"))
 		a.counts.j++
 	}
+}
+
+// The two families of store format 9, in name order after membership/join_intents.
+var newFamilies = [][2]string{{"membership/join_seats", "index"}, {"membership/seat_numbers", "record"}}
+
+// families is class M: every controller.status body lists the two families of
+// store format 9 after membership/join_intents, each written as that row is.
+// Every rule pointer into a later row moves by two. Where a read ignores the
+// count of membership/seats it ignores the counts of the new rows too: joins
+// write all three. A read that compares the seats count is refused, because
+// its new value is not known here.
+func (a *amender) families(doc *document) {
+	doc.root.walk("", func(pointer string, holder *node) {
+		list := holder.member("body").member("data").member("families")
+		if list == nil || list.kind != '[' {
+			return
+		}
+		at := slices.IndexFunc(list.vals, func(row *node) bool { return row.member("name").text() == "membership/join_intents" })
+		if at < 0 || at+1 >= len(list.vals) || list.vals[at+1].member("name").text() != "membership/seats" {
+			a.refuse(doc.name, pointer, "class M: the families array does not hold membership/join_intents before membership/seats")
+			return
+		}
+		row, text := list.vals[at], ""
+		separator := string(doc.src[row.end:list.vals[at+1].start])
+		for _, family := range newFamilies {
+			written := strings.Replace(string(doc.src[row.start:row.end]), `"membership/join_intents"`, quoted(family[0]), 1)
+			written = strings.Replace(written, `"record"`, quoted(family[1]), 1)
+			if parsed, err := parse([]byte(written)); err != nil || parsed.member("name").text() != family[0] || parsed.member("kind").text() != family[1] ||
+				row.member("kind").text() != "record" || row.member("records") == nil || string(doc.src[row.member("records").start:row.member("records").end]) != "0" {
+				a.refuse(doc.name, pointer, "class M: the membership/join_intents row is not one this script can copy")
+				return
+			}
+			text += separator + written
+		}
+		doc.edits = append(doc.edits, edit{row.end, row.end, text})
+		a.counts.m++
+		a.counts.mFiles[doc.name] = true
+
+		count := func(index int) string { return fmt.Sprintf("/data/families/%d/records", index) }
+		moved := func(pointer string) (string, bool) {
+			rest, ok := strings.CutPrefix(pointer, "/data/families/")
+			number, _, _ := strings.Cut(rest, "/")
+			index, err := strconv.Atoi(number)
+			if !ok || err != nil || index <= at {
+				return pointer, false
+			}
+			return fmt.Sprintf("/data/families/%d%s", index+len(newFamilies), strings.TrimPrefix(rest, number)), true
+		}
+		ignoresSeats := false
+		for i, member := range holder.vals {
+			if holder.keys[i] == "body" {
+				continue
+			}
+			member.walk("", func(_ string, n *node) {
+				for k, key := range n.keys {
+					if to, ok := moved(key); n.kind == '{' && ok {
+						end := n.kpos[k] + len(quoted(key))
+						if string(doc.src[n.kpos[k]:end]) != quoted(key) {
+							a.refuse(doc.name, pointer, "class M: a rule pointer is not in its plain spelling: "+key)
+							continue
+						}
+						doc.edits = append(doc.edits, edit{n.kpos[k], end, quoted(to)})
+						a.counts.mMoved++
+					}
+				}
+				if n.kind != '"' {
+					return
+				}
+				if holder.keys[i] == "ignore" && (n.str == "/data/families" || n.str == count(at+1)) {
+					ignoresSeats = true
+				}
+				if holder.keys[i] == "ignore" && n.str == count(at+1) {
+					doc.edits = append(doc.edits, edit{n.start, n.start, quoted(count(at+1)) + ", " + quoted(count(at+2)) + ", "})
+					a.counts.mIgnored += len(newFamilies)
+				}
+				if to, ok := moved(n.str); ok {
+					doc.replace(n, quoted(to))
+					a.counts.mMoved++
+				}
+			})
+		}
+		if strings.HasSuffix(pointer, "/expect") && !ignoresSeats {
+			a.refuse(doc.name, pointer, "class M: this read compares the count of membership/seats; set its new value by hand")
+		}
+	})
 }
 
 func nameLength(machine, project, role string) int {

@@ -240,6 +240,30 @@ const testVectors = `{
           }
         }
       ]
+    },
+    {
+      "id": "example-m",
+      "steps": [
+        {
+          "http": {"method": "GET", "path": "/v1/controller/status", "auth": {"bearer": "operator.bearer"}},
+          "expect": {
+            "body": {
+              "data": {
+                "families": [
+                  {"name": "membership/agents", "kind": "record", "records": 0},
+                  {"name": "membership/join_intents", "kind": "record", "records": 0},
+                  {"name": "membership/seats", "kind": "record", "records": 0},
+                  {"name": "storage/meta", "kind": "record", "records": 1}
+                ]
+              }
+            },
+            "ignore": ["/data/families/0/records", "/data/families/2/records"],
+            "bind": {
+              "/data/families/3/records": "example.count"
+            }
+          }
+        }
+      ]
     }
   ]
 }
@@ -307,6 +331,12 @@ func TestAmendD135Classes(t *testing.T) {
 		{vectors, "I sample", `"by": "example-seat"`},
 		{vectors, "J command sample", `"command": "agent-bus commitment create --conversation example-conv-worker --owner-seat example-seat --statement '<statement>'"`},
 		{vectors, "J template", `--owner-seat {worker.session.seat} --statement`},
+		{vectors, "M rows after join_intents", `{"name": "membership/join_intents", "kind": "record", "records": 0},
+                  {"name": "membership/join_seats", "kind": "index", "records": 0},
+                  {"name": "membership/seat_numbers", "kind": "record", "records": 0},
+                  {"name": "membership/seats", "kind": "record", "records": 0},`},
+		{vectors, "M ignores the new counts where the seats count is ignored, and moves it", `"ignore": ["/data/families/0/records", "/data/families/2/records", "/data/families/3/records", "/data/families/4/records"],`},
+		{vectors, "M moves a later count pointer", `"/data/families/5/records": "example.count"`},
 	} {
 		if !strings.Contains(string(out[tc.file]), tc.text) {
 			t.Errorf("%s: %s is not in the rewritten %s", tc.class, tc.text, tc.file)
@@ -319,7 +349,8 @@ func TestAmendD135Classes(t *testing.T) {
 	// end.by: every other line of the input is still there, in order.
 	rest := string(out[vectors])
 	for _, line := range strings.Split(testVectors, "\n") {
-		if strings.Contains(line, `"seat": null`) || strings.Contains(line, "seat none") || strings.Contains(line, `"by": "worker"`) || strings.Contains(line, `"command": null`) {
+		if strings.Contains(line, `"seat": null`) || strings.Contains(line, "seat none") || strings.Contains(line, `"by": "worker"`) || strings.Contains(line, `"command": null`) ||
+			strings.Contains(line, `"/data/families/`) {
 			continue
 		}
 		// A line that ended an object may gain a comma where a member was added.
@@ -336,6 +367,17 @@ func TestAmendD135Classes(t *testing.T) {
 		t.Errorf("an unclassified seat was not refused: %v", refusals)
 	}
 	delete(files, other)
+
+	// Class M: one array, one moved bind pointer and one moved ignore pointer,
+	// two new ignored counts; a read that compares the seats count is refused.
+	if counts.m != 1 || counts.mMoved != 2 || counts.mIgnored != 2 || len(counts.mFiles) != 1 {
+		t.Errorf("class M counts = %d arrays, %d moved, %d ignored, %d files", counts.m, counts.mMoved, counts.mIgnored, len(counts.mFiles))
+	}
+	compared := strings.Replace(testVectors, `, "/data/families/2/records"],`, `],`, 1)
+	_, _, refusals = amend(map[string][]byte{fixture: []byte(testFixture), vectors: []byte(compared)}, nil)
+	if len(refusals) != 1 || !strings.Contains(refusals[0], "class M: this read compares the count of membership/seats") {
+		t.Errorf("a compared seats count was not refused: %v", refusals)
+	}
 
 	// The same seat with nothing that says whose it is.
 	nameless := strings.Replace(testVectors, `"/data/session/id": "worker.session"`, `"/data/session/agent": "worker.agent"`, 1)
