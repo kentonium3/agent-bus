@@ -6,7 +6,7 @@
 ## Summary
 
 A join from a session (the D134 form or `enroll advance` by command) now creates an attended **join seat** in the same transaction that mints the session.
-- The seat id is the agent's name, `<machine>-<project>-<role>-<N>`. It is reported as `session.seat` in the join result, the roster and session status, so no response schema changes to carry it.
+- The seat id is the agent's name, `<machine>-<project>-<role>-<N>`. It is reported as `session.seat` in the HTTP join and acknowledgement replies, the roster and session status. The CLI `enroll advance` result and the `join_acknowledge` tool result gain an optional `seat` member, filled from the session read the CLI already makes (review r1 #2).
 - N comes from a new stored counter per (project, role). It is allocated inside that transaction, skips any id that already exists, and only ever rises, so a number is never reused.
 - The name stays with its conversation. Coming back from away in place, a continuity rejoin, or a rule-retired session inside its resume window all rebind the same seat. A fresh conversation is a new agent and gets N+1. There is no resume or takeover choice (Kent, 2026-12-27).
 - When the session leaves or is removed, its join seat is retired in the same transaction. While the session is gone or retired by rule, the seat waits vacant for the conversation to come back.
@@ -14,11 +14,11 @@ A join from a session (the D134 form or `enroll advance` by command) now creates
 An admin sets `projects.<P>.seat_maximum` (1 to 64; unset means no limit) in the admin settings.
 - It is checked inside `roleOccupancy`, which already counts holders plus live reservations, so every admission site role limits use also enforces the project total.
 - A full project gets the reason `project_full`, which wins over a full role. The server menu and `joinRoleOpen` move to the same count, so the form and admission cannot disagree.
-- A name that would exceed the 48-character seat-id limit is refused `seat_name_too_long` by command, and listed in the form as not accepting (`name_too_long`).
+- A name that would exceed the 48-character seat-id limit is refused `seat_name_too_long` by command, only for a join with no launch whose pair is open, and listed in the form as not accepting (`name_too_long`). The code is added to the shared envelope enum, its MCP copy and the CLI response-code list (review r1 #8).
 
 An operator-only read, `project.limits` (`GET /v1/project/limits`, `agent-bus project limits`), returns each project's maximum and role limits with their source. It is a pure read and has no write surface.
 
-The store moves to format 9: two new families, `membership/seat_numbers` and `membership/join_seats`, seeded by an offline migration step.
+The store moves to format 9: two new additive families, `membership/seat_numbers` and `membership/join_seats`, with their key layouts, seeded by an offline migration step (review r1 #9).
 
 ## Technical Context
 
@@ -82,6 +82,8 @@ Each item is detailed, with code citations, in research.md.
   - This is done in `seatSessionEnded`'s new branch for seats with no reservation.
   - The continuity rejoin (join.go:589-602) rebinds a join seat that records the same conversation, instead of dropping it (FR-003).
   - Known limit (rare): a seat whose resume window has closed stays vacant until the operator retires it.
+  - A join seat ends through one helper, `endJoinSeat` in names.go. It acts only on a seat in `join_seats` that records the session's conversation and is bound to the session or to nothing. `seatSessionEnded` (gone → vacant; left or retired → retired) and `supersedeRule` (removing a rule-retired session → retired) both call it, so `session remove` of a gone or rule-retired session retires its seat (review r1 #6).
+  - A rebind uses `applyHold()`, so a paused join seat stays paused.
 - **D-5 Project maximum in `roleOccupancy`** (research 4.1-4.3).
   - The setting is read through an optional `ProjectLimits` interface on `Policies`, so the presented policy and its digest are untouched.
   - `project_full` wins over a full role.
@@ -92,13 +94,19 @@ Each item is detailed, with code citations, in research.md.
   - New `refusal_data.reason` value `project_full`.
   - New `join.choices` reasons `project_full` and `name_too_long`, with form words "project full" and "name too long".
 - **D-7 `project.limits`** (research 5). Owned by governance, with `Bearers: op.Operator` and `PureRead: true`. Any other bearer is refused `forbidden {capability: operator}` by the pipeline, as for `signal.status`.
-- **D-8 `install seat add` numbering** (research 3.4, option c, ruled P2). The client computes N from `seat list --all` by suffix, and the server bump keeps the counter honest. A same-machine race is refused `state_conflict`, and a rerun takes the next number (known limit).
-- **D-9 Attach tolerates an unlaunched bound seat** (research 1.5). `wakeSeat.Reservation` becomes a pointer, and a bound seat without a reservation is read as unlaunched.
+- **D-8 `install seat add` numbering** (research 3.4, option c, ruled P2). The client computes N from `seat list --all` by suffix, and the server bump keeps the counter honest. A same-machine race is refused `state_conflict`, and a rerun takes the next number (known limit). A rerun first resumes an unfinished local `provision.json` with the same recipe, so an interrupted add never moves to a new number (review r1 #11).
+- **D-9 Unlaunched bound seats** (research 1.5). `wakeSeat.Reservation` becomes a pointer, and a bound seat without a reservation is read as unlaunched. Attach sets the launch and drops the enrolment nonce only when there is a reservation. On the server, `ReadinessAllowed` applies the unseated rule to a session whose seat is bound to it with no reservation, so a named worker becomes wake-ready (review r1 #3).
 - **D-10 Codex** (research 1.7). Mint writes codex join seats directly, so seat.configure stays closed to attended codex seats. A `remove` that repeats the seat's own recorded provider skips the provider check, so an operator can retire a vacant codex join seat.
-- **D-11 Scripted vector amendment** (lead ruling L1).
-  - WP01 commits a script that rewrites, in frozen vectors only, an ordinary join's expected `session.seat: null` to a bound variable for the assigned name. Nothing else changes.
-  - The WP01 review checks the diff line by line against that rule, and that the script reproduces the diff exactly from the base.
-  - D135 records the amendment and the script path.
+- **D-11 Scripted vector amendment** (lead ruling L1; classes from review r1 #12).
+  - WP01 commits a script that rewrites frozen vectors by class:
+    - session views in replies, in status lists and in fixtures: `"seat": null` → the seat variable, bound on first sight (keyed by the view's session-id variable) and compared with `vars` after that;
+    - away alerts: `away.seat` → the variable, and the body text `seat none` → `seat {var}` by a `templates` rule;
+    - roster `eligible[].seat`: null → `{"id": var, "state": "ready"}`;
+    - stored session records: null → the variable.
+  - Sessions minted by the pinned format-4 binary keep null.
+  - The script fails if any candidate join on an open pair would make a name over 48 characters.
+  - Companion changes (pending lead ruling Q2): the `notMinted` rule for seat variables, the shorter reviewer machine in the `project` and `lease-expiry-project` fixtures (51 → 45 characters), and per-vector machine changes for the joins the script lists.
+  - The WP01 review checks the diff against these rules, and that the script reproduces it exactly from the base. D135 records the classes, the companion changes and the script path.
 
 ### What a gone agent's seat does to the project maximum (lead's question)
 
@@ -106,6 +114,14 @@ A vacant seat never counts. Occupancy is sessions that have not departed (away a
 - **Gone agent:** a crashed agent's session counts as a holder until it is retired. That is after the 72 h away hold plus `retirement_seconds` (default 7 days, configurable; Kent 2026-12-27), so up to about 10 days.
 - **Not new:** this is D109's existing role-limit behaviour, and the maximum only makes it visible.
 - **Remedy:** the operator runs `agent-bus session remove`, which also retires the join seat (D-4). The admin docs say so (WP08).
+
+### Known limits (post-plan review r1, accepted under the review bar)
+
+- A rule-retired session that comes back to a full role or project gets `session_retired` (D112's exception, unchanged). The CLI drops its session bearer, and the conversation re-enrols under the next number (pending lead ruling Q1).
+- A reconnect of a named session does not send `workspace_ref` (D67), so a conversation that comes back from another clone keeps its old workspace mapping.
+- An operator `seat configure` on a vacant join seat can change its pair or conversation. The returning conversation then goes on unnamed.
+- After `controller restore`, numbers given after the snapshot can be given again.
+- Two machines adding a seat for one pair at the same moment can both take the same N, with different machine prefixes.
 
 ## Restart and upgrade: what takes effect when
 
@@ -169,7 +185,10 @@ Each WP raises its cap row by the measured delta in its own commit, with a comme
 ## Test budget
 
 There is one owning test per behaviour (lean posture). The must-cover security and state cases are:
-- `project.limits` refuses every non-operator bearer kind (base, session, registration, producer) and writes nothing.
+- `project.limits` refuses every non-operator bearer kind (base, session, registration, producer) and makes no domain write. Its handler runs in a `PureRead` transaction; the pipeline's lockout bookkeeping is expected.
+- A named worker's ordinary readiness report is applied, and it appears in the default roster (r1 #3).
+- `session remove` of a gone session and of a rule-retired session retires its join seat (r1 #6).
+- The 20-way race test runs with the worker limit at least 20.
 - The format-9 migration is lossless and byte-identical for existing families, seeds by suffix (hyphen cases included), and reruns as `unchanged`.
 - A continuity rejoin rebinds only a join seat that records **its own** conversation. An operator seat is never bound without a launch.
 - A 20-way concurrent join gives distinct, increasing numbers.
@@ -205,10 +224,11 @@ admin-settings.md and the operator docs: the restart and upgrade order, the name
 ### Decomposition sketch
 - WP01 (IC-01).
 - Then WP02 (IC-02), WP03 (IC-03) and WP04 (IC-04) in parallel.
-- **G1:** a real-binary vectorgate run after WP01 and WP02.
+- **G1:** a real-binary vectorgate run after WP01 and WP02, scoped to the format-9 vectors (`store-migrate.json`, `store-reopen.json`, slice-5 `migrate-report.json`) and the schema and pin gates. Named-join vectors are expected red until WP05.
 - Then WP05 (IC-05; needs WP02 and WP04).
-- **G2:** a vectorgate run after WP03 to WP05.
+- **G2:** a vectorgate run after WP03 to WP05, scoped to the HTTP vectors. CLI, attach and slice-4a wake vectors are expected red until WP06.
 - Then WP06 (IC-06) and WP07 (IC-07).
+- **G3:** the full CI-faithful vectorgate (8 shards) after WP06 and WP07, before WP08. Zero product failures.
 - Then WP08 (IC-08).
 
 Codex reviews: WP02 (migration), WP03 (operator authentication) and WP05 (seat binding and state release), at medium effort. The other WPs get Opus per-WP reviews.

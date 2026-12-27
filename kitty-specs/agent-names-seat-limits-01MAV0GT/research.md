@@ -599,3 +599,39 @@ caps are soft and are raised by the measured delta in the same commit):
 | rare | `project.limits` shows the configured limit, not the commitment clamp (5). | Known limit. |
 
 ---
+
+
+---
+
+## Post-plan review round 1 folds (2026-12-27)
+
+Codex gpt-6.2-astra (high) returned CHANGES NEEDED with 14 findings (`reviews/postplan-r1.md` in the mission notes). architect-alphonso (Claude Opus 5.5) verified each against the code at 9bacc90d. Nine are folded, four are known limits (1, 4, 7, 10), and 11 is split. These amendments take precedence over the sections above where they differ.
+
+- **1.1, "The join result":** append
+  > The CLI and MCP results do not carry `session`'s view. `enrollSession` (cli/enroll.go:620-660) reads `session.status` and reports the session id only. It gains an optional `seat` from that read (r1 #2).
+- **1.3:** replace the body after the first sentence with
+  > A join seat has no launch, so nothing would ever release it. Add `endJoinSeat(tx, session, retire)` in names.go. It acts only on a seat that is in `join_seats`, records `ConversationRef == session.ConversationRef`, and has `BoundSession` null or equal to the session. It sets `retired` when `retire`, and otherwise `vacant`, clears `BoundSession` and keeps `ConversationRef`.
+  > - `seatSessionEnded` calls it when `r.Reservation == nil`, before the `BoundSession` test, with `retire` set for left or retired.
+  > - `supersedeRule` (remove.go:136-139) calls it with `retire`, because removing a rule-retired session never reaches `depart`.
+- **1.4, the continuity bullet:** replace "call `bindJoinSeat` (ready)" with "call `bindJoinSeat`, which sets `BoundSession` and then `applyHold()` (ready, or paused when held)".
+- **1.5, Attach bullet:** append
+  > The supervisor sets `session.launch` and clears the enrolment nonce only when `Reservation != nil` (supervisor.go:234-240). `ReadinessAllowed` (seat_evidence.go:261-271) treats a session whose seat is bound to it with no reservation as unseated, so its ordinary readiness is applied (r1 #3).
+  >
+  > Known limit: `WithSeatedReconnect` and the saved seat (cli/attempts.go:397) also stop `workspace_ref` for a named session, so a conversation that comes back from another clone keeps its old mapping (r1 #4).
+- **3.3:** add after "Register `Step{...}`":
+  > Both families are `Additive: true` (precedent step8.go:86), and `keylayout.go` gains `membership/seat_numbers {PartString, PartString}` and `membership/join_seats {PartString}`. Registration refuses a family without a layout (storage/families.go:108). The step test strictly reopens the result (r1 #9).
+- **3.4 (c):** add a sub-bullet
+  > - Before numbering, the client looks in its seat state directories for an unfinished `provision.json` whose recipe matches. If it finds one, it resumes it with its seat, conversation and retry keys (r1 #11).
+- **4.4, "By command" first sub-bullet:** replace with
+  > - `newJoin` (join.go:312-368) checks the length only when `r.LaunchID == nil` and `joinRoleOpen` found the pair open. A launch keeps its configured seat id. A name that would not fit is refused `seat_name_too_long` and commits nothing.
+- **5, response paragraph:** replace "The projects are the known ones (published roles, through `s.Roles`), in the order of the policy read. The roles are in published order." with
+  > The projects come from `governance/projects` and the roles from `ProjectRoles`, in policy order, as settings inspection does (api/run_files.go:69-80). A project with no policy is listed with no roles.
+- **5, "It can never write":** append
+  > "Never writes" means no domain write. The pipeline's lockout bookkeeping on authentication (pipeline.go:224-230, 343-345) is expected.
+- **9, WP table:**
+  - WP02 owned files add `internal/storage/keylayout/keylayout.go`.
+  - WP05 owned files add `internal/membership/remove.go`.
+  - WP06 owned files add `internal/cli/enroll.go` and `internal/cli/client.go`.
+  - G1 and G2 acceptance as in the plan snippet above, and add the G3 row.
+- **10, risk table:** replace the first `likely` row's mitigation with
+  > Ruled L1 = (a), with per-class rules and companion changes (plan D-11, review r1 #12).

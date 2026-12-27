@@ -186,3 +186,22 @@ The row's text, in outline:
    - There is a race between `seat add`'s numbering read and a join on the same machine.
    - `project.limits` shows configured limits, not the commitment clamp.
    - Sessions from before the upgrade stay unnamed.
+
+
+---
+
+## Post-plan review round 1 folds (2026-12-27)
+
+Codex gpt-6.2-astra (high) returned CHANGES NEEDED with 14 findings (`reviews/postplan-r1.md` in the mission notes). architect-alphonso (Claude Opus 5.5) verified each against the code at 9bacc90d. Nine are folded, four are known limits (1, 4, 7, 10), and 11 is split. These amendments take precedence over the sections above where they differ.
+
+- **C1, after "Allowed in the `code` enum of …":**
+  > Also added to `slice-1-contracts/schemas/envelope.schema.json`'s code enum, the MCP envelope copy in slice-4a `mcp-tools.schema.json` and wake's embedded copy (D71 precedent), and the CLI `responseCodes` list (`internal/cli/client.go:189`, WP06). Otherwise the CLI answers `response_invalid` (r1 #8).
+- **C3, second bullet:** replace with
+  > - The `next_step` rule for `role_full` (around lines 262-299 http, 240 cli): extend it to `project_full`, **conditioned on `data.seat` being present** (`required: ["reason", "seat"]`). An offer acceptance on `session.join` that finds no room returns `choice_required` with `reason: project_full` and the menu, and no seat command (offer.go:177-183, r1 #5).
+- **New C3a, `cli.enroll.advance.response` (P) and its mcp-tools copy (`mcp-tools.schema.json:1609`):**
+  > The `data` object gains an optional `seat` (`oneOf` null or `common:1#/$defs/slug`, not in `required`), the agent's name when the session is bound to a seat. No frozen vector expects a completed enroll result, so no vector changes. Regenerate `internal/wake/testdata/tool-schema-bundles.json` (r1 #2).
+- **C8, replace the L1 bullet** with the D-11 text from the plan snippet, and add:
+  > Companion changes (ruled in Q2): `internal/contracttest/run/run.go` `notMinted` exempts seat variables. The reviewer machine in `fixtures/project.json` and `fixtures/lease-expiry-project.json` (and its 2 echoes in `roster.json`) becomes `example-m-reviewer`. Machines change in the vector-local joins the script lists. `frozen_fields_test.go` allows exactly these changes.
+- **C9:** add
+  > Both new families are `Additive: true`, and `internal/storage/keylayout/keylayout.go` gains their layouts.
+- **C10 item 7, known limits:** add the four lines from the plan's known-limits snippet: resume to a full project, the named reconnect workspace, configure on a vacant join seat, restore.
