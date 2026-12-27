@@ -443,29 +443,47 @@ func TestSeatNameTooLong(t *testing.T) {
 // holds two seats. The acknowledgement is refused state_conflict naming the
 // operator's seat, and nothing is written.
 func TestMintRefusedForOperatorSeatConversation(t *testing.T) {
-	s, store, base := namesStore(t, 2, "claude_code")
 	const conversation = "example-conv-desk"
-	joined, err := callMembership(t, store, base, after(1), s.join, map[string]any{"schema_version": 1, "conversation_ref": conversation,
-		"bearer_sha256": hashOf(1), "project": exampleProject, "role": "worker", "workspace_ref": "example-workspace"})
-	if err != nil {
-		t.Fatal(err)
+	for name, reserved := range map[string]bool{"the seat records the conversation": false, "only its reservation names the conversation": true} {
+		t.Run(name, func(t *testing.T) {
+			s, store, base := namesStore(t, 2, "claude_code")
+			joined, err := callMembership(t, store, base, after(1), s.join, map[string]any{"schema_version": 1, "conversation_ref": conversation,
+				"bearer_sha256": hashOf(1), "project": exampleProject, "role": "worker", "workspace_ref": "example-workspace"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			desk := map[string]any{"schema_version": 1, "seat": "example-desk", "project": exampleProject, "role": "worker",
+				"machine": "example-m", "backend": "attended", "provider": "claude_code", "workspace": "/example"}
+			if !reserved {
+				desk["conversation_ref"] = conversation
+			}
+			if _, err := callMembership(t, store, admissionOperator, after(2), s.configureSeat, desk); err != nil {
+				t.Fatal(err)
+			}
+			if reserved {
+				mustUpdate(t, store, after(2), func(tx *storage.Tx) error {
+					seat, err := s.seat(tx, "example-desk")
+					if err != nil {
+						return err
+					}
+					seat.Reservation = questionLaunch(1, after(60))
+					seat.Reservation.Conversation = conversation
+					return s.saveSeat(tx, seat)
+				})
+			}
+			before := generation(t, store)
+			_, err = acknowledgeAt(t, s, store, base, joined, 3)
+			refusal := requireRefusal(t, err, contract.CodeStateConflict, false)
+			mustView(t, store, func(tx *storage.Tx) error {
+				sessions, err := s.sessions(tx, func(sessionRecord) bool { return true })
+				if !reflect.DeepEqual(refusal.Data, map[string]string{"seat": "example-desk"}) || len(sessions) != 0 || tx.Generation() != before {
+					t.Fatalf("refusal data %v, %d sessions, generation %d -> %d; want the operator's seat named and nothing written",
+						refusal.Data, len(sessions), before, tx.Generation())
+				}
+				return err
+			})
+		})
 	}
-	if _, err := callMembership(t, store, admissionOperator, after(2), s.configureSeat, map[string]any{"schema_version": 1,
-		"seat": "example-desk", "project": exampleProject, "role": "worker", "machine": "example-m", "backend": "attended",
-		"provider": "claude_code", "workspace": "/example", "conversation_ref": conversation}); err != nil {
-		t.Fatal(err)
-	}
-	before := generation(t, store)
-	_, err = acknowledgeAt(t, s, store, base, joined, 3)
-	refusal := requireRefusal(t, err, contract.CodeStateConflict, false)
-	mustView(t, store, func(tx *storage.Tx) error {
-		sessions, err := s.sessions(tx, func(sessionRecord) bool { return true })
-		if !reflect.DeepEqual(refusal.Data, map[string]string{"seat": "example-desk"}) || len(sessions) != 0 || tx.Generation() != before {
-			t.Fatalf("refusal data %v, %d sessions, generation %d -> %d; want the operator's seat named and nothing written",
-				refusal.Data, len(sessions), before, tx.Generation())
-		}
-		return err
-	})
 }
 
 // Risk (D-10, D-12, review r2 finding 7): a join seat shows in the default
@@ -519,6 +537,10 @@ func TestJoinSeatInSeatSurfaces(t *testing.T) {
 	}
 	if err := configure(map[string]any{"seat": "example-codex-desk", "provider": "codex"}); err == nil {
 		t.Fatal("seat.configure created an attended codex seat")
+	}
+	err = configure(map[string]any{"seat": name, "provider": "codex", "workspace": "/example"})
+	if refusal = nil; !errors.As(err, &refusal) || refusal.Code != contract.CodeStateConflict || !reflect.DeepEqual(refusal.Data, map[string]string{"seat": name}) {
+		t.Fatalf("configuring the codex join seat = %v, want state_conflict naming %s", err, name)
 	}
 	if err := configure(map[string]any{"seat": name, "provider": "codex", "remove": true}); err != nil {
 		t.Fatalf("retire the vacant codex join seat: %v", err)
