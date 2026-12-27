@@ -1,7 +1,7 @@
 {
-  "event_count": 34,
-  "last_event_id": "01MAVDA3CV95FKJMJM439S7E1M",
-  "materialized_at": "2026-12-27T09:29:05.571369+00:00",
+  "event_count": 37,
+  "last_event_id": "01MAVE2YF26BSXC13FDB6CBFAW",
+  "materialized_at": "2026-12-27T09:42:39.842947+00:00",
   "mission_number": "",
   "mission_slug": "agent-names-seat-limits-01MAV0GT",
   "mission_type": "software-dev",
@@ -13,9 +13,9 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 1,
+    "in_progress": 0,
     "in_review": 1,
-    "planned": 4
+    "planned": 5
   },
   "work_packages": {
     "WP01": {
@@ -59,18 +59,19 @@
     "WP02": {
       "actor": "claude",
       "agent": "claude",
-      "agent_profile": "implementer-ivan",
+      "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 2,
       "implementer_of_record": "claude",
-      "lane": "in_progress",
-      "last_event_id": "01MAVDA3CV95FKJMJM439S7E1M",
-      "last_transition_at": "2026-12-27T09:29:05.571369+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAVE2YF26BSXC13FDB6CBFAW",
+      "last_transition_at": "2026-12-27T09:42:39.842947+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Ready for review: store format 9 (step9, two additive families, layouts, schemas), controller.status rows (38), class M of the D135 amendment (30 arrays in 7 files; -check from 20294c06 exit 0), caps storage +109, membership +6, status +2. Commit c92b1892. Out-of-map edits are listed in the hand-back.",
         "Review passed: reviewer-renata (Claude Opus 5.5, same-vendor; implementer Fable 5.2) APPROVE, 3 rare known limits. step8 target validation judged right and safe (same check as when step 8 was final, rollback snapshot unchanged). Out-of-map edits to WP01 files are the sanctioned class M step (tasks.md Ownership). Notes: reviews/wp02-review-1.md",
-        "Ready for re-review after G1: class N (13 migration vectors at format 9) in commit cd199783; -check from 20294c06 exit 0 for classes A to N; the 13 vectors pass against the real binaries."
+        "Ready for re-review after G1: class N (13 migration vectors at format 9) in commit cd199783; -check from 20294c06 exit 0 for classes A to N; the 13 vectors pass against the real binaries.",
+        "Round 3: class N extended to slice 6 (67 vectors in 12 files: store_format 300, target_format 90, format 39, binary_format 1; one format-9 step; 3 generation literals) and 7 titles/notes reworded. -check from 20294c06 exit 0; validate slices 1, 5, 6 errors=0; gates and untagged go test ./... pass. Slice-6 vectorgate not run (CI only). Commit 09bf05ac."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
@@ -80,17 +81,17 @@
         "reviewer": "claude::reviewer-renata",
         "verdict": "changes_requested"
       },
-      "role": "implementer",
-      "shell_pid": 1392784,
-      "shell_pid_created_at": "1798363736.63",
+      "role": "reviewer",
+      "shell_pid": 1470313,
+      "shell_pid_created_at": "1798364556.94",
       "subtasks": {
-        "T011": "planned",
-        "T012": "planned",
-        "T013": "planned",
-        "T014": "planned",
-        "T015": "planned",
-        "T016": "planned",
-        "T017": "planned"
+        "T011": "done",
+        "T012": "done",
+        "T013": "done",
+        "T014": "done",
+        "T015": "done",
+        "T016": "done",
+        "T017": "done"
       }
     },
     "WP03": {
@@ -129,28 +130,35 @@
     },
     "WP04": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": null,
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
-      "force_count": 0,
+      "force_count": 1,
       "implementer_of_record": "claude",
-      "lane": "in_review",
-      "last_event_id": "01MAVD24379FP1PBZMNHBTRFM1",
-      "last_transition_at": "2026-12-27T09:24:44.263065+00:00",
+      "lane": "planned",
+      "last_event_id": "01MAVDCZN06BY1AVV29NCTNA32",
+      "last_transition_at": "2026-12-27T09:30:40.160825+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Ready for review: project seat maximum inside roleOccupancy through the optional ProjectLimits interface; project_full wins over a full role; joinMenu and joinRoleOpen on the admission count via roomIn (D135, amending D107); launch redemption keeps the project_full reason. Out-of-map: joinRoleOpen body in join.go (sanctioned), membership cap row +48 (7319 -> 7367). Vector entry-admission case reserved-slot: its Go driver now asserts the menu at the join (lead ruling B); the frozen when/expect prose is unedited and needs amending. Gates green: gofmt, vet, membership/api/governance, hostedintegration membership/api, buildgate, contract-test validate slices 1 and 4, untagged go test ./... . Combined hostedintegration,contractclock not run (agent-bus#348); real-binary vector run not run."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/agent-names-seat-limits-01MAV0GT/tasks/WP04-admission-count-project-full/review-cycle-1.md",
+        "reference": "review-cycle://agent-names-seat-limits-01MAV0GT/WP04-admission-count-project-full/review-cycle-1.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "changes_requested"
+      },
       "role": "reviewer",
-      "shell_pid": 1365730,
-      "shell_pid_created_at": "1798363481.83",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T024": "done",
-        "T025": "done",
-        "T026": "done",
-        "T027": "done",
-        "T028": "done"
+        "T024": "planned",
+        "T025": "planned",
+        "T026": "planned",
+        "T027": "planned",
+        "T028": "planned"
       }
     },
     "WP05": {
