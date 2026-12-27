@@ -476,6 +476,14 @@
                     "read": "controller.status"
                   },
                   {
+                    "name": "membership/join_seats", "owner": "membership", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/seat_numbers", "owner": "membership", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
                     "name": "membership/seats", "owner": "membership", "kind": "record", "records": 0,
                     "read": "controller.status"
                   },
@@ -1059,6 +1067,14 @@
                     "read": "controller.status"
                   },
                   {
+                    "name": "membership/join_seats", "owner": "membership", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/seat_numbers", "owner": "membership", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
                     "name": "membership/seats", "owner": "membership", "kind": "record", "records": 0,
                     "read": "controller.status"
                   },
@@ -1517,6 +1533,14 @@
                   },
                   {
                     "name": "membership/join_intents", "owner": "membership", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/join_seats", "owner": "membership", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/seat_numbers", "owner": "membership", "kind": "record", "records": 0,
                     "read": "controller.status"
                   },
                   {
@@ -2589,6 +2613,14 @@
                   },
                   {
                     "name": "membership/join_intents", "owner": "membership", "kind": "record", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/join_seats", "owner": "membership", "kind": "index", "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "membership/seat_numbers", "owner": "membership", "kind": "record", "records": 0,
                     "read": "controller.status"
                   },
                   {
