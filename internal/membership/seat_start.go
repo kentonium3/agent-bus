@@ -175,7 +175,7 @@ func (s *Service) startSeatWithAdmission(c *op.Call, admitted bool) (contract.Re
 		conversation = *r.ConversationRef
 		fallthrough
 	default:
-		if err := s.conversationUnowned(c.Tx, r.ID, conversation); err != nil {
+		if err := s.conversationUnowned(c.Tx, r.ID, r.ID, conversation); err != nil {
 			return contract.Result{}, err
 		}
 	}

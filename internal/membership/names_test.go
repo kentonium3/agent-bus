@@ -440,8 +440,10 @@ func TestSeatNameTooLong(t *testing.T) {
 
 // Risk (FR-003, review round 1 F1): a join by command mints a second seat for
 // a conversation that an operator's seat already records, so one conversation
-// holds two seats. The acknowledgement is refused state_conflict naming the
-// operator's seat, and nothing is written.
+// holds two seats. With an outstanding reservation for it, the acknowledgement
+// is refused state_conflict naming the operator's seat, and nothing is
+// written. A seat that only records it (an adopted conversation, lead ruling
+// m-4ut3fxwxycg5s3kx2kxblitu08) lets it join with no name and no join seat.
 func TestMintRefusedForOperatorSeatConversation(t *testing.T) {
 	const conversation = "example-conv-desk"
 	for name, reserved := range map[string]bool{"the seat records the conversation": false, "only its reservation names the conversation": true} {
@@ -472,7 +474,18 @@ func TestMintRefusedForOperatorSeatConversation(t *testing.T) {
 				})
 			}
 			before := generation(t, store)
-			_, err = acknowledgeAt(t, s, store, base, joined, 3)
+			minted, err := acknowledgeAt(t, s, store, base, joined, 3)
+			if !reserved {
+				// Recorded only: it joins with no name, and no join seat is made.
+				if err != nil {
+					t.Fatal(err)
+				}
+				if view := minted.Data.(map[string]any)["session"].(core.SessionView); view.Seat != nil || readSeat(t, s, store, exampleName+"1").ID != "" {
+					t.Fatalf("session.seat = %v, want no name and no join seat", view.Seat)
+				}
+				wantSeat(t, s, store, "example-desk", "vacant", nil)
+				return
+			}
 			refusal := requireRefusal(t, err, contract.CodeStateConflict, false)
 			mustView(t, store, func(tx *storage.Tx) error {
 				sessions, err := s.sessions(tx, func(sessionRecord) bool { return true })
@@ -531,7 +544,7 @@ func TestJoinSeatInSeatSurfaces(t *testing.T) {
 		return err
 	}
 	var refusal *contract.Refusal
-	err := configure(map[string]any{"seat": "example-desk", "provider": "claude_code", "conversation_ref": view.ConversationRef})
+	err := configure(map[string]any{"seat": "example-desk", "provider": "claude_code", "backend": "terminal", "conversation_ref": view.ConversationRef})
 	if !errors.As(err, &refusal) || refusal.Code != contract.CodeStateConflict || !reflect.DeepEqual(refusal.Data, map[string]string{"seat": name}) {
 		t.Fatalf("adopting a named conversation = %v, want state_conflict naming %s", err, name)
 	}

@@ -95,28 +95,35 @@ func (s *Service) joinSeatKept(tx *storage.Tx, id string) error {
 // JoinSeat is isJoinSeat for the manager: a name must not add authority.
 func (s *Service) JoinSeat(tx *storage.Tx, id string) (bool, error) { return s.isJoinSeat(tx, id) }
 
-// operatorSeatOwns refuses a conversation that an operator's seat records or
-// that a reservation holds. Join seats are left out: the holder rule for a
-// join is conversationFree, per agent, so two agents may use one reference
-// and a conversation may enrol again once its window has closed.
-func (s *Service) operatorSeatOwns(tx *storage.Tx, conversation string) error {
-	return s.scanSeats(tx, func(other seatRecord) error {
-		if other.State == "retired" || !(other.ConversationRef != nil && *other.ConversationRef == conversation ||
-			other.Reservation != nil && other.Reservation.Conversation == conversation) {
+// operatorSeatOwns refuses a conversation that a reservation of an operator's
+// seat holds, and reports one that an operator's seat only records: an
+// adopted conversation, which joins with no name, as before D135. Join seats
+// are left out: the holder rule for a join is conversationFree, per agent, so
+// two agents may use one reference and a conversation may enrol again once
+// its window has closed.
+func (s *Service) operatorSeatOwns(tx *storage.Tx, conversation string) (recorded bool, err error) {
+	err = s.scanSeats(tx, func(other seatRecord) error {
+		reserved := other.Reservation != nil && other.Reservation.Conversation == conversation
+		if other.State == "retired" || !(reserved || other.ConversationRef != nil && *other.ConversationRef == conversation) {
 			return nil
 		}
 		if joined, err := s.isJoinSeat(tx, other.ID); err != nil || joined {
 			return err
 		}
+		if recorded = true; !reserved {
+			return nil
+		}
 		return contract.Refuse(contract.CodeStateConflict).WithData(map[string]string{"seat": other.ID})
 	})
+	return recorded, err
 }
 
 // nameSeat creates the join seat of a session minted without a launch, in the
 // mint's transaction: attended, ready, bound to the session, with no
-// reservation for its whole life, so it never goes through bindSeat.
+// reservation for its whole life, so it never goes through bindSeat. A
+// conversation an operator's seat records gets no join seat and no number.
 func (s *Service) nameSeat(c *op.Call, r *intentRecord, session *sessionRecord) error {
-	if err := s.operatorSeatOwns(c.Tx, r.ConversationRef); err != nil {
+	if recorded, err := s.operatorSeatOwns(c.Tx, r.ConversationRef); err != nil || recorded {
 		return err
 	}
 	agent, name, n, err := s.nextAgentName(c.Tx, r.Principal.Agent, r.Scope.Project, r.Scope.Role)
