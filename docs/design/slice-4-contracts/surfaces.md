@@ -630,7 +630,8 @@ request is sent.
 Detached reach is `agent-bus seat attach --seat S` on the recorded machine.
 The wrapper uses the existing attach target. Live attended reach names the
 machine and its terminal, with a null command. Otherwise attended reach is
-the plain start command on that machine. Existing hosted reach is preserved.
+the plain start command on that machine. **Added 2026-12-27 (D135):** a
+join seat's reach is null, because `seat.start` refuses a join seat. Existing hosted reach is preserved.
 
 **Amended 2026-12-24 (D126).** Where this differs from the three paragraphs
 above, this text governs.
