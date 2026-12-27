@@ -202,7 +202,7 @@ Admin commands are listed only under `agent-bus help admin`. Everyday surfaces m
 
 **Reading the limits** (D135). The seat maximum and the role limits are readable in two places:
 - `agent-bus project limits`, an admin-class command that needs the operator credential. For each project it returns the seat maximum (a null value with source `built_in` when unset) and each role's limit, each with its source, `projects` or `built_in`. It is a read only. Any other credential is refused `forbidden`.
-- `agent-bus controller settings check --root <root>`, which lists `seat_maximum` with each project's other effective values.
+- `agent-bus controller settings check --root <root>`, which lists a project's `seat_maximum` with its other effective values when the file sets one. An unset maximum is not listed.
 
 No agent surface changes the maximum. The join form says "project full" for a pair in a full project, and a refused join carries the limit, the occupancy and the source `admin_settings`, as a full role does.
 
