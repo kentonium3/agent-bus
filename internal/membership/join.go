@@ -373,12 +373,8 @@ func (s *Service) joinRoleOpen(tx *storage.Tx, body joinBody) (bool, error) {
 	if body.Project == "" {
 		return false, nil
 	}
-	role, ok, err := s.deps.Policies.Role(tx, body.Project, body.Role)
-	if err != nil || !ok {
-		return false, err
-	}
-	occupied, err := s.occupancies(tx, "", tx.Now())
-	return occupied[core.IntentScope{Project: body.Project, Role: body.Role}].Holders < role.Limit, err
+	room, err := s.roleOccupancy(tx, core.IntentScope{Project: body.Project, Role: body.Role}, "", tx.Now())
+	return room.open(), err
 }
 
 func (s *Service) pendingJoinResult(c *op.Call, r intentRecord) (contract.Result, error) {
