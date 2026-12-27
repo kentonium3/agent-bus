@@ -190,6 +190,8 @@ type classCounts struct {
 	mFiles                       map[string]bool
 	nSteps, nRows, nIgnored      int
 	nLiterals, nVectors          int
+	nWords, nSixVectors          int
+	nSix                         map[string]int // slice-6 store format samples raised, by key
 	joinsChecked, choicesChecked int
 	mintsChecked, mintsUnknown   int
 }
@@ -218,6 +220,9 @@ func (c classCounts) lines() []string {
 		fmt.Sprintf("class N  migration vectors taken to format 9: %d; format-9 step appended to a steps or pending list: %d; journal rows appended: %d; "+
 			"ignore pointers added for them: %d; literals raised (to_version samples, journal counts, a later generation, the two reopen sites): %d",
 			c.nVectors, c.nSteps, c.nRows, c.nIgnored, c.nLiterals),
+		fmt.Sprintf("class N  titles and notes of those vectors that name the format: %d", c.nWords),
+		fmt.Sprintf("class N  slice 6: vectors with a store format sample: %d; samples raised by one: store_format %d, target_format %d, format %d, binary_format %d",
+			c.nSixVectors, c.nSix["store_format"], c.nSix["target_format"], c.nSix["format"], c.nSix["binary_format"]),
 		fmt.Sprintf("companion  machine names shortened: %d strings in %d table rows", c.machines, c.machineRows),
 		fmt.Sprintf("preflight  joins on an open pair checked: %d; join.choices reads checked: %d; mints checked: %d (machine not known: %d)",
 			c.joinsChecked, c.choicesChecked, c.mintsChecked, c.mintsUnknown),
@@ -235,7 +240,7 @@ func amend(files map[string][]byte, changes []machineChange) (map[string][]byte,
 		fixtures: make(map[string]*document),
 		after:    make(map[string]*state),
 	}
-	a.counts.ignored, a.counts.mFiles = make(map[string]int), make(map[string]bool)
+	a.counts.ignored, a.counts.mFiles, a.counts.nSix = make(map[string]int), make(map[string]bool), make(map[string]int)
 	out := make(map[string][]byte, len(files))
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		src := a.changeMachines(name, files[name])
@@ -957,7 +962,33 @@ var nineLiterals = []struct{ vector, pointer, old, new string }{
 	{"st-newer-format-3", "/steps/6/expect/body/data/from_version", "9", "10"},
 	{"st-format-4-binary-refuses-format-5", "/steps/1/harness/args/expect/format_version", "8", "9"},
 	{"st-format-4-binary-refuses-format-5", "/steps/5/expect/body/data/from_version", "8", "9"},
+	// Slice 6: a store taken from format 2 to 9 is at generation 8, and the
+	// vector writes the next one.
+	{"in-rollback-store-written", "/steps/10/harness/args/expect", "7", "8"},
+	{"in-rollback-store-written", "/steps/10/harness/args/value", "8", "9"},
+	{"in-rollback-store-written", "/steps/11/harness/args/expect/generation", "8", "9"},
 }
+
+// nineWords are the titles and notes of the listed vectors that name the
+// newest format, or the one past it.
+var nineWords = []struct{ vector, pointer, old, new string }{
+	{"st-migrate-slice1", "/title", "from format 1 to 8", "from format 1 to 9"},
+	{"st-migrate-legacy-approval", "/title", "survives 2 to 8", "survives 2 to 9"},
+	{"st-migrate-scoped-approval", "/title", "survive 2 to 8", "survive 2 to 9"},
+	{"st-migrate-format-4-acknowledgements", "/title", "Format 3 to 8", "Format 3 to 9"},
+	{"st-newer-format-3", "/title", "refuse a format-9 store", "refuse a format-10 store"},
+	{"st-newer-format-3", "/note", "now 9 (D128)", "now 10 (D135)"},
+	{"st-format-4-binary-refuses-format-5", "/title", "refuses a format-8 store", "refuses a format-9 store"},
+}
+
+// sixVectors is where the slice-6 vectors live. Class N covers all of them:
+// each store_format, target_format, format and binary_format sample there is a
+// store format, 8 for the newest and 9 for a release one past it, and both
+// move up by one. Nothing else in slice 6 holds a format number but the one
+// controller migrate reply and the three values in nineLiterals.
+const sixVectors = "slice-6-contracts/vectors/"
+
+var sixKeys = []string{"store_format", "target_format", "format", "binary_format"}
 
 // formatNine is class N: store format 9 adds one migration step. In the
 // listed vectors every reply that lists the steps to the newest format gains
@@ -968,11 +999,24 @@ var nineLiterals = []struct{ vector, pointer, old, new string }{
 func (a *amender) formatNine(doc *document) {
 	for _, vector := range doc.root.member("vectors").list() {
 		id := vector.member("id").text()
-		if !slices.Contains(nineVectors[doc.name], id) {
+		listed, six := slices.Contains(nineVectors[doc.name], id), strings.HasPrefix(doc.name, sixVectors)
+		if !listed && !six {
 			continue
 		}
 		before := len(doc.edits)
 		vector.walk("", func(pointer string, holder *node) {
+			for i, key := range holder.keys {
+				if value := holder.vals[i]; six && value.kind == '0' && slices.Contains(sixKeys, key) {
+					switch written := string(doc.src[value.start:value.end]); written {
+					case "8", "9":
+						doc.replace(value, map[string]string{"8": "9", "9": "10"}[written])
+						a.counts.nSix[key]++
+					case "2":
+					default:
+						a.refuse(doc.name, id+pointer+"/"+key, "class N: a store format that is not 2, 8 or 9")
+					}
+				}
+			}
 			data := holder.member("body").member("data")
 			for _, list := range []struct {
 				member, last string
@@ -1064,11 +1108,27 @@ func (a *amender) formatNine(doc *document) {
 			doc.replaceText(value, literal.old, literal.new)
 			a.counts.nLiterals++
 		}
-		if len(doc.edits) == before {
-			a.refuse(doc.name, id, "class N: the vector names no format-8 site")
-			continue
+		for _, word := range nineWords {
+			if word.vector != id {
+				continue
+			}
+			value := vector.at(word.pointer)
+			if value == nil || value.kind != '"' || !strings.Contains(string(doc.src[value.start:value.end]), word.old) {
+				a.refuse(doc.name, id+word.pointer, "class N: the text lacks "+word.old)
+				continue
+			}
+			doc.replaceText(value, word.old, word.new)
+			a.counts.nWords++
 		}
-		a.counts.nVectors++
+		switch {
+		case len(doc.edits) == before && listed:
+			a.refuse(doc.name, id, "class N: the vector names no format-8 site")
+		case len(doc.edits) == before:
+		case six:
+			a.counts.nSixVectors++
+		default:
+			a.counts.nVectors++
+		}
 	}
 }
 

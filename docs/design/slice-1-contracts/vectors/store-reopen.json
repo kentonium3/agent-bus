@@ -265,7 +265,7 @@
     },
     {
       "id": "st-newer-format-3",
-      "title": "Server start and controller migrate refuse a format-9 store",
+      "title": "Server start and controller migrate refuse a format-10 store",
       "cites": [
         "D3",
         "R1-19"
@@ -416,7 +416,7 @@
         }
       ],
       "ci": true,
-      "note": "Historical ID: the future-format fixture is one step past the format the contract names, now 9 (D128)."
+      "note": "Historical ID: the future-format fixture is one step past the format the contract names, now 10 (D135)."
     },
     {
       "id": "st-format-2-binary-refuses-format-3",
@@ -612,7 +612,7 @@
     },
     {
       "id": "st-format-4-binary-refuses-format-5",
-      "title": "The pinned format-4 binary refuses a format-8 store with migration_required, without writing",
+      "title": "The pinned format-4 binary refuses a format-9 store with migration_required, without writing",
       "cites": [
         "D109",
         "NFR-004",

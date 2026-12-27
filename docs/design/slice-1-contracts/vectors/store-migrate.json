@@ -7,7 +7,7 @@
   "vectors": [
     {
       "id": "st-migrate-slice1",
-      "title": "A pending delivery and open obligation survive migration from format 1 to 8",
+      "title": "A pending delivery and open obligation survive migration from format 1 to 9",
       "cites": [
         "FR-021",
         "R1-3",
@@ -907,7 +907,7 @@
     },
     {
       "id": "st-migrate-legacy-approval",
-      "title": "A legacy intent approval survives 2 to 8 byte-for-byte",
+      "title": "A legacy intent approval survives 2 to 9 byte-for-byte",
       "cites": [
         "CR-S5-7"
       ],
@@ -1136,7 +1136,7 @@
     },
     {
       "id": "st-migrate-scoped-approval",
-      "title": "Format-2 legacy and scoped intent approvals survive 2 to 8 byte-for-byte",
+      "title": "Format-2 legacy and scoped intent approvals survive 2 to 9 byte-for-byte",
       "cites": [
         "CR-S5-7"
       ],
@@ -2020,7 +2020,7 @@
     {
       "id": "st-migrate-format-4-acknowledgements",
       "setup": "format4-team",
-      "title": "Format 3 to 8 keeps each old project digest, marks it stale, keeps an outstanding delivery, reopens strictly, keeps the stale member eligible and is cleared by one acknowledgement",
+      "title": "Format 3 to 9 keeps each old project digest, marks it stale, keeps an outstanding delivery, reopens strictly, keeps the stale member eligible and is cleared by one acknowledgement",
       "cites": [
         "FR-001",
         "NFR-002",

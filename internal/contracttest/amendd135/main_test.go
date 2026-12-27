@@ -1,6 +1,7 @@
 package main
 
 import (
+	"maps"
 	"strings"
 	"testing"
 )
@@ -496,5 +497,58 @@ func TestAmendD135FormatNine(t *testing.T) {
 	stale := strings.ReplaceAll(testFormatNine, `"to": 8, "name": "format-8"`, `"to": 7, "name": "format-7"`)
 	if _, _, refusals = amend(map[string][]byte{file: []byte(stale)}, nil); len(refusals) != 1 || !strings.Contains(refusals[0], "mig-plan-format-2: class N: the vector names no format-8 site") {
 		t.Errorf("a listed vector with no format-8 site was not refused: %v", refusals)
+	}
+}
+
+const testFormatNineSix = `{
+  "vectors": [
+    {
+      "id": "in-rollback-store-written",
+      "title": "Example with 8 in the title",
+      "steps": [
+        {"harness": {"action": "release_fixture", "args": {"into": "old", "binary": "secondary", "version": "1.0.0", "store_format": 2}}},
+        {"harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 9}}},
+        {"expect": {"body": {"data": {"plan": {"target_format": 8, "release": {"store_format": 8}, "store": {"format": 8, "generation": 8}}, "live": {"binary_format": 8}, "count": 8}}}},
+        {}, {}, {}, {}, {}, {}, {},
+        {"harness": {"action": "store_record_replace_member", "args": {"member": "generation", "expect": 7, "value": 8}}},
+        {"harness": {"action": "store_stamp", "args": {"expect": {"format": 8, "generation": 8}}}}
+      ]
+    },
+    {"id": "example-no-format", "steps": [{"harness": {"args": {"value": 8}}}]}
+  ]
+}
+`
+
+// Risk: class N raises a slice-6 number that is not a store format, or leaves
+// one that is.
+func TestAmendD135FormatNineSliceSix(t *testing.T) {
+	const file = "slice-6-contracts/vectors/install-rollback.json"
+	out, counts, refusals := amend(map[string][]byte{file: []byte(testFormatNineSix)}, nil)
+	if len(refusals) != 0 {
+		t.Fatalf("class N was refused: %v", refusals)
+	}
+	if counts.nSixVectors != 1 || counts.nVectors != 0 || counts.nLiterals != 3 ||
+		!maps.Equal(counts.nSix, map[string]int{"store_format": 2, "target_format": 1, "format": 2, "binary_format": 1}) {
+		t.Errorf("class N counts = %+v", counts)
+	}
+	want := testFormatNineSix
+	for _, change := range [][2]string{
+		{`"store_format": 9`, `"store_format": 10`},
+		{`"target_format": 8, "release": {"store_format": 8}, "store": {"format": 8,`, `"target_format": 9, "release": {"store_format": 9}, "store": {"format": 9,`},
+		{`"binary_format": 8`, `"binary_format": 9`},
+		{`"expect": 7, "value": 8`, `"expect": 8, "value": 9`},
+		{`{"format": 8, "generation": 8}}}}`, `{"format": 9, "generation": 9}}}}`},
+	} {
+		if !strings.Contains(want, change[0]) {
+			t.Fatalf("the test input lacks %s", change[0])
+		}
+		want = strings.ReplaceAll(want, change[0], change[1])
+	}
+	if got := string(out[file]); got != want {
+		t.Errorf("class N wrote:\n%s\nwant:\n%s", got, want)
+	}
+	odd := strings.ReplaceAll(testFormatNineSix, `"store_format": 2`, `"store_format": 7`)
+	if _, _, refusals = amend(map[string][]byte{file: []byte(odd)}, nil); len(refusals) != 1 || !strings.Contains(refusals[0], "class N: a store format that is not 2, 8 or 9") {
+		t.Errorf("an unknown store format was not refused: %v", refusals)
 	}
 }
