@@ -303,11 +303,11 @@
       "shell_pid": 2828944,
       "shell_pid_created_at": "1798381349.13",
       "subtasks": {
-        "T050": "planned",
-        "T051": "planned",
-        "T052": "planned",
-        "T053": "planned",
-        "T054": "planned"
+        "T050": "done",
+        "T051": "done",
+        "T052": "done",
+        "T053": "done",
+        "T054": "done"
       }
     }
   }
