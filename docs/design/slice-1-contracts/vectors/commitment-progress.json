@@ -1562,7 +1562,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "current": null
@@ -1580,7 +1580,8 @@
               "/data/delivery/message": "w.a",
               "/data/delivery/recipient": "worker.session",
               "/data/session/id": "worker.session",
-              "/data/session/agent": "worker.agent"
+              "/data/session/agent": "worker.agent",
+              "/data/session/seat": "worker.session.seat"
             },
             "bind": {
               "/data/delivery/updated_at": "w.a.begin"
@@ -1757,7 +1758,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "current": null
@@ -1776,7 +1777,8 @@
               "/data/delivery/recipient": "worker.session",
               "/data/session/id": "worker.session",
               "/data/session/agent": "worker.agent",
-              "/data/delivery/updated_at": "w.a.begin"
+              "/data/delivery/updated_at": "w.a.begin",
+              "/data/session/seat": "worker.session.seat"
             }
           }
         },
@@ -2479,7 +2481,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "acknowledgement": {
@@ -2503,7 +2505,8 @@
               "/data/acknowledgement/acknowledged_at"
             ],
             "bind": {
-              "/data/session/id": "lead2.session"
+              "/data/session/id": "lead2.session",
+              "/data/session/seat": "lead2.session.seat"
             },
             "vars": {
               "/data/intent/id": "lead2.intent",

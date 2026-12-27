@@ -45,7 +45,7 @@
                     "session": "s-example0000000000000000023",
                     "agent": {
                       "id": "a-example0000000000000000008",
-                      "machine": "example-machine-worker",
+                      "machine": "example-m-worker",
                       "provider": "claude_code",
                       "model": "example-model",
                       "capabilities_declared": [],
@@ -62,7 +62,10 @@
                       "received_at": "2000-01-01T00:00:00.000Z",
                       "fresh": true
                     },
-                    "seat": null
+                    "seat": {
+                      "id": "example-seat",
+                      "state": "ready"
+                    }
                   }
                 ],
                 "excluded": [],
@@ -87,7 +90,8 @@
             ],
             "vars": {
               "/data/eligible/0/session": "worker.session",
-              "/data/eligible/0/agent/id": "worker.agent"
+              "/data/eligible/0/agent/id": "worker.agent",
+              "/data/eligible/0/seat/id": "worker.session.seat"
             }
           }
         }
@@ -114,7 +118,7 @@
             "body": {
               "schema_version": 1,
               "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
-              "machine": "example-machine-worker3",
+              "machine": "example-m-worker3",
               "provider": "claude_code",
               "model": "example-model",
               "capabilities_declared": []
@@ -136,7 +140,7 @@
               "data": {
                 "agent": {
                   "id": "a-example0000000000000000043",
-                  "machine": "example-machine-worker3",
+                  "machine": "example-m-worker3",
                   "provider": "claude_code",
                   "model": "example-model",
                   "capabilities_declared": [],
@@ -284,7 +288,7 @@
                     "session": "s-example0000000000000000023",
                     "agent": {
                       "id": "a-example0000000000000000008",
-                      "machine": "example-machine-worker",
+                      "machine": "example-m-worker",
                       "provider": "claude_code",
                       "model": "example-model",
                       "capabilities_declared": [],
@@ -301,7 +305,10 @@
                       "received_at": "2000-01-01T00:00:00.000Z",
                       "fresh": true
                     },
-                    "seat": null
+                    "seat": {
+                      "id": "example-seat",
+                      "state": "ready"
+                    }
                   }
                 ],
                 "excluded": [],
@@ -309,7 +316,7 @@
                   {
                     "agent": {
                       "id": "a-example0000000000000000043",
-                      "machine": "example-machine-worker3",
+                      "machine": "example-m-worker3",
                       "provider": "claude_code",
                       "model": "example-model",
                       "capabilities_declared": [],
@@ -341,7 +348,8 @@
             "vars": {
               "/data/eligible/0/session": "worker.session",
               "/data/eligible/0/agent/id": "worker.agent",
-              "/data/available/0/agent/id": "worker3.agent"
+              "/data/available/0/agent/id": "worker3.agent",
+              "/data/eligible/0/seat/id": "worker.session.seat"
             },
             "bind": {
               "/data/available/0/waiting_since": "w3.waiting1",
@@ -392,7 +400,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "effects": [
@@ -425,7 +433,8 @@
               "/data/session/agent": "reviewer.agent",
               "/data/effects/0/target": "reviewer.session",
               "/data/effects/1/target": "reviewer.session",
-              "/data/effects/2/target": "reviewer.session"
+              "/data/effects/2/target": "reviewer.session",
+              "/data/session/seat": "reviewer.session.seat"
             }
           }
         },
@@ -556,7 +565,7 @@
                     "session": "s-example0000000000000000023",
                     "agent": {
                       "id": "a-example0000000000000000008",
-                      "machine": "example-machine-worker",
+                      "machine": "example-m-worker",
                       "provider": "claude_code",
                       "model": "example-model",
                       "capabilities_declared": [],
@@ -573,7 +582,10 @@
                       "received_at": "2000-01-01T00:00:00.000Z",
                       "fresh": true
                     },
-                    "seat": null
+                    "seat": {
+                      "id": "example-seat",
+                      "state": "ready"
+                    }
                   }
                 ],
                 "excluded": [],
@@ -598,7 +610,8 @@
             ],
             "vars": {
               "/data/eligible/0/session": "worker.session",
-              "/data/eligible/0/agent/id": "worker.agent"
+              "/data/eligible/0/agent/id": "worker.agent",
+              "/data/eligible/0/seat/id": "worker.session.seat"
             }
           }
         },
@@ -614,7 +627,7 @@
             "body": {
               "schema_version": 1,
               "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
-              "machine": "example-machine-worker4",
+              "machine": "example-m-worker4",
               "provider": "claude_code",
               "model": "example-model",
               "capabilities_declared": []
@@ -636,7 +649,7 @@
               "data": {
                 "agent": {
                   "id": "a-example0000000000000000043",
-                  "machine": "example-machine-worker4",
+                  "machine": "example-m-worker4",
                   "provider": "claude_code",
                   "model": "example-model",
                   "capabilities_declared": [],
@@ -807,7 +820,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "acknowledgement": {
@@ -831,7 +844,8 @@
               "/data/acknowledgement/acknowledged_at"
             ],
             "bind": {
-              "/data/session/id": "worker4.session"
+              "/data/session/id": "worker4.session",
+              "/data/session/seat": "worker4.session.seat"
             },
             "vars": {
               "/data/intent/id": "worker4.intent",
@@ -973,7 +987,7 @@
                     "session": "s-example0000000000000000023",
                     "agent": {
                       "id": "a-example0000000000000000008",
-                      "machine": "example-machine-worker",
+                      "machine": "example-m-worker",
                       "provider": "claude_code",
                       "model": "example-model",
                       "capabilities_declared": [],
@@ -990,7 +1004,10 @@
                       "received_at": "2000-01-01T00:00:00.000Z",
                       "fresh": true
                     },
-                    "seat": null
+                    "seat": {
+                      "id": "example-seat",
+                      "state": "ready"
+                    }
                   }
                 ],
                 "excluded": [],
@@ -998,7 +1015,7 @@
                   {
                     "agent": {
                       "id": "a-example0000000000000000043",
-                      "machine": "example-machine-worker3",
+                      "machine": "example-m-worker3",
                       "provider": "claude_code",
                       "model": "example-model",
                       "capabilities_declared": [],
@@ -1030,7 +1047,8 @@
             "vars": {
               "/data/eligible/0/session": "worker.session",
               "/data/eligible/0/agent/id": "worker.agent",
-              "/data/available/0/agent/id": "worker3.agent"
+              "/data/available/0/agent/id": "worker3.agent",
+              "/data/eligible/0/seat/id": "worker.session.seat"
             },
             "bind": {
               "/data/available/0/selection": "worker3.selection"
@@ -1739,7 +1757,7 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null,
+                  "seat": "example-seat",
                   "last_notified_at": null
                 },
                 "current": null
@@ -1758,7 +1776,8 @@
               "/data/delivery/message": "m.r1",
               "/data/delivery/recipient": "worker.session",
               "/data/session/id": "worker.session",
-              "/data/session/agent": "worker.agent"
+              "/data/session/agent": "worker.agent",
+              "/data/session/seat": "worker.session.seat"
             }
           },
           "note": "The worker begins R1."
@@ -1825,7 +1844,8 @@
                   "deadline": "2000-01-01T00:00:00.000Z",
                   "id": "wt-example0000000000000000001",
                   "declared_by": {
-                    "role": "worker"
+                    "role": "worker",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "renewals": 0,
@@ -1846,7 +1866,8 @@
               "/data/wait/spell_start": "w1.at",
               "/data/wait/deadline": "dl.far",
               "/data/wait/subject/request": "m.r1",
-              "/data/wait/subject/delivery": "d.r1"
+              "/data/wait/subject/delivery": "d.r1",
+              "/data/wait/declared_by/seat": "worker.session.seat"
             }
           },
           "note": "The worker declares W1 on its begun request R1, awaiting an external run."
@@ -1883,7 +1904,7 @@
                     "session": "s-example0000000000000000023",
                     "agent": {
                       "id": "a-example0000000000000000008",
-                      "machine": "example-machine-worker",
+                      "machine": "example-m-worker",
                       "provider": "claude_code",
                       "model": "example-model",
                       "capabilities_declared": [],
@@ -1900,7 +1921,10 @@
                       "received_at": "2000-01-01T00:00:00.000Z",
                       "fresh": true
                     },
-                    "seat": null,
+                    "seat": {
+                      "id": "example-seat",
+                      "state": "ready"
+                    },
                     "waits": [
                       "wt-example0000000000000000001"
                     ]
@@ -1928,7 +1952,8 @@
             "vars": {
               "/data/eligible/0/session": "worker.session",
               "/data/eligible/0/agent/id": "worker.agent",
-              "/data/eligible/0/waits/0": "w1"
+              "/data/eligible/0/waits/0": "w1",
+              "/data/eligible/0/seat/id": "worker.session.seat"
             }
           },
           "note": "Risk (FR-011): a waiting worker looks like a stalled one, or the wait is hidden from the lead. The worker's row carries waits: [W1]; it stays eligible, in the same order and with the same facts (a wait never excludes)."
@@ -2006,7 +2031,7 @@
                     "session": "s-example0000000000000000023",
                     "agent": {
                       "id": "a-example0000000000000000008",
-                      "machine": "example-machine-worker",
+                      "machine": "example-m-worker",
                       "provider": "claude_code",
                       "model": "example-model",
                       "capabilities_declared": [],
@@ -2023,7 +2048,10 @@
                       "received_at": "2000-01-01T00:00:00.000Z",
                       "fresh": true
                     },
-                    "seat": null
+                    "seat": {
+                      "id": "example-seat",
+                      "state": "ready"
+                    }
                   }
                 ],
                 "excluded": [],
@@ -2047,7 +2075,8 @@
             ],
             "vars": {
               "/data/eligible/0/session": "worker.session",
-              "/data/eligible/0/agent/id": "worker.agent"
+              "/data/eligible/0/agent/id": "worker.agent",
+              "/data/eligible/0/seat/id": "worker.session.seat"
             }
           },
           "note": "Risk (FR-011): an ended wait still shows, or an empty list appears as null or []. The row has no waits member."
@@ -2461,7 +2490,8 @@
                   },
                   "reason": "Example reason: w2",
                   "declared_by": {
-                    "role": "lead"
+                    "role": "lead",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "deadline": "2000-01-01T00:00:00.000Z",
@@ -2482,7 +2512,8 @@
             "vars": {
               "/data/wait/subject/commitment": "cm.rw",
               "/data/wait/deadline": "dl.far",
-              "/data/wait/spell_start": "w2.at"
+              "/data/wait/spell_start": "w2.at",
+              "/data/wait/declared_by/seat": "lead.session.seat"
             }
           },
           "note": "The lead declares W2 on C1, which the reviewer role owns."
@@ -2519,7 +2550,7 @@
                     "session": "s-example0000000000000000026",
                     "agent": {
                       "id": "a-example0000000000000000008",
-                      "machine": "example-machine-reviewer",
+                      "machine": "example-m-reviewer",
                       "provider": "claude_code",
                       "model": "example-model",
                       "capabilities_declared": [],
@@ -2536,7 +2567,10 @@
                       "received_at": "2000-01-01T00:00:00.000Z",
                       "fresh": true
                     },
-                    "seat": null,
+                    "seat": {
+                      "id": "example-seat",
+                      "state": "ready"
+                    },
                     "commitments": [
                       "cm-example0000000000000000001"
                     ],
@@ -2572,7 +2606,8 @@
               "/data/eligible/0/session": "reviewer.session",
               "/data/eligible/0/agent/id": "reviewer.agent",
               "/data/eligible/0/commitments/0": "cm.rw",
-              "/data/eligible/0/waits/0": "w2"
+              "/data/eligible/0/waits/0": "w2",
+              "/data/eligible/0/seat/id": "reviewer.session.seat"
             }
           },
           "note": "Risk (FR-011, agent-bus#244): the roster's role-owner branch is untested, or a wait someone else declared on a member's commitment does not show on that member. The reviewer holds the owner role: its row carries commitments: [C1] and waits: [W2], and W1 (met, the worker's) is absent. The reviewer's stale acknowledgement shows as a note, never as an exclusion."
@@ -2629,7 +2664,8 @@
                   "deadline": "2000-01-01T00:00:00.000Z",
                   "id": "wt-example0000000000000000003",
                   "declared_by": {
-                    "role": "worker"
+                    "role": "worker",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "renewals": 0,
@@ -2648,7 +2684,8 @@
             "vars": {
               "/data/wait/deadline": "dl.far",
               "/data/wait/subject/request": "m.r1",
-              "/data/wait/subject/delivery": "d.r1"
+              "/data/wait/subject/delivery": "d.r1",
+              "/data/wait/declared_by/seat": "worker.session.seat"
             },
             "ignore": [
               "/data/wait/declared_at",
@@ -2689,7 +2726,7 @@
                     "session": "s-example0000000000000000026",
                     "agent": {
                       "id": "a-example0000000000000000008",
-                      "machine": "example-machine-reviewer",
+                      "machine": "example-m-reviewer",
                       "provider": "claude_code",
                       "model": "example-model",
                       "capabilities_declared": [],
@@ -2706,7 +2743,10 @@
                       "received_at": "2000-01-01T00:00:00.000Z",
                       "fresh": true
                     },
-                    "seat": null,
+                    "seat": {
+                      "id": "example-seat",
+                      "state": "ready"
+                    },
                     "commitments": [
                       "cm-example0000000000000000001"
                     ],
@@ -2742,7 +2782,8 @@
               "/data/eligible/0/session": "reviewer.session",
               "/data/eligible/0/agent/id": "reviewer.agent",
               "/data/eligible/0/commitments/0": "cm.rw",
-              "/data/eligible/0/waits/0": "w2"
+              "/data/eligible/0/waits/0": "w2",
+              "/data/eligible/0/seat/id": "reviewer.session.seat"
             }
           },
           "note": "Risk (FR-011): a request wait shows on a member that does not hold the request's lease. The reviewer's row still carries only W2."
@@ -2779,7 +2820,7 @@
                     "session": "s-example0000000000000000023",
                     "agent": {
                       "id": "a-example0000000000000000008",
-                      "machine": "example-machine-worker",
+                      "machine": "example-m-worker",
                       "provider": "claude_code",
                       "model": "example-model",
                       "capabilities_declared": [],
@@ -2796,7 +2837,10 @@
                       "received_at": "2000-01-01T00:00:00.000Z",
                       "fresh": true
                     },
-                    "seat": null,
+                    "seat": {
+                      "id": "example-seat",
+                      "state": "ready"
+                    },
                     "waits": [
                       "wt-example0000000000000000003"
                     ]
@@ -2824,7 +2868,8 @@
             "vars": {
               "/data/eligible/0/session": "worker.session",
               "/data/eligible/0/agent/id": "worker.agent",
-              "/data/eligible/0/waits/0": "w3"
+              "/data/eligible/0/waits/0": "w3",
+              "/data/eligible/0/seat/id": "worker.session.seat"
             }
           },
           "note": "Risk (FR-011): a wait on another member's commitment shows on every row. The worker's row carries only W3, the wait on the request it holds, and no commitments member."
@@ -3069,7 +3114,7 @@
                     "lease_deadline": "2000-01-01T00:00:00.000Z",
                     "retire_deadline": null,
                     "incarnation": 1,
-                    "seat": null,
+                    "seat": "example-seat",
                     "last_notified_at": null
                   }
                 ]
@@ -3084,7 +3129,8 @@
             },
             "vars": {
               "/data/sessions/0/id": "worker.session",
-              "/data/sessions/0/agent": "worker.agent"
+              "/data/sessions/0/agent": "worker.agent",
+              "/data/sessions/0/seat": "worker.session.seat"
             },
             "bind": {
               "/data/sessions/0/lease_deadline": "worker.lease"
@@ -3459,7 +3505,7 @@
                           "lease_deadline": "2000-01-01T00:00:00.000Z",
                           "retire_deadline": null,
                           "incarnation": 1,
-                          "seat": null,
+                          "seat": "example-seat",
                           "last_notified_at": null
                         },
                         "acknowledgement": {
@@ -3483,7 +3529,8 @@
                       "/data/acknowledgement/acknowledged_at"
                     ],
                     "bind": {
-                      "/data/session/id": "worker3.session"
+                      "/data/session/id": "worker3.session",
+                      "/data/session/seat": "worker3.session.seat"
                     },
                     "vars": {
                       "/data/intent/id": "worker3.intent",

@@ -994,7 +994,7 @@
                     "session": "s-example0000000000000000023",
                     "agent": {
                       "id": "a-example0000000000000000008",
-                      "machine": "example-machine-worker",
+                      "machine": "example-m-worker",
                       "provider": "claude_code",
                       "model": "example-model",
                       "capabilities_declared": [],
@@ -1011,7 +1011,10 @@
                       "received_at": "2000-01-01T00:00:00.000Z",
                       "fresh": true
                     },
-                    "seat": null
+                    "seat": {
+                      "id": "example-seat",
+                      "state": "ready"
+                    }
                   },
                   {
                     "session": "s-example0000000000000000036",
@@ -1073,7 +1076,8 @@
               "/data/eligible/0/agent/id": "worker.agent",
               "/data/eligible/1/session": "worker2.session",
               "/data/eligible/1/agent/id": "worker2.agent",
-              "/data/eligible/1/commitments/0": "cm.roster"
+              "/data/eligible/1/commitments/0": "cm.roster",
+              "/data/eligible/0/seat/id": "worker.session.seat"
             }
           }
         },
@@ -1137,7 +1141,8 @@
                   },
                   "reason": "Example reason: w1",
                   "declared_by": {
-                    "role": "lead"
+                    "role": "lead",
+                    "seat": "example-seat"
                   },
                   "declared_at": "2000-01-01T00:00:00.000Z",
                   "deadline": "2000-01-01T00:00:00.000Z",
@@ -1158,7 +1163,8 @@
             "vars": {
               "/data/wait/subject/commitment": "cm.roster",
               "/data/wait/deadline": "dl.far",
-              "/data/wait/spell_start": "w.roster.at"
+              "/data/wait/spell_start": "w.roster.at",
+              "/data/wait/declared_by/seat": "lead.session.seat"
             }
           },
           "note": "The lead declares a wait on the commitment worker2's seat owns."
@@ -1196,7 +1202,7 @@
                     "session": "s-example0000000000000000023",
                     "agent": {
                       "id": "a-example0000000000000000008",
-                      "machine": "example-machine-worker",
+                      "machine": "example-m-worker",
                       "provider": "claude_code",
                       "model": "example-model",
                       "capabilities_declared": [],
@@ -1213,7 +1219,10 @@
                       "received_at": "2000-01-01T00:00:00.000Z",
                       "fresh": true
                     },
-                    "seat": null
+                    "seat": {
+                      "id": "example-seat",
+                      "state": "ready"
+                    }
                   },
                   {
                     "session": "s-example0000000000000000036",
@@ -1279,7 +1288,8 @@
               "/data/eligible/1/session": "worker2.session",
               "/data/eligible/1/agent/id": "worker2.agent",
               "/data/eligible/1/commitments/0": "cm.roster",
-              "/data/eligible/1/waits/0": "w.roster"
+              "/data/eligible/1/waits/0": "w.roster",
+              "/data/eligible/0/seat/id": "worker.session.seat"
             }
           }
         },
@@ -1396,7 +1406,7 @@
                     "session": "s-example0000000000000000023",
                     "agent": {
                       "id": "a-example0000000000000000008",
-                      "machine": "example-machine-worker",
+                      "machine": "example-m-worker",
                       "provider": "claude_code",
                       "model": "example-model",
                       "capabilities_declared": [],
@@ -1413,7 +1423,10 @@
                       "received_at": "2000-01-01T00:00:00.000Z",
                       "fresh": true
                     },
-                    "seat": null
+                    "seat": {
+                      "id": "example-seat",
+                      "state": "ready"
+                    }
                   },
                   {
                     "session": "s-example0000000000000000036",
@@ -1471,7 +1484,8 @@
               "/data/eligible/0/session": "worker.session",
               "/data/eligible/0/agent/id": "worker.agent",
               "/data/eligible/1/session": "worker2.session",
-              "/data/eligible/1/agent/id": "worker2.agent"
+              "/data/eligible/1/agent/id": "worker2.agent",
+              "/data/eligible/0/seat/id": "worker.session.seat"
             }
           }
         }

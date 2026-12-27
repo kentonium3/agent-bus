@@ -78,7 +78,8 @@
                               "commitment_away_limit_seconds",
                               "lead_absent_seconds",
                               "role_limits",
-                              "role_capacity"
+                              "role_capacity",
+                              "seat_maximum"
                             ]
                           },
                           "role": {
