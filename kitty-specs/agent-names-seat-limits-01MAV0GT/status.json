@@ -70,7 +70,8 @@
       "notes": [
         "Ready for review: store format 9 (step9, two additive families, layouts, schemas), controller.status rows (38), class M of the D135 amendment (30 arrays in 7 files; -check from 20294c06 exit 0), caps storage +109, membership +6, status +2. Commit c92b1892. Out-of-map edits are listed in the hand-back.",
         "Review passed: reviewer-renata (Claude Opus 5.5, same-vendor; implementer Fable 5.2) APPROVE, 3 rare known limits. step8 target validation judged right and safe (same check as when step 8 was final, rollback snapshot unchanged). Out-of-map edits to WP01 files are the sanctioned class M step (tasks.md Ownership). Notes: reviews/wp02-review-1.md",
-        "Ready for re-review after G1: class N (13 migration vectors at format 9) in commit cd199783; -check from 20294c06 exit 0 for classes A to N; the 13 vectors pass against the real binaries."
+        "Ready for re-review after G1: class N (13 migration vectors at format 9) in commit cd199783; -check from 20294c06 exit 0 for classes A to N; the 13 vectors pass against the real binaries.",
+        "Round 3: class N extended to slice 6 (67 vectors in 12 files: store_format 300, target_format 90, format 39, binary_format 1; one format-9 step; 3 generation literals) and 7 titles/notes reworded. -check from 20294c06 exit 0; validate slices 1, 5, 6 errors=0; gates and untagged go test ./... pass. Slice-6 vectorgate not run (CI only). Commit 09bf05ac."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
