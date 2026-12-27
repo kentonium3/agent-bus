@@ -4,7 +4,7 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: agent-names-seat-limits-01MAV0GT
 mission_id: 01MAV0GTH1JEK80S9QS72BP9EQ
-generated_at: '2026-12-27T07:08:15.569194+00:00'
+generated_at: '2026-12-27T07:12:34.363537+00:00'
 analyzer_agent: unknown
 input_artifacts:
   spec.md:
@@ -15,47 +15,35 @@ input_artifacts:
     sha256: 3a058775d863c580b6ca1afa79015ca4a03faf962264a46228d3302df41446d4
   tasks.md:
     path: .worktrees/agent-names-seat-limits-01MAV0GT-coord/kitty-specs/agent-names-seat-limits-01MAV0GT/tasks.md
-    sha256: 470356c461e074529cd3ccabe72ab8f98b0ba1456fd8d8e2e0cb0523509bc05d
+    sha256: 302be362760d7cd0ff2d4dda48eb2070d20972fdf386b68b8ecc34986cb2cc57
   charter:
     path: .kittify/charter/charter.yaml
     sha256: 3a47b6a5c540ca69c8052e6ace7d07666a3f5042e8eeda78794cb91f8ed75e79
-verdict: blocked
+verdict: ready
 issue_counts:
-  high: 1
+  low: 2
+  medium: 0
+  high: 0
   critical: 0
-  medium: 2
-  low: 3
   info: 0
 findings:
-- id: I1
-  severity: high
-  category: inconsistency
-  summary: Class M (controller.status families rewrite) stays in WP01 while the two controller.status schemas moved to WP02, so WP01's slice-5 contract-test validate gate cannot pass.
-- id: C1
-  severity: medium
-  category: charter
-  summary: Plan Charter Check P2 says WP01 lands every schema; four schemas now land in WP02, and WP02 writes them (T014) after the code (T012-T013).
-- id: U1
-  severity: medium
-  category: underspecification
-  summary: project.limits has no CLI surface class in WP06 (classes map) or WP08 (admin-settings.md classification table); research 5 says operator, which sits uneasily with P18.
-- id: U2
-  severity: low
-  category: underspecification
-  summary: WP03 T022 may edit lockout_test.go or another per-route table that is not in its owned_files nor in the sanctioned out-of-map list.
 - id: I2
   severity: low
   category: inconsistency
-  summary: Plan size-cap table has no status row and omits WP02's membership raise; tasks.md corrects both.
-- id: I3
+  summary: Plan size-cap table has no status row and omits WP02's membership raise; tasks.md corrects both (carried as a known limit).
+- id: T2
   severity: low
-  category: inconsistency
-  summary: WP01 T008 says project-limits vectors turn green in WP03 and WP05; the project_full vectors also need WP04.
+  category: coverage
+  summary: tasks.md coverage rows for FR-012 and SC-005 and the proposed mapping JSON still omit WP02, and WP02's gate list does not repeat the -check run that its Definition of Done requires.
 ---
 
 ## Specification Analysis Report
 
-Mission `agent-names-seat-limits-01MAV0GT`, analysed 2026-12-27 on the coordination worktree at `afe58b4a` ("Add tasks for mission agent-names-seat-limits-01MAV0GT"). `check-prerequisites` is valid (one warning: no `research/` directory, which is expected because research is a single file). Reviewer: Claude Opus 5.5 (reviewer-renata), independent of the planner. This is a read-only analysis. The plan.md rulings, the FR-004 withdrawal, and the r1 and r2 folds were taken as settled.
+Mission `agent-names-seat-limits-01MAV0GT`, full re-analysis on 2026-12-27 of the coordination worktree at `4a3eb1e4` ("Fold analysis findings I4, I5, T1 into the work packages"). `check-prerequisites` was valid on the prior runs (one expected warning: there is no `research/` directory). Reviewer: Claude Opus 5.5 (reviewer-renata), independent of the planner. This is a read-only analysis.
+
+All artifacts were taken as a whole: spec.md, plan.md, tasks.md, tasks/WP01-WP08, research.md with its r1 and r2 folds, data-model.md, contracts/contract-changes.md and the charter. Since `032622ab`, only tasks.md, WP01 and WP02 changed. Spec, plan, research, data-model, contracts and WP03-WP08 are unchanged from the earlier full reads, and that analysis still holds. The plan.md rulings, the FR-004 withdrawal and the r1 and r2 folds were taken as settled.
+
+The high bar applied is the coordinator's: a finding is high only if a WP would be unimplementable, a requirement would be uncovered, or something contradicts a ruling.
 
 Posture applied (verbatim from `slice2/posture.txt`):
 
@@ -79,71 +67,70 @@ Review bar (verbatim): "Fix a finding only if (a) normal operation can reach it,
 
 | ID | Category | Severity | Triage | Location(s) | Summary | Recommendation |
 |----|----------|----------|--------|-------------|---------|----------------|
-| I1 | Inconsistency (placement) | HIGH | likely (certain on the first gate run) | tasks.md "Deviations" 2; WP01 T006 class M, T009, gate 2 and gate 6; WP02 T015; slice-5 `controller.status.response.schema.json:452-457` | The planner moved both slice-5 `controller.status` response schemas to WP02 but left class M, which rewrites the 30 `families` arrays in 7 slice-5 vector files to 38 rows, in WP01. The schema pins `families` with `items: false`, `minItems: 36` and positional `prefixItems` name consts. The vector expectations carry that schema (`vectors/status.json:26`, 146) and hold full 36-row arrays (verified). After WP01, inserting two rows after `membership/join_intents` makes every one of those expectations invalid against the unchanged schema. So WP01 gate 2 (`contract-test validate` on slice-5) fails, and WP01 cannot reach `for_review` as written. The r2 fold had the schemas and class M together in WP01 (research-postplan-r2.md:55-56); the move split them. | Keep the three things `TestStatusDataContract` ties together in one WP: the schemas, `familyReads` and the class M vectors. Move the application of class M to WP02. The script stays WP01's, with class M behind a flag that WP02 runs, or as a WP02 table. In WP02, record the slice-5 status vector edits, the class M part of the D135 frozen-fields allowance and any slice-4b pin that moves as sanctioned out-of-map edits. Exclude class M from WP01 gate 6 and from its per-class counts in D135, with WP02 adding them. No scope change. |
-| C1 | Charter alignment (P2) | MEDIUM | plausible | plan.md Charter Check P2 row; tasks.md "Deviations" 2; WP02 T011-T014 | P2 requires a schema and a black-box test before the implementation. The plan's P2 row says WP01 lands every schema, and the deviation contradicts that row. The move is forced: `TestSchemaLayouts`, `TestFrozenCurrentFormatMatchesLiveFamilies` and `TestStatusDataContract` tie the schemas to live code. P2 can still be met inside WP02, but WP02 sequences the store schemas (T014) after the families and step code (T012-T013). This is not a contradiction, because ordering inside the WP fixes it. | In WP02, write the four schemas, and the class M vectors after the I1 fix, with or before T011, ahead of the code. Note the deviation in D135 item 5 and in the plan's P2 row for traceability. |
-| U1 | Underspecification (surface class) | MEDIUM | likely (a test fails until it is chosen) | WP06 T042; WP08 T050 step 3; research.md 5 ("Class operator"); `internal/cli/commands.go:160-172`; `docs/design/admin-settings.md:194-203`; charter P18 | Every CLI command must be listed in exactly one class in `classes`, or `classFaults` (`commands_test.go:345`) and `TestEverydaySurfacesNameNoAdminCommandOrSetting` (`wake/surface_test.go:93`) fail. T042 never says to add `project.limits` or which class to use. The read returns admin-settings values with their source. P18 says admin settings stay off operator surfaces. There is a precedent: `controller.status` shows settings and is classed for both roles. So this is a tension, not a clear contradiction, but the choice should be explicit rather than left to the implementer. WP08 does not add the command to the classification table. | WP06 T042: add `project.limits` to the `classes` map, either `admin` (like `controller.settings.check` and `signal.status`) or operator/"both" (like `controller.status`), and name the reason. WP08 T050: add the row to the "Command classification (today)" table. The bearer stays `op.Operator` either way, so FR-009 and NFR-005 are unchanged. |
-| U2 | Underspecification (ownership) | LOW | plausible | WP03 T022 step 2; tasks.md "Ownership" | "If `lockout_test.go` or another per-route table needs a row for green, add only that." Those files are not in WP03's `owned_files`, and the sanctioned out-of-map list does not mention them. | Add a sentence to the Ownership list (WP03, per-route test tables in `internal/api`, recorded in the hand-off), or list `internal/api/lockout_test.go` under WP03. |
-| I2 | Inconsistency (size caps) | LOW | rare impact | plan.md "Size caps" table; tasks.md "Deviations" 4 and "Order of shared cap rows" | The plan's cap table has no `status` row (the cap is 1807 today, `gates_test.go:41`), and its `membership` +200 covers only WP04 and WP05, not WP02's ~+15 in `shapes.go`. tasks.md names both, and WP08 T053 re-measures every row. | Known limit, one line: tasks.md governs; WP08's audit records the `status` and WP02 `membership` deltas. |
-| I3 | Inconsistency (wording) | LOW | rare impact | WP01 T008 step 4 | It says the `project-limits.json` vectors turn green in WP03 and WP05. `limits-project-full-join` and `limits-project-full-choices` need WP04's `project_full`. G2 runs after WP03-WP05, so the gate schedule is right. | Wording only: "WP03, WP04 and WP05 (G2)". |
+| I2 | Inconsistency (size caps) | LOW | rare impact | plan.md "Size caps"; tasks.md "Deviations" 4 | The plan's cap table has no `status` row and omits WP02's ~+15 `membership` raise. tasks.md and WP08 T053 cover both. | Known limit (accepted by the lead): tasks.md governs, and the WP08 audit records the deltas. |
+| T2 | Coverage (traceability) | LOW | rare impact | tasks.md:241 (FR-012 row), :251 (SC-005 row), :260 (proposed mapping); WP02 "Gates before for_review" | WP02's frontmatter now maps SC-005 and FR-012, but these three tasks.md places still list WP01 (and WP05) only. WP02's gate list (items 1-5) also does not include the `-check` reproduction. The Definition of Done and the reviewer guidance do require it, so the check still runs. | Wording, one line each: add WP02 (class M) to the two coverage rows and to the mapping JSON, and add the `-check` run as a WP02 gate item. Otherwise leave it as a known limit. |
 
-### Placement changes the planner made (requested coherence check)
+### Fold verification (findings of the previous run)
 
-- **WP04 depends on WP02 (shared `membership` row).** Coherent. lanes.json matches (lane-d depends on lane-a and lane-b; lane-e on lane-b and lane-d). Cost: WP04 is serialized behind WP02, which WP05 needed anyway.
-- **Four schemas moved from WP01 to WP02.** The move is justified by the three Go tests, but incomplete: see I1 (class M must move with them) and C1 (write them first).
-- **`internal/wake/tools.go` in WP01.** Coherent. `TestToolSchemaDefinitionsMatchContracts` and `TestToolSchemaBundles` compare the embedded copies with the slice-4a schema that WP01 edits, so both must change in one WP. WP06 is told not to touch it, and WP06 needs nothing in it.
-- **WP04 edits `joinRoleOpen` in `join.go` (owned by WP05).** Coherent. WP05 depends on WP04 and starts after it is approved, the edit is one function body, and it is on the sanctioned list. Anchors verified (`join.go:372-382` counts holders only today).
-- **Rollout docs in `docs/deployment.md`.** Coherent. The "Install, update and rollback" (line 36) and "Adding a seat with one command" (line 111) anchors exist. The slice-1 README has no operator section. FR-013's "admin and operator docs" is met by `admin-settings.md` plus `concepts.md` plus `deployment.md`.
-- **Gaps the planner flagged:** the missing `status` row and WP02's `membership` raise are real but low. Both are handled in tasks.md (I2).
+| Previous finding | Status at `4a3eb1e4` | Evidence |
+|---|---|---|
+| I4 (medium): no class M reproduction check | **Resolved** | WP02 T015 step 5: run from WP01's base, never in place; `-check` regenerates A to M from the pre-mission vectors and must reproduce the committed diff; there is a class M case in `TestAmendD135Classes`. There is also a DoD item and a reviewer step. The leftover gate-list wording is in T2. |
+| I5 (low): "A to M" in WP01 | **Resolved** | tasks.md T006 row, the WP01 goal and WP01 T001 step 3 now say A to L, with M in WP02. The only "A to M" left is in WP02, where it is correct. |
+| T1 (low): SC-005 and FR-012 not mapped to WP02 | **Resolved in the WP02 frontmatter** (map-requirements validated, per the coordinator). The tasks.md copies of the mapping are T2. |
+| I2 (low): cap table | **Kept** as a one-line known limit. |
 
-### Anchor spot checks (all hold at `afe58b4a`)
+Earlier resolved findings (I1, C1, U1, U2, I3) stay resolved. None of the files that carry them changed in a way that reopens them.
 
-`seat_join.go:262-266` (`role_full` reason); `join.go:372-382` and `589-602` (the continuity branch drops `session.Seat`); `cli/secrets.go:754-757` (the bearer entry saves `Seat`); `cli/client.go:189-195` (`responseCodes`); `install/seatadd.go:92-94` (today's default name); `install/hosted_feature.go:373` (backend check). `seatSessionEnded` is called only from `gone` and `depart`. Rule retirement (`expiry.go:272-277`) does not call it, so T033's "retire for `left` or `retired`" retires only deliberate departures, and a rule-retired seat stays vacant (FR-003 holds).
+### Placement coherence (full check)
+
+- **WP04 after WP02** (shared `membership` row): coherent, and lanes.json matches.
+- **Four schemas plus class M in WP02:** coherent. The schemas, `familyReads` and the status vectors land together, with schemas first (P2). WP02 gate 4 validates slice-5.
+- **`internal/wake/tools.go` in WP01:** coherent.
+- **WP04's edit of `joinRoleOpen` (file owned by WP05):** coherent (sequenced by dependency, sanctioned).
+- **Rollout docs in `docs/deployment.md`:** coherent (the anchors exist).
+- **`project.limits` in the admin class with an operator bearer:** coherent with P18 and the `signal.status` precedent. No surface-test collision.
+- **Rule-retired seat path:** FR-003 holds (`seatSessionEnded` is called only from `gone` and `depart`).
 
 **Coverage Summary Table:**
 
 | Requirement Key | Has Task? | Task IDs | Notes |
 |-----------------|-----------|----------|-------|
-| FR-001 join-names-agent | Yes | WP01 (T002-T005), WP05 (T031), WP06 (T041) | |
+| FR-001 join-names-agent | Yes | WP01, WP05 (T031), WP06 (T041) | |
 | FR-002 numbers-never-reused | Yes | WP02 (T012-T013), WP05 (T030, T037) | |
-| FR-003 same-conversation-keeps-name | Yes | WP05 (T033, T034) | Rule-retire path verified (see anchors) |
-| FR-004 no-resume-choice (withdrawn) | Yes (traceability) | WP06 (T040) | Withdrawn by ruling; mapped for traceability only |
+| FR-003 same-conversation-keeps-name | Yes | WP05 (T033, T034) | |
+| FR-004 no-resume-choice (withdrawn) | Yes (traceability) | WP06 (T040) | Withdrawn by ruling |
 | FR-005 seat-maximum-setting | Yes | WP03 (T018-T020) | |
-| FR-006 maximum-enforced-everywhere | Yes | WP04 (T024-T027) | One predicate in `roleOccupancy` |
-| FR-007 form-shows-why | Yes | WP01 (T003, T005), WP04 (T026), WP05 (T036), WP06 (T040) | The server menu does not filter by length (ruled r2 #4) |
-| FR-008 name-length-limit | Yes | WP01 (T002), WP05 (T032), WP08 (T050) | |
-| FR-009 operator-limits-read | Yes | WP01 (T004), WP03 (T021-T022), WP06 (T042) | Surface class unspecified (U1) |
+| FR-006 maximum-enforced-everywhere | Yes | WP04 (T024-T027) | |
+| FR-007 form-shows-why | Yes | WP01, WP04 (T026), WP05 (T036), WP06 (T040) | The server menu does not filter by length (ruled r2 #4) |
+| FR-008 name-length-limit | Yes | WP01, WP05 (T032), WP08 (T050) | |
+| FR-009 operator-limits-read | Yes | WP01 (T004), WP03 (T021-T022), WP06 (T042) | Admin class, operator bearer |
 | FR-010 store-upgrade | Yes | WP02 (T011, T013) | |
 | FR-011 seat-add-numbered | Yes | WP05 (T037), WP07 (T045-T047) | |
-| FR-012 existing-seats-unchanged | Yes | WP01 (T006-T009), WP05 (T038) | Ratchet |
+| FR-012 existing-seats-unchanged | Yes | WP01 (T006-T009), WP02 (T015 class M), WP05 (T038) | Ratchet |
 | FR-013 docs-restart | Yes | WP08 (T050-T052) | |
 | NFR-001 deterministic-outcomes | Yes | WP01, WP05 | |
-| NFR-002 no-duplicate-numbers | Yes | WP05 (`TestJoinNumbersRace`) | |
-| NFR-003 lossless-upgrade | Yes | WP02 (`TestStep9`) | |
-| NFR-004 limits-honest | Yes | WP04 (T024), WP05 (T036) | |
-| NFR-005 read-operator-only | Yes | WP03 (T022) | |
-| C-001 scope | Yes | WP08 | |
-| C-002 rulings-stand | Yes | WP01 | |
-| C-003 no-resume-choice | Yes | WP06 | |
-| C-004 no-live-changes | Yes | WP08 and the standing rule in every prompt | |
-| C-005 seat-id-limit | Yes | WP01 | |
-| C-006 not-a-boundary | Yes | WP08 (T051) | |
-| SC-001 to SC-005 | Yes | WP01, WP04, WP05, WP06 | |
+| NFR-002 no-duplicate-numbers | Yes | WP05 | |
+| NFR-003 lossless-upgrade | Yes | WP02 | |
+| NFR-004 limits-honest | Yes | WP04, WP05 | |
+| NFR-005 read-operator-only | Yes | WP03 | |
+| C-001 to C-006 | Yes | WP01, WP06, WP08, and the standing rule in every prompt | |
+| SC-001 to SC-005 | Yes | WP01, WP02 (class M), WP04, WP05, WP06 | |
 
-**Charter Alignment Issues:** none contradict a MUST. C1 (P2 ordering inside WP02) and U1 (a P18 tension over the surface class of `project.limits`, with the `controller.status` precedent) are the two to settle. P1, P3-P8 and P11 are met as the plan's Charter Check states. Review routing (Fable implements, Opus reviews, Codex on WP03 and WP05) follows the lead's routing and the charter's different-model rule.
+**Charter Alignment Issues:** none (P1-P8, P11 and P18 are met; review routing follows the lead's routing and the different-model rule).
 
-**Unmapped Tasks:** none. Every subtask, T001 to T054, belongs to a WP with requirement refs. The gate steps G1, G2 and G3 are orchestrator steps, not WPs, by design.
+**Unmapped Tasks:** none (T001-T054 all belong to WPs with requirement refs; G1, G2 and G3 are orchestrator steps by design).
 
 **Metrics:**
 
 - Total Requirements: 29 (13 FR, 1 of them withdrawn; 5 NFR; 6 C; 5 SC)
 - Total Tasks: 54 subtasks in 8 work packages
-- Coverage %: 100% (29 of 29 have at least one WP)
+- Coverage %: 100%
 - Ambiguity Count: 0
 - Duplication Count: 0
 - Critical Issues Count: 0
-- Findings: 0 critical, 1 high, 2 medium, 3 low
+- Findings: 0 critical, 0 high, 0 medium, 2 low
 
 ### Next Actions
 
-- **Blocked on I1 (high).** Before any claim, amend the WP01 and WP02 prompts and tasks.md "Deviations" 2 so that class M, its allowance and its pins land in WP02 together with the two `controller.status` schemas and `familyReads`. Then re-run `/spec-kitty.analyze`, because the edits make this report stale. No scope change.
-- Fold C1 and U1 at the same time, since each is a sentence in WP02, WP06 and WP08. U2, I2 and I3 are wording, cheap enough to fold in the same edit or leave as known limits.
+- **Ready.** No high, critical or medium finding remains, so implementation may proceed once this report is recorded.
+- T2 and I2 are one-line known limits. If T2 is folded, that edits tasks.md or a WP file and makes this report stale, so record it as a known limit, or re-run analyze after the fold.
