@@ -1,7 +1,7 @@
 {
-  "event_count": 29,
-  "last_event_id": "01MAVD1JZ3C697KBND5XNX7CK0",
-  "materialized_at": "2026-12-27T09:24:26.724001+00:00",
+  "event_count": 30,
+  "last_event_id": "01MAVD24379FP1PBZMNHBTRFM1",
+  "materialized_at": "2026-12-27T09:24:44.263065+00:00",
   "mission_number": "",
   "mission_slug": "agent-names-seat-limits-01MAV0GT",
   "mission_type": "software-dev",
@@ -12,9 +12,9 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 1,
+    "for_review": 0,
     "in_progress": 1,
-    "in_review": 0,
+    "in_review": 1,
     "planned": 4
   },
   "work_packages": {
@@ -129,21 +129,21 @@
     "WP04": {
       "actor": "claude",
       "agent": "claude",
-      "agent_profile": "implementer-ivan",
+      "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 0,
       "implementer_of_record": "claude",
-      "lane": "for_review",
-      "last_event_id": "01MAVD1JZ3C697KBND5XNX7CK0",
-      "last_transition_at": "2026-12-27T09:24:26.724001+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAVD24379FP1PBZMNHBTRFM1",
+      "last_transition_at": "2026-12-27T09:24:44.263065+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Ready for review: project seat maximum inside roleOccupancy through the optional ProjectLimits interface; project_full wins over a full role; joinMenu and joinRoleOpen on the admission count via roomIn (D135, amending D107); launch redemption keeps the project_full reason. Out-of-map: joinRoleOpen body in join.go (sanctioned), membership cap row +48 (7319 -> 7367). Vector entry-admission case reserved-slot: its Go driver now asserts the menu at the join (lead ruling B); the frozen when/expect prose is unedited and needs amending. Gates green: gofmt, vet, membership/api/governance, hostedintegration membership/api, buildgate, contract-test validate slices 1 and 4, untagged go test ./... . Combined hostedintegration,contractclock not run (agent-bus#348); real-binary vector run not run."
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 1219984,
-      "shell_pid_created_at": "1798362527.13",
+      "role": "reviewer",
+      "shell_pid": 1365730,
+      "shell_pid_created_at": "1798363481.83",
       "subtasks": {
         "T024": "done",
         "T025": "done",
