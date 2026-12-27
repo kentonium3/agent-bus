@@ -1,4 +1,19 @@
 {
+  "acceptance_history": [
+    {
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-27T14:48:29.600753+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "01f1fc4697948a3dd886bc2330de37ad24550f7c",
+      "path_conventions_waived": {
+        "reason": "Go repo: code in cmd/ and internal/, tests next to the code (open-kitty/spec-kitty#2330)"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-27T14:48:29.600753+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "01f1fc4697948a3dd886bc2330de37ad24550f7c",
   "coordination_branch": "kitty/mission-agent-names-seat-limits-01MAV0GT",
   "create_return_branch": "feat/agent-names-seat-limits",
   "created_at": "2026-12-27T05:45:34.550602+00:00",
