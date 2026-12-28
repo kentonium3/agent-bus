@@ -4316,8 +4316,9 @@ entry (case 3) is replaced whole, but its present `tools.<t>` subtables are
 kept in the same way. A legacy entry is refused as `unsupported_form`, before
 any write, when it has a `default_tools_approval_mode`, a tool value written
 as a dotted key or an inline table, a key other than `approval_mode` in a
-`tools.<t>` subtable, or a table below one: the rewrite would drop that
-setting and write `"approve"`. Comments and blank lines inside a rewritten entry are
+`tools.<t>` subtable, a table below one, or an `enabled`, `enabled_tools` or
+`disabled_tools` key: the rewrite would drop that setting and write
+`"approve"`. Comments and blank lines inside a rewritten entry are
 dropped and its spacing is normalised; the backup keeps the old text (D136).
 
 *Backup.* Before any write that changes an existing `config.toml`, the

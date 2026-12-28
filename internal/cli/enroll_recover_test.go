@@ -385,7 +385,7 @@ func TestEnrollRecoverKeepsTheRecordOnEveryRefusal(t *testing.T) {
 				return
 			}
 			want := contract.Code(code)
-			if code == invented || !slices.Contains(responseCodes, code) {
+			if code == invented || code == string(contract.CodeLocationNotWritable) {
 				// The client can't read a code it doesn't know, and a code only the client
 				// raises (location_not_writable, D136) is not a reply the bus can give.
 				want = contract.CodeOutcomeUnknown

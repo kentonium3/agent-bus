@@ -63,10 +63,11 @@ approval_mode = "prompt"
   prompts.
 - A `default_tools_approval_mode` in the entry is refused by the installer,
   which changes nothing. So is a tool value written as a dotted key or an
-  inline table. This holds for the legacy Python-bus entry too: the installer
-  does not migrate an entry whose approval settings it cannot keep. Write them
-  as `[mcp_servers.agent-bus.tools.<t>]` subtables, or remove them, and run
-  `install configure` again.
+  inline table, and an `enabled`, `enabled_tools` or `disabled_tools` key.
+  This holds for the legacy Python-bus entry too: the installer does not
+  migrate an entry whose approval or availability settings it cannot keep.
+  Write approval values as `[mcp_servers.agent-bus.tools.<t>]` subtables,
+  remove the rest, and run `install configure` again.
 
 ## The shell route, not set up by default
 

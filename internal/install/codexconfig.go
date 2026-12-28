@@ -227,7 +227,7 @@ type codexFound struct {
 	keys       map[string]string // the main table's keys and their values, as written
 	tools      []codexTool
 	extra      bool // a key or subtable the installer does not write
-	policy     bool // one of those that sets tool approval: a default mode, or anything under tools
+	policy     bool // one of those that sets tool approval or availability: a default mode, enabled, a tool list, or anything under tools
 }
 
 // findCodexEntry finds the entry. It refuses the forms that cannot be edited
@@ -337,7 +337,7 @@ func findCodexEntry(lines []string) (*codexFound, error) {
 		}
 		first := slices.Concat(table[2:], key)[0]
 		found.extra = found.extra || dropped
-		found.policy = found.policy || dropped && (first == "tools" || first == "default_tools_approval_mode")
+		found.policy = found.policy || dropped && slices.Contains([]string{"tools", "default_tools_approval_mode", "enabled", "enabled_tools", "disabled_tools"}, first)
 	}
 	return found, nil
 }
