@@ -116,7 +116,8 @@
         "join_form_busy",
         "join_already_joined",
         "join_acknowledge_unexpected",
-        "seat_name_too_long"
+        "seat_name_too_long",
+        "location_not_writable"
       ]
     },
     "message": {
@@ -2680,6 +2681,48 @@
             "properties": {
               "text": {
                 "const": "Ask the bus administrator to allow one holder for the role, or wait until the role has one holder, as data shows; run next_step.command when one is given."
+              }
+            },
+            "type": "object"
+          },
+          "status": {
+            "const": "refused"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "location_not_writable"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "role": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "role"
+            ],
+            "additionalProperties": false
+          },
+          "message": {
+            "const": "A client directory could not be written: the file system is read-only or write access is denied."
+          },
+          "next_step": {
+            "properties": {
+              "text": {
+                "const": "From a sandboxed agent such as Codex, use the agent-bus MCP tools; otherwise ask the operator to make the client config or state directory writable (data.role names the part that failed), then re-run."
               }
             },
             "type": "object"

@@ -5,6 +5,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
+	"syscall"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
@@ -71,6 +74,51 @@ func unsafeLocation(role string) *contract.Refusal {
 	return contract.Refuse(contract.CodeUnsafeLocation).WithData(map[string]string{"role": role})
 }
 
+// participantOperations are the operations whose Local is marked (D136).
+var participantOperations = []string{"message.send", "message.reply", "message.ack", "message.reconcile",
+	"work.assign", "work.begin", "work.defer", "work.finish", "work.cancel",
+	"governance.acknowledge", "session.join", "enroll.advance"}
+
+// markParticipant marks l when operation is a participant operation. Its two
+// callers are invocation.call and enrollAdvance; every other Local stays unmarked.
+func (l *Local) markParticipant(operation string) {
+	l.participant = slices.Contains(participantOperations, operation)
+}
+
+// writeDenied reports whether err is the file system refusing one of the
+// named mutating calls under a participant's Local (D136). It matches the
+// errno, never fs.ErrPermission: the owner and mode checks wrap that value,
+// and they mean the location is unsafe. The call name keeps a failed stat,
+// fsync or unlink out. Windows never matches.
+func (l *Local) writeDenied(err error, calls ...string) bool {
+	if l == nil || !l.participant || runtime.GOOS == "windows" {
+		return false
+	}
+	call := ""
+	if failed, ok := errors.AsType[*os.PathError](err); ok {
+		call = failed.Op
+	} else if failed, ok := errors.AsType[*os.LinkError](err); ok {
+		call = failed.Op
+	}
+	errno, ok := errors.AsType[syscall.Errno](err)
+	return ok && slices.Contains(calls, call) &&
+		(errno == syscall.EROFS || errno == syscall.EACCES || errno == syscall.EPERM)
+}
+
+func notWritable(role string) *contract.Refusal {
+	return contract.Refuse(contract.CodeLocationNotWritable).WithData(map[string]string{"role": role})
+}
+
+// writeRefusal maps the error of a lock or file write at a participant leaf
+// site, after every location check has passed: location_not_writable when
+// the open, write or rename itself was denied, otherwise unsafe_location.
+func writeRefusal(l *Local, role string, err error) error {
+	if l.writeDenied(err, "open", "write", "rename") {
+		return notWritable(role)
+	}
+	return unsafeLocation(role)
+}
+
 func checkLocation(path, role string) error {
 	if err := platform.CheckOwnerOnly(path); err != nil {
 		return unsafeLocation(role)
@@ -102,6 +150,19 @@ var ownerCheck = platform.CheckOwnerOnly
 
 func ensureDirectory(path, role string) error {
 	if err := createDirectories(path); err != nil {
+		return unsafeLocation(role)
+	}
+	return checkProvisioningPath(path, role, true)
+}
+
+// ensureLeafDirectory is ensureDirectory for the participant leaf sites
+// (D136). Only a denied mkdir is location_not_writable, reported under
+// writeRole; a failed stat, fsync or check stays unsafe_location under role.
+func (l *Local) ensureLeafDirectory(path, role, writeRole string) error {
+	if err := createDirectories(path); err != nil {
+		if l.writeDenied(err, "mkdir") {
+			return notWritable(writeRole)
+		}
 		return unsafeLocation(role)
 	}
 	return checkProvisioningPath(path, role, true)

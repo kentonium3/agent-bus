@@ -387,6 +387,7 @@ File `vectors/cli-local.json`, surface `cli`, setup `root`.
 | `cl-provider-floor` | below, at and above the provider floor | `prerequisite_missing`, `ok` | FR-007, OI-63, K-19 |
 | `cl-install-conversation` | per-conversation wake configuration: minted reference, reused on repeat, distinct per destination | `ok`, `unchanged` | FR-017, F4, OI-32 |
 | `cl-install-tuple` | an operator bearer under a different provisioning tuple is refused before any write | `state_conflict`, `unchanged` | R-08, R-25, R-33, XV-05 |
+| `cl-location-not-writable` | A participant write (`message send`, setup `team_cli`) whose client state directory cannot be created, because its parent has mode 0500, refuses `location_not_writable` with `data.role` `attempts` and the catalogue's next step, not `unsafe_location`. Unix only: skipped on Windows (the directory mode is not mapped). Run as root the vector fails, because a mode does not refuse root and the runner has no root skip; CI runners are not root. | `location_not_writable` | FR-011, SC-003, D136 |
 
 ## install configure --agents (D133)
 

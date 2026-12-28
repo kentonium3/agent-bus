@@ -21,6 +21,7 @@ type Handlers map[string]Handler
 
 type Local struct {
 	configDir, stateDir string
+	participant         bool // the Local of a participant operation (D136); only markParticipant sets it
 }
 
 // Client.Call routes keyed operations, including session.refresh from Wake,

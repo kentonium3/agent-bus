@@ -33,7 +33,16 @@ func codexHome(home string) string {
 var (
 	codexEntryPath = []string{"mcp_servers", "agent-bus"}
 	codexArgs      = []string{"attach", "--provider", "codex"}
-	codexJoinTools = []string{"join_form", "join_acknowledge"}
+	// codexApprovedTools get approval_mode "approve" when the operator has no
+	// subtable for them (D136): the two join tools, then the 21 everyday tools
+	// in descriptor order. A ruling moves one name between the two lists.
+	codexApprovedTools = []string{"join_form", "join_acknowledge",
+		"message_send", "message_reply", "reply_to_bus", "message_read", "message_ack", "message_plan",
+		"message_delivery", "message_reconcile", "work_assign", "work_begin", "work_defer", "work_finish",
+		"work_cancel", "work_read", "project_roster", "session_status", "governance_acknowledge",
+		"governance_inspect", "governance_status", "program_status", "wake_status"}
+	// codexHeldTools keep Codex's normal approval: nothing is written for them.
+	codexHeldTools = []string{"wake_configure"}
 	legacyPython   = regexp.MustCompile(`^python(3(\.[0-9]+)?)?$`)
 	tomlBareKey    = regexp.MustCompile(`^[A-Za-z0-9_-]+`)
 )
@@ -128,12 +137,12 @@ func planCodexEntry(home, executable string, env [][2]string) (*codexEntry, erro
 			}
 			c.result, tools = "replaced", found.tools
 		case legacyPython.MatchString(base) && legacyBusArgs(args):
-			c.result = "replaced_legacy"
+			c.result, tools = "replaced_legacy", found.tools // its subtables are the operator's too (D136)
 		default:
 			return nil, codexRefusal("foreign_entry")
 		}
 	}
-	for _, name := range codexJoinTools {
+	for _, name := range codexApprovedTools {
 		if !slices.ContainsFunc(tools, func(tool codexTool) bool { return tool.name == name }) {
 			tools = append(tools, codexTool{name, `"approve"`})
 		}

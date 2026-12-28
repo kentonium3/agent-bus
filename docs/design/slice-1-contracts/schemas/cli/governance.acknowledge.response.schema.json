@@ -39,7 +39,8 @@
             "could_not_check",
             "prerequisite_missing",
             "busy",
-            "seat_name_too_long"
+            "seat_name_too_long",
+            "location_not_writable"
           ]
         },
         "operation": {

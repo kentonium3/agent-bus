@@ -16,10 +16,17 @@ func TestAgentInstructionCommandsParse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	minimum := map[string]int{"shared.md": 53, "claude.md": 1, "codex.md": 3}
+	// codex.md has no floor: it tells a Codex seat to use the MCP tools and
+	// holds no command, so the risk the floor of 1 guards (a documented
+	// command the CLI refuses) cannot arise there. "No shell command in
+	// codex.md" is owned by internal/install/codexskill_test.go.
+	minimum := map[string]int{"shared.md": 53, "claude.md": 1, "codex.md": 0}
 	for _, path := range paths {
 		name := filepath.Base(path)
-		want := max(1, minimum[name])
+		want := minimum[name]
+		if name != "codex.md" {
+			want = max(1, want)
+		}
 		delete(minimum, name)
 		t.Run(name, func(t *testing.T) {
 			doc, err := os.ReadFile(path)

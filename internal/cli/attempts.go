@@ -140,13 +140,19 @@ func (c *Client) writeRecord(a *attemptRecord, state string) error {
 		return invalid
 	}
 	if err := platform.WriteAtomicStrict(c.local.attemptFile(a.Ref), raw, 0600); err != nil {
-		return unsafeLocation("attempts")
+		return writeRefusal(c.local, "attempts", err)
 	}
 	return nil
 }
 
 func (l *Local) newReference() (string, error) {
 	for _, dir := range []string{"attempts", platform.AttemptLocksDir} {
+		// The same directories, in the same order, as stateFile creates below.
+		for _, path := range []string{l.stateDir, filepath.Join(l.stateDir, dir)} {
+			if err := l.ensureLeafDirectory(path, dir, "attempts"); err != nil {
+				return "", err
+			}
+		}
 		if _, err := l.stateFile(dir, "candidate", ".json", true); err != nil {
 			return "", err
 		}
@@ -174,7 +180,7 @@ func (l *Local) lockAttemptWithin(ref string, removeWhenEmpty bool, timeout time
 	}
 	unlock, err := platform.LockWithin(path, false, timeout)
 	if err != nil {
-		return nil, unsafeLocation("attempts")
+		return nil, writeRefusal(l, "attempts", err)
 	}
 	return func() {
 		_ = unlock()

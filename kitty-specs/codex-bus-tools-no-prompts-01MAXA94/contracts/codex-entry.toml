@@ -1,0 +1,50 @@
+[mcp_servers.agent-bus]
+command = "<executable>"
+args = ["attach", "--provider", "codex"]
+tool_timeout_sec = 900
+[mcp_servers.agent-bus.tools.join_form]
+approval_mode = "approve"
+[mcp_servers.agent-bus.tools.join_acknowledge]
+approval_mode = "approve"
+[mcp_servers.agent-bus.tools.message_send]
+approval_mode = "approve"
+[mcp_servers.agent-bus.tools.message_reply]
+approval_mode = "approve"
+[mcp_servers.agent-bus.tools.reply_to_bus]
+approval_mode = "approve"
+[mcp_servers.agent-bus.tools.message_read]
+approval_mode = "approve"
+[mcp_servers.agent-bus.tools.message_ack]
+approval_mode = "approve"
+[mcp_servers.agent-bus.tools.message_plan]
+approval_mode = "approve"
+[mcp_servers.agent-bus.tools.message_delivery]
+approval_mode = "approve"
+[mcp_servers.agent-bus.tools.message_reconcile]
+approval_mode = "approve"
+[mcp_servers.agent-bus.tools.work_assign]
+approval_mode = "approve"
+[mcp_servers.agent-bus.tools.work_begin]
+approval_mode = "approve"
+[mcp_servers.agent-bus.tools.work_defer]
+approval_mode = "approve"
+[mcp_servers.agent-bus.tools.work_finish]
+approval_mode = "approve"
+[mcp_servers.agent-bus.tools.work_cancel]
+approval_mode = "approve"
+[mcp_servers.agent-bus.tools.work_read]
+approval_mode = "approve"
+[mcp_servers.agent-bus.tools.project_roster]
+approval_mode = "approve"
+[mcp_servers.agent-bus.tools.session_status]
+approval_mode = "approve"
+[mcp_servers.agent-bus.tools.governance_acknowledge]
+approval_mode = "approve"
+[mcp_servers.agent-bus.tools.governance_inspect]
+approval_mode = "approve"
+[mcp_servers.agent-bus.tools.governance_status]
+approval_mode = "approve"
+[mcp_servers.agent-bus.tools.program_status]
+approval_mode = "approve"
+[mcp_servers.agent-bus.tools.wake_status]
+approval_mode = "approve"

@@ -11,7 +11,7 @@ func TestCatalogueCodes(t *testing.T) {
 	expected := []Code{CodeOK, CodeUnchanged, CodeUsageInvalid, CodeRequestInvalid, CodeRequestTooLarge, CodeVersionUnsupported, CodeMethodNotAllowed, CodeUnsupported, CodeConfirmationRequired, CodeInterrupted, CodeCredentialMissing, CodeInsecureEndpoint, CodeUnauthenticated, CodeSessionExpired, CodeForbidden, CodeNotMember, CodeRootNotFound, CodeNotFound, CodeStateConflict, CodeRetryKeyReused, CodeBusy, CodeRecipientUnknown, CodeRoleVacant, CodeReplyTargetInvalid, CodeApprovalStale, CodeAcknowledgementRequired, CodePrerequisiteMissing, CodeDisabled, CodeUnsafeLocation, CodeRecordCorrupt, CodeMigrationRequired, CodeChoiceRequired, CodeOutcomeUnknown, CodeBusUnreachable, CodeResponseInvalid, CodeRedirectRefused, CodeResponseTooLarge, CodeCouldNotCheck, CodeOperatorStopped, CodeChannelNotReady, CodeConversationHeld, CodeHandshakeTimeout, CodeChannelAnswerStale, CodeChannelAnswerNotConsumed, CodeWorkspaceUnknown, CodeWorkspaceMissing, CodeWorkspaceMismatch, CodeWorkspaceExists, CodeRepoUnknown, CodeSessionLive, CodeAdminSettingsInvalid, CodeAdminSettingsMissing, CodeAdminSettingInExport, CodeRoleOwnerAmbiguous, CodeInternalError,
 		CodeRestartRequired, CodeApprovalRequired, CodeDowngradeRefused, CodeNoPreviousRelease, CodePreviousReleaseIncomplete, CodeProtectedPathUnsafe, CodeReleaseInvalid, CodeReleaseUntrusted, CodeStagingFailed, CodeStagingIOFailed, CodeUpdateIncomplete, CodePostSwitchCheckFailed, CodeRollbackUnverified, CodeSourceUnreachable, CodeServiceUnavailable, CodeServiceUnverified, CodeControllerUnmanaged,
 		CodeLeaseNotHeld, WarnScopeNotFound, WarnKindSynonym, WarnWakeNotObserved, WarnSeatStateChanged, WarnNoEligibleCandidate, WarnAcknowledgementStale, WarnWorkspaceUnverified}
-	expected = append(expected, CodeRePairRequired, CodeAcknowledgementUnsettled, CodeSeatNameTooLong)
+	expected = append(expected, CodeRePairRequired, CodeAcknowledgementUnsettled, CodeSeatNameTooLong, CodeLocationNotWritable)
 	expected = append(expected, joinOutcomeCodes...)
 	slices.Sort(expected)
 	actual := slices.Sorted(maps.Keys(catalogue))
@@ -62,6 +62,11 @@ func TestHostedRefusalCatalogue(t *testing.T) {
 	}
 	if ExitCode(CodeUnsafeLocation) != 2 || !slices.Equal(lookup(CodeUnsafeLocation).HTTP, []int{500}) {
 		t.Error("unsafe_location must use CLI exit 2 and explicit HTTP 500")
+	}
+	// Risk: the client-local refusal of D136 gains an HTTP status, a retry or another owner.
+	row := lookup(CodeLocationNotWritable)
+	if row.Status != "refused" || row.Exit != 2 || row.Retry || row.Owner != "cli" || row.HTTP != nil {
+		t.Errorf("unexpected location_not_writable catalogue row: %+v", row)
 	}
 }
 

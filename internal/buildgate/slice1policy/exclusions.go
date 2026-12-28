@@ -9,6 +9,7 @@ func Exclusions() []string {
 	return []string{
 		"cl-launch-seat-workspace/windows", // The reused terminal-seat fixture is Linux and macOS only (kentonium3/agent-bus#335).
 		"cl-launch-unsafe/windows",         // The POSIX group-readable fixture is platform-pending.
+		"cl-location-not-writable/windows", // The mode-0500 fixture is a Unix mode, and the mapping is Unix only (D136).
 		"cl-run/windows",                   // Timed CLI signal delivery is unavailable on Windows.
 		"cli-interrupted/windows",          // Timed CLI signal delivery is unavailable on Windows.
 		"cli-kill-after-send/darwin",       // Relay requires Linux socket ownership.

@@ -107,7 +107,7 @@ var saveBearerStore = platform.WriteAtomicStrict
 
 // afterPublish runs after a successful store write, before releasing the lock.
 func (l *Local) withBearersLockedThen(fn func(*bearerStore) (bool, error), afterPublish func() error) (err error) {
-	if err := ensureDirectory(l.configDir, "config"); err != nil {
+	if err := l.ensureLeafDirectory(l.configDir, "config", "config"); err != nil {
 		return err
 	}
 	path := l.bearerFile() + ".lock"
@@ -116,7 +116,7 @@ func (l *Local) withBearersLockedThen(fn func(*bearerStore) (bool, error), after
 	}
 	unlock, err := platform.Lock(path)
 	if err != nil {
-		return unsafeLocation("bearer_store")
+		return writeRefusal(l, "bearer_store", err)
 	}
 	defer func() { err = errors.Join(err, unlock()) }()
 	st, err := l.loadBearers()
@@ -149,6 +149,9 @@ func (l *Local) withBearersLockedThen(fn func(*bearerStore) (bool, error), after
 		return unsafeLocation("bearer_store")
 	}
 	if err := saveBearerStore(l.bearerFile(), data, 0600); err != nil {
+		if l.writeDenied(err, "open", "write", "rename") {
+			return notWritable("bearer_store")
+		}
 		return err
 	}
 	if afterPublish != nil {

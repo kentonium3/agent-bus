@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -70,8 +71,37 @@ const (
 	codexLegacy = "[mcp_servers.agent-bus]\ncommand = \"/example-old-venv/bin/python3\"\nargs = [\"-m\", \"agent_bus.cli\", \"mcp\", \"--example-old-flag\"]\n" +
 		"# example-old-comment\n\n[mcp_servers.agent-bus.env]\nAGENT_BUS_TOKEN_FILE = \"/example-old-token-path\"\n\n" +
 		"[mcp_servers.agent-bus.tools.example-old-read]\napproval_mode = \"approve\"\n\n[mcp_servers.agent-bus.tools.example-old-send]\napproval_mode = \"prompt\"\n"
-	codexApprove = "[mcp_servers.agent-bus.tools.join_form]\napproval_mode = \"approve\"\n[mcp_servers.agent-bus.tools.join_acknowledge]\napproval_mode = \"approve\"\n"
+	// codexJoinApprove is the tools text of an entry from before D136.
+	codexJoinApprove = "[mcp_servers.agent-bus.tools.join_form]\napproval_mode = \"approve\"\n[mcp_servers.agent-bus.tools.join_acknowledge]\napproval_mode = \"approve\"\n"
+	// codexPreApproved is D136's list, written out by hand and not read from the product.
+	codexPreApproved = "join_form join_acknowledge message_send message_reply reply_to_bus message_read message_ack message_plan " +
+		"message_delivery message_reconcile work_assign work_begin work_defer work_finish work_cancel work_read project_roster " +
+		"session_status governance_acknowledge governance_inspect governance_status program_status wake_status"
+	codexHeld = "wake_configure"
 )
+
+// codexToolText is one tools.<t> subtable; mode is the value as written, or empty for a bare subtable.
+func codexToolText(name, mode string) string {
+	text := "[mcp_servers.agent-bus.tools." + name + "]\n"
+	if mode != "" {
+		text += "approval_mode = " + mode + "\n"
+	}
+	return text
+}
+
+// codexApproveExcept is the approve subtable of each pre-approved tool, in
+// list order, but for the names given.
+func codexApproveExcept(except ...string) (text string) {
+	for _, name := range strings.Fields(codexPreApproved) {
+		if !slices.Contains(except, name) {
+			text += codexToolText(name, `"approve"`)
+		}
+	}
+	return text
+}
+
+// codexApprove is the tools text of a created entry: 23 values, none for wake_configure.
+var codexApprove = codexApproveExcept()
 
 // codexFixture is the shared scratch profile with codex alone named.
 func codexFixture(t *testing.T) *agentsProfile {
@@ -321,7 +351,12 @@ func TestCodexConfigEntry(t *testing.T) {
 			t.Fatalf("the legacy entry: case %q, want replaced_legacy with a backup of the old bytes", out.Case)
 		}
 		// The comment and blank line that closed the old entry's last table stay: they are outside it.
-		if got := readCodex(t, p); got != codexBefore+p.codexWant(t)+codexAfter {
+		// Its tools subtables are the operator's and are kept, values and all (D136).
+		executable, err := cli.InvokedExecutable()
+		maintenanceOK(t, err)
+		want := codexEntryText(executable, "[mcp_servers.agent-bus.env]\nAGENT_BUS_CLIENT_DIR = "+strconv.Quote(p.client)+"\n",
+			codexToolText("example-old-read", `"approve"`)+codexToolText("example-old-send", `"prompt"`)+codexApprove)
+		if got := readCodex(t, p); got != codexBefore+want+codexAfter {
 			t.Fatal("the legacy entry was not replaced as a whole, or bytes outside it changed")
 		}
 		again(t, p)
@@ -386,6 +421,14 @@ func TestCodexConfigEntry(t *testing.T) {
 			"ours with another key":      {"unsupported_form", "OURS" + "startup_timeout_sec = 5\n"},
 			"ours with another tool key": {"unsupported_form", "OURS" + "[mcp_servers.agent-bus.tools.example-old-tool]\nenabled = false\n"},
 			"ours with another subtable": {"unsupported_form", "OURS" + "[mcp_servers.agent-bus.example-old-table]\n"},
+			// Risk: an operator's choice for every tool is overridden tool by tool by the 23 approve values (D136).
+			"ours with a default approval mode": {"unsupported_form", "OURS" + "default_tools_approval_mode = \"prompt\"\n"},
+			// Risk: a tool value in a form the reader skips is dropped and replaced by approve (D136).
+			"ours, a tool value as a dotted key":         {"unsupported_form", "OURS" + "tools.message_send.approval_mode = \"prompt\"\n"},
+			"ours, a tool value dotted under tools":      {"unsupported_form", "OURS" + "[mcp_servers.agent-bus.tools]\nmessage_send.approval_mode = \"prompt\"\n"},
+			"ours, a tool value as an inline table":      {"unsupported_form", "OURS" + "[mcp_servers.agent-bus.tools]\nmessage_send = { approval_mode = \"prompt\" }\n"},
+			"ours, the tools table as an inline table":   {"unsupported_form", "OURS" + "tools = { message_send = { approval_mode = \"prompt\" } }\n"},
+			"ours, a tool value dotted inside its table": {"unsupported_form", "OURS" + "[mcp_servers.agent-bus.tools.message_send]\napproval_mode.example-old = \"prompt\"\n"},
 		} {
 			p := codexFixture(t)
 			ours := codexEntryText(filepath.Join(p.home, codexOldMarker+"bin", "agent-bus"), "", "")
@@ -487,9 +530,119 @@ func TestCodexConfigEntry(t *testing.T) {
 		executable, err := cli.InvokedExecutable()
 		maintenanceOK(t, err)
 		want := codexEntryText(executable, "[mcp_servers.agent-bus.env]\nAGENT_BUS_CLIENT_DIR = "+strconv.Quote(p.client)+"\n",
-			policy+"[mcp_servers.agent-bus.tools.join_acknowledge]\napproval_mode = \"approve\"\n")
+			policy+codexApproveExcept("join_form", "message_read"))
 		if got := readCodex(t, p); got != codexBefore+want+codexAfter {
 			t.Fatal("the reinstall did not rewrite command, args, env and the timeout only, keeping both approval_mode values")
+		}
+		// The second reinstall keeps the operator's prompt too (FR-006, SC-002).
+		again(t, p)
+		if got := readCodex(t, p); got != codexBefore+want+codexAfter {
+			t.Fatal("a second reinstall changed an operator value")
+		}
+	})
+
+	// ours places the installer's own entry, as this fixture's install writes
+	// it but for the tools text, runs the install and returns the tools text after it.
+	ours := func(t *testing.T, tools string) (p *agentsProfile, out codexOut, after string) {
+		t.Helper()
+		p = codexFixture(t)
+		head := strings.TrimSuffix(p.codexWant(t), codexApprove)
+		p.place(t, p.codexConfig(), codexBefore+head+tools+codexAfter)
+		out, _ = p.codexRun(t)
+		after, found := strings.CutPrefix(readCodex(t, p), codexBefore+head)
+		after, closed := strings.CutSuffix(after, codexAfter)
+		if !found || !closed {
+			t.Fatal("the run changed bytes outside the tools subtables")
+		}
+		return p, out, after
+	}
+
+	// Risk: an install from before D136 is not upgraded, is upgraded with no
+	// copy of the old file, or is rewritten again on every later run
+	// (FR-007, NFR-002). Risk: the upgrade writes a sandbox, network or
+	// permission key, or a file other than config.toml and its backup (C-001, C-002).
+	t.Run("an entry from before D136 gains the list", func(t *testing.T) {
+		p := codexFixture(t)
+		old := codexBefore + strings.TrimSuffix(p.codexWant(t), codexApprove) + codexJoinApprove + codexAfter
+		p.place(t, p.codexConfig(), old)
+		before := p.listing(t)
+		out, _ := p.codexRun(t)
+		if out.Case != "replaced" || p.codexBackup(t, out.Backup) != old {
+			t.Fatalf("case %q, want replaced with a backup of the old bytes", out.Case)
+		}
+		got := readCodex(t, p)
+		if got != codexBefore+p.codexWant(t)+codexAfter {
+			t.Fatal("the upgraded entry is not the join values followed by the 21 new ones")
+		}
+		for _, key := range []string{"sandbox", "writable_roots", "network_access", "permission", "approval_policy", "rules"} {
+			if strings.Contains(strings.TrimSuffix(strings.TrimPrefix(got, codexBefore), codexAfter), key) {
+				t.Errorf("the entry carries %q", key)
+			}
+		}
+		for _, path := range p.changed(t, before) {
+			if path != "codex-home/config.toml" && !strings.HasPrefix(path, "client") && !strings.HasPrefix(path, ".agents") {
+				t.Errorf("the run wrote %s", path)
+			}
+		}
+		if entries, err := os.ReadDir(p.codexHome); err != nil || len(entries) != 1 {
+			t.Error("the Codex home holds more than config.toml: no rules file is ever written")
+		}
+		again(t, p)
+	})
+
+	// Risk: the held tool is pre-approved by the installer (FR-004).
+	t.Run("the held tool is never written", func(t *testing.T) {
+		_, _, replaced := ours(t, codexJoinApprove)
+		created := codexFixture(t)
+		created.codexRun(t)
+		for name, text := range map[string]string{"created": readCodex(t, created), "replaced": replaced} {
+			if strings.Contains(text, codexHeld) || strings.Count(text, `approval_mode = "approve"`) != 23 {
+				t.Errorf("a %s entry names wake_configure, or has other than 23 approve values", name)
+			}
+		}
+	})
+
+	// Risk: an operator's own approve on the held tool is removed, or the
+	// installer writes something more for it (FR-006 on the held tool).
+	t.Run("an operator value on the held tool is kept", func(t *testing.T) {
+		kept := codexToolText(codexHeld, `"approve"`)
+		p, out, after := ours(t, kept)
+		if out.Case != "replaced" || after != kept+codexApprove {
+			t.Fatalf("case %q; the operator's wake_configure value was not kept as the only text for it", out.Case)
+		}
+		again(t, p)
+	})
+
+	// Risk: the installer turns an operator's bare subtable into pre-approval.
+	t.Run("a bare subtable stays bare", func(t *testing.T) {
+		kept := codexToolText("message_send", "")
+		p, out, after := ours(t, kept)
+		if out.Case != "replaced" || after != kept+codexApproveExcept("message_send") {
+			t.Fatalf("case %q; a bare message_send subtable gained an approval_mode", out.Case)
+		}
+		again(t, p)
+	})
+
+	// Risk: a comment after the operator's value makes it unreadable, and approve replaces it.
+	t.Run("a value with a trailing comment is kept", func(t *testing.T) {
+		kept := codexToolText("work_begin", `"prompt" # keep`)
+		p, out, after := ours(t, kept)
+		if out.Case != "replaced" || after != kept+codexApproveExcept("work_begin") {
+			t.Fatalf("case %q; the commented work_begin value was not kept", out.Case)
+		}
+		again(t, p)
+	})
+
+	// Risk: an operator's prompt under the legacy entry is replaced by approve (FR-006, D136).
+	t.Run("legacy keeps an operator value", func(t *testing.T) {
+		p := codexFixture(t)
+		old := "[mcp_servers.agent-bus]\ncommand = \"/example-old-venv/bin/python3\"\nargs = [\"-m\", \"agent_bus.cli\", \"mcp\"]\n" +
+			codexToolText("message_send", `"prompt"`)
+		p.place(t, p.codexConfig(), old)
+		out, _ := p.codexRun(t)
+		want := strings.TrimSuffix(p.codexWant(t), codexApprove) + codexToolText("message_send", `"prompt"`) + codexApproveExcept("message_send")
+		if got := readCodex(t, p); out.Case != "replaced_legacy" || p.codexBackup(t, out.Backup) != old || got != want {
+			t.Fatalf("case %q; want replaced_legacy, a backup, the prompt kept and the other 22 at approve", out.Case)
 		}
 		again(t, p)
 	})
@@ -605,4 +758,75 @@ func TestCodexConfigEntry(t *testing.T) {
 			t.Error("a config.toml whose mode changed during the run was written, or its mode put back")
 		}
 	})
+}
+
+// Risk: the created entry drifts from the frozen text (D136, FR-002 to
+// FR-004), or the FR-005 probe runs on an entry the installer does not write.
+// With CODEX_ENTRY_PROBE_OUT set, the planner's own created entry for an
+// empty Codex home is written to that file for the probe.
+func TestCodexCreatedEntry(t *testing.T) {
+	entry, err := planCodexEntry(t.TempDir(), "<executable>", nil)
+	maintenanceOK(t, err)
+	want := codexEntryText("<executable>", "", codexApprove)
+	if entry.result != "created" || string(entry.content) != want {
+		t.Fatalf("case %q; the created entry is not the frozen text:\n%s", entry.result, entry.content)
+	}
+	if strings.Count(want, `approval_mode = "approve"`) != 23 || strings.Contains(want, codexHeld) {
+		t.Fatal("the frozen text has other than 23 approve values, or names wake_configure")
+	}
+	if out := os.Getenv("CODEX_ENTRY_PROBE_OUT"); out != "" {
+		maintenanceOK(t, os.WriteFile(out, entry.content, 0600))
+	}
+}
+
+// Risk: a served tool is pre-approved by accident, or a new tool is in
+// neither list, so nobody decided whether Codex may run it unasked (NFR-001).
+func TestCodexToolListsCoverServedTools(t *testing.T) {
+	raw, err := os.ReadFile("../../docs/design/slice-4a-contracts/schemas/local/mcp-tools.schema.json")
+	maintenanceOK(t, err)
+	var frozen struct {
+		Properties struct {
+			Tools struct {
+				Const []struct{ Name string }
+			}
+		}
+	}
+	maintenanceOK(t, json.Unmarshal(raw, &frozen))
+	var served []string
+	for _, tool := range frozen.Properties.Tools.Const {
+		served = append(served, tool.Name)
+	}
+	if !slices.Equal(codexApprovedTools, strings.Fields(codexPreApproved)) || !slices.Equal(codexHeldTools, []string{codexHeld}) {
+		t.Fatal("the installer's lists are not D136's 23 approved names and the held wake_configure")
+	}
+	for _, name := range codexHeldTools {
+		if slices.Contains(codexApprovedTools, name) {
+			t.Errorf("%s is both approved and held", name)
+		}
+	}
+	listed := slices.Sorted(slices.Values(slices.Concat(codexApprovedTools, codexHeldTools)))
+	slices.Sort(served)
+	if len(served) != 24 || !slices.Equal(listed, served) {
+		t.Errorf("approved and held together are %v, want exactly the %d served tools %v", listed, len(served), served)
+	}
+}
+
+// Risk: a removal path starts to edit the operator's Codex config (FR-008).
+// Removal has no Codex code at all; this fails when a removal file gains some.
+func TestRemovalDoesNotTouchCodexConfig(t *testing.T) {
+	files, err := filepath.Glob("remove*.go")
+	maintenanceOK(t, err)
+	if len(files) == 0 {
+		t.Fatal("no removal source file found")
+	}
+	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		raw, err := os.ReadFile(file)
+		maintenanceOK(t, err)
+		if text := strings.ToLower(string(raw)); strings.Contains(text, "codex") || strings.Contains(text, "config.toml") {
+			t.Errorf("%s refers to the Codex config", file)
+		}
+	}
 }

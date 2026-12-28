@@ -112,6 +112,7 @@ func enrollAdvance(ctx context.Context, opts map[string]string, stdin io.Reader)
 	if err != nil {
 		return contract.Result{}, err
 	}
+	local.markParticipant("enroll.advance")
 	return NewClient(local, nil).EnrollAdvance(ctx, opts, stdin)
 }
 

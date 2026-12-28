@@ -3100,6 +3100,77 @@
           }
         }
       ]
+    },
+    {
+      "id": "cl-location-not-writable",
+      "title": "A participant write whose client state directory cannot be created refuses location_not_writable",
+      "setup": "team_cli",
+      "cites": [
+        "FR-011",
+        "SC-003",
+        "D136"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "make_dir",
+            "args": {
+              "path": "/example/path",
+              "mode": "0500"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}.refused"
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "message",
+              "send",
+              "--json",
+              "--body-file",
+              "-",
+              "--to",
+              "s-example0000000000000000020",
+              "--kind",
+              "question",
+              "--conversation",
+              "example-conv-worker"
+            ],
+            "env": {
+              "XDG_STATE_HOME": "/example/path"
+            },
+            "stdin_text": "Example question."
+          },
+          "subst": {
+            "/cli/argv/7": "lead.session",
+            "/cli/env/XDG_STATE_HOME": "template:{root}.refused/state"
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "refused",
+              "code": "location_not_writable",
+              "message": "A client directory could not be written: the file system is read-only or write access is denied.",
+              "data": {
+                "role": "attempts"
+              },
+              "next_step": {
+                "text": "From a sandboxed agent such as Codex, use the agent-bus MCP tools; otherwise ask the operator to make the client config or state directory writable (data.role names the part that failed), then re-run.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
     }
   ]
 }
