@@ -33,7 +33,16 @@ func codexHome(home string) string {
 var (
 	codexEntryPath = []string{"mcp_servers", "agent-bus"}
 	codexArgs      = []string{"attach", "--provider", "codex"}
-	codexJoinTools = []string{"join_form", "join_acknowledge"}
+	// codexApprovedTools get approval_mode "approve" when the operator has no
+	// subtable for them (D136): the two join tools, then the 21 everyday tools
+	// in descriptor order. A ruling moves one name between the two lists.
+	codexApprovedTools = []string{"join_form", "join_acknowledge",
+		"message_send", "message_reply", "reply_to_bus", "message_read", "message_ack", "message_plan",
+		"message_delivery", "message_reconcile", "work_assign", "work_begin", "work_defer", "work_finish",
+		"work_cancel", "work_read", "project_roster", "session_status", "governance_acknowledge",
+		"governance_inspect", "governance_status", "program_status", "wake_status"}
+	// codexHeldTools keep Codex's normal approval: nothing is written for them.
+	codexHeldTools = []string{"wake_configure"}
 	legacyPython   = regexp.MustCompile(`^python(3(\.[0-9]+)?)?$`)
 	tomlBareKey    = regexp.MustCompile(`^[A-Za-z0-9_-]+`)
 )
@@ -128,12 +137,15 @@ func planCodexEntry(home, executable string, env [][2]string) (*codexEntry, erro
 			}
 			c.result, tools = "replaced", found.tools
 		case legacyPython.MatchString(base) && legacyBusArgs(args):
-			c.result = "replaced_legacy"
+			if found.policy {
+				return nil, codexRefusal("unsupported_form") // the rewrite would drop it and write approve (D136)
+			}
+			c.result, tools = "replaced_legacy", found.tools // its subtables are the operator's too (D136)
 		default:
 			return nil, codexRefusal("foreign_entry")
 		}
 	}
-	for _, name := range codexJoinTools {
+	for _, name := range codexApprovedTools {
 		if !slices.ContainsFunc(tools, func(tool codexTool) bool { return tool.name == name }) {
 			tools = append(tools, codexTool{name, `"approve"`})
 		}
@@ -215,6 +227,7 @@ type codexFound struct {
 	keys       map[string]string // the main table's keys and their values, as written
 	tools      []codexTool
 	extra      bool // a key or subtable the installer does not write
+	policy     bool // one of those that sets tool approval or availability: a default mode, enabled, a tool list, or anything under tools
 }
 
 // findCodexEntry finds the entry. It refuses the forms that cannot be edited
@@ -280,7 +293,7 @@ func findCodexEntry(lines []string) (*codexFound, error) {
 			case len(sub) == 2 && sub[0] == "tools":
 				found.tools = append(found.tools, codexTool{name: sub[1]})
 			default:
-				found.extra = true
+				found.extra, found.policy = true, found.policy || sub[0] == "tools" && len(sub) > 2
 			}
 			found.end = i + 1
 			continue
@@ -310,20 +323,21 @@ func findCodexEntry(lines []string) (*codexFound, error) {
 		}
 		seen[name] = true
 		found.end = i + 1
+		dropped := true
 		switch sub := table[2:]; {
 		case len(key) != 1:
-			found.extra = true
 		case len(sub) == 0:
-			found.extra = found.extra || !slices.Contains([]string{"command", "args", "tool_timeout_sec"}, key[0])
+			dropped = !slices.Contains([]string{"command", "args", "tool_timeout_sec"}, key[0])
 			found.keys[key[0]] = value
 		case sub[0] == "env":
 			_, isString := tomlString(value)
-			found.extra = found.extra || !isString || !slices.Contains([]string{platform.ClientDirVariable, "XDG_CONFIG_HOME", "XDG_STATE_HOME"}, key[0])
+			dropped = !isString || !slices.Contains([]string{platform.ClientDirVariable, "XDG_CONFIG_HOME", "XDG_STATE_HOME"}, key[0])
 		case len(sub) == 2 && sub[0] == "tools" && key[0] == "approval_mode":
-			found.tools[len(found.tools)-1].mode = value
-		default:
-			found.extra = true
+			found.tools[len(found.tools)-1].mode, dropped = value, false
 		}
+		first := slices.Concat(table[2:], key)[0]
+		found.extra = found.extra || dropped
+		found.policy = found.policy || dropped && slices.Contains([]string{"tools", "default_tools_approval_mode", "enabled", "enabled_tools", "disabled_tools"}, first)
 	}
 	return found, nil
 }

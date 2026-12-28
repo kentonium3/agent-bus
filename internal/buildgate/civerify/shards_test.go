@@ -27,7 +27,7 @@ const (
 // suite, an omitted and an explicit ci flag, a parked ID, a malformed file under
 // the fixture subtree and a non-suite file.
 var fixtureSuites = map[string]string{
-	"vectors/alpha.json": `{"suite":"alpha","vectors":[{"id":"cl-launch-seat-workspace"},{"id":"cl-launch-unsafe"},{"id":"cl-run","ci":true},
+	"vectors/alpha.json": `{"suite":"alpha","vectors":[{"id":"cl-launch-seat-workspace"},{"id":"cl-launch-unsafe"},{"id":"cl-location-not-writable"},{"id":"cl-run","ci":true},
 		{"id":"cli-interrupted"},{"id":"cli-kill-after-send"},{"id":"plain-one"},{"id":"parked-one","ci":false}]}`,
 	"vectors/nested/deeper/beta.json": `{"suite":"beta","vectors":[{"id":"plain-two"},{"id":"plain-three","ci":true},{"id":"plain-four"}]}`,
 	"vectors/fixtures/junk.json":      `not json`,
@@ -35,7 +35,7 @@ var fixtureSuites = map[string]string{
 }
 
 var fixtureActive = []string{
-	"cl-launch-seat-workspace", "cl-launch-unsafe", "cl-run", "cli-interrupted", "cli-kill-after-send",
+	"cl-launch-seat-workspace", "cl-launch-unsafe", "cl-location-not-writable", "cl-run", "cli-interrupted", "cli-kill-after-send",
 	"plain-four", "plain-one", "plain-three", "plain-two",
 }
 
@@ -220,9 +220,13 @@ func TestShardVerifier(t *testing.T) {
 			c.manifest(0)["passed"] = append(c.ids(0, "passed"), c.ids(0, "excluded")...)
 			c.manifest(0)["excluded"] = []string{}
 		}, "cl-launch-seat-workspace"},
+		// In the Darwin/2 capture slot 2 holds cli-kill-after-send, the one Darwin exclusion.
 		{"darwin exclusion claimed as a pass", "darwin", func(c *capture) {
-			c.manifest(0)["passed"] = append(c.ids(0, "passed"), c.ids(0, "excluded")...)
-			c.manifest(0)["excluded"] = []string{}
+			if !slices.Equal(c.ids(1, "excluded"), []string{"cli-kill-after-send"}) {
+				panic("the Darwin exclusion is not in slot 2")
+			}
+			c.manifest(1)["passed"] = append(c.ids(1, "passed"), c.ids(1, "excluded")...)
+			c.manifest(1)["excluded"] = []string{}
 		}, "cli-kill-after-send"},
 	}
 	counts := map[string]int{"linux": 3, "darwin": 2, "windows": 4}

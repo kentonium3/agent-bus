@@ -1,0 +1,51 @@
+{
+  "accept_commit": "58485614e8a7964e2e70b8bbee2866b69d11d6c1",
+  "acceptance_history": [
+    {
+      "accept_commit": "58485614e8a7964e2e70b8bbee2866b69d11d6c1",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-28T05:47:09.938286+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "aebeee353c019d651f59888f5d481a01fb19a5a5",
+      "path_conventions_waived": {
+        "reason": "Go repo layout; workaround for open-kitty/spec-kitty#2330"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-28T05:47:09.938286+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "aebeee353c019d651f59888f5d481a01fb19a5a5",
+  "baseline_merge_commit": "1fbd861fd63ff44dca3842e8cb7bbf051970b028",
+  "create_return_branch": "feat/codex-bus-tools",
+  "created_at": "2026-12-28T03:14:37.460001+00:00",
+  "flattened": true,
+  "friendly_name": "Codex uses the bus tools without per-command approval",
+  "merged_at": "2026-12-28T05:47:28.779459+00:00",
+  "merged_commit": "f30b3f653491b2e2e3fa27f217001b491d31fc25",
+  "mid8": "01MAXA94",
+  "mission_base_sha": "1fbd861fd63ff44dca3842e8cb7bbf051970b028",
+  "mission_branch": "kitty/mission-codex-bus-tools-no-prompts-01MAXA94",
+  "mission_id": "01MAXA94Q70R53S874PTGB1J62",
+  "mission_number": 35,
+  "mission_slug": "codex-bus-tools-no-prompts-01MAXA94",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Codex seats today hit an approval prompt on every bus tool call, and the shell route fails inside Codex's sandbox with a misleading unsafe_location refusal (agent-bus#429). This mission makes the MCP tools the supported Codex route, pre-approves the everyday bus tools in the Codex entry the installer already owns, keeps the operator's join form as the gate for joining, and reports a refused local write honestly.",
+  "purpose_tldr": "Codex seats use the agent-bus MCP tools for everyday bus work without an approval prompt per call.",
+  "slug": "codex-bus-tools-no-prompts-01MAXA94",
+  "status_phase": "1",
+  "target_branch": "feat/codex-bus-tools",
+  "topology_decision": {
+    "code_lane_count": 3,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 3
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-28T04:08:47.903309+00:00"
+}

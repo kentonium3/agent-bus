@@ -1313,6 +1313,9 @@ func checkFrozenAcknowledgeEnums(dir string) []string {
 			want = append(want, cliOnly...)
 		}
 		want = append(want, "busy", "seat_name_too_long") // D135 adds the second.
+		if surface == "cli" {
+			want = append(want, "location_not_writable") // D136: client-local, so the CLI schema only.
+		}
 		if schema != nil {
 			allOf := frozenArray(frozenObject(schema.Doc)["allOf"])
 			if len(allOf) > 1 {

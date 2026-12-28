@@ -34,6 +34,7 @@
             "insecure_endpoint",
             "root_not_found",
             "unsafe_location",
+            "location_not_writable",
             "outcome_unknown",
             "bus_unreachable",
             "response_invalid",

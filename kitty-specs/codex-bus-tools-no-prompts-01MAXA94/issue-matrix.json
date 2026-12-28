@@ -1,0 +1,17 @@
+{
+  "rows": {
+    "#429": {
+      "evidence_ref": "WP02 e5afcc8d 47d06020 78b68391; probe/wp02 result PASS",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "fixed",
+      "wp": "WP02"
+    }
+  },
+  "schema_version": 1
+}

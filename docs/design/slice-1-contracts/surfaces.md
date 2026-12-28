@@ -3145,6 +3145,22 @@ The remembered enrolment request (D107,
 that holds no credential
 ([Requested scope](#requested-scope-d107)).
 
+**A client directory that cannot be written (D136).** On Unix, a participant
+command whose own write the file system refuses is `location_not_writable`
+(refused, exit 2, no retry) with `data.role`, not `unsafe_location`. It is
+raised only by these 12 operations: `message.send`, `message.reply`,
+`message.ack`, `message.reconcile`, `work.assign`, `work.begin`, `work.defer`,
+`work.finish`, `work.cancel`, `governance.acknowledge`, `session.join` and
+`enroll.advance`; and only when the mutating call itself (open for write or
+create, mkdir, rename or write) at the bearer store or the attempt store fails
+with EROFS, EACCES or EPERM. `data.role` is `bearer_store`, `config` (creating
+the client config directory) or `attempts` (either directory of the attempt
+store). Every check failure stays `unsafe_location`: an owner, mode, type or
+link check, and any failed stat. So do fsync and unlink failures, every other
+client file, every other command, and every case on Windows. The set of
+accepted locations does not change. The next step names the MCP tools, the
+supported route for a sandboxed agent such as Codex.
+
 **The `--secret-out` file.** `identity issue --secret-out F` refuses an `F`
 inside a client folder (D115, amended by D132): this profile's config or
 state folder, the default profile's `$HOME/.config/agent-bus` or
@@ -3504,7 +3520,10 @@ takes no conversation, nonce or launch id, and any other argv is `usage_invalid`
 - **No join at start.** The server starts unbound and sends no `session.join`.
   It binds a session after `join_acknowledge`, or on the first call for a
   conversation that already has a saved session, and then serves the existing
-  tools, each with Codex's normal approval. A cancelled form leaves it unbound.
+  tools. Their approval is set by the entry's `tools.<t>` subtables (D136):
+  the 21 listed tools are pre-approved unless the operator set another value,
+  `wake_configure` keeps Codex's normal approval, and the two join tools are
+  unchanged. A cancelled form leaves it unbound.
 - **Hand polling.** Readiness is `hand_polling`. No channel notification is
   sent to Codex, and a Claude channel command is never handed to it.
 
@@ -4272,7 +4291,7 @@ subtables, `[mcp_servers.agent-bus.<x>]` and `[mcp_servers.agent-bus.tools.<t>]`
 |---|---|---|---|
 | 1 | No entry | Append the entry | `created` |
 | 2 | The entry this installer writes: its `command` is the installing executable or a program named `agent-bus` by the host's own rules (exact on Unix; on Windows without regard to case, with or without `.exe`), and its `args` are exactly `["attach", "--provider", "codex"]` | Identical: change nothing, so a second install is a no-op. Different: rewrite it, as *Reinstall* says. | `unchanged` or `replaced` |
-| 3 | The legacy Python-bus entry: its `command` runs a Python interpreter and its `args` give Python itself `-m agent_bus.cli` (before any argument that is not a Python option), and later `mcp` | Replace the whole entry, subtables included | `replaced_legacy` |
+| 3 | The legacy Python-bus entry: its `command` runs a Python interpreter and its `args` give Python itself `-m agent_bus.cli` (before any argument that is not a Python option), and later `mcp` | Replace the whole entry; of its subtables only the present `tools.<t>` ones are kept, as *Reinstall* says (D136). A legacy entry with approval policy that cannot be kept is refused instead, as *Reinstall* says | `replaced_legacy` |
 | 4 | Anything else, including another program with the same arguments, and an inline-table or dotted-key definition of the entry | Refuse; nothing changes | none |
 
 *The entry.*
@@ -4283,13 +4302,24 @@ subtables, `[mcp_servers.agent-bus.<x>]` and `[mcp_servers.agent-bus.tools.<t>]`
 | `args` | `["attach", "--provider", "codex"]` |
 | `env` | Only the variables the install itself resolved its profile through: `AGENT_BUS_CLIENT_DIR` when it resolved through that; otherwise `XDG_CONFIG_HOME` and `XDG_STATE_HOME` as resolved, and only those that are set; otherwise none, since `HOME` passes through. So the server opens the config and state directories the install used. These are directories, never a token path. |
 | `tool_timeout_sec` | `900` |
-| `approval_mode` in `[mcp_servers.agent-bus.tools.join_form]` and in `[mcp_servers.agent-bus.tools.join_acknowledge]` | `"approve"`. Every other tool keeps Codex's normal approval. |
+| `approval_mode` in `[mcp_servers.agent-bus.tools.<t>]`, for each of the 23 listed tools whose subtable is absent | `"approve"`. The 23 are the two join tools, `join_form` and `join_acknowledge`, and the 21 everyday tools that D136 lists. Nothing is written for `wake_configure`, which keeps Codex's normal approval. The list is in [freeze row D136](freeze.md). |
 
 *Reinstall.* When the installer rewrites its own entry, it rewrites only
 `command`, `args`, `env` and `tool_timeout_sec`. An `approval_mode` already in
 one of the entry's `tools.*` subtables stays as the operator left it. An entry
 that is otherwise the installer's but has a key the installer does not write is
-refused as `unsupported_form`.
+refused as `unsupported_form`. A `tools.<t>` subtable that is present keeps its
+value, for any tool name and any value; one with no `approval_mode` stays
+bare, so that tool still prompts. A listed tool whose subtable is absent is
+appended with `"approve"`, in list order, after the ones present. The legacy
+entry (case 3) is replaced whole, but its present `tools.<t>` subtables are
+kept in the same way. A legacy entry is refused as `unsupported_form`, before
+any write, when it has a `default_tools_approval_mode`, a tool value written
+as a dotted key or an inline table, a key other than `approval_mode` in a
+`tools.<t>` subtable, a table below one, or an `enabled`, `enabled_tools` or
+`disabled_tools` key: the rewrite would drop that setting and write
+`"approve"`. Comments and blank lines inside a rewritten entry are
+dropped and its spacing is normalised; the backup keeps the old text (D136).
 
 *Backup.* Before any write that changes an existing `config.toml`, the
 installer copies the whole file to `<client state dir>/codex-config-backups/config.toml.<UTC stamp>`,

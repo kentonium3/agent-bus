@@ -1,0 +1,10 @@
+{
+  "code": "location_not_writable",
+  "status": "refused",
+  "exit": 2,
+  "http": null,
+  "retry": false,
+  "message": "A client directory could not be written: the file system is read-only or write access is denied.",
+  "next_step": "From a sandboxed agent such as Codex, use the agent-bus MCP tools; otherwise ask the operator to make the client config or state directory writable (data.role names the part that failed), then re-run.",
+  "owner": "cli"
+}

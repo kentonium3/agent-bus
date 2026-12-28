@@ -804,3 +804,5 @@ names-retired-not-reused
 names-second-join
 names-too-long
 names-too-long-at-acknowledge
+# D136 a client directory that cannot be written
+cl-location-not-writable

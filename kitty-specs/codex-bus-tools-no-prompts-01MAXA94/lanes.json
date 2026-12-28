@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "mission_slug": "codex-bus-tools-no-prompts-01MAXA94",
+  "mission_id": "01MAXA94Q70R53S874PTGB1J62",
+  "mission_branch": "kitty/mission-codex-bus-tools-no-prompts-01MAXA94",
+  "target_branch": "feat/codex-bus-tools",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/freeze.md",
+        "docs/design/slice-1-contracts/surfaces.md",
+        "internal/contracttest/gates/testdata/freeze-rows.txt"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "tracker-integration"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "README.md",
+        "docs/concepts.md",
+        "docs/operator/codex.md",
+        "internal/cli/agent_instructions_test.go",
+        "internal/install/codexskill_test.go",
+        "internal/install/skills/agent-bus/codex.md"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/catalogue.json",
+        "docs/design/slice-1-contracts/contract-tests.md",
+        "docs/design/slice-1-contracts/schemas/cli/enroll.advance.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/governance.acknowledge.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/message.ack.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/message.reconcile.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/message.reply.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/message.send.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/session.join.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/work.assign.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/work.begin.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/work.cancel.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/work.defer.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/work.finish.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/envelope.schema.json",
+        "docs/design/slice-1-contracts/vectors/cli-local.json",
+        "internal/buildgate/gates_test.go",
+        "internal/cli/api.go",
+        "internal/cli/attempts.go",
+        "internal/cli/bearers.go",
+        "internal/cli/config.go",
+        "internal/cli/enroll.go",
+        "internal/cli/location_not_writable_test.go",
+        "internal/cli/render.go",
+        "internal/contract/catalogue.go",
+        "internal/contract/codes.go",
+        "internal/contract/codes_test.go",
+        "internal/contracttest/gates/frozen_fields_test.go",
+        "internal/contracttest/gates/testdata/frozen-vector-ids.txt",
+        "internal/contracttest/gates/testdata/slice4b-contract-pins.txt",
+        "internal/contracttest/validate/validate_test.go",
+        "internal/install/codexconfig.go",
+        "internal/install/codexconfig_test.go",
+        "internal/schemacheck/check_test.go",
+        "internal/status/counters.go",
+        "internal/wake/testdata/tool-schema-bundles.json",
+        "internal/wake/tools.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "tracker-integration"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    }
+  ],
+  "computed_at": "2026-12-28T04:06:26.432510+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "1fbd861fd63ff44dca3842e8cb7bbf051970b028"
+}

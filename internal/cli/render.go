@@ -95,6 +95,7 @@ func (inv invocation) call(ctx context.Context, stdin io.Reader, stderr io.Write
 		}
 		return Reply{}, err
 	}
+	local.markParticipant(inv.operation)
 	client := NewClient(local, clock)
 	if inv.operation == "signal.emit" {
 		return client.emitSignal(ctx, inv.command, req, inv.values["credential-file"][0], inv.values["root"] != nil)

@@ -32,6 +32,7 @@ const (
 	CodePrerequisiteMissing     Code = "prerequisite_missing"
 	CodeDisabled                Code = "disabled"
 	CodeUnsafeLocation          Code = "unsafe_location"
+	CodeLocationNotWritable     Code = "location_not_writable" // D136: a participant command's own client write was refused.
 	CodeRecordCorrupt           Code = "record_corrupt"
 	CodeMigrationRequired       Code = "migration_required"
 	CodeChoiceRequired          Code = "choice_required"
