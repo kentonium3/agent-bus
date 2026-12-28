@@ -4291,7 +4291,7 @@ subtables, `[mcp_servers.agent-bus.<x>]` and `[mcp_servers.agent-bus.tools.<t>]`
 |---|---|---|---|
 | 1 | No entry | Append the entry | `created` |
 | 2 | The entry this installer writes: its `command` is the installing executable or a program named `agent-bus` by the host's own rules (exact on Unix; on Windows without regard to case, with or without `.exe`), and its `args` are exactly `["attach", "--provider", "codex"]` | Identical: change nothing, so a second install is a no-op. Different: rewrite it, as *Reinstall* says. | `unchanged` or `replaced` |
-| 3 | The legacy Python-bus entry: its `command` runs a Python interpreter and its `args` give Python itself `-m agent_bus.cli` (before any argument that is not a Python option), and later `mcp` | Replace the whole entry; of its subtables only the present `tools.<t>` ones are kept, as *Reinstall* says (D136) | `replaced_legacy` |
+| 3 | The legacy Python-bus entry: its `command` runs a Python interpreter and its `args` give Python itself `-m agent_bus.cli` (before any argument that is not a Python option), and later `mcp` | Replace the whole entry; of its subtables only the present `tools.<t>` ones are kept, as *Reinstall* says (D136). A legacy entry with approval policy that cannot be kept is refused instead, as *Reinstall* says | `replaced_legacy` |
 | 4 | Anything else, including another program with the same arguments, and an inline-table or dotted-key definition of the entry | Refuse; nothing changes | none |
 
 *The entry.*
@@ -4313,7 +4313,11 @@ value, for any tool name and any value; one with no `approval_mode` stays
 bare, so that tool still prompts. A listed tool whose subtable is absent is
 appended with `"approve"`, in list order, after the ones present. The legacy
 entry (case 3) is replaced whole, but its present `tools.<t>` subtables are
-kept in the same way. Comments and blank lines inside a rewritten entry are
+kept in the same way. A legacy entry is refused as `unsupported_form`, before
+any write, when it has a `default_tools_approval_mode`, a tool value written
+as a dotted key or an inline table, a key other than `approval_mode` in a
+`tools.<t>` subtable, or a table below one: the rewrite would drop that
+setting and write `"approve"`. Comments and blank lines inside a rewritten entry are
 dropped and its spacing is normalised; the backup keeps the old text (D136).
 
 *Backup.* Before any write that changes an existing `config.toml`, the

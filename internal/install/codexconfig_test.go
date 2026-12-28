@@ -429,6 +429,12 @@ func TestCodexConfigEntry(t *testing.T) {
 			"ours, a tool value as an inline table":      {"unsupported_form", "OURS" + "[mcp_servers.agent-bus.tools]\nmessage_send = { approval_mode = \"prompt\" }\n"},
 			"ours, the tools table as an inline table":   {"unsupported_form", "OURS" + "tools = { message_send = { approval_mode = \"prompt\" } }\n"},
 			"ours, a tool value dotted inside its table": {"unsupported_form", "OURS" + "[mcp_servers.agent-bus.tools.message_send]\napproval_mode.example-old = \"prompt\"\n"},
+			// Risk: a legacy entry's approval policy that the rewrite cannot keep is dropped, and
+			// the installer then writes approve where the operator asked for a prompt (post-merge r1, 1).
+			"legacy with a default approval mode":   {"unsupported_form", "[mcp_servers.agent-bus]\n" + python + "default_tools_approval_mode = \"prompt\"\n"},
+			"legacy, a tool value as a dotted key":  {"unsupported_form", "[mcp_servers.agent-bus]\n" + python + "tools.message_send.approval_mode = \"prompt\"\n"},
+			"legacy, a tool value as inline table":  {"unsupported_form", "[mcp_servers.agent-bus]\n" + python + "[mcp_servers.agent-bus.tools]\nmessage_send = { approval_mode = \"prompt\" }\n"},
+			"legacy, another key in a tool's table": {"unsupported_form", "[mcp_servers.agent-bus]\n" + python + "[mcp_servers.agent-bus.tools.message_send]\nexample-old-key = \"prompt\"\n"},
 		} {
 			p := codexFixture(t)
 			ours := codexEntryText(filepath.Join(p.home, codexOldMarker+"bin", "agent-bus"), "", "")
