@@ -35,11 +35,15 @@ own `[mcp_servers.agent-bus.tools.<t>]` subtable:
   `session_status`, `governance_acknowledge`, `governance_inspect`,
   `governance_status`, `program_status`, `wake_status`
 
-It writes nothing for `wake_configure`, which is held out and still prompts.
+It writes nothing for `wake_configure`, which is held out and prompts by
+default. If you set `approval_mode = "approve"` for it yourself, a reinstall
+keeps your value, as it keeps every value you set.
 
 - Some pre-approved tools wake or notify other seats, for example
   `message_send` and `work_assign`.
-- A per-tool `approve` applies whatever Codex's `approval_policy` says.
+- A per-tool `approve` applies regardless of Codex's `approval_policy`: the
+  tool runs without a prompt even under a policy that would otherwise ask.
+- This was probed with `codex exec` only. The interactive TUI was not probed.
 - Uninstalling the bus leaves the entry in `config.toml`.
 
 ## Opting a tool out
@@ -52,12 +56,17 @@ approval_mode = "prompt"
 ```
 
 - A value you set is kept by every reinstall.
-- If you delete the subtable, the next `install configure` adds `approve`
-  again.
+- If you delete the subtable of a tool on the installer's approval list (the
+  23 above), the next `install configure` adds `approve` again. For any other
+  tool, `wake_configure` included, a deleted subtable stays deleted.
 - A bare subtable, with no `approval_mode`, is kept as it is, and that tool
   prompts.
 - A `default_tools_approval_mode` in the entry is refused by the installer,
-  which changes nothing.
+  which changes nothing. So is a tool value written as a dotted key or an
+  inline table. This holds for the legacy Python-bus entry too: the installer
+  does not migrate an entry whose approval settings it cannot keep. Write them
+  as `[mcp_servers.agent-bus.tools.<t>]` subtables, or remove them, and run
+  `install configure` again.
 
 ## The shell route, not set up by default
 
@@ -86,6 +95,18 @@ opens.
   leaving the session, capacity, commitments, the wait commands and reporting
   an event have no MCP tool. A Codex seat on the supported route cannot run
   them: it tells the operator and stops.
+- **Program messages.** A Codex seat cannot start a program message: the
+  `message_send` tool takes no program. It cannot use `reply_to_bus` either,
+  which needs a decision ID that only a wake channel delivers, and a Codex
+  seat polls by hand. It replies to a message in its inbox, an eligible
+  program message included, with `message_reply` and the message ID.
+- **Changed instructions.** A joined Codex seat cannot acknowledge changed
+  project or program instructions: the `governance_acknowledge` tool takes
+  only the join form used by a wake channel. On `acknowledgement_required` or
+  `instruction_changed` the seat stops and tells you. Inspect and acknowledge
+  the scope for that conversation yourself, from a shell outside the sandbox.
 - **A refused write on the shell route.** When the sandbox refuses a write by
   a participant command, the command reports `location_not_writable`, and its
-  next step names the MCP route.
+  next step names the MCP route. When a replay's lock is refused, the
+  refusal can name the directory that cannot be written before an unsafe
+  attempt record is checked. The command still refuses.

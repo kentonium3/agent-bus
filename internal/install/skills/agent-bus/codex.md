@@ -11,6 +11,10 @@ The shell examples in the shared part of this skill name each tool by its comman
 
 Some commands have no MCP tool: reading program history, refreshing or leaving the session, capacity, commitments, the wait commands and reporting an event. When the work needs one of them, tell the operator which one and stop. Do not run the shell CLI in its place.
 
+Program messaging is limited in Codex. The `message_send` tool takes no program argument, so you cannot start a program message: tell the operator and stop. The `reply_to_bus` tool needs a decision ID that only a wake channel delivers, and a Codex seat that polls by hand never receives one: do not call it. To reply to a message in your inbox, a program message included while you are eligible, call `message_reply` with the message ID as `reply_to`.
+
+You cannot acknowledge changed project or program instructions from Codex. The `governance_acknowledge` tool acknowledges only a join made through a wake channel; it takes no scope. On `acknowledgement_required` or `instruction_changed`, do not run the command the reply names. Stop and tell the operator which scope changed. The operator inspects and acknowledges that scope for this conversation from a shell outside the sandbox. Do the same for an `acknowledgement_stale` warning, and keep working where the shared part says you may.
+
 ## Codex: joining with `$agent-bus`
 
 When the operator invokes `$agent-bus`, call the `join_form` tool with no arguments. Never call it before the operator invokes this skill. The form asks the operator which project and role to join. Never choose a project or role, and never answer the form for the operator.
