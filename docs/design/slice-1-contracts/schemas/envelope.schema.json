@@ -2708,7 +2708,11 @@
             "type": "object",
             "properties": {
               "role": {
-                "type": "string"
+                "enum": [
+                  "config",
+                  "bearer_store",
+                  "attempts"
+                ]
               }
             },
             "required": [
