@@ -293,6 +293,14 @@ func TestLocationNotWritableCommand(t *testing.T) {
 		t.Errorf("message send: %+v", env)
 	}
 
+	// Risk: a replay prepares the lock directory by another path than a first write, so its
+	// denied mkdir reports unsafe_location, role attempt-locks, which the schema excludes
+	// (post-merge r1, 5). The handle has the form of an attempt reference, which has no hyphen.
+	env = run("message", "send", "--attempt", "example001")
+	if env.Code != contract.CodeLocationNotWritable || len(env.Data) != 1 || env.Data["role"] != "attempts" {
+		t.Errorf("message send --attempt: %+v", env)
+	}
+
 	// Risk: enroll advance is not marked, so the join it makes reports unsafe_location.
 	_, err := enrollAdvance(t.Context(), map[string]string{"conversation": "example-other-conversation"}, nil)
 	if code, role := refusalOf(t, err); code != contract.CodeLocationNotWritable || role != "attempts" {
@@ -319,5 +327,23 @@ func TestLocationNotWritableTextNamesNoFile(t *testing.T) {
 				t.Errorf("%q names %q", text, name)
 			}
 		}
+	}
+}
+
+// Risk: a faulty server echoes the client's own location_not_writable after it
+// took a keyed write. The client believes it, settles the attempt, and the
+// operator can no longer replay the key to learn the outcome (post-merge r1, 4).
+func TestServerLocationNotWritableKeepsTheAttempt(t *testing.T) {
+	fixture := wpFake(t, func(*http.Request) (int, []byte) {
+		return contract.HTTPStatus(contract.CodeLocationNotWritable, 0), wpRefused("message.send", contract.CodeLocationNotWritable)
+	})
+	wpSetBase(t, fixture.local, true)
+	exit, raw, _ := wpRun(t, "example message", "message", "send", "--conversation", wpConversation, "--kind", "question", "--to", wpSession, "--body-file", "-")
+	var env refusedEnvelope
+	if err := json.Unmarshal(raw, &env); err != nil || exit != 3 || env.Code != contract.CodeOutcomeUnknown {
+		t.Fatalf("exit %d, output %s, want outcome_unknown", exit, raw)
+	}
+	if a := wpAttempt(t, fixture.local, raw); a.State != "unknown" {
+		t.Errorf("the attempt is %q, want it kept as unknown", a.State)
 	}
 }

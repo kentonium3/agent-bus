@@ -145,15 +145,22 @@ func (c *Client) writeRecord(a *attemptRecord, state string) error {
 	return nil
 }
 
+// attemptStateFile is stateFile for writing in one of the attempt store's two
+// directories, for first writes and replays alike. It creates the same
+// directories, in the same order, as stateFile does after it, so that a
+// participant's denied mkdir is location_not_writable, role attempts (D136).
+func (l *Local) attemptStateFile(dir, name, suffix string) (string, error) {
+	for _, path := range []string{l.stateDir, filepath.Join(l.stateDir, dir)} {
+		if err := l.ensureLeafDirectory(path, dir, "attempts"); err != nil {
+			return "", err
+		}
+	}
+	return l.stateFile(dir, name, suffix, true)
+}
+
 func (l *Local) newReference() (string, error) {
 	for _, dir := range []string{"attempts", platform.AttemptLocksDir} {
-		// The same directories, in the same order, as stateFile creates below.
-		for _, path := range []string{l.stateDir, filepath.Join(l.stateDir, dir)} {
-			if err := l.ensureLeafDirectory(path, dir, "attempts"); err != nil {
-				return "", err
-			}
-		}
-		if _, err := l.stateFile(dir, "candidate", ".json", true); err != nil {
+		if _, err := l.attemptStateFile(dir, "candidate", ".json"); err != nil {
 			return "", err
 		}
 	}
@@ -174,7 +181,7 @@ func (l *Local) lockAttempt(ref string, removeWhenEmpty bool) (func(), error) {
 // lockAttemptWithin waits for the lock without limit when timeout is
 // negative. With a zero timeout it tries once: a busy lock is an error.
 func (l *Local) lockAttemptWithin(ref string, removeWhenEmpty bool, timeout time.Duration) (func(), error) {
-	path, err := l.stateFile(platform.AttemptLocksDir, ref, platform.AttemptLockSuffix, true)
+	path, err := l.attemptStateFile(platform.AttemptLocksDir, ref, platform.AttemptLockSuffix)
 	if err != nil {
 		return nil, err
 	}

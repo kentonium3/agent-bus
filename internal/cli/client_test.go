@@ -467,8 +467,8 @@ func TestPrivateHandoverCommands(t *testing.T) {
 
 // Risk: the CLI discards a server refusal it does not know, so the operator
 // sees response_invalid instead of the members to remove or the condition to
-// clear. The two local settings codes are never sent by the server and stay
-// out of the accepted set.
+// clear. The two local settings codes and location_not_writable (D136) are
+// never sent by the server and stay out of the accepted set.
 func TestAcceptReplyKeepsAdminSettingsServerCodes(t *testing.T) {
 	for _, tc := range []struct {
 		operation string
@@ -492,7 +492,9 @@ func TestAcceptReplyKeepsAdminSettingsServerCodes(t *testing.T) {
 			}
 		})
 	}
-	for _, local := range []contract.Code{contract.CodeAdminSettingsInvalid, contract.CodeAdminSettingsMissing} {
+	// Risk: a server that echoes location_not_writable is believed, and the refusal settles a keyed
+	// write's attempt, the only handle on its outcome (post-merge r1, 4).
+	for _, local := range []contract.Code{contract.CodeAdminSettingsInvalid, contract.CodeAdminSettingsMissing, contract.CodeLocationNotWritable} {
 		if slices.Contains(responseCodes, string(local)) {
 			t.Errorf("%s is local and must not be an accepted server code", local)
 		}
