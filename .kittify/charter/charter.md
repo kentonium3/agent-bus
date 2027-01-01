@@ -45,10 +45,10 @@ two differ, the program charter wins until this file is amended.
 - **P15 Velocity over compatibility; fix forward.** No backward-compatibility burden. Every
   data change ships with an explicit migration, and cutover has a tested restore to the
   pre-cutover state. Amended 2026-11-28: after the first write to a new system or store,
-  recovery is a forward fix and downtime is acceptable; in an extreme case, restoring the
-  last snapshot and losing later writes is acceptable. Do not build machinery to carry new
-  data back to an older system. Production is one operator, so a bad upgrade costs time,
-  not anything of consequence.
+  recovery is a forward fix and downtime is acceptable. Amended
+  2027-01-01: an upgrade never loses messages, and a failed upgrade is recovered without losing
+  the messages written after it. Do not build machinery to carry new data back to an older
+  system. Production is one operator, so a bad upgrade may cost time.
 - **P16 Deletion is progress.** Transitional code has an owner and a removal date. Designs track
   a deletion budget against the size of the predecessor Python system.
 - **P17 One self-contained system.** agent-bus is one self-contained, shippable Go system.
