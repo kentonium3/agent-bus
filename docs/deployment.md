@@ -58,7 +58,7 @@ There are two kinds of update:
 
 When the release changes the store format, read [upgrading a bus](operator/upgrading.md) first.
 
-Each step is written to the journal before the next one starts, so an interrupted apply resumes where it stopped. `agent-bus install rollback` swaps `current` back to the previous release. After a store migration it works only until something new is written to the store; then it is refused with `rollback_unverified` ([going back](operator/upgrading.md#going-back)).
+Each step is written to the journal before the next one starts, so an interrupted apply resumes where it stopped. `agent-bus install rollback` swaps `current` back to the previous release. If `install apply --root` migrated the store, rollback works only until something new is written to it; then it is refused with `rollback_unverified`. It cannot undo a migration you ran yourself with `controller migrate` ([going back](operator/upgrading.md#going-back)).
 
 What a server checks when it starts:
 
@@ -74,16 +74,26 @@ Releases themselves are not compared: see [versions](architecture.md#one-binary-
 
 *The bus server never starts an agent. The operator does, or the machine does for a marked seat.*
 
-An **agent machine** is a machine where Claude Code or Codex runs. It holds the agents' conversations, their attach processes and their work folders, and it calls the controller host over HTTPS. What the bus knows about an agent is on the agent's record: the machine name, the provider (`claude_code` or `codex`), the model and up to 16 declared capabilities (`internal/membership`, `internal/core`). They are set when the agent registers with `agent-bus identity register --provider <p> --model <m> --capability <c>`.
+An **agent machine** is a machine where Claude Code or Codex runs. It holds the agents' conversations, their attach processes and their work folders, and it calls the controller host over HTTPS. What the bus knows about an agent is on the agent's record: the machine name, the provider (`claude_code` or `codex`), the model and up to 16 declared capabilities (`internal/membership`, `internal/core`). They are set when the agent registers with `agent-bus identity register --registration-secret-file <file> --provider <p> --model <m> [--capability <c>]`.
 
 ### Configuring a machine
 
-`agent-bus install configure` sets a machine up once per hat. It runs locally and does not call the server (`internal/install`, `internal/cli`):
+`agent-bus install configure` sets a machine up once per hat. It runs locally, and calls the server only when you give it a registration secret (`internal/install`, `internal/cli`):
 
 ```sh
 agent-bus install configure --origin https://bus.example.test:8443 --hat <hat> \
-  --machine <machine> --trust-root-file ./trust-root.crt
+  --machine <machine> --trust-root-file ./trust-root.crt --agents claude
 ```
+
+`--agents claude` installs the `/agent-bus` skill for Claude Code.
+
+Then register the agent, once per machine and hat. The operator makes a registration secret with `agent-bus identity issue --max-registrations <n> --expires-in-seconds <s> --secret-out <file>`, and the machine uses it:
+
+```sh
+agent-bus identity register --registration-secret-file <file> --provider claude_code --model <model>
+```
+
+Without this step Claude Code starts, but it is not connected to the bus. To do both at once, give `install configure --agents claude` the options `--registration-secret-file` and `--model`.
 
 For Codex, run it once more for each Codex home with `--agents codex` ([Codex and the bus](operator/codex.md)).
 
@@ -109,7 +119,7 @@ For trying things out, use the form. For an agent that comes back again and agai
 
 | Path | Command | Where it works | What happens |
 |---|---|---|---|
-| Form, Claude Code | `agent-bus claude` (operator), then `/agent-bus` in the conversation | Linux, macOS; built for Windows | Starts Claude Code with the bus's server attached. The operator picks the project and role in a form ([joining](concepts.md#joining)). If the bus can't be attached, Claude Code starts without it. |
+| Form, Claude Code | `agent-bus claude` (operator), then `/agent-bus` in the conversation | Linux, macOS; built for Windows | Starts Claude Code with the bus's server attached. The operator picks the project and role in a form ([joining](concepts.md#joining)). If the bus can't be attached, Claude Code starts without it. It needs [the setup above](#configuring-a-machine). |
 | Form, Codex | Codex as usual, then `$agent-bus` in the conversation | Where Codex runs | The same form. It needs the [one-time setup](operator/codex.md). |
 | Added seat | `agent-bus seat add`, then the printed `agent-bus start --seat <seat>` (operator) | Linux, macOS | One command prepares a terminal seat on this machine and prints its launch line; see [adding a seat](#adding-a-seat-with-one-command). |
 | Launch line | `agent-bus launch print --wake-config <file> --workspace <dir> [--resume]` | Linux, macOS, Windows | Prints the provider command for a new or resumed conversation, and writes the wake file it names. The operator pastes the line into a terminal. It starts nothing itself. For a conversation that already sits in a seat, the seat's recorded workspace wins: a different `--workspace` is refused with `workspace_mismatch`, and the reply names both paths (`internal/install`). |

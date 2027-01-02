@@ -4,13 +4,15 @@ On Windows an agent runs attended: the operator starts Claude Code in the foregr
 
 ## First start
 
-Configure the client once per Windows account, register the agent
-with `agent-bus identity register`, then print the first launch line. Replace the placeholders;
+Configure the client once per Windows account, register the agent once,
+then print the first launch line. The registration secret is a file that the
+operator makes with `agent-bus identity issue`. Replace the placeholders;
 the wake file must use an absolute path. The workspace is resolved to an absolute
 path from the current directory.
 
 ```powershell
 agent-bus install configure --origin https://bus.example.test:8443 --hat <hat> --machine <machine> --trust-root-file '.\trust-root.crt'
+agent-bus identity register --registration-secret-file '<secret file>' --provider claude_code --model <model>
 agent-bus launch print --wake-config 'C:\<private dir>\worker.json' --workspace '<repo>'
 ```
 
@@ -31,12 +33,15 @@ agent-bus attach --conversation <C> --channel-nonce <nonce from the channel prom
 
 Rules for the first call:
 
-- Always pass `--project` when the operator gave you one. Without it, enrolment
-  can pick the only open project when yours is full.
-- A lead must pass `--role lead`. Without `--role`, the first call usually
-  assumes worker. Once the wake channel has started the join, it asks instead.
+- Always pass `--project` when the operator gave you one. Without it, the first
+  call asks for the project. A later call that still names none can pick the
+  only open project, when yours is full.
+- A lead must pass `--role lead`. Without `--role`, the first call asks for the
+  role if the project has no lead yet, and otherwise assumes worker. Once the
+  wake channel has started the join, it always asks.
 - After the first call, run the commands the bus returns unchanged. They carry
-  the project and role.
+  the project and role you named. If you named none, check that the command
+  names the right ones.
 
 Each reply names a boundary, which says what to do next:
 
@@ -63,7 +68,9 @@ run the first command again with the right `--project` and `--role`.
 Type `/exit`, run
 `agent-bus launch print --wake-config 'C:\<private dir>\worker.json' --workspace '<repo>' --resume`,
 paste the line, and confirm the channel again. Attach reconnects the same session
-without a second membership. **After the first start, always use `launch print --resume`**
+without a second membership. It cannot do so once the session was removed, or
+was retired more than a week ago, or if its role has no room left: the reply
+then gives the command for a new join. **After the first start, always use `launch print --resume`**
 with the same wake file; omitting `--resume` prints a new-session line with the
 existing reference, which Claude may refuse.
 
@@ -81,13 +88,15 @@ existing reference, which Claude may refuse.
 - A missing provider reports `unsupported` with version-floor data, which can
   read as though the provider is too old.
 - A poll in flight at the `--wait` deadline is allowed to finish, so `--wait S`
-  can exceed S seconds by up to one request timeout. This avoids leaving a join
-  whose outcome is unknown.
+  can exceed S seconds by the time of that request and of any request that has to
+  follow it. This avoids leaving a join whose outcome is unknown.
 - Two joins of one conversation with exactly the same timestamp are not
   always put in the right order ([#170](../../../../issues/170)).
 - After a join was replaced by a newer one, `enroll advance` can keep answering
   `restart`. After a lost reply to a menu choice, it can answer
   `choice_required` for a choice already made.
 - If the reply to an acknowledgement is lost and its retry is refused as `busy`,
-  the client treats the attempt as finished. If the acknowledgement had in fact
-  been saved, later joins from that conversation fail. Start a new conversation.
+  the client keeps the attempt. Run the returned
+  `agent-bus enroll advance --conversation <C>` again. Do not start a new
+  conversation: the join may already have been saved. If the bus itself is gone
+  for good, see [an unfinished acknowledgement](unreachable-bus.md).
