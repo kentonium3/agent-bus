@@ -61,11 +61,20 @@ func installConfigure(inv *invocation) int {
 	dir := configDir()
 	origin, hat, machine := opts["origin"], opts["hat"], opts["machine"]
 	trustFile := opts["trust-root-file"]
-	var connect any
-	if opts["connect"] != "" {
-		connect = opts["connect"]
-	}
 	configPath := filepath.Join(dir, "client.json")
+	var current map[string]any
+	raw, readErr := os.ReadFile(configPath)
+	parsed := json.Unmarshal(raw, &current) == nil
+	// An omitted --connect keeps the saved address for the same origin, and
+	// the word none clears it, as the product does.
+	var connect any
+	if address, given := opts["connect"]; !given {
+		if current["origin"] == origin {
+			connect = current["connect"]
+		}
+	} else if address != "" && address != "none" {
+		connect = address
+	}
 	config := map[string]any{
 		"schema_version": float64(1), "origin": origin, "hat": hat, "machine": machine,
 		"connect": connect, "trust_root_file": trustFile, "provider_program": "claude",
@@ -104,10 +113,8 @@ func installConfigure(inv *invocation) int {
 			return failure()
 		}
 	}
-	var current map[string]any
-	raw, err := os.ReadFile(configPath)
-	configChanged := json.Unmarshal(raw, &current) != nil || !reflect.DeepEqual(current, config)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	configChanged := !parsed || !reflect.DeepEqual(current, config)
+	if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
 		return failure()
 	}
 	if configChanged {
