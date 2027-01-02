@@ -1,5 +1,7 @@
 # Admin settings and the admin role
 
+> **Built.** This is the design of the bus settings file, with later additions for agent names and the limit on a project's number of agents. Where it says "no code" or "today", it describes the time before it was built. To use the file, read [the bus settings file](../operator/admin-settings.md).
+
 Status: design for #252, 2026-12-21. Revised after one read-only Codex review (findings and dispositions at the end), then updated with Kent's decisions (Kent, 2026-12-21, relayed by the lead in m-lpx36d546eqj8zpbdd9qim77x9), listed under "Decided 2026-12-21". No code. No question remains open: role capacity was decided by the lead.
 
 ## Why
@@ -246,7 +248,7 @@ Added on 2026-12-27 with freeze row D135. An agent that joins from a session, th
 
   `len(machine) + len(project) + len(role) + len(N) + 3 <= 48`
 
-  The 3 is the three hyphens. For example, `office4-vikunja-worker-2` is 7 + 7 + 6 + 1 + 3 = 24 characters.
+  The 3 is the three hyphens. For example, `laptop-shop-worker-2` is 6 + 4 + 6 + 1 + 3 = 20 characters.
 - A pair whose next name would not fit is listed in the join form as not accepting, with the words "name too long". A join by command is refused `seat_name_too_long`, and nothing is counted or joined. The bus never shortens a name: the fix is a shorter machine, project or role name. The machine name is the one the agent registered with.
 - The number grows over time, so a pair that fits today can stop fitting when N gains a digit. Leave room for it when choosing names.
 

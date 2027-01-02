@@ -1,5 +1,7 @@
 # Data model: store, migration and cutover
 
+> **Partly history.** The store engine, the transactions and the retry keys still work as described here. The record table does not: the store is at format 9 and has more record families. [Record ownership](../architecture.md#record-ownership) lists them, and the schemas are in `slice-1-contracts/schemas/store/`. Some of its sections open with "Superseded by fix forward". That note covers only its own section, which describes a move from an older system that was planned and then dropped.
+
 **Status:** design for Kent's approval, part of the target design package.
 Nothing here is adopted until Kent approves it.
 **Date:** 2026-11-28; round 2 the same day (see [Round 2 dispositions](#round-2-dispositions)).
