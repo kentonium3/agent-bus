@@ -69,7 +69,7 @@ Exact rules: [a session's life](concepts.md#a-sessions-life).
 
 - **A commitment** says that a role or agent will keep moving toward something. If no progress is reported, the bus asks the owner, tells the lead, and in the end suggests giving it to someone else. If the owner goes away, the bus pauses the clock by itself.
 - **A wait** is attached to work that has begun, or to a commitment. It says what that is waiting for, and until when: an outside event, another piece of work, another commitment, or a decision by the operator.
-- **Waits have limits.** A wait lasts at most 24 hours, or 72 for a decision by the operator, and can be renewed once. A commitment held for three days in all is treated as abandoned.
+- **Waits have limits.** A wait lasts at most 24 hours, or 72 for a decision by the operator, and can be renewed once. A commitment held for three days without a break is treated as abandoned.
 - **The operator's list.** `agent-bus wait list --kind operator` shows the operator every declared wait for a decision, across all projects.
 
 Exact rules: [commitments](collaboration.md#commitments-and-the-absence-ladder), [declared waits](collaboration.md#declared-waits).
