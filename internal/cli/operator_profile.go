@@ -21,8 +21,8 @@ func OperatorCommand(profile *OperatorProfile, command string) string {
 func OperatorWord(value string) string { return core.ShellWord(runtime.GOOS == "windows", value) }
 
 // ConfigureTerminalCommand is the command that names path as the profile's
-// terminal program and keeps the rest of its configuration. Configure keeps an
-// omitted --connect only for the same origin, so the command names it. The result
+// terminal program and keeps the rest of its configuration. Configure keeps an omitted
+// --connect for the same origin; the command still names it so it stands on its own. The result
 // is empty when the command would pass the 300 characters a next step allows.
 func ConfigureTerminalCommand(profile *OperatorProfile, cfg Config, path string) string {
 	command := "agent-bus install configure --origin " + OperatorWord(cfg.Origin) + " --hat " + OperatorWord(cfg.Hat) + " --machine " + OperatorWord(cfg.Machine)

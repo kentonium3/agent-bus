@@ -16,7 +16,7 @@ agent-bus install configure --agents codex
 
 Give it the same options as the profile's first `install configure`. A
 `--connect` address that run saved is kept for the same origin, so it need
-not be given again. It installs the Codex skill and writes the
+not be given again. The command installs the Codex skill and writes the
 `[mcp_servers.agent-bus]` entry of that home's `config.toml`. Restart Codex
 afterwards.
 

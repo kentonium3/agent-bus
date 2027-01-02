@@ -4052,7 +4052,9 @@ procedure and the strict current-format open used by `migrate --journal`.
 given `--operator-bearer-file`. This is the form used by the `root` fixture.
 It checks no provider, writes no wake configuration and mints no conversation
 reference. The response data contains `config_file`, `origin`, `hat` and
-`machine`. Repeating the same content returns `unchanged`.
+`machine`. Repeating the same content returns `unchanged`. An omitted
+`--connect` keeps the saved address when the saved origin equals `--origin`
+byte for byte, and `--connect none` clears it (D137).
 
 **Per-conversation form.** With `--wake-config F`, where `F` is an
 absolute destination path, the command also checks the provider floor and

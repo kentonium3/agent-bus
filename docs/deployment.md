@@ -97,7 +97,7 @@ Without this step Claude Code starts, but it is not connected to the bus. To do 
 
 For Codex, run it once more for each Codex home with `--agents codex` ([Codex and the bus](operator/codex.md)).
 
-A client that reaches the server through a relay or tunnel gives its address with `--connect HOST:PORT`; without one the client dials the origin's host. Running `install configure` again keeps that address when `--origin` is the same as the saved one, byte for byte, so a later run that only adds `--agents` or another option need not repeat it. `--connect none` removes the address, and a run with a different origin drops it.
+A client that reaches the server through a relay or tunnel gives its address with `--connect HOST:PORT`; without one the client dials the origin's host and port. Running `install configure` again keeps that address when `--origin` is the same as the saved one, byte for byte, so a later run that only adds `--agents` or another option need not repeat it. `--connect none` removes the address, and a run with a different origin drops it.
 
 The client keeps these files:
 

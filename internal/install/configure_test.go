@@ -26,6 +26,8 @@ func writeTestFile(t *testing.T, path, content string, mode os.FileMode) {
 func installOptions(t *testing.T) (map[string]string, string) {
 	t.Helper()
 	configHome := t.TempDir()
+	// An inherited client directory would be used before the XDG directories.
+	unsetEnv(t, platform.ClientDirVariable)
 	t.Setenv("XDG_CONFIG_HOME", configHome)
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	trust := filepath.Join(t.TempDir(), "trust-root.crt")

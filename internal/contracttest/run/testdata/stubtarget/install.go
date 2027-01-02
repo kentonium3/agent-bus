@@ -6,10 +6,14 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 )
 
 const installOp = "install.configure"
+
+// connectShape is the product's shape of a --connect address.
+var connectShape = regexp.MustCompile(`^[A-Za-z0-9.-]+:[0-9]{1,5}$`)
 
 var errTupleConflict = errors.New("provisioning tuple differs")
 
@@ -54,7 +58,9 @@ func installConfigure(inv *invocation) int {
 	// The per-conversation form is reserved for a stub extension if needed.
 	opts, valid := options(inv, []string{"origin", "hat", "machine", "trust-root-file"},
 		"operator-bearer-file", "connect")
-	if !valid || os.Getenv("XDG_CONFIG_HOME") == "" {
+	// A given --connect is the word none or an address, as in the product.
+	address, connectGiven := opts["connect"]
+	if !valid || os.Getenv("XDG_CONFIG_HOME") == "" || connectGiven && address != "none" && !connectShape.MatchString(address) {
 		return reply(inv.Stdout, 2, refused(installOp, "usage_invalid"))
 	}
 	failure := func() int { return reply(inv.Stdout, 1, refused(installOp, "internal_error")) }
@@ -68,11 +74,11 @@ func installConfigure(inv *invocation) int {
 	// An omitted --connect keeps the saved address for the same origin, and
 	// the word none clears it, as the product does.
 	var connect any
-	if address, given := opts["connect"]; !given {
+	if !connectGiven {
 		if current["origin"] == origin {
 			connect = current["connect"]
 		}
-	} else if address != "" && address != "none" {
+	} else if address != "none" {
 		connect = address
 	}
 	config := map[string]any{
