@@ -23,13 +23,28 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Every run is full for now. The other jobs already wait for select, and run whatever its result.
+  # A pull request to main that changes only documents skips the code matrix (D-039). The script
+  # publishes true only when every one of its checks passes. A run is documents-only exactly when
+  # this job succeeds and publishes true: that one rule is read by the guard and the verdict of
+  # each native row, by each slice-1 call and by each reducer. Every other run, and any failure
+  # here, is full. The Ubuntu test row does all its work on every run.
   select:
     runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.decide.outputs.docs_only }}
     steps:
-      - name: Run every family
-        id: full
-        run: echo "every family runs on $GITHUB_SHA"
+      - id: checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Decide whether only documents change
+        id: decide
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          EVENT_BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: bash scripts/ci/docs-only.sh
 
   test:
     needs: select
@@ -40,6 +55,16 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
+      - name: Decide whether this row does its work
+        id: guard
+        env:
+          DOCS_ONLY: ${{ needs.select.result == 'success' && needs.select.outputs.docs_only == 'true' }}
+        shell: bash
+        run: |
+          # The Ubuntu row does all its work on every run: it holds the hygiene scan and the tests that read documents.
+          full=true
+          if [[ "$DOCS_ONLY" == true && "$RUNNER_OS" != Linux ]]; then full=false; fi
+          echo "full=$full" | tee -a "$GITHUB_OUTPUT"
       - id: autocrlf
         run: git config --global core.autocrlf false
         shell: bash
@@ -48,20 +73,26 @@ jobs:
         with:
           fetch-depth: 0
       - id: go
+        if: steps.guard.outputs.full == 'true'
         uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
       - id: gofmt
+        if: steps.guard.outputs.full == 'true'
         run: test -z "$(gofmt -l .)"
         shell: bash
       - id: build
+        if: steps.guard.outputs.full == 'true'
         run: go build ./...
       - id: vet
+        if: steps.guard.outputs.full == 'true'
         run: go vet ./...
       - id: unit
+        if: steps.guard.outputs.full == 'true'
         run: go test -timeout=30m ./...
       - name: Measure the signal wake delay (5-second limit, alone)
         id: signal_wake_delay
+        if: steps.guard.outputs.full == 'true'
         shell: bash
         env:
           AGENT_BUS_WAKE_DELAY: "1"
@@ -71,17 +102,19 @@ jobs:
           grep -Fq -- '--- PASS: TestSignalWakeDelay' <<<"$out"
       - name: Test hosted integration catalogue
         id: hosted_catalogue
+        if: steps.guard.outputs.full == 'true'
         run: go test -count=1 -tags hostedintegration ./internal/contract
       - name: Repeat untagged hosted refusals on Windows
         id: windows_refusals
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && steps.guard.outputs.full == 'true'
         run: go test -count=3 -run '^(TestUntaggedHostedAttachUnavailable|TestShippedHostedAttachRefusals)$' ./internal/cli ./internal/membership
       - name: Test managed controller clock
         id: controller_clock
+        if: steps.guard.outputs.full == 'true'
         run: go test -tags contractclock ./internal/api ./internal/contracttest/clockwire
       - name: Check Windows replacement and restore fallback
         id: windows_fallback
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && steps.guard.outputs.full == 'true'
         shell: bash
         run: |
           # Ordinary-user Windows acceptance is manual because the runner has an admin token.
@@ -89,28 +122,35 @@ jobs:
           go test -count=1 -v -run '^(TestRestoreLiveInspectionPanic|TestRenderResumeViaHostShell|TestPowerShellCallOperatorAndSingleQuotes)$' ./internal/install
       - name: Check size, linked modules and import graph
         id: size_gate
+        if: steps.guard.outputs.full == 'true'
         run: go test -count=1 -v -run 'TestSizeGate|TestLinkedModules|TestImportGraph' ./internal/buildgate
       - name: The product binary never links the stopped-store tooling (uncached)
         id: stopped_store
+        if: steps.guard.outputs.full == 'true'
         run: go test -count=1 -run '^TestCommandDoesNotImportStoppedStore$' ./internal/storage/stoppedstore
       - name: Validate slice-1 contracts
         id: validate_slice1
+        if: steps.guard.outputs.full == 'true'
         run: go run ./cmd/contract-test validate docs/design/slice-1-contracts
       - name: Validate slice-5 contracts
         id: validate_slice5
+        if: steps.guard.outputs.full == 'true'
         run: go run ./cmd/contract-test validate docs/design/slice-5-contracts
       - name: Validate slice-6 contracts
         id: validate_slice6
+        if: steps.guard.outputs.full == 'true'
         run: go run ./cmd/contract-test validate docs/design/slice-6-contracts
       - name: Validate slice-4 contracts
         id: validate_slice4
+        if: steps.guard.outputs.full == 'true'
         run: go run ./cmd/contract-test validate docs/design/slice-4-contracts
       - name: Validate slice-4a contracts
         id: validate_slice4a
+        if: steps.guard.outputs.full == 'true'
         run: go run ./cmd/contract-test validate docs/design/slice-4a-contracts
       - name: Check repository hygiene
         id: hygiene
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && steps.guard.outputs.full == 'true'
         env:
           HYGIENE_PRIVATE_PATTERNS: ${{ secrets.HYGIENE_PRIVATE_PATTERNS }}
           HYGIENE_BASE_REF: ${{ github.base_ref }}
@@ -138,12 +178,60 @@ jobs:
             fi
           fi
           exit "$status"
+      # The table names each step and the systems on which it does its work on a full run and on a
+      # documents-only run; everywhere else it must be skipped. TestCIWorkflowContract holds the table.
+      # Rewrite this copy with: go test ./internal/buildgate -run TestCIWorkflowContract -update-verdict-tables
+      - name: Check every step against the row's table
+        id: verdict
+        if: always()
+        env:
+          DOCS_ONLY: ${{ needs.select.result == 'success' && needs.select.outputs.docs_only == 'true' }}
+          STEPS: ${{ toJSON(steps) }}
+          JOB_STATUS: ${{ job.status }}
+          TABLE: |
+            guard full:Linux,macOS,Windows docs:Linux,macOS,Windows
+            autocrlf full:Linux,macOS,Windows docs:Linux,macOS,Windows
+            checkout full:Linux,macOS,Windows docs:Linux,macOS,Windows
+            go full:Linux,macOS,Windows docs:Linux
+            gofmt full:Linux,macOS,Windows docs:Linux
+            build full:Linux,macOS,Windows docs:Linux
+            vet full:Linux,macOS,Windows docs:Linux
+            unit full:Linux,macOS,Windows docs:Linux
+            signal_wake_delay full:Linux,macOS,Windows docs:Linux
+            hosted_catalogue full:Linux,macOS,Windows docs:Linux
+            windows_refusals full:Windows docs:-
+            controller_clock full:Linux,macOS,Windows docs:Linux
+            windows_fallback full:Windows docs:-
+            size_gate full:Linux,macOS,Windows docs:Linux
+            stopped_store full:Linux,macOS,Windows docs:Linux
+            validate_slice1 full:Linux,macOS,Windows docs:Linux
+            validate_slice5 full:Linux,macOS,Windows docs:Linux
+            validate_slice6 full:Linux,macOS,Windows docs:Linux
+            validate_slice4 full:Linux,macOS,Windows docs:Linux
+            validate_slice4a full:Linux,macOS,Windows docs:Linux
+            hygiene full:Linux docs:Linux
+        shell: bash
+        run: |
+          set -euo pipefail
+          mode=full
+          if [[ "$DOCS_ONLY" == true ]]; then mode=docs; elif [[ "$DOCS_ONLY" != false ]]; then echo 'the run has no readable mode' >&2; exit 1; fi
+          jq -er --arg table "$TABLE" --arg mode "$mode" --arg os "$RUNNER_OS" --arg status "$JOB_STATUS" --arg row "$GITHUB_JOB ($RUNNER_OS)" '
+            ($table | split("\n") | map(sub("\r$"; "") | select(. != "") | split(" "))
+              | map({key: .[0], value: {full: (.[1] | ltrimstr("full:") | split(",")), docs: (.[2] | ltrimstr("docs:") | split(","))}}) | from_entries) as $rows
+            | . as $steps
+            | [(if $status != "success" then "the job is \($status)" else empty end),
+               ((($rows | keys) - ($steps | keys))[] | "step \(.) left no result"),
+               ((($steps | keys) - ($rows | keys))[] | "step \(.) is not in the table"),
+               ($steps | to_entries[] | select($rows[.key] != null)
+                 | (if any($rows[.key][$mode][]; . == $os) then "success" else "skipped" end) as $want
+                 | select(.value.outcome != $want) | "step \(.key) is \(.value.outcome), want \($want)")]
+            | if . != [] then error("\($row): " + join("; ")) else "\($row), \($mode) run: every step matches the table." end' <<<"$STEPS" | tee -a "$GITHUB_STEP_SUMMARY"
 
   # Slice 1 runs in nine native shards. The three reducers below own the required check names.
   s1_windows_1:
     name: Slice-1 shard (windows-latest 1/4)
     needs: select
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !(needs.select.result == 'success' && needs.select.outputs.docs_only == 'true') }}
     uses: ./.github/workflows/slice1-shard.yml
     with:
       os: windows-latest
@@ -153,7 +241,7 @@ jobs:
   s1_windows_2:
     name: Slice-1 shard (windows-latest 2/4)
     needs: select
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !(needs.select.result == 'success' && needs.select.outputs.docs_only == 'true') }}
     uses: ./.github/workflows/slice1-shard.yml
     with:
       os: windows-latest
@@ -163,7 +251,7 @@ jobs:
   s1_windows_3:
     name: Slice-1 shard (windows-latest 3/4)
     needs: select
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !(needs.select.result == 'success' && needs.select.outputs.docs_only == 'true') }}
     uses: ./.github/workflows/slice1-shard.yml
     with:
       os: windows-latest
@@ -173,7 +261,7 @@ jobs:
   s1_windows_4:
     name: Slice-1 shard (windows-latest 4/4)
     needs: select
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !(needs.select.result == 'success' && needs.select.outputs.docs_only == 'true') }}
     uses: ./.github/workflows/slice1-shard.yml
     with:
       os: windows-latest
@@ -183,7 +271,7 @@ jobs:
   s1_ubuntu_1:
     name: Slice-1 shard (ubuntu-latest 1/3)
     needs: select
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !(needs.select.result == 'success' && needs.select.outputs.docs_only == 'true') }}
     uses: ./.github/workflows/slice1-shard.yml
     with:
       os: ubuntu-latest
@@ -193,7 +281,7 @@ jobs:
   s1_ubuntu_2:
     name: Slice-1 shard (ubuntu-latest 2/3)
     needs: select
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !(needs.select.result == 'success' && needs.select.outputs.docs_only == 'true') }}
     uses: ./.github/workflows/slice1-shard.yml
     with:
       os: ubuntu-latest
@@ -203,7 +291,7 @@ jobs:
   s1_ubuntu_3:
     name: Slice-1 shard (ubuntu-latest 3/3)
     needs: select
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !(needs.select.result == 'success' && needs.select.outputs.docs_only == 'true') }}
     uses: ./.github/workflows/slice1-shard.yml
     with:
       os: ubuntu-latest
@@ -213,7 +301,7 @@ jobs:
   s1_macos_1:
     name: Slice-1 shard (macos-latest 1/2)
     needs: select
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !(needs.select.result == 'success' && needs.select.outputs.docs_only == 'true') }}
     uses: ./.github/workflows/slice1-shard.yml
     with:
       os: macos-latest
@@ -223,7 +311,7 @@ jobs:
   s1_macos_2:
     name: Slice-1 shard (macos-latest 2/2)
     needs: select
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !(needs.select.result == 'success' && needs.select.outputs.docs_only == 'true') }}
     uses: ./.github/workflows/slice1-shard.yml
     with:
       os: macos-latest
@@ -246,6 +334,7 @@ jobs:
         id: reduce
         env:
           NEEDS: ${{ toJSON(needs) }}
+          DOCS_ONLY: ${{ needs.select.result == 'success' && needs.select.outputs.docs_only == 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -253,6 +342,11 @@ jobs:
           if ! jq -e 'all(.[]; .result != "cancelled")' <<<"$NEEDS"; then echo 'the run was cancelled' >&2; exit 1; fi
           jq -c '[{slot: 1, need: .s1_windows_1}, {slot: 2, need: .s1_windows_2}, {slot: 3, need: .s1_windows_3}, {slot: 4, need: .s1_windows_4}]
             | map({slot, result: .need.result, manifest: (.need.outputs.manifest // "")})' <<<"$NEEDS" > "$RUNNER_TEMP/workers.json"
+          if [[ "$DOCS_ONLY" == true ]]; then
+            # Only documents change, so no shard may have run. On every other run a skipped shard fails below.
+            jq -e 'all(.[]; .result == "skipped" and .manifest == "")' "$RUNNER_TEMP/workers.json" || { echo 'only documents change, but a shard did not skip' >&2; exit 1; }
+            exit 0
+          fi
           go run ./internal/buildgate/civerify shards --contracts docs/design/slice-1-contracts --goos windows --count 4 \
             --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --workers "$RUNNER_TEMP/workers.json"
 
@@ -272,6 +366,7 @@ jobs:
         id: reduce
         env:
           NEEDS: ${{ toJSON(needs) }}
+          DOCS_ONLY: ${{ needs.select.result == 'success' && needs.select.outputs.docs_only == 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -279,6 +374,11 @@ jobs:
           if ! jq -e 'all(.[]; .result != "cancelled")' <<<"$NEEDS"; then echo 'the run was cancelled' >&2; exit 1; fi
           jq -c '[{slot: 1, need: .s1_ubuntu_1}, {slot: 2, need: .s1_ubuntu_2}, {slot: 3, need: .s1_ubuntu_3}]
             | map({slot, result: .need.result, manifest: (.need.outputs.manifest // "")})' <<<"$NEEDS" > "$RUNNER_TEMP/workers.json"
+          if [[ "$DOCS_ONLY" == true ]]; then
+            # Only documents change, so no shard may have run. On every other run a skipped shard fails below.
+            jq -e 'all(.[]; .result == "skipped" and .manifest == "")' "$RUNNER_TEMP/workers.json" || { echo 'only documents change, but a shard did not skip' >&2; exit 1; }
+            exit 0
+          fi
           go run ./internal/buildgate/civerify shards --contracts docs/design/slice-1-contracts --goos linux --count 3 \
             --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --workers "$RUNNER_TEMP/workers.json"
 
@@ -298,6 +398,7 @@ jobs:
         id: reduce
         env:
           NEEDS: ${{ toJSON(needs) }}
+          DOCS_ONLY: ${{ needs.select.result == 'success' && needs.select.outputs.docs_only == 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -305,6 +406,11 @@ jobs:
           if ! jq -e 'all(.[]; .result != "cancelled")' <<<"$NEEDS"; then echo 'the run was cancelled' >&2; exit 1; fi
           jq -c '[{slot: 1, need: .s1_macos_1}, {slot: 2, need: .s1_macos_2}]
             | map({slot, result: .need.result, manifest: (.need.outputs.manifest // "")})' <<<"$NEEDS" > "$RUNNER_TEMP/workers.json"
+          if [[ "$DOCS_ONLY" == true ]]; then
+            # Only documents change, so no shard may have run. On every other run a skipped shard fails below.
+            jq -e 'all(.[]; .result == "skipped" and .manifest == "")' "$RUNNER_TEMP/workers.json" || { echo 'only documents change, but a shard did not skip' >&2; exit 1; }
+            exit 0
+          fi
           go run ./internal/buildgate/civerify shards --contracts docs/design/slice-1-contracts --goos darwin --count 2 \
             --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --workers "$RUNNER_TEMP/workers.json"
 
@@ -318,15 +424,26 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
+      - name: Decide whether this row does its work
+        id: guard
+        env:
+          DOCS_ONLY: ${{ needs.select.result == 'success' && needs.select.outputs.docs_only == 'true' }}
+        shell: bash
+        run: |
+          full=true
+          if [[ "$DOCS_ONLY" == true ]]; then full=false; fi
+          echo "full=$full" | tee -a "$GITHUB_OUTPUT"
       - id: checkout
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
       - id: go
+        if: steps.guard.outputs.full == 'true'
         uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
       - id: format2_source
+        if: steps.guard.outputs.full == 'true'
         uses: actions/checkout@v5
         with:
           ref: ${{ env.FORMAT2_PIN }}
@@ -334,6 +451,7 @@ jobs:
           persist-credentials: false
       - name: Build agent-bus
         id: candidate
+        if: steps.guard.outputs.full == 'true'
         shell: bash
         run: |
           EXE=
@@ -342,18 +460,20 @@ jobs:
           go build -tags contractclock -o "$RUNNER_TEMP/agent-bus$EXE" ./cmd/agent-bus
       - name: Build pinned format-2 agent-bus
         id: format2
+        if: steps.guard.outputs.full == 'true'
         working-directory: format2-source
         shell: bash
         run: go build -o "$RUNNER_TEMP/agent-bus-format2$EXE" ./cmd/agent-bus
       - name: Vector gate, slice 4a (require zero harness gaps)
         id: gate
+        if: steps.guard.outputs.full == 'true'
         shell: bash
         run: |
           set -o pipefail
           go run ./internal/buildgate/vectorgate --logical-time --bin "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" --select all-ci --require-zero-gaps docs/design/slice-4a-contracts | tee "$RUNNER_TEMP/vectorgate-slice4a.txt"
       - name: Slice-4a vector summary
         id: summary
-        if: always()
+        if: always() && steps.guard.outputs.full == 'true'
         shell: bash
         run: |
           {
@@ -363,6 +483,41 @@ jobs:
             fi
             printf '%s\n' '```'
           } >> "$GITHUB_STEP_SUMMARY"
+      # The table names each step and the systems on which it does its work on a full run and on a
+      # documents-only run; everywhere else it must be skipped. TestCIWorkflowContract holds the table.
+      # Rewrite this copy with: go test ./internal/buildgate -run TestCIWorkflowContract -update-verdict-tables
+      - name: Check every step against the row's table
+        id: verdict
+        if: always()
+        env:
+          DOCS_ONLY: ${{ needs.select.result == 'success' && needs.select.outputs.docs_only == 'true' }}
+          STEPS: ${{ toJSON(steps) }}
+          JOB_STATUS: ${{ job.status }}
+          TABLE: |
+            guard full:Linux,macOS,Windows docs:Linux,macOS,Windows
+            checkout full:Linux,macOS,Windows docs:Linux,macOS,Windows
+            go full:Linux,macOS,Windows docs:-
+            format2_source full:Linux,macOS,Windows docs:-
+            candidate full:Linux,macOS,Windows docs:-
+            format2 full:Linux,macOS,Windows docs:-
+            gate full:Linux,macOS,Windows docs:-
+            summary full:Linux,macOS,Windows docs:-
+        shell: bash
+        run: |
+          set -euo pipefail
+          mode=full
+          if [[ "$DOCS_ONLY" == true ]]; then mode=docs; elif [[ "$DOCS_ONLY" != false ]]; then echo 'the run has no readable mode' >&2; exit 1; fi
+          jq -er --arg table "$TABLE" --arg mode "$mode" --arg os "$RUNNER_OS" --arg status "$JOB_STATUS" --arg row "$GITHUB_JOB ($RUNNER_OS)" '
+            ($table | split("\n") | map(sub("\r$"; "") | select(. != "") | split(" "))
+              | map({key: .[0], value: {full: (.[1] | ltrimstr("full:") | split(",")), docs: (.[2] | ltrimstr("docs:") | split(","))}}) | from_entries) as $rows
+            | . as $steps
+            | [(if $status != "success" then "the job is \($status)" else empty end),
+               ((($rows | keys) - ($steps | keys))[] | "step \(.) left no result"),
+               ((($steps | keys) - ($rows | keys))[] | "step \(.) is not in the table"),
+               ($steps | to_entries[] | select($rows[.key] != null)
+                 | (if any($rows[.key][$mode][]; . == $os) then "success" else "skipped" end) as $want
+                 | select(.value.outcome != $want) | "step \(.key) is \(.value.outcome), want \($want)")]
+            | if . != [] then error("\($row): " + join("; ")) else "\($row), \($mode) run: every step matches the table." end' <<<"$STEPS" | tee -a "$GITHUB_STEP_SUMMARY"
 
   vectors-slice4:
     name: Slice-4 vectors (${{ matrix.os }})
@@ -375,21 +530,33 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
+      - name: Decide whether this row does its work
+        id: guard
+        env:
+          DOCS_ONLY: ${{ needs.select.result == 'success' && needs.select.outputs.docs_only == 'true' }}
+        shell: bash
+        run: |
+          full=true
+          if [[ "$DOCS_ONLY" == true ]]; then full=false; fi
+          echo "full=$full" | tee -a "$GITHUB_OUTPUT"
       - id: checkout
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
       - id: go
+        if: steps.guard.outputs.full == 'true'
         uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
       - id: format2_source
+        if: steps.guard.outputs.full == 'true'
         uses: actions/checkout@v5
         with:
           ref: ${{ env.FORMAT2_PIN }}
           path: format2-source
           persist-credentials: false
       - id: format3_source
+        if: steps.guard.outputs.full == 'true'
         uses: actions/checkout@v5
         with:
           ref: 8a5cd96cbad2478d309cbda7bc40f8cc616a75a1
@@ -399,6 +566,7 @@ jobs:
       # hosted driver counts its skip as a failure; macOS runners have no tmux.
       - name: Provision tmux for the consent vector
         id: tmux
+        if: steps.guard.outputs.full == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -413,12 +581,15 @@ jobs:
           fi
       - name: Build agent-bus
         id: candidate
+        if: steps.guard.outputs.full == 'true'
         run: go build -mod=readonly -tags contractclock -o "$RUNNER_TEMP/agent-bus" ./cmd/agent-bus
       - name: Build Slice-4 release control
         id: release
+        if: steps.guard.outputs.full == 'true'
         run: go build -mod=readonly -o "$RUNNER_TEMP/agent-bus-release" ./cmd/agent-bus
       - name: Verify Slice-4e hosted harness offline
         id: hosted_offline
+        if: steps.guard.outputs.full == 'true'
         shell: bash
         run: |
           AGENT_BUS_4D_PRODUCT_BIN="$RUNNER_TEMP/agent-bus-release" AGENT_BUS_4D_CANDIDATE_BIN="$RUNNER_TEMP/agent-bus-release" go test -mod=readonly -count=1 -tags hostedintegration ./cmd/agent-bus -run '^TestHosted(TTY.*|LiveGuard.*|ProviderSequence)$'
@@ -427,12 +598,15 @@ jobs:
           grep -Fq -- '--- SKIP: TestHostedLive (' <<<"$broad"
       - name: Build Slice-4 managed command tests
         id: hosted_tests
+        if: steps.guard.outputs.full == 'true'
         run: go test -mod=readonly -c -tags hostedintegration,contractclock -o "$RUNNER_TEMP/hosted-integration.test" ./cmd/agent-bus
       - name: Build Slice-4e.2a tagged candidate
         id: tagged
+        if: steps.guard.outputs.full == 'true'
         run: go build -mod=readonly -tags hostedintegration,contractclock -o "$RUNNER_TEMP/agent-bus-tagged" ./cmd/agent-bus
       - name: Test Slice-4 hosted integration
         id: hosted
+        if: steps.guard.outputs.full == 'true'
         env:
           AGENT_BUS_4E2A_TAGGED_CANDIDATE_BIN: ${{ runner.temp }}/agent-bus-tagged
           AGENT_BUS_4D_CANDIDATE_BIN: ${{ runner.temp }}/agent-bus
@@ -456,6 +630,7 @@ jobs:
           done
       - name: Repeat Slice-4 origin mismatch vector
         id: origin_mismatch
+        if: steps.guard.outputs.full == 'true'
         shell: bash
         run: |
           export AGENT_BUS_4D_CANDIDATE_BIN="$RUNNER_TEMP/agent-bus"
@@ -463,17 +638,21 @@ jobs:
           "$RUNNER_TEMP/hosted-integration.test" -test.count=3 -test.timeout=4m -test.run '^TestHostedCreateVector$/^hc-hosted-origin-mismatch$'
       - name: Build pinned format-2 agent-bus
         id: format2
+        if: steps.guard.outputs.full == 'true'
         working-directory: format2-source
         run: go build -o "$RUNNER_TEMP/agent-bus-format2" ./cmd/agent-bus
       - name: Build pinned 4b format-3 agent-bus
         id: format3
+        if: steps.guard.outputs.full == 'true'
         working-directory: format3-source
         run: go build -o "$RUNNER_TEMP/agent-bus-format3" ./cmd/agent-bus
       - name: Verify exact Slice-4 active and parked IDs
         id: moves
+        if: steps.guard.outputs.full == 'true'
         run: go test -count=1 -run '^TestMoves$' ./internal/contracttest/gates
       - name: Vector gate, Slice 4
         id: gate
+        if: steps.guard.outputs.full == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -509,7 +688,7 @@ jobs:
           done
       - name: Upload Slice-4 vector and step outcomes
         id: upload
-        if: always()
+        if: always() && steps.guard.outputs.full == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: slice4-vectors-${{ matrix.os }}
@@ -517,6 +696,51 @@ jobs:
             ${{ runner.temp }}/vectorgate-slice4-base.txt
             ${{ runner.temp }}/vectorgate-slice4.txt
           if-no-files-found: error
+      # The table names each step and the systems on which it does its work on a full run and on a
+      # documents-only run; everywhere else it must be skipped. TestCIWorkflowContract holds the table.
+      # Rewrite this copy with: go test ./internal/buildgate -run TestCIWorkflowContract -update-verdict-tables
+      - name: Check every step against the row's table
+        id: verdict
+        if: always()
+        env:
+          DOCS_ONLY: ${{ needs.select.result == 'success' && needs.select.outputs.docs_only == 'true' }}
+          STEPS: ${{ toJSON(steps) }}
+          JOB_STATUS: ${{ job.status }}
+          TABLE: |
+            guard full:Linux,macOS docs:Linux,macOS
+            checkout full:Linux,macOS docs:Linux,macOS
+            go full:Linux,macOS docs:-
+            format2_source full:Linux,macOS docs:-
+            format3_source full:Linux,macOS docs:-
+            tmux full:Linux,macOS docs:-
+            candidate full:Linux,macOS docs:-
+            release full:Linux,macOS docs:-
+            hosted_offline full:Linux,macOS docs:-
+            hosted_tests full:Linux,macOS docs:-
+            tagged full:Linux,macOS docs:-
+            hosted full:Linux,macOS docs:-
+            origin_mismatch full:Linux,macOS docs:-
+            format2 full:Linux,macOS docs:-
+            format3 full:Linux,macOS docs:-
+            moves full:Linux,macOS docs:-
+            gate full:Linux,macOS docs:-
+            upload full:Linux,macOS docs:-
+        shell: bash
+        run: |
+          set -euo pipefail
+          mode=full
+          if [[ "$DOCS_ONLY" == true ]]; then mode=docs; elif [[ "$DOCS_ONLY" != false ]]; then echo 'the run has no readable mode' >&2; exit 1; fi
+          jq -er --arg table "$TABLE" --arg mode "$mode" --arg os "$RUNNER_OS" --arg status "$JOB_STATUS" --arg row "$GITHUB_JOB ($RUNNER_OS)" '
+            ($table | split("\n") | map(sub("\r$"; "") | select(. != "") | split(" "))
+              | map({key: .[0], value: {full: (.[1] | ltrimstr("full:") | split(",")), docs: (.[2] | ltrimstr("docs:") | split(","))}}) | from_entries) as $rows
+            | . as $steps
+            | [(if $status != "success" then "the job is \($status)" else empty end),
+               ((($rows | keys) - ($steps | keys))[] | "step \(.) left no result"),
+               ((($steps | keys) - ($rows | keys))[] | "step \(.) is not in the table"),
+               ($steps | to_entries[] | select($rows[.key] != null)
+                 | (if any($rows[.key][$mode][]; . == $os) then "success" else "skipped" end) as $want
+                 | select(.value.outcome != $want) | "step \(.key) is \(.value.outcome), want \($want)")]
+            | if . != [] then error("\($row): " + join("; ")) else "\($row), \($mode) run: every step matches the table." end' <<<"$STEPS" | tee -a "$GITHUB_STEP_SUMMARY"
 
   native-tmux-slice4:
     name: Slice-4 native tmux (${{ matrix.os }})
@@ -529,14 +753,25 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
+      - name: Decide whether this row does its work
+        id: guard
+        env:
+          DOCS_ONLY: ${{ needs.select.result == 'success' && needs.select.outputs.docs_only == 'true' }}
+        shell: bash
+        run: |
+          full=true
+          if [[ "$DOCS_ONLY" == true ]]; then full=false; fi
+          echo "full=$full" | tee -a "$GITHUB_OUTPUT"
       - id: checkout
         uses: actions/checkout@v5
       - id: go
+        if: steps.guard.outputs.full == 'true'
         uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
       - name: Provision and identify native tmux
         id: tmux
+        if: steps.guard.outputs.full == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -562,6 +797,7 @@ jobs:
           printf 'AGENT_BUS_NATIVE_TMUX=%s\n' "$tmux_bin" >> "$GITHUB_ENV"
       - name: Real tmux stub-provider smoke and minimum version check
         id: smoke
+        if: steps.guard.outputs.full == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -570,6 +806,7 @@ jobs:
           grep -E '^--- PASS: TestNativeTerminalSmoke \(' "$RUNNER_TEMP/slice4-native-tmux.txt"
       - name: Real tmux consent handshake (the entry-consent driver, no skips)
         id: consent
+        if: steps.guard.outputs.full == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -585,7 +822,7 @@ jobs:
           fi
       - name: Prepare the user service manager (Linux)
         id: linger
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && steps.guard.outputs.full == 'true'
         shell: bash
         run: |
           sudo loginctl enable-linger "$USER" >/dev/null 2>&1 || { echo 'could not enable CI linger' >&2; exit 1; }
@@ -601,6 +838,7 @@ jobs:
       # second run leaves them. Linux restarts the user manager; macOS loads the agent.
       - name: Seats survive the unit, its stop and disable
         id: survival
+        if: steps.guard.outputs.full == 'true'
         env:
           AGENT_BUS_SERVICE_SMOKE: "1"
         shell: bash
@@ -618,12 +856,12 @@ jobs:
           done
       - name: Show the unit's log after a failure (Linux)
         id: unitlog
-        if: failure() && runner.os == 'Linux'
+        if: failure() && runner.os == 'Linux' && steps.guard.outputs.full == 'true'
         shell: bash
         run: journalctl --user --no-pager -n 100 || true
       - name: Autostart survival summary
         id: survivalsummary
-        if: always()
+        if: always() && steps.guard.outputs.full == 'true'
         shell: bash
         run: |
           {
@@ -633,7 +871,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload the survival outcome
         id: survivalupload
-        if: always()
+        if: always() && steps.guard.outputs.full == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: autostart-survival-${{ matrix.os }}
@@ -641,7 +879,7 @@ jobs:
           if-no-files-found: error
       - name: Upload native smoke outcome
         id: upload
-        if: always()
+        if: always() && steps.guard.outputs.full == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: slice4-native-tmux-${{ matrix.os }}
@@ -649,6 +887,45 @@ jobs:
             ${{ runner.temp }}/slice4-native-tmux.txt
             ${{ runner.temp }}/slice4-native-consent.txt
           if-no-files-found: error
+      # The table names each step and the systems on which it does its work on a full run and on a
+      # documents-only run; everywhere else it must be skipped. TestCIWorkflowContract holds the table.
+      # Rewrite this copy with: go test ./internal/buildgate -run TestCIWorkflowContract -update-verdict-tables
+      - name: Check every step against the row's table
+        id: verdict
+        if: always()
+        env:
+          DOCS_ONLY: ${{ needs.select.result == 'success' && needs.select.outputs.docs_only == 'true' }}
+          STEPS: ${{ toJSON(steps) }}
+          JOB_STATUS: ${{ job.status }}
+          TABLE: |
+            guard full:Linux,macOS docs:Linux,macOS
+            checkout full:Linux,macOS docs:Linux,macOS
+            go full:Linux,macOS docs:-
+            tmux full:Linux,macOS docs:-
+            smoke full:Linux,macOS docs:-
+            consent full:Linux,macOS docs:-
+            linger full:Linux docs:-
+            survival full:Linux,macOS docs:-
+            unitlog full:- docs:-
+            survivalsummary full:Linux,macOS docs:-
+            survivalupload full:Linux,macOS docs:-
+            upload full:Linux,macOS docs:-
+        shell: bash
+        run: |
+          set -euo pipefail
+          mode=full
+          if [[ "$DOCS_ONLY" == true ]]; then mode=docs; elif [[ "$DOCS_ONLY" != false ]]; then echo 'the run has no readable mode' >&2; exit 1; fi
+          jq -er --arg table "$TABLE" --arg mode "$mode" --arg os "$RUNNER_OS" --arg status "$JOB_STATUS" --arg row "$GITHUB_JOB ($RUNNER_OS)" '
+            ($table | split("\n") | map(sub("\r$"; "") | select(. != "") | split(" "))
+              | map({key: .[0], value: {full: (.[1] | ltrimstr("full:") | split(",")), docs: (.[2] | ltrimstr("docs:") | split(","))}}) | from_entries) as $rows
+            | . as $steps
+            | [(if $status != "success" then "the job is \($status)" else empty end),
+               ((($rows | keys) - ($steps | keys))[] | "step \(.) left no result"),
+               ((($steps | keys) - ($rows | keys))[] | "step \(.) is not in the table"),
+               ($steps | to_entries[] | select($rows[.key] != null)
+                 | (if any($rows[.key][$mode][]; . == $os) then "success" else "skipped" end) as $want
+                 | select(.value.outcome != $want) | "step \(.key) is \(.value.outcome), want \($want)")]
+            | if . != [] then error("\($row): " + join("; ")) else "\($row), \($mode) run: every step matches the table." end' <<<"$STEPS" | tee -a "$GITHUB_STEP_SUMMARY"
 
   vectors-slice5:
     name: Slice-5 vectors and rehearsals (${{ matrix.os }})
@@ -660,15 +937,26 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
+      - name: Decide whether this row does its work
+        id: guard
+        env:
+          DOCS_ONLY: ${{ needs.select.result == 'success' && needs.select.outputs.docs_only == 'true' }}
+        shell: bash
+        run: |
+          full=true
+          if [[ "$DOCS_ONLY" == true ]]; then full=false; fi
+          echo "full=$full" | tee -a "$GITHUB_OUTPUT"
       - id: checkout
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
       - id: go
+        if: steps.guard.outputs.full == 'true'
         uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
       - id: format2_source
+        if: steps.guard.outputs.full == 'true'
         uses: actions/checkout@v5
         with:
           ref: ${{ env.FORMAT2_PIN }}
@@ -676,6 +964,7 @@ jobs:
           persist-credentials: false
       - name: Build agent-bus
         id: candidate
+        if: steps.guard.outputs.full == 'true'
         shell: bash
         run: |
           EXE=
@@ -684,18 +973,21 @@ jobs:
           go build -tags contractclock -o "$RUNNER_TEMP/agent-bus$EXE" ./cmd/agent-bus
       - name: Build pinned format-2 agent-bus
         id: format2
+        if: steps.guard.outputs.full == 'true'
         working-directory: format2-source
         shell: bash
         run: go build -o "$RUNNER_TEMP/agent-bus-format2$EXE" ./cmd/agent-bus
       # Stopgap for #320, as in slice 1: ret-protected's 72 h jump takes 5 to 6 min on Windows.
       - name: Vector gate, slice 5 (require zero harness gaps)
         id: gate
+        if: steps.guard.outputs.full == 'true'
         shell: bash
         run: |
           set -o pipefail
           go run ./internal/buildgate/vectorgate --logical-time --bin "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" --select all-ci --require-zero-gaps --vector-timeout 15m docs/design/slice-5-contracts | tee "$RUNNER_TEMP/vectorgate-slice5.txt"
       - name: Run restore, migration, compaction, and strict reopen rehearsals
         id: rehearsals
+        if: steps.guard.outputs.full == 'true'
         shell: bash
         run: |
           set -o pipefail
@@ -707,7 +999,7 @@ jobs:
           if grep -q -- '--- SKIP: TestMigrationRollbackRehearsal' "$RUNNER_TEMP/rehearsals.txt"; then echo "migration rollback rehearsal was skipped" >&2; exit 1; fi
       - name: Slice-5 vector and rehearsal summary
         id: summary
-        if: always()
+        if: always() && steps.guard.outputs.full == 'true'
         shell: bash
         run: |
           {
@@ -720,6 +1012,42 @@ jobs:
             fi
             printf '%s\n' '```'
           } >> "$GITHUB_STEP_SUMMARY"
+      # The table names each step and the systems on which it does its work on a full run and on a
+      # documents-only run; everywhere else it must be skipped. TestCIWorkflowContract holds the table.
+      # Rewrite this copy with: go test ./internal/buildgate -run TestCIWorkflowContract -update-verdict-tables
+      - name: Check every step against the row's table
+        id: verdict
+        if: always()
+        env:
+          DOCS_ONLY: ${{ needs.select.result == 'success' && needs.select.outputs.docs_only == 'true' }}
+          STEPS: ${{ toJSON(steps) }}
+          JOB_STATUS: ${{ job.status }}
+          TABLE: |
+            guard full:Linux,macOS,Windows docs:Linux,macOS,Windows
+            checkout full:Linux,macOS,Windows docs:Linux,macOS,Windows
+            go full:Linux,macOS,Windows docs:-
+            format2_source full:Linux,macOS,Windows docs:-
+            candidate full:Linux,macOS,Windows docs:-
+            format2 full:Linux,macOS,Windows docs:-
+            gate full:Linux,macOS,Windows docs:-
+            rehearsals full:Linux,macOS,Windows docs:-
+            summary full:Linux,macOS,Windows docs:-
+        shell: bash
+        run: |
+          set -euo pipefail
+          mode=full
+          if [[ "$DOCS_ONLY" == true ]]; then mode=docs; elif [[ "$DOCS_ONLY" != false ]]; then echo 'the run has no readable mode' >&2; exit 1; fi
+          jq -er --arg table "$TABLE" --arg mode "$mode" --arg os "$RUNNER_OS" --arg status "$JOB_STATUS" --arg row "$GITHUB_JOB ($RUNNER_OS)" '
+            ($table | split("\n") | map(sub("\r$"; "") | select(. != "") | split(" "))
+              | map({key: .[0], value: {full: (.[1] | ltrimstr("full:") | split(",")), docs: (.[2] | ltrimstr("docs:") | split(","))}}) | from_entries) as $rows
+            | . as $steps
+            | [(if $status != "success" then "the job is \($status)" else empty end),
+               ((($rows | keys) - ($steps | keys))[] | "step \(.) left no result"),
+               ((($steps | keys) - ($rows | keys))[] | "step \(.) is not in the table"),
+               ($steps | to_entries[] | select($rows[.key] != null)
+                 | (if any($rows[.key][$mode][]; . == $os) then "success" else "skipped" end) as $want
+                 | select(.value.outcome != $want) | "step \(.key) is \(.value.outcome), want \($want)")]
+            | if . != [] then error("\($row): " + join("; ")) else "\($row), \($mode) run: every step matches the table." end' <<<"$STEPS" | tee -a "$GITHUB_STEP_SUMMARY"
 
   vectors-slice6:
     name: Slice-6 vectors and rehearsals (${{ matrix.os }})
@@ -734,21 +1062,33 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
+      - name: Decide whether this row does its work
+        id: guard
+        env:
+          DOCS_ONLY: ${{ needs.select.result == 'success' && needs.select.outputs.docs_only == 'true' }}
+        shell: bash
+        run: |
+          full=true
+          if [[ "$DOCS_ONLY" == true ]]; then full=false; fi
+          echo "full=$full" | tee -a "$GITHUB_OUTPUT"
       - id: checkout
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
       - id: go
+        if: steps.guard.outputs.full == 'true'
         uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
       - id: format2_source
+        if: steps.guard.outputs.full == 'true'
         uses: actions/checkout@v5
         with:
           ref: ${{ env.FORMAT2_PIN }}
           path: format2-source
           persist-credentials: false
       - id: pre6b_source
+        if: steps.guard.outputs.full == 'true'
         uses: actions/checkout@v5
         with:
           ref: ${{ env.PRE6B_PIN }}
@@ -756,6 +1096,7 @@ jobs:
           persist-credentials: false
       - name: Build agent-bus
         id: candidate
+        if: steps.guard.outputs.full == 'true'
         shell: bash
         run: |
           EXE=
@@ -767,21 +1108,24 @@ jobs:
       # The smoke, audit and rehearsal steps keep the untagged build.
       - name: Build the vector gate's candidate with the contract clock
         id: clockbuild
+        if: steps.guard.outputs.full == 'true'
         shell: bash
         run: go build -tags contractclock -o "$RUNNER_TEMP/agent-bus-clock$EXE" ./cmd/agent-bus
       - name: Build pinned format-2 agent-bus
         id: format2
+        if: steps.guard.outputs.full == 'true'
         working-directory: format2-source
         shell: bash
         run: go build -o "$RUNNER_TEMP/agent-bus-format2$EXE" ./cmd/agent-bus
       - name: Build pinned pre-6b agent-bus
         id: pre6b
+        if: steps.guard.outputs.full == 'true'
         working-directory: pre6b-source
         shell: bash
         run: go build -o "$RUNNER_TEMP/agent-bus-pre6b$EXE" ./cmd/agent-bus
       - name: Prepare the user service manager (Linux)
         id: linux_service_setup
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && steps.guard.outputs.full == 'true'
         shell: bash
         run: |
           sudo loginctl enable-linger "$USER" >/dev/null 2>&1 || { echo 'could not enable CI linger' >&2; exit 1; }
@@ -794,6 +1138,7 @@ jobs:
           test "${ok:-0}" = 1 || { echo 'user manager did not start' >&2; exit 1; }
       - name: Vector gate, slices 6a through 6c (require zero harness gaps)
         id: gate
+        if: steps.guard.outputs.full == 'true'
         shell: bash
         run: |
           set -o pipefail
@@ -808,6 +1153,7 @@ jobs:
           fi
       - name: Service smoke and mixed-version compatibility
         id: service
+        if: steps.guard.outputs.full == 'true'
         shell: bash
         run: |
           set -o pipefail
@@ -831,7 +1177,7 @@ jobs:
           done < <(awk '/--- SKIP:/ { sub(/^.*--- SKIP: /, ""); print $1 }' "$log")
       - name: Audit Windows install ACLs
         id: acl_audit
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && steps.guard.outputs.full == 'true'
         shell: bash
         run: |
           set -o pipefail
@@ -847,6 +1193,7 @@ jobs:
           go test -count=1 -v -run '^(TestWindowsOwnerOnlyWriteTemps|TestWindowsOwnerDACL|TestSwapPointerPublishesJunctionThenRetargetsInPlace|TestRepairPointerOwnerOnlyJunction|TestReplaceFileFallbackFlush|TestWriteAtomicStrictRefusesOpenDestination)$' ./internal/platform | tee -a "$log"
       - name: Run install rollback and apply timing rehearsals
         id: rehearsals
+        if: steps.guard.outputs.full == 'true'
         shell: bash
         run: |
           set -o pipefail
@@ -868,7 +1215,7 @@ jobs:
           fi
       - name: Slice-6 vector and rehearsal summary
         id: summary
-        if: always()
+        if: always() && steps.guard.outputs.full == 'true'
         shell: bash
         run: |
           {
@@ -887,3 +1234,45 @@ jobs:
             fi
             printf '%s\n' '```'
           } >> "$GITHUB_STEP_SUMMARY"
+      # The table names each step and the systems on which it does its work on a full run and on a
+      # documents-only run; everywhere else it must be skipped. TestCIWorkflowContract holds the table.
+      # Rewrite this copy with: go test ./internal/buildgate -run TestCIWorkflowContract -update-verdict-tables
+      - name: Check every step against the row's table
+        id: verdict
+        if: always()
+        env:
+          DOCS_ONLY: ${{ needs.select.result == 'success' && needs.select.outputs.docs_only == 'true' }}
+          STEPS: ${{ toJSON(steps) }}
+          JOB_STATUS: ${{ job.status }}
+          TABLE: |
+            guard full:Linux,macOS,Windows docs:Linux,macOS,Windows
+            checkout full:Linux,macOS,Windows docs:Linux,macOS,Windows
+            go full:Linux,macOS,Windows docs:-
+            format2_source full:Linux,macOS,Windows docs:-
+            pre6b_source full:Linux,macOS,Windows docs:-
+            candidate full:Linux,macOS,Windows docs:-
+            clockbuild full:Linux,macOS,Windows docs:-
+            format2 full:Linux,macOS,Windows docs:-
+            pre6b full:Linux,macOS,Windows docs:-
+            linux_service_setup full:Linux docs:-
+            gate full:Linux,macOS,Windows docs:-
+            service full:Linux,macOS,Windows docs:-
+            acl_audit full:Windows docs:-
+            rehearsals full:Linux,macOS,Windows docs:-
+            summary full:Linux,macOS,Windows docs:-
+        shell: bash
+        run: |
+          set -euo pipefail
+          mode=full
+          if [[ "$DOCS_ONLY" == true ]]; then mode=docs; elif [[ "$DOCS_ONLY" != false ]]; then echo 'the run has no readable mode' >&2; exit 1; fi
+          jq -er --arg table "$TABLE" --arg mode "$mode" --arg os "$RUNNER_OS" --arg status "$JOB_STATUS" --arg row "$GITHUB_JOB ($RUNNER_OS)" '
+            ($table | split("\n") | map(sub("\r$"; "") | select(. != "") | split(" "))
+              | map({key: .[0], value: {full: (.[1] | ltrimstr("full:") | split(",")), docs: (.[2] | ltrimstr("docs:") | split(","))}}) | from_entries) as $rows
+            | . as $steps
+            | [(if $status != "success" then "the job is \($status)" else empty end),
+               ((($rows | keys) - ($steps | keys))[] | "step \(.) left no result"),
+               ((($steps | keys) - ($rows | keys))[] | "step \(.) is not in the table"),
+               ($steps | to_entries[] | select($rows[.key] != null)
+                 | (if any($rows[.key][$mode][]; . == $os) then "success" else "skipped" end) as $want
+                 | select(.value.outcome != $want) | "step \(.key) is \(.value.outcome), want \($want)")]
+            | if . != [] then error("\($row): " + join("; ")) else "\($row), \($mode) run: every step matches the table." end' <<<"$STEPS" | tee -a "$GITHUB_STEP_SUMMARY"
