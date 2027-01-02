@@ -80,11 +80,27 @@ approval_mode = "prompt"
   tool, `wake_configure` included, a deleted subtable stays deleted.
 - A bare subtable, with no `approval_mode`, is kept as it is, and that tool
   prompts.
-- A `default_tools_approval_mode` in the entry is refused by the installer,
-  which changes nothing. So is a tool value written as a dotted key or an
-  inline table, and an `enabled`, `enabled_tools` or `disabled_tools` key.
-  Write approval values as `[mcp_servers.agent-bus.tools.<t>]` subtables,
-  remove the rest, and run `install configure` again.
+- The installer refuses an entry that holds a setting it would lose, and changes
+  nothing: `default_tools_approval_mode`, `enabled`, `enabled_tools`,
+  `disabled_tools`, or any other key it does not write itself. It rewrites the
+  whole entry, so the setting would be dropped, and it would then write
+  `approve` for the 23 tools. It also refuses an approval value written as a
+  dotted key or an inline table, because it cannot read it with certainty, and
+  an entry that belongs to another program.
+
+**Removing a restriction widens what the agent may do.** Without
+`enabled = false`, `enabled_tools`, `disabled_tools` or a stricter default, the
+agent gets all the tools, and the installer lets 23 of them run without a
+prompt, including those that send messages, assign work and cancel it. So do not
+remove such a setting only to get past the refusal:
+
+- To keep the restriction as it is, leave the entry alone and do not run the
+  installer on it.
+- To have a tool ask first, set `approval_mode = "prompt"` in its own subtable,
+  as above. The installer keeps that. It is weaker than a disabled tool: the
+  agent can still ask to use it.
+- Remove the setting only if you accept the wider access. Then run
+  `install configure` again.
 
 ## The shell route, not set up by default
 
@@ -114,7 +130,6 @@ opens.
   `state_conflict`. A second server for the same thread waits up to 10 seconds
   and is then refused with `conversation_held`. A call without a thread ID is
   refused with `request_invalid`; restart Codex.
-
 - **Credential files can be read.** Codex's read-only sandbox can read the
   files in the client config directory, the bus credential files included.
   This is accepted as a same-user trust boundary: the model runs as the same
