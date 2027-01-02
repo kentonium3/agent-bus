@@ -1,5 +1,7 @@
 # Fresh-start cutover to the Go bus
 
+> **History.** This runbook moved one installation from an earlier system to this one. That move is done. To set up a new bus, read [deployment](../deployment.md).
+
 ## Freeze and archive
 
 1. **Use a fresh start.** The Go bus starts empty. History, bindings, credentials,

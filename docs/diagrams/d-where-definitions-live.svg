@@ -1,9 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 494" role="img" aria-label="Definitions flow from the operator's charter export and program directives, through governance plan and publish, to sessions that acknowledge the exact digest; a new digest marks older acknowledgements stale.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 582" role="img" aria-label="Definitions flow from the operator's charter export and program directives, through governance plan and publish, to sessions that acknowledge the exact digest; a new digest marks older acknowledgements stale. Timers, limits and capacities come from the bus settings file instead.">
 <defs>
 <marker id="dw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#e6e6e6" stroke-width="1.6"/></marker>
 <marker id="dwp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#a07fd8" stroke-width="1.6"/></marker>
 </defs>
-<rect width="760" height="494" rx="10" fill="#000"/>
+<rect width="760" height="582" rx="10" fill="#000"/>
 <text x="14" y="24" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="13" font-weight="700">Where definitions live</text>
 <rect x="290" y="44" width="180" height="62" rx="10" fill="#0a1514" stroke="#5aa395" stroke-width="1.6"/>
 <text x="380" y="71" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Operator</text>
@@ -44,6 +44,12 @@
 <text x="548" y="350" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">re-read and re-acknowledge</text>
 <line x1="725" y1="212" x2="725" y2="368" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#dw)"/>
 <text x="717" y="240" text-anchor="end" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">inspect, program scope</text>
-<text x="14" y="462" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">A stale project acknowledgement blocks no work; only program send, reply and history need a current program acknowledgement.</text>
-<text x="14" y="478" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">A role pack is not a separate source: its content travels inside the export's role instructions.</text>
+<text x="14" y="532" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">A stale project acknowledgement blocks no work; only program send, reply and history need a current program acknowledgement.</text>
+<text x="14" y="550" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">A role pack is not a separate source: its content travels inside the export's role instructions.</text>
+<rect x="20" y="452" width="360" height="56" rx="9" fill="#0d0d0d" stroke="#6e6e6e" stroke-width="1.4"/>
+<text x="200" y="476" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Bus settings file</text>
+<text x="200" y="496" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">timers, role limits, capacities; no digest covers them</text>
+<polyline points="380,480 602,480 602,434" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#dw)"/>
+<text x="400" y="474" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">timers, with each refresh</text>
+<text x="14" y="568" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">The bus administrator edits the settings file, and the server reads it once, at its start.</text>
 </svg>

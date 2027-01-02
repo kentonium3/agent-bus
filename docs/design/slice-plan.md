@@ -1,5 +1,7 @@
 # Slice plan
 
+> **History.** All the slices planned here are built. The [roadmap](../roadmap.md) says what is planned now. Some of its sections open with "Superseded by fix forward". That note covers only its own section, which describes a move from an older system that was planned and then dropped.
+
 **Status:** design for Kent's approval, part of the target design package.
 **Date:** 2026-11-28; round 2 the same day (see [Round 2](#round-2-changes)).
 **Author:** Claude Opus 5.5 (architect role).

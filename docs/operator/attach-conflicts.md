@@ -1,8 +1,8 @@
 # Duplicate sessions and `conversation_held`
 
-`agent-bus attach` is the listener a Claude Code session starts to receive bus
-wakes. Since agent-bus#226 (freeze row D92), only one attach can serve a
-conversation on a machine at a time.
+`agent-bus attach` is the process that gives a Claude Code or Codex
+conversation its bus tools, and that wakes Claude Code. Only one attach can
+serve a conversation on a machine at a time.
 
 ## Symptom
 
@@ -53,7 +53,8 @@ from a real seat restart:
   configuration). A session for the same conversation on another machine
   is not detected.
 - The lock covers only the listener. A duplicate session can still run CLI
-  commands as the conversation. Gating those is agent-bus#227.
-- Codex seats run no attach listener, so they never see this refusal.
+  commands as the conversation ([issue 227](../../../../issues/227)).
+- Codex gets the same refusal: a second Codex server for the same thread is
+  refused with `conversation_held` after the same wait of up to 10 seconds.
 - A crash or reboot releases the lock: the OS frees it when the process dies,
   and there is no file to clean up.

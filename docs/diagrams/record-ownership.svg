@@ -20,7 +20,7 @@
 <text x="137" y="210" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">credentials, registration keys</text>
 <rect x="265" y="164" width="225" height="66" rx="9" fill="#13101c" stroke="#a07fd8" stroke-width="1.6"/>
 <text x="377" y="189" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="15" font-weight="700">manager</text>
-<text x="377" y="210" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">alerts</text>
+<text x="377" y="210" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">commitments, waits, signals, alerts</text>
 <rect x="505" y="164" width="230" height="66" rx="9" fill="#0d0d0d" stroke="#6e6e6e" stroke-width="1.4"/>
 <text x="620" y="189" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="15" font-weight="700">status</text>
 <text x="620" y="210" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">observations, counters</text>

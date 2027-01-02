@@ -31,24 +31,24 @@ requires reading them.
 
 | Path | Holds |
 |---|---|
-| `catalogue.json` | The 38 catalogue codes through slice 2 (status, exit, HTTP status, retry, fixed message, fixed next-step text, owner) and the 5 warning codes with their fixed messages. A subset of the contract standard's 59-code catalogue. |
+| `catalogue.json` | Every catalogue code (status, exit, HTTP status, retry, fixed message, fixed next-step text, owner) and the warning codes with their fixed messages. |
 | `surfaces.md` | Transport, authentication, the check order, every operation's rules, the CLI, the wake channel (`agent-bus attach`), local files and the stored-record layout. |
 | `contract-tests.md` | Hand-maintained index: one black-box test per vector, with the codes it asserts; the index check in `contract-test validate` checks it lists every vector once. |
 | `schemas/common.schema.json` | Shared definitions (`urn:agent-bus:contract:common:1`). |
 | `schemas/envelope.schema.json` | The one result envelope (`urn:agent-bus:contract:envelope:1`). It binds each code to its catalogue status, message and next-step text. |
-| `schemas/http/<operation>.request.schema.json` | Request body (POST) or query object (GET) of each of the 55 server operations. |
+| `schemas/http/<operation>.request.schema.json` | Request body (POST) or query object (GET) of each server operation. |
 | `schemas/http/<operation>.response.schema.json` | The envelope each server operation returns, success and refusal; `http.unresolved` covers unknown routes. |
 | `schemas/http/error.schema.json` | Any non-2xx body. |
 | `schemas/cli/<operation>.response.schema.json` | What the CLI writes to stdout under `--json` for each CLI command: the server operation's envelope plus the client-side codes and the local `--discard` result; and the local operations `controller.configure`, `controller.run`, `controller.migrate`, `install.configure`, `cli.unresolved`. Operations with no CLI command have no CLI schema. |
 | `schemas/events/alert.schema.json` | The alert event, carried as the `alert` member of a message of kind `alert`. |
 | `schemas/inputs/governance-export-v3.schema.json` | Version 3 of the source export, the only one `governance plan` and `governance publish` accept. It states team rules only (D112); `governance convert` turns a version 1 or 2 export into it. |
-| `schemas/store/<bucket>-<family>.schema.json` | Every stored record family through slice 2 (36 families). |
+| `schemas/store/<bucket>-<family>.schema.json` | Every stored record family. |
 | `schemas/local/*.schema.json` | Machine files: client configuration, bearer store, attempt record, the bus root's endpoint file, the per-conversation wake configuration. |
 | `schemas/vector.schema.json` | The format of every file under `vectors/`. |
 | `vectors/fixtures/*.json` | Ten setups the vectors start from. |
 | `vectors/fixtures/store-slice1.db`, `vectors/fixtures/store-slice1.README` | Format-1 store fixture and its generation recipe, checksum and record IDs. |
-| `vectors/*.json` | 45 suites and 440 vectors (436 in CI). |
-| `../slice-4-contracts/` | The deferred headless-launch package (seats, handover, terminal backend), moved out of slice 1 |
+| `vectors/*.json` | The vectors, one file for each suite. CI runs all except those marked `ci: false`. |
+| `../slice-4-contracts/` | The package for seats, handover and the terminal and hosted backends, moved out of slice 1. It is live and runs in CI |
 
 ## What a test runs against
 
@@ -291,10 +291,10 @@ Run the validator from the repository root.
 
 ```sh
 go run ./cmd/contract-test validate docs/design/slice-1-contracts
-go run ./cmd/contract-test validate --deferred docs/design/slice-4-contracts
+go run ./cmd/contract-test validate docs/design/slice-4-contracts
 ```
 
-Deferred mode reports slice-4 findings as warnings. The validator checks that
+CI validates every live package this way. The validator checks that
 
 1. Each schema validates against the Draft 2020-12 metaschema.
 2. Every `$ref` resolves using only the local schema registry.

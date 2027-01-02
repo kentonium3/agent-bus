@@ -1,6 +1,8 @@
 # State machines
 
-**Status:** design for Kent's approval, part of the target design package.
+> **Current reference.** These are the exact states and transitions, kept up to date with the code. Start with [concepts](../concepts.md) for the plain version. The numbers such as "9.4" point to the project charter, which is not public; the D-numbers are decisions listed in the [slice-1 freeze table](slice-1-contracts/freeze.md). Commitments, waits and external signals are not here: see [collaboration](../collaboration.md#commitments-and-the-absence-ladder).
+
+**Status:** approved 2026-11-28 as part of the target design package, and amended since.
 **Date:** 2026-11-28; round 2 the same day (see [Round 2 dispositions](#round-2-dispositions)). Acknowledgement standing, timer refresh and channel confirmation amended 2026-12-20 for the seat-lifecycle defects mission (agent-bus#225); the amended paragraphs are marked.
 **Author:** Claude Opus 5.5 (architect role).
 **Inputs:** the [target design](target-design.md), which names the components
@@ -90,10 +92,10 @@ stateDiagram-v2
     idle --> left : session leave
     working --> left : session leave
     away --> left : session leave
-    gone --> left : session leave
     idle --> retired : session remove, or base credential revoked
     working --> retired : session remove, or base credential revoked
     away --> retired : session remove, or base credential revoked
+    gone --> retired : session remove, or base credential revoked
     left --> [*]
     retired --> [*]
 ```
@@ -114,7 +116,7 @@ stateDiagram-v2
 | `retired`, cause `rule` | `session join`, or any other call, when the row above's guard fails | unchanged | Past the window, or the slot or the conversation is taken | Refused `not_member` with `data.reason` `session_retired` and `next_step.command` `agent-bus enroll advance --conversation <C> --project <P> --role <R>`; `data.fresh_conversation` is true when the old conversation is taken. There is no resume past the window and no operator approval that grants one. |
 | `retired`, cause `deliberate` | `session join`, or any other call | unchanged | None | The same refusal and command. A revoked base credential or a stale identity epoch fails authentication first and goes to credential recovery, not enrolment. |
 | `retired`, cause `rule` | `session remove`, or revocation of the base credential | `retired` | As for `session remove` | `retirement.cause` becomes `deliberate`. The result is an effect, not `unchanged`. |
-| `idle`, `working`, `away`, `gone` | `session leave` | `left` | Caller is the session | Access is revoked. In the same transaction every work claim the session holds goes to `stalled` (delivery D6). `data.effects` lists open obligations as `kept`. |
+| `idle`, `working`, `away` | `session leave` | `left` | Caller is the session. An away session returns in place first. A `gone` session cannot leave: it rejoins first, or is removed | Access is revoked. In the same transaction every work claim the session holds goes to `stalled` (delivery D6). `data.effects` lists open obligations as `kept`. |
 | any non-terminal, including `away` | `session remove` by the lead or operator, or revocation of the base credential | `retired` | Caller holds the remove capability for the project | `retirement` is `{cause: deliberate, at: now}`. From `away`, `away_hold` is removed and the `away` pause clears. In the same transaction every work claim the session holds goes to `stalled` (delivery D6). `data.effects`: session record retired (kept, not deleted), access revoked, mail kept (contract standard, required vector 2). |
 | any non-terminal | Offline `controller restore`, rule `restore` (CR-S5-4) | `retired` | Verified snapshot and confirmed restore under the root lock | Access is revoked and held claims are stalled as for `identity.revoke`. The restore transaction stalls open work before retiring sessions. |
 
@@ -132,8 +134,8 @@ mark and preserves `notified_digest`. Explicit acknowledgement clears
 no notice.
 
 *(Amended 2026-12-20, seat-lifecycle defects, agent-bus#225.)* The acknowledged digest leaves out the project's `expiry`, so
-a timer-only publish changes no effective digest and sends no notice. The
-project digest the operator approves still covers `expiry`. Store format 4
+a timer-only publish changes no effective digest and sends no notice. Since
+store format 7 the timers are bus settings and no digest covers them. Store format 4
 marks every project acknowledgement made under the old formula `stale` once,
 keeping its digest; program acknowledgements are unchanged.
 
@@ -220,7 +222,7 @@ evidence never releases a launch.
 **Entry fields.** `seat configure` also records, on a `vacant` seat only: the
 seat's one conversation, a standing role approval (the operator credential and
 the server's time, never supplied values), the operator profile its commands
-are rendered with, and `autostart` (stored, not yet acted on). A conversation
+are rendered with, and `autostart`, which `agent-bus autostart run` acts on. A conversation
 that another non-retired seat records or has reserved is refused with
 `state_conflict`. `agent-bus seat add` drives these writes; its own steps and
 refusals are in [deployment](../deployment.md#adding-a-seat-with-one-command).
@@ -262,14 +264,17 @@ Seat questions (`seat questions --seat S`), the seat list (`seat list
 [--all]`) and `seat attach --seat S` are built (D126). Questions are derived
 on each read and are never stored.
 
-Deferred, not built: autostart, the seat alert, adoption of an existing
-conversation, and the provider channel boundary.
+Autostart is built ([deployment](../deployment.md#starting-seats-at-boot)).
+Adoption of an existing conversation is built only as a record on the seat: the
+adopted seat cannot be started. Not built: the alert for a seat that should be
+running, and the provider channel boundary.
 
 ```mermaid
 stateDiagram-v2
     [*] --> vacant : seat configure
     vacant --> starting : start reserves a launch id
     starting --> ready : join verified under the launch id, wake ready
+    starting --> paused : join verified under the launch id, wake ready, hold set
     starting --> vacant : backend confirms no process and dispatch ended
     starting --> uncertain : join deadline passed without both confirmations
     uncertain --> ready : probe finds the session, join verified, wake ready, no hold
@@ -282,6 +287,25 @@ stateDiagram-v2
     ready --> vacant : both confirmations after a stop, expiry, leave or retirement
     paused --> vacant : both confirmations, hold kept for the next launch
     vacant --> retired : seat configure removes the seat
+    retired --> [*]
+```
+
+**Join seats.** The diagram above is for seats that the operator configures. A
+join from a session creates its own seat, whose id is the agent's name. No
+launch is involved, so it skips `starting`:
+
+```mermaid
+stateDiagram-v2
+    [*] --> ready : the join creates the session and its name
+    ready --> paused : seat pause
+    paused --> ready : seat pause release
+    ready --> vacant : the session is gone or retired by rule
+    paused --> vacant : the session is gone or retired by rule
+    vacant --> ready : the same conversation rejoins or resumes
+    vacant --> paused : the same conversation rejoins, hold set
+    ready --> retired : the session leaves or is removed
+    paused --> retired : the session leaves or is removed
+    vacant --> retired : the session is removed, or the operator removes the seat
     retired --> [*]
 ```
 
@@ -422,6 +446,7 @@ stateDiagram-v2
     leased --> acknowledged : work finish
     leased --> pending : work defer
     leased --> stalled : holder session gone, left or retired
+    leased --> withdrawn : forced work cancel, holder away
     stalled --> leased : work begin by the same conversation, obligation open
     stalled --> acknowledged : work finish with recovered result and evidence
     stalled --> pending : message reconcile safe_to_retry, obligation open
@@ -598,13 +623,14 @@ stateDiagram-v2
     offered --> choosing_workspace : offer accepted
     offered --> available : offer declined
     available --> available : wait to be assigned
-    choosing_workspace --> awaiting_approval : a choice that needs operator approval
-    choosing_workspace --> awaiting_acknowledgement : approved workspace, no approval needed
+    choosing_workspace --> awaiting_approval : workspace approved, the role needs approval
+    choosing_workspace --> awaiting_acknowledgement : workspace approved, no approval needed
     awaiting_approval --> awaiting_acknowledgement : operator approves
-    awaiting_approval --> choosing_workspace : operator declines
     awaiting_acknowledgement --> awaiting_acknowledgement : policy changed, inspect again
     awaiting_acknowledgement --> joined : acknowledge, and the mint guards hold
-    awaiting_acknowledgement --> available : mint guard fails, choices returned
+    awaiting_acknowledgement --> available : the role is full, choices returned
+    awaiting_acknowledgement --> choosing_workspace : the workspace is no longer mapped
+    awaiting_acknowledgement --> awaiting_approval : the approval is missing
     available --> cancelled : session cancel
     offered --> cancelled : session cancel
     choosing_workspace --> cancelled : session cancel
@@ -628,7 +654,8 @@ diagram for legibility: the intent deadline passing gives `expired`, and a newer
 | `available` | `session offer` by a live lead of the target project or the operator | `offered` | 1: accept (agent); 2: decline (agent). The lead selects the waiting intent from its own `project.roster` read. The agent can see the choices through `attach`. |
 | `offered` | Choice: decline the offer | `available` | The current join menu. |
 | `available`, `offered` | Choice of project and role, or accepting the offer | `choosing_workspace` | 1: map this clone (operator approves); 2: use the approved clone at its path (agent); 3: cancel (agent). Skipped when the workspace is already approved and unambiguous. |
-| `choosing_workspace` | A choice that needs operator approval: mapping a new clone, or a role whose policy requires approval per conversation (the lead role by default) | `awaiting_approval` | For the operator: the exact approval command, bound to this intent. For the agent: wait. |
+| `choosing_workspace` | The operator approves the mapping of this clone | `awaiting_approval` or `awaiting_acknowledgement` | The intent stays in `choosing_workspace` until the operator approves. It then goes on to role approval only if the role needs it. |
+| `choosing_workspace` | The workspace is approved, and the role's policy requires approval per conversation (the lead role by default) | `awaiting_approval` | For the operator: the exact approval command, bound to this intent. For the agent: wait. There is no decline command: the agent cancels, or the intent expires. |
 | `awaiting_approval` | Operator approval recorded by `governance`, bound to this intent | `awaiting_acknowledgement` | The scoped policy for the role and project, with its digest. |
 | `awaiting_acknowledgement` | `governance acknowledge` with the presented digest, and every mint guard holds | `joined` | None. The session is minted; a seat whose launch id the intent carries becomes `ready` once wake readiness is fresh. |
 | `awaiting_acknowledgement` | `governance acknowledge`, and a mint guard fails | `available`, `choosing_workspace`, `awaiting_approval` or `awaiting_acknowledgement` (unchanged) | `refused`, *requested* `choice_required`, with the current choices; nothing is minted. A lost slot returns an unreserved join to `available` with the menu. A workspace that is no longer mapped gives `choosing_workspace`. A launch-bound join whose reserved seat has no slot is refused with `state_conflict` and stays `awaiting_acknowledgement`. |
@@ -845,16 +872,17 @@ below, and this document enforces it in the place named.
 
 ## Expiry defaults
 
-Every expiry is a rule with a stated value (9.7). The values are governance
-data, compiled with the program default and per-project exceptions; the
-defaults below are the slice's.
+Every expiry is a rule with a stated value (9.7). The away hold
+and the resume window are fixed in the code, and the work claim follows the
+session. The other times are bus settings
+([the bus settings file](../operator/admin-settings.md)).
 
 | Rule | Default | Applied by | Effect |
 |---|---|---|---|
 | Session lease | 90 seconds; renewed by authenticated activity, reads included (WP18 FR-01), and by the wake channel's heartbeat every 30 seconds | `membership` | `idle` or `working` to `away` |
-| Away hold | 72 hours from the lapse; a constant, which agent-bus#296 makes an admin setting; not governance data | `membership` | `away` to `gone` at `held_until`, with the effects `gone` has always had |
+| Away hold | 72 hours from the lapse; a constant | `membership` | `away` to `gone` at `held_until`, with the effects `gone` has always had |
 | Stale-session retirement | 7 days `gone`, counted from `held_until` after a lapse | `membership` | `gone` to `retired`; history and work kept |
-| Resume window | 7 days from the rule retirement, inclusive; a constant, which agent-bus#296 makes an admin setting; not governance data | `membership` | A rule-retired session resumes through `session join`; past it, the session enrols fresh |
+| Resume window | 7 days from the rule retirement, inclusive; a constant | `membership` | A rule-retired session resumes through `session join`; past it, the session enrols fresh |
 | Observation freshness (component health, wake readiness, dispatcher health) | Three missed stated intervals | `status` | The fact reads as stale, then `unknown`; a departed process is never shown idle. The same rule as the session lease |
 | Handover lease | 5 minutes | `messaging` | `handing` to `handover_uncertain` (H3) |
 | Work claim | While the holder's session lease is live or the holder is `away` before `held_until` | `messaging` | `leased` to `stalled` (D6) |

@@ -1,5 +1,7 @@
 # Research brief: established practice for the control suite design
 
+> **History.** This is the research done before the design, on 2026-11-28. It is kept for its sources and its reasons. It does not describe the current system.
+
 **Status:** input to the contract standard and the target design. Not a decision
 record: the target design decides, and Kent approves it.
 **Date:** 2026-11-28. Every source below was accessed on this date.

@@ -1,5 +1,7 @@
 # Contract standard
 
+> **In force.** The rules here still apply to every command, route and record. The list of codes is incomplete: [`slice-1-contracts/catalogue.json`](slice-1-contracts/catalogue.json) holds every code the program uses. References such as "9.6" point to the project charter, which is not public.
+
 **Status:** design input for the target design and the slice contracts. Kent
 approves the design package; this document does not change the charter.
 **Date:** 2026-11-28.
@@ -349,7 +351,8 @@ the structured log stream. Each line is one
 
 ## Refusal catalogue
 
-One registry, shared by server and client, holds every code. Each entry
+One registry, shared by server and client, holds every code: [`slice-1-contracts/catalogue.json`](slice-1-contracts/catalogue.json). The
+tables below were written first and lack the codes that were added later. Each entry
 carries the code, its status, its exit code, its HTTP status, whether a retry
 can help, a fixed message, a next step (an exact command where one exists),
 and the owning component. The binary loads the registry from one source file.
@@ -711,8 +714,9 @@ agent-bus <command> [<subcommand>] [options] [--] [operands]
   `schema_version`. The server's closed contract schema is updated in the same
   change. Adding a catalogue code that only a new operation emits.
 - **Client and server move together.** One binary per release (9.13) contains
-  both. A client that meets a server of another contract version gets
-  `version_unsupported`. There are no compatibility windows and no dual
+  both. A client that speaks another contract version gets
+  `version_unsupported`. Releases that speak the same contract version are not
+  compared ([issue 214](../../../../issues/214)). There are no compatibility windows and no dual
   readers (9.15).
 - **Every persisted change** ships with an explicit migration (9.15). That
   includes a changed default that leaves old records valid, because the

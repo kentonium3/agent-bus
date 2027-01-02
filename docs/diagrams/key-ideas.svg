@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 590" role="img"
+     aria-label="An operator makes decisions; a program groups projects, a project runs missions, and a mission makes outcome Promises true. Programs and projects are on the bus today.">
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#e6e6e6" stroke-width="1.6"/></marker>
+</defs>
+<rect width="760" height="590" rx="10" fill="#000"/>
+<text x="14" y="24" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="13" font-weight="700">Key ideas: how the work fits together</text>
+<rect x="20" y="44" width="390" height="222" fill="none" stroke="#4a4a4a" rx="12"/>
+<text x="34" y="66" fill="#d8d8d8" font-family="Instrument Sans,sans-serif" font-size="13">On the bus today</text>
+<rect x="40" y="78" width="350" height="62" rx="9" fill="#13101c" stroke="#a07fd8" stroke-width="1.6"/>
+<text x="215" y="105" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Program</text>
+<text x="215" y="126" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">related projects that must fit together</text>
+<rect x="40" y="184" width="350" height="62" rx="9" fill="#0a1514" stroke="#5aa395" stroke-width="1.6"/>
+<text x="215" y="211" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Project</text>
+<text x="215" y="232" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">one body of work: rules, a lead, workers</text>
+<rect x="20" y="286" width="390" height="112" fill="none" stroke="#4a4a4a" rx="12"/>
+<text x="34" y="308" fill="#d8d8d8" font-family="Instrument Sans,sans-serif" font-size="13">In Spec Kitty</text>
+<rect x="40" y="320" width="350" height="62" rx="9" fill="#1a1209" stroke="#d08a45" stroke-width="1.6"/>
+<text x="215" y="347" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Mission</text>
+<text x="215" y="368" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">one planned piece of work, start to finish</text>
+<rect x="20" y="418" width="390" height="112" fill="none" stroke="#4a4a4a" rx="12"/>
+<text x="34" y="440" fill="#d8d8d8" font-family="Instrument Sans,sans-serif" font-size="13">A public draft standard</text>
+<rect x="40" y="452" width="350" height="62" rx="9" fill="#0a1514" stroke="#5aa395" stroke-width="1.6" stroke-dasharray="6 5"/>
+<text x="215" y="479" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Outcome Promise (planned)</text>
+<text x="215" y="500" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">what a person can count on</text>
+<rect x="490" y="78" width="250" height="62" rx="9" fill="#0a1514" stroke="#5aa395" stroke-width="1.6"/>
+<text x="615" y="105" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Operator</text>
+<text x="615" y="126" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">the person in charge</text>
+<rect x="490" y="252" width="250" height="62" rx="9" fill="#13101c" stroke="#a07fd8" stroke-width="1.6" stroke-dasharray="6 5"/>
+<text x="615" y="279" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Decision</text>
+<text x="615" y="300" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">a lasting record of it is planned</text>
+<path d="M215 140 L215 184" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="225" y="166" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">groups</text>
+<path d="M215 246 L215 320" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="225" y="280" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">runs</text>
+<path d="M215 382 L215 452" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="225" y="412" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">makes true</text>
+<path d="M615 140 L615 252" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="625" y="200" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">makes</text>
+<path d="M490 272 L450 272 L450 215 L390 215" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="456" y="240" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">settles</text>
+<path d="M490 295 L450 295 L450 351 L390 351" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="456" y="330" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">unblocks</text>
+<text x="14" y="556" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">Programs group projects, projects run missions, missions make Promises true, and decisions settle what agents cannot.</text>
+<text x="14" y="574" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">A mission ends. A Promise stays true and can be checked again. Dashed outlines are not built on the bus yet.</text>
+</svg>

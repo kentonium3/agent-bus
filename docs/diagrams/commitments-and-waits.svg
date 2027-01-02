@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 350" role="img"
+     aria-label="A commitment without progress goes quiet, then unresponsive, then abandoned; a declared wait holds the clock until the awaited event or its deadline.">
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#e6e6e6" stroke-width="1.6"/></marker>
+<marker id="sig" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#a07fd8" stroke-width="1.6"/></marker>
+</defs>
+<rect width="760" height="350" rx="10" fill="#000"/>
+<text x="14" y="24" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="13" font-weight="700">Commitments and waits</text>
+<rect x="20" y="70" width="210" height="62" rx="9" fill="#0a1514" stroke="#5aa395" stroke-width="1.6"/>
+<text x="125" y="97" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Active</text>
+<text x="125" y="118" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">progress is arriving</text>
+<rect x="275" y="70" width="210" height="62" rx="9" fill="#1a1209" stroke="#d08a45" stroke-width="1.6"/>
+<text x="380" y="97" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Quiet</text>
+<text x="380" y="118" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">owner asked, lead told</text>
+<rect x="530" y="70" width="210" height="62" rx="9" fill="#1a1209" stroke="#d08a45" stroke-width="1.6"/>
+<text x="635" y="97" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Unresponsive</text>
+<text x="635" y="118" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">lead told, operator step noted</text>
+<rect x="530" y="220" width="210" height="62" rx="9" fill="#1a1209" stroke="#d08a45" stroke-width="1.6"/>
+<text x="635" y="247" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Abandoned</text>
+<text x="635" y="268" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">lead gets a proposal</text>
+<rect x="20" y="220" width="210" height="62" rx="9" fill="#13101c" stroke="#a07fd8" stroke-width="1.6"/>
+<text x="125" y="247" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Waiting</text>
+<text x="125" y="268" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">for something named, with a deadline</text>
+<rect x="275" y="220" width="210" height="62" rx="9" fill="#0d0d0d" stroke="#6e6e6e" stroke-width="1.6"/>
+<text x="380" y="247" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Finished</text>
+<text x="380" y="268" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">kept by its owner, or withdrawn</text>
+<path d="M230 92 L275 92" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="234" y="84" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">1 hour</text>
+<path d="M275 118 L230 118" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="230" y="148" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">progress</text>
+<path d="M485 101 L530 101" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="486" y="92" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">3 hours</text>
+<path d="M635 132 L635 220" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="643" y="180" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">1 day</text>
+<path d="M95 132 L95 220" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="16" y="180" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">declare a wait</text>
+<path d="M155 220 L155 132" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="161" y="180" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">it happens</text>
+<path d="M230 240 L252 240 L252 170 L350 170 L350 132" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="262" y="164" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">deadline passes</text>
+<text x="14" y="316" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">A wait holds the clock for a limited time; after three days held, the commitment is abandoned. The bus never reassigns work.</text>
+<text x="14" y="334" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">Progress at any stage returns it to Active, unless it is paused. It can finish from any stage. Times are the defaults.</text>
+</svg>

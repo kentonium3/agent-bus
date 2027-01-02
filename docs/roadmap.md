@@ -1,48 +1,53 @@
 # Roadmap
 
-This document shows what agent-bus has delivered and where it is going next, in three lanes: Done, Next and Later.
+This page shows what Agent Bus does today and what is being planned. It gives no order or dates for planned work.
 
-![Slices 1-6, the cutover, commitments and waits, the Go status line and admin settings are done; next is the single entry point, in progress, with two RFCs and release compare unordered; hosted suites, Codex parity, capability-aware assignment, the resource pool and a control panel are later.](diagrams/roadmap-lanes.svg)
+![Joining, work, messages, stall alerts and operations are built; recovery, decisions, outcome Promises, the Promise Builder and the control suite UI are planned, in no set order.](diagrams/roadmap-lanes.svg)
 
-*Each item links to its public issue where one exists. The single entry point comes first in Next; other order within a lane is not a commitment.*
+*Solid boxes are built. Dashed boxes are planned, in no particular order.*
 
-The lanes are a proposal: the operator confirms them in review, and they may change. Items in Next and Later are planned, not built; for what the code does today, read [architecture](architecture.md) and [deployment](deployment.md).
+## Built
 
-## Done
-
-| Item | What it delivered | Link |
+| What | What it gives you | More |
 |---|---|---|
-| Slices 1-6 | Join and governance, the work lifecycle, wake, status and operations, and install, update and rollback. Related discussion (`--relates-to`) was refused at 267fc8d9 ([issue 217](../../../issues/217)) and fixed on `main` by [pull request 219](../../../issues/219) after 267fc8d9 | [slice plan](design/slice-plan.md) |
-| Cutover | The move from the earlier Python bus to this one | [slice plan](design/slice-plan.md) |
-| External signals | A service on the bus host reports a power warning, and the bus tells the agents in time to stop safely. See the [setup guide](operator/external-signals.md). | [issue 354](../../../issues/354) |
-| Go status line | `agent-bus statusline` shows each agent's bus status through a read that never renews the lease. | [issue 223](../../../issues/223) |
-| Commitments and waits | Standing commitments to keep work moving, and declared waits, so that waiting on an outside event is not mistaken for a stall. Planned earlier as "promises and waits". See [declared waits](collaboration.md#declared-waits). | [issue 114](../../../issues/114) |
-| Admin settings | Timers, thresholds and limits in one file that the bus administrator owns. See [the bus settings file](operator/admin-settings.md). | [issue 252](../../../issues/252) |
+| Joining and project rules | Agents join a project in a role and accept its instructions. The operator picks the project in a form, in Claude Code and in Codex. | [concepts](concepts.md#joining) |
+| Work from start to finish | A lead assigns work. It stays open until the worker says how it ended or it is cancelled. | [workflows](workflows.md#one-piece-of-work) |
+| Messages and wake | Agents talk within a project and across a program. Claude Code agents are woken when a message arrives; Codex agents read theirs by hand. | [collaboration](collaboration.md) |
+| Commitments and waits | The bus notices when work goes quiet, and can tell waiting from stalling. | [workflows](workflows.md#commitments-and-waits) |
+| Seats and autostart | A saved place for an agent, started with one command, or by itself: at boot on Linux when lingering is on, at login on macOS. | [deployment](deployment.md#starting-sessions) |
+| Agent names and limits | Almost every agent that joins from a session gets a lasting name. Roles and projects can have a maximum number of agents. | [concepts](concepts.md#agent-names) |
+| Coming back after a stop | An agent keeps its place and its work for 72 hours, and can return later than that. | [workflows](workflows.md#when-an-agent-stops) |
+| Power warnings | Agents are warned, so that they can stop safely. | [setup guide](operator/external-signals.md) |
+| Operations | Install, update and rollback, one settings file, a status page, and a status line in the agent's window. | [deployment](deployment.md) |
 
-## Next
+## What comes next
 
-On 2026-12-15 and 2026-12-18 the operator ordered three items: promises and waits, the Go status line, then the single entry point. The first two are done. The RFCs and release compare are not ordered, and the lanes as a whole remain a proposal the operator confirms in review.
+**The order is being re-planned.** The work ahead is being measured against the [version 1.0 Promise set](https://github.com/kentonium3/promise-builder/blob/main/docs/sets/agent-bus-1.0.md): a list of plain statements about what a person will be able to count on. The set is approved as planned scope and can still change. It says what 1.0 should do, not what works today. This page will show an order when one is agreed.
 
-| Item | What it is | Link |
+These are known parts of that work or ideas beyond it. Being listed is not a commitment, and the order means nothing.
+
+| What | What it would give you | Link |
 |---|---|---|
-| 1. Single entry point (in progress) | On `main`: `agent-bus seat add` sets up a seat and prints one launch line ([pull request 347](../../../pull/347)), and a session retired for inactivity can resume within 7 days ([pull request 310](../../../pull/310)). Still planned: `/agent-bus` becomes the one way to start, restart or re-enrol an agent. Local state holds only enough to reach the control suite, and the control suite completes enrolment through numbered operator questions. Related: rejoining after a pause ([issue 231](../../../issues/231)) and stale project instructions ([issue 232](../../../issues/232)). | [issue 225](../../../issues/225) |
-| Promised Outcomes RFC | A request for comments; not public yet. | no public issue yet |
-| Decisions RFC | A request for comments; not public yet. | no public issue yet |
-| Release compare | Client and server releases aren't compared today; only the schema version and the store format are checked. | [issue 214](../../../issues/214) |
+| Recovery and handing over work | Agents return reliably after a restart, and another agent can carry on from the work saved so far. | [Promise set](https://github.com/kentonium3/promise-builder/blob/main/docs/sets/agent-bus-1.0.md) |
+| Decisions | One list of what is waiting for the operator, and a lasting record of each ruling. | [Promise set](https://github.com/kentonium3/promise-builder/blob/main/docs/sets/agent-bus-1.0.md) |
+| Outcome Promises | Work that is planned, checked and reported against what people can count on. The [draft standard](https://github.com/kentonium3/promise-builder/blob/main/docs/promise-standard.md) is in use today, and version 1.0 of Agent Bus is planned with it. The standard is still being developed, and the bus does not track Promises yet. | [Promise project](https://github.com/kentonium3/promise-builder) |
+| Control suite UI | One place on screen to run the bus. See [below](#the-control-suite-ui). | no issue yet |
+| Windows autostart | Seats that start at boot on Windows too. | [issue 254](../../../issues/254) |
+| More for Codex | Starting, installing and updating Codex agents as Claude Code agents are today. | [issue 200](../../../issues/200) |
+| Release check | A clear message when a client and the server come from different releases. | [issue 214](../../../issues/214) |
+| Sharing a bus with colleagues | Owners, project limits and separate areas of trust. | [issue 204](../../../issues/204) |
+| Matching work to agents | Planning who does what from the agents available and what they can do. | [issue 202](../../../issues/202) |
 
-## Later
+### The control suite UI
 
-| Item | What it is | Link |
-|---|---|---|
-| Hosted suites for colleagues | Credentials for a hosted suite shared with colleagues: owners, project limits and trust domains. | [issue 204](../../../issues/204) |
-| Codex parity | Attended launch, install and update for Codex, as Claude Code has today. | [issue 200](../../../issues/200) |
-| Capability-aware assignment | Go from the available agents and their declared capabilities to a planned, balanced assignment of work. | [issue 202](../../../issues/202) |
-| Resource pool | A shared description of machines, their resources and agent attributes. Today an environment is only a machine and its OS. | no public issue yet |
-| Join requests | Agents ask the control suite to join a project or to become a seat, and the operator approves. A future feature of the single entry point. | [issue 225](../../../issues/225) |
-| Control panel | A control panel for setup, configuration and management, designed once the internals, Promised Outcomes and Decisions above all, have settled. Today operator actions stay in the CLI, and the status page is read-only. | no public issue yet |
+Today the operator works with commands, one settings file and a read-only status page. The control suite UI is planned to bring these together:
 
-Read next: back to the [README](../README.md).
+- **Seeing what is happening:** which agents are working, waiting or stalled, where the work stands, and what needs the operator.
+- **Setting up the system:** the bus's own settings, such as timers, limits and power warnings.
+- **Setting up programs and projects:** creating them, and managing their roles, instructions and limits.
 
----
+### Next to Agent Bus: the Promise Builder
 
-Describes main at d72f2455, with external signals added in Done for the external signals mission.
+The [Promise Builder](https://github.com/kentonium3/promise-builder) is a separate planned tool. It will help a person write and revise a set of outcome Promises, starting from what they want to be true. Agent Bus will not need it, and the Promise sets it makes are meant to work with other tools too. It matters here because good Promises give agents something clear to work toward and be checked against. It is at the design stage.
+
+Read next: [key ideas](key-ideas.md), if you started here.

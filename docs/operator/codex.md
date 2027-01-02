@@ -18,9 +18,28 @@ Give it the same options as the profile's first `install configure`. It
 installs the Codex skill and writes the `[mcp_servers.agent-bus]` entry of
 that home's `config.toml`. Restart Codex afterwards.
 
+The installer refuses, and changes nothing, when `config.toml` is a symbolic
+link, or when the entry is written in a form it is not sure of, such as an
+inline table or dotted keys. Without `codex` on the `PATH`, the entry is
+written but not read back (`could_not_check`).
+
 The bus's MCP server runs outside Codex's sandbox, so the tools need no
 sandbox setting. The installed skill tells a Codex seat to do all bus work
 with the tools and never with the `agent-bus` shell CLI.
+
+## Join a project
+
+In a Codex conversation, type `$agent-bus`. A form opens that lists the
+projects and roles. Pick one. The agent reads the role's instructions and
+accepts them, and the join is complete ([joining](../concepts.md#joining)).
+
+If the join stops because the operator must approve it or map the workspace,
+do that in a shell outside Codex. Then type `$agent-bus` again and pick the
+same project and role. The `enroll advance` command that the reply shows
+fails inside the Codex sandbox with `location_not_writable`.
+
+A Codex session is not woken. It reads its messages during its turns, so tell
+it to check the bus.
 
 ## What runs without a prompt
 
@@ -61,13 +80,27 @@ approval_mode = "prompt"
   tool, `wake_configure` included, a deleted subtable stays deleted.
 - A bare subtable, with no `approval_mode`, is kept as it is, and that tool
   prompts.
-- A `default_tools_approval_mode` in the entry is refused by the installer,
-  which changes nothing. So is a tool value written as a dotted key or an
-  inline table, and an `enabled`, `enabled_tools` or `disabled_tools` key.
-  This holds for the legacy Python-bus entry too: the installer does not
-  migrate an entry whose approval or availability settings it cannot keep.
-  Write approval values as `[mcp_servers.agent-bus.tools.<t>]` subtables,
-  remove the rest, and run `install configure` again.
+- The installer refuses an entry that holds a setting it would lose, and changes
+  nothing: `default_tools_approval_mode`, `enabled`, `enabled_tools`,
+  `disabled_tools`, or any other key it does not write itself. It rewrites the
+  whole entry, so the setting would be dropped, and it would then write
+  `approve` for the 23 tools. It also refuses an approval value written as a
+  dotted key or an inline table, because it cannot read it with certainty, and
+  an entry that belongs to another program.
+
+**Removing a restriction widens what the agent may do.** Without
+`enabled = false`, `enabled_tools`, `disabled_tools` or a stricter default, the
+agent gets all the tools, and the installer lets 23 of them run without a
+prompt, including those that send messages, assign work and cancel it. So do not
+remove such a setting only to get past the refusal:
+
+- To keep the restriction as it is, leave the entry alone and do not run the
+  installer on it.
+- To have a tool ask first, set `approval_mode = "prompt"` in its own subtable,
+  as above. The installer keeps that. It is weaker than a disabled tool: the
+  agent can still ask to use it.
+- Remove the setting only if you accept the wider access. Then run
+  `install configure` again.
 
 ## The shell route, not set up by default
 
@@ -88,6 +121,15 @@ opens.
 
 ## Known limits
 
+- **An idle session goes away.** Codex has nothing that keeps the session's
+  lease fresh. Only its own reads and other calls do. An idle session lapses
+  to *away*, keeps its place and its work for 72 hours, and returns with its
+  next call.
+- **One conversation for each server.** Codex's bus server serves the thread
+  that made the first call. A call from another thread is refused with
+  `state_conflict`. A second server for the same thread waits up to 10 seconds
+  and is then refused with `conversation_held`. A call without a thread ID is
+  refused with `request_invalid`; restart Codex.
 - **Credential files can be read.** Codex's read-only sandbox can read the
   files in the client config directory, the bus credential files included.
   This is accepted as a same-user trust boundary: the model runs as the same

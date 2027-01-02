@@ -1,5 +1,7 @@
 # Target design: the agent-bus control suite
 
+> **History.** This is the design that Agent Bus was built from, approved on 2026-11-28. Read it for the reasons behind the design, not for what runs today: use [architecture](../architecture.md) for that, and see [how the design and the code differ](README.md#where-the-code-differs-from-the-target-design). Some of its sections open with "Superseded by fix forward". That note covers only its own section, which describes a move from an older system that was planned and then dropped.
+
 **Status:** design for Kent's approval. This is the program's one planned gate
 (charter section 2). Nothing here is adopted until Kent approves it.
 **Date:** 2026-11-28; round 2 the same day (see [Round 2 dispositions](#round-2-dispositions)).
