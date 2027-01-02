@@ -455,10 +455,14 @@ func TestEmbeddedContractImports(t *testing.T) {
 }
 
 func TestCIWorkflowContract(t *testing.T) {
+	if *updateVerdictTables {
+		rewriteVerdictTables(t, moduleRoot(t))
+	}
 	tree := os.DirFS(moduleRoot(t))
-	// Every run is full: the native jobs wait for select, but no job reads a decision from it.
-	layout := ciLayout{condition: "${{ !cancelled() }}", selector: nil}
+	// A required row always runs as a job: only its steps, and the slice-1 calls, skip work when only documents change.
+	layout := ciLayout{condition: "${{ !cancelled() }}", call: callCondition, selector: nil}
 	t.Run("shell", checkGoCommands)
+	t.Run("conditions", checkConditions)
 	if err := checkCIWorkflow(tree, layout); err != nil {
 		t.Fatal(err)
 	}

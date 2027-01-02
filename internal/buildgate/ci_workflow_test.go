@@ -40,8 +40,9 @@ const (
 
 // ciLayout is the wiring that TestCIWorkflowContract expects.
 type ciLayout struct {
-	condition string   // the job condition of every native row and slice-1 call
-	selector  []string // the programs that the select job may run; none means that every run is full
+	condition string   // the job condition of every native row
+	call      string   // the job condition of every slice-1 call
+	selector  []string // the Go programs that the select job may run; its decision is a shell script
 }
 
 type nativeRow struct {
@@ -138,6 +139,11 @@ if [[ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]]; then echo 'the checkout is no
 if ! jq -e 'all(.[]; .result != "cancelled")' <<<"$NEEDS"; then echo 'the run was cancelled' >&2; exit 1; fi
 jq -c '[%s]
   | map({slot, result: .need.result, manifest: (.need.outputs.manifest // "")})' <<<"$NEEDS" > "$RUNNER_TEMP/workers.json"
+if [[ "$DOCS_ONLY" == true ]]; then
+  # Only documents change, so no shard may have run. On every other run a skipped shard fails below.
+  jq -e 'all(.[]; .result == "skipped" and .manifest == "")' "$RUNNER_TEMP/workers.json" || { echo 'only documents change, but a shard did not skip' >&2; exit 1; }
+  exit 0
+fi
 go run ./internal/buildgate/civerify shards --contracts docs/design/slice-1-contracts --goos %s --count %d \
   --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --workers "$RUNNER_TEMP/workers.json"
 `
@@ -237,20 +243,21 @@ func checkCIWorkflow(tree fs.FS, layout ciLayout) error {
 	if err != nil {
 		return err // every checkout and pinned build would fail with it
 	}
-	errs = append(errs, checkLayout(main, shard, layout))
+	errs = append(errs, checkLayout(main, shard, layout), checkDocsOnly(tree, main))
 
 	var sites []ciSite
 	for _, row := range nativeRows {
-		found, err := scanJob(main, mainWorkflow, row.job, row.family, row.runners, pins)
+		// The table lists the systems of a full run. checkRow covers the documents-only run.
+		found, err := scanJob(main, mainWorkflow, row.job, row.family, row.runners, pins, func(string) bool { return true })
 		sites, errs = append(sites, found...), append(errs, err)
 	}
 	for _, reducer := range reducers {
-		found, err := scanJob(main, mainWorkflow, reducer.job, "slice1", []string{"ubuntu-latest"}, pins)
+		found, err := scanJob(main, mainWorkflow, reducer.job, "slice1", []string{"ubuntu-latest"}, pins, nil)
 		sites, errs = append(sites, found...), append(errs, err)
 	}
-	found, err := scanJob(shard, shardWorkflow, "gate", "slice1", allRunners, pins)
+	found, err := scanJob(shard, shardWorkflow, "gate", "slice1", allRunners, pins, nil)
 	sites, errs = append(sites, found...), append(errs, err)
-	found, err = scanJob(main, mainWorkflow, "select", "select", []string{"ubuntu-latest"}, pins)
+	found, err = scanJob(main, mainWorkflow, "select", "select", []string{"ubuntu-latest"}, pins, nil)
 	errs = append(errs, err)
 	var programs []string
 	for _, site := range found {
@@ -323,17 +330,21 @@ func checkLayout(main, shard *yamlNode, layout ciLayout) error {
 		}
 	}
 
-	pin := func(where string, job *yamlNode, id, start, end string) {
+	pin := func(where string, job *yamlNode, id, condition, start, end string) {
 		step := job.step(id)
 		rest, ok := strings.CutPrefix(step.get("run").str(), start)
 		if !ok || end == sameText && rest != "" || end != sameText && !strings.HasSuffix(rest, end) ||
-			step.get("if") != nil || step.get("shell").str() != "bash" {
-			fail(where+" step "+id, "must run unconditionally in bash, start with %q and end with %q", start, end)
+			step.get("if").str() != condition || step.get("shell").str() != "bash" {
+			fail(where+" step "+id, "must have the condition %q and bash, start with %q and end with %q", condition, start, end)
 		}
 	}
 	for _, item := range pinnedRuns {
-		file := map[string]*yamlNode{mainWorkflow: main, shardWorkflow: shard}[item.file]
-		pin(item.file+" job "+item.job, file.get("jobs", item.job), item.step, item.start, item.end)
+		// A gate of a native row runs whenever the row does its work. The shard's gate runs unconditionally.
+		file, condition := main, guardTerm
+		if item.file == shardWorkflow {
+			file, condition = shard, ""
+		}
+		pin(item.file+" job "+item.job, file.get("jobs", item.job), item.step, condition, item.start, item.end)
 	}
 
 	jobs := main.get("jobs")
@@ -358,7 +369,7 @@ func checkLayout(main, shard *yamlNode, layout ciLayout) error {
 			wantJobs, needs = append(wantJobs, id), append(needs, id)
 			slots = append(slots, fmt.Sprintf("{slot: %d, need: .%s}", slot, id))
 			expect(at, "definition", call.render(), fmt.Sprintf(`{name: Slice-1 shard (%[1]s %[2]d/%[3]d), needs: select, if: %[4]s, `+
-				`uses: ./%[5]s, with: {os: %[1]s, slot: %[2]d, count: %[3]d}}`, reducer.runner, slot, reducer.count, layout.condition, shardWorkflow))
+				`uses: ./%[5]s, with: {os: %[1]s, slot: %[2]d, count: %[3]d}}`, reducer.runner, slot, reducer.count, layout.call, shardWorkflow))
 		}
 		expect(where, "name", job.get("name").str(), "Slice-1 vector gate ("+reducer.runner+")")
 		expect(where, "needs", job.get("needs").render(), "["+strings.Join(needs, ", ")+"]")
@@ -367,14 +378,11 @@ func checkLayout(main, shard *yamlNode, layout ciLayout) error {
 		errs = append(errs, checkStepIDs(where, job))
 		expect(where, "NEEDS", job.step("reduce").get("env", "NEEDS").str(), "${{ toJSON(needs) }}")
 		run := fmt.Sprintf(reducerRun, strings.Join(slots, ", "), runnerOS[reducer.runner], reducer.count)
-		pin(where, job, "reduce", run, sameText)
+		pin(where, job, "reduce", "", run, sameText)
 	}
 	slices.Sort(wantJobs)
 	if got := slices.Sorted(slices.Values(jobs.names())); !slices.Equal(got, wantJobs) {
 		fail(mainWorkflow, "jobs are %v, want %v; add a new job to nativeRows or reducers", got, wantJobs)
-	}
-	if len(layout.selector) == 0 && jobs.get("select", "outputs") != nil {
-		fail(mainWorkflow+" job select", "publishes outputs, but every run is full")
 	}
 
 	where, gate := shardWorkflow+" job gate", shard.get("jobs", "gate")
@@ -410,7 +418,8 @@ func checkStepIDs(where string, job *yamlNode) error {
 }
 
 // scanJob finds the Go commands of one job and the checkout that each runs in.
-func scanJob(file *yamlNode, name, id, family string, runners []string, pins map[string]string) ([]ciSite, error) {
+// Only a native row has a guard: full gives its decision on each system, and is nil elsewhere.
+func scanJob(file *yamlNode, name, id, family string, runners []string, pins map[string]string, full func(goos string) bool) ([]ciSite, error) {
 	job := file.get("jobs", id)
 	var sites []ciSite
 	var errs []error
@@ -427,7 +436,7 @@ func scanJob(file *yamlNode, name, id, family string, runners []string, pins map
 		if label == "probe_trace" && condition == traceCondition {
 			condition = "" // the table lists the diagnostic as if it always ran
 		}
-		oses, err := conditionOS(condition, runners)
+		oses, err := conditionOS(condition, runners, full)
 		if err != nil {
 			fail(err)
 			continue
@@ -477,20 +486,23 @@ func scanJob(file *yamlNode, name, id, family string, runners []string, pins map
 	return sites, errors.Join(errs...)
 }
 
-var conditionTerms = regexp.MustCompile(`^(runner\.os|'\w+'|(failure|always)\(\)|[!=]=|&&|\|\||[!() ])*$`)
+var conditionTerms = regexp.MustCompile(`^(` + regexp.QuoteMeta(guardTerm) + `|runner\.os|'\w+'|(failure|always)\(\)|[!=]=|&&|\|\||[!() ])*$`)
 
-// conditionOS returns the systems on which a step runs when nothing has failed.
-func conditionOS(condition string, runners []string) ([]string, error) {
+// conditionOS returns the systems on which a step runs when nothing has failed. The guard
+// term may stand only in a native row, whole: full gives the guard's decision on each
+// system. Elsewhere full is nil.
+func conditionOS(condition string, runners []string, full func(goos string) bool) ([]string, error) {
 	text := strings.TrimSuffix(strings.TrimPrefix(condition, "${{ "), " }}")
-	unsupported := fmt.Errorf("unsupported condition %q; combine only runner.os, failure() and always(), or extend conditionOS", condition)
-	if !conditionTerms.MatchString(text) {
+	unsupported := fmt.Errorf("unsupported condition %q; combine only runner.os, failure(), always() and, in a native row, %q, or extend conditionOS", condition, guardTerm)
+	if !conditionTerms.MatchString(text) || full == nil && strings.Contains(text, guardTerm) {
 		return nil, unsupported
 	}
 	var out []string
 	for _, runner := range runners {
 		goos := runnerOS[runner]
+		guard := strconv.FormatBool(full != nil && full(goos))
 		// With its terms replaced, the condition is a constant Go expression. GitHub ignores case.
-		expression := strings.NewReplacer("runner.os", strconv.Quote(strings.Replace(goos, "darwin", "macos", 1)), "failure()", "false", "always()", "true", "'", `"`).Replace(strings.ToLower(text))
+		expression := strings.NewReplacer(guardTerm, guard, "runner.os", strconv.Quote(strings.Replace(goos, "darwin", "macos", 1)), "failure()", "false", "always()", "true", "'", `"`).Replace(strings.ToLower(text))
 		value, err := types.Eval(token.NewFileSet(), nil, token.NoPos, cmp.Or(expression, "true"))
 		if err != nil || value.Value == nil || value.Value.Kind() != constant.Bool {
 			return nil, unsupported
@@ -753,8 +765,8 @@ func goCommands(script string) ([]goCommand, error) {
 			}
 			generated[command.files[0]] = true
 		}
-		if len(words) == 0 {
-			continue
+		if len(words) == 0 || slices.Equal(words, strings.Fields(decisionRun)) {
+			continue // checkDocsOnly reads the decision script
 		}
 		if words[0] == "go" {
 			parsed, err := parseGoCommand(words, generated)
@@ -1251,13 +1263,15 @@ func edited(t *testing.T, tree fs.FS, name, from, to string) fs.FS {
 	return editedTree{tree, fstest.MapFS{name: {Data: []byte(strings.Replace(string(data), from, to, 1))}}}
 }
 
+type mutant struct{ name, file, from, to, want string }
+
 // checkCIMutants breaks one good input at a time. Every break must be reported as such.
 func checkCIMutants(t *testing.T, tree fs.FS, layout ciLayout) {
 	const (
 		slice4aGate = `go run ./internal/buildgate/vectorgate --logical-time --bin "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" --select all-ci --require-zero-gaps docs/design/slice-4a-contracts`
 		clockTests  = "go test -tags contractclock ./internal/api ./internal/contracttest/clockwire"
 		origin      = `out="$(go test -mod=readonly -count=1 -v -tags hostedintegration,contractclock -run '^TestHostedRenewGate$' ./internal/api)"`
-		call        = "    if: ${{ !cancelled() }}\n    uses: ./.github/workflows/slice1-shard.yml\n    with:\n      os: macos-latest\n      slot: 2\n"
+		call        = "    if: " + callCondition + "\n    uses: ./.github/workflows/slice1-shard.yml\n    with:\n      os: macos-latest\n      slot: 2\n"
 		format2     = "FORMAT2_PIN: 7e40c52ca0e811e298ecc13864478b6ed42851e0"
 		drifted     = "FORMAT2_PIN: 8e40c52ca0e811e298ecc13864478b6ed42851e0"
 		seatVectors = "docs/design/slice-4a-contracts/vectors/seat-entry.json"
@@ -1265,9 +1279,8 @@ func checkCIMutants(t *testing.T, tree fs.FS, layout ciLayout) {
 		checkoutGuard = `          if [[ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]]; then echo 'the checkout is not the tested commit' >&2; exit 1; fi` + "\n"
 		cancelGuard   = `          if ! jq -e 'all(.[]; .result != "cancelled")' <<<"$NEEDS"; then echo 'the run was cancelled' >&2; exit 1; fi` + "\n"
 	)
-	type mutant struct{ name, file, from, to, want string }
-	mutants := []mutant{
-		{"reducer without bash", mainWorkflow, "          NEEDS: ${{ toJSON(needs) }}\n        shell: bash\n", "          NEEDS: ${{ toJSON(needs) }}\n        shell: bash -n {0}\n", "job s1_windows step reduce"},
+	mutants := append(slices.Clone(docsOnlyMutants), []mutant{
+		{"reducer without bash", mainWorkflow, "          NEEDS: ${{ toJSON(needs) }}\n          " + modeEnv + "\n        shell: bash\n", "          NEEDS: ${{ toJSON(needs) }}\n          " + modeEnv + "\n        shell: bash -n {0}\n", "job s1_windows step reduce"},
 		{"gate without bash", shardWorkflow, "          SHARD: ${{ inputs.slot }}/${{ inputs.count }}\n        shell: bash\n", "          SHARD: ${{ inputs.slot }}/${{ inputs.count }}\n        shell: sh\n", "job gate step gate"},
 		{"verification without bash", shardWorkflow, "        id: sources\n        shell: bash\n", "        id: sources\n        shell: sh\n", "job gate step sources"},
 		{"empty source verification", shardWorkflow, "              exit 1\n            fi\n          }\n", "            fi\n          }\n", "job gate step sources"},
@@ -1290,8 +1303,8 @@ func checkCIMutants(t *testing.T, tree fs.FS, layout ciLayout) {
 		{"unverified format 2", shardWorkflow, "          verify format2-source \"$FORMAT2_PIN\"\n", "", "job gate step sources"},
 		{"unverified format 4", shardWorkflow, "          verify format4-source \"$FORMAT4_PIN\"\n", "", "job gate step sources"},
 		{"lost gate status", shardWorkflow, "          exit \"$gate_status\"\n", "", "job gate step gate"},
-		{"Go only after a failure", mainWorkflow, "        id: stopped_store\n", "        id: stopped_store\n        if: failure()\n", "job test step stopped_store: runs Go only after a failure"},
-		{"Go on fewer systems", mainWorkflow, "        id: stopped_store\n", "        id: stopped_store\n        if: ${{ runner.os != 'macOS' }}\n", "has no entry left for test test internal/storage/stoppedstore tags= os=linux,windows"},
+		{"Go only after a failure", mainWorkflow, "        id: stopped_store\n        if: " + guardTerm + "\n", "        id: stopped_store\n        if: failure() && " + guardTerm + "\n", "job test step stopped_store: runs Go only after a failure"},
+		{"Go on fewer systems", mainWorkflow, "        id: stopped_store\n        if: ", "        id: stopped_store\n        if: runner.os != 'macOS' && ", "has no entry left for test test internal/storage/stoppedstore tags= os=linux,windows"},
 		{"deleted test", mainWorkflow, clockTests, "true", "entries without a command: test test internal/contracttest/clockwire tags=contractclock"},
 		{"deleted whole-tree test", mainWorkflow, "run: go test -timeout=30m ./...", "run: true", "entries without a command: test test ./..."},
 		{"deleted vet", mainWorkflow, "run: go vet ./...", "run: true", "0 whole-tree vet commands"},
@@ -1304,7 +1317,7 @@ func checkCIMutants(t *testing.T, tree fs.FS, layout ciLayout) {
 		{"deleted validation", mainWorkflow, "go run ./cmd/contract-test validate docs/design/slice-1-contracts", "go run ./cmd/contract-test validate docs/design/slice-5-contracts", "contract-test runs are"},
 		{"deleted reducer command", mainWorkflow, "go run ./internal/buildgate/civerify shards --contracts docs/design/slice-1-contracts --goos windows", "true --goos windows", "job s1_windows step reduce"},
 		{"orphan root", rootsTable, `"path": "internal/hostedtransport/..."`, `"path": "internal/roster"`, "entries without a command: slice4 test internal/roster"},
-		{"unlisted tag", mainWorkflow, clockTests, clockTests + "\n      - id: extra\n        run: go test -tags hostedintegration ./internal/api", "step extra: internal/buildgate/ciroots.json has no entry left for test test internal/api tags=hostedintegration"},
+		{"unlisted tag", mainWorkflow, clockTests, clockTests + "\n      - id: extra\n        if: " + guardTerm + "\n        run: go test -tags hostedintegration ./internal/api", "step extra: internal/buildgate/ciroots.json has no entry left for test test internal/api tags=hostedintegration"},
 		{"changed operating system", mainWorkflow, "if: runner.os == 'Windows'", "if: always()", "has no entry left for test test internal/cli tags= os=darwin,linux,windows"},
 		{"pinned build in the current tree", mainWorkflow, "        working-directory: format3-source\n", "", "has no entry left for slice4 program cmd/agent-bus tags= os=darwin,linux tree=current"},
 		{"pinned contracts replaced", mainWorkflow, "--trace-steps format3-source/docs", "--trace-steps docs", "job vectors-slice4 step gate"},
@@ -1316,7 +1329,7 @@ func checkCIMutants(t *testing.T, tree fs.FS, layout ciLayout) {
 		{"format-2 pin in the worker", shardWorkflow, format2, drifted, "format-2 pin"},
 		{"format-2 pin in the README", gateReadme, "`7e40c5", "`8e40c5", "format-2 pin"},
 		{"format-4 pin back in ci.yml", mainWorkflow, "  FORMAT2_PIN:", "  FORMAT4_PIN: 218db5506eb0c79b94e8ec4179a0628713f6fe15\n  FORMAT2_PIN:", "format-4 pin"},
-		{"one call without its status function", mainWorkflow, call, strings.Replace(call, "    if: ${{ !cancelled() }}\n", "", 1), "job s1_macos_2: definition"},
+		{"one call without its status function", mainWorkflow, call, strings.Replace(call, "!cancelled() && ", "", 1), "job s1_macos_2: definition"},
 		{"row without its status function", mainWorkflow, "    needs: select\n    if: ${{ !cancelled() }}\n    strategy:", "    needs: select\n    strategy:", "job test: if is"},
 		{"reducer without always", mainWorkflow, "    if: always()\n    runs-on: ubuntu-latest", "    runs-on: ubuntu-latest", "job s1_windows: if is"},
 		{"crossed slots", mainWorkflow, "{slot: 1, need: .s1_ubuntu_1}", "{slot: 1, need: .s1_ubuntu_2}", "job s1_ubuntu step reduce"},
@@ -1326,8 +1339,7 @@ func checkCIMutants(t *testing.T, tree fs.FS, layout ciLayout) {
 		{"shared main group", mainWorkflow, "|| github.run_id }}", "|| github.ref }}", "concurrency is"},
 		{"path filter", mainWorkflow, "    branches: [main]\n", "    branches: [main]\n    paths: [internal]\n", "triggers is"},
 		{"masked failure", mainWorkflow, "      - id: vet\n", "      - id: vet\n        continue-on-error: true\n", "unsupported setting continue-on-error"},
-		{"job omission", mainWorkflow, "        id: hosted\n", "        id: hosted\n        if: needs.select.outputs.slice4 != 'omit:slice4'\n", "step hosted: unsupported condition"},
-		{"early selection", mainWorkflow, "        id: full\n        run: ", "        id: full\n        run: go run ./internal/buildgate/ciselect --base a #", "job select: runs Go programs"},
+		{"job omission", mainWorkflow, "        id: hosted\n        if: ", "        id: hosted\n        if: needs.select.outputs.docs_only != 'true' && ", "step hosted: unsupported condition"},
 		{"legacy gate flag", shardWorkflow, "--shard \"$SHARD\" --logical-time", "--shard \"$SHARD\" --logical-time --legacy-channel-meta", "job gate step gate"},
 		{"gate only after a failure", shardWorkflow, "        id: gate\n", "        id: gate\n        if: " + traceCondition + "\n", "step gate: unsupported condition"},
 		{"unbound trace", shardWorkflow, "steps.gate.outputs.owner == 'true' && ", "", "step probe_trace"},
@@ -1343,7 +1355,7 @@ func checkCIMutants(t *testing.T, tree fs.FS, layout ciLayout) {
 		{"undeclared indirect root", rootsTable, releaseFixtures + "stall", releaseFixtures + "other", "has no entry left for slice6 program " + releaseFixtures + "stall"},
 		{"removed reader", rootsTable, `"exceptSuffix": "_test.go"`, `"exceptSuffix": ""`, "readers are"},
 		{"unreadable vectors", seatVectors, `"vectors"`, `"others"`, "no readable vectors"},
-	}
+	}...)
 	for _, gate := range []struct{ file, step, command string }{
 		{shardWorkflow, "job gate step gate", `--require-zero-gaps --vector-timeout 15m --result-file "$RUNNER_TEMP/shard-result.json" docs/design/slice-1-contracts 2>&1 | tee "$log"`},
 		{mainWorkflow, "job vectors-slice4a step gate", `--require-zero-gaps docs/design/slice-4a-contracts | tee "$RUNNER_TEMP/vectorgate-slice4a.txt"`},
@@ -1369,14 +1381,6 @@ func checkCIMutants(t *testing.T, tree fs.FS, layout ciLayout) {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("the error does not mention %q", want)
 				}
-			}
-		})
-	}
-
-	for _, condition := range []string{"failure()", "failure() && runner.os == 'Windows'", "${{ always() && runner.os != 'macOS' }}", "always() || failure()"} {
-		t.Run("accepted "+condition, func(t *testing.T) {
-			if err := checkCIWorkflow(edited(t, tree, mainWorkflow, "        if: always()\n        shell", "        if: "+condition+"\n        shell"), layout); err != nil {
-				t.Error(err)
 			}
 		})
 	}
