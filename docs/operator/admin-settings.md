@@ -497,3 +497,5 @@ first that fails, with exit 2 and the command that repairs it:
   durable. If publishing that record fails, the retry is lost.
 - A first join that waits for approval polls every 30 seconds, not at a
   shorter configured heartbeat.
+
+<!-- Throwaway probe for D-039 measurement; this PR is closed unmerged. -->
