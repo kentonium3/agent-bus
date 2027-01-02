@@ -6,10 +6,14 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 )
 
 const installOp = "install.configure"
+
+// connectShape is the product's shape of a --connect address.
+var connectShape = regexp.MustCompile(`^[A-Za-z0-9.-]+:[0-9]{1,5}$`)
 
 var errTupleConflict = errors.New("provisioning tuple differs")
 
@@ -54,18 +58,29 @@ func installConfigure(inv *invocation) int {
 	// The per-conversation form is reserved for a stub extension if needed.
 	opts, valid := options(inv, []string{"origin", "hat", "machine", "trust-root-file"},
 		"operator-bearer-file", "connect")
-	if !valid || os.Getenv("XDG_CONFIG_HOME") == "" {
+	// A given --connect is the word none or an address, as in the product.
+	address, connectGiven := opts["connect"]
+	if !valid || os.Getenv("XDG_CONFIG_HOME") == "" || connectGiven && address != "none" && !connectShape.MatchString(address) {
 		return reply(inv.Stdout, 2, refused(installOp, "usage_invalid"))
 	}
 	failure := func() int { return reply(inv.Stdout, 1, refused(installOp, "internal_error")) }
 	dir := configDir()
 	origin, hat, machine := opts["origin"], opts["hat"], opts["machine"]
 	trustFile := opts["trust-root-file"]
-	var connect any
-	if opts["connect"] != "" {
-		connect = opts["connect"]
-	}
 	configPath := filepath.Join(dir, "client.json")
+	var current map[string]any
+	raw, readErr := os.ReadFile(configPath)
+	parsed := json.Unmarshal(raw, &current) == nil
+	// An omitted --connect keeps the saved address for the same origin, and
+	// the word none clears it, as the product does.
+	var connect any
+	if !connectGiven {
+		if current["origin"] == origin {
+			connect = current["connect"]
+		}
+	} else if address != "none" {
+		connect = address
+	}
 	config := map[string]any{
 		"schema_version": float64(1), "origin": origin, "hat": hat, "machine": machine,
 		"connect": connect, "trust_root_file": trustFile, "provider_program": "claude",
@@ -104,10 +119,8 @@ func installConfigure(inv *invocation) int {
 			return failure()
 		}
 	}
-	var current map[string]any
-	raw, err := os.ReadFile(configPath)
-	configChanged := json.Unmarshal(raw, &current) != nil || !reflect.DeepEqual(current, config)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	configChanged := !parsed || !reflect.DeepEqual(current, config)
+	if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
 		return failure()
 	}
 	if configChanged {

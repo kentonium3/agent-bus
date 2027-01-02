@@ -30,7 +30,8 @@ func Configure(ctx context.Context, options map[string]string, _ io.Reader) (con
 		return contract.Result{}, contract.Refuse(contract.CodeUsageInvalid)
 	}
 	var connect *string
-	if address, present := options["connect"]; present {
+	address, connectGiven := options["connect"]
+	if connectGiven && address != "none" { // The word none clears the saved address.
 		if !listenShape.Pattern.MatchString(address) {
 			return contract.Result{}, contract.Refuse(contract.CodeUsageInvalid)
 		}
@@ -58,6 +59,11 @@ func Configure(ctx context.Context, options map[string]string, _ io.Reader) (con
 	var refusal *contract.Refusal
 	if err != nil && !(errors.As(err, &refusal) && refusal.Code == contract.CodeCredentialMissing) {
 		return contract.Result{}, err
+	}
+	// An omitted --connect keeps the saved address when the saved origin is byte-equal
+	// to this one. With no saved config old is the zero value, which never matches.
+	if keep := err == nil && old.Origin == options["origin"]; keep && !connectGiven {
+		connect = old.Connect
 	}
 	cfg := old
 	cfg.SchemaVersion = 1

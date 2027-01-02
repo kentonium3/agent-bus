@@ -2771,7 +2771,7 @@ any JSON, with or without `--json` (OI-47 retired, F12).
 | `agent-bus controller configure` | `controller.configure` | Bootstrap with `--root P --hat H --origin URL --listen HOST:PORT`. Set hosting with `--root P --hosted-backend on\|off [--hosted-program P --hosted-home P]`. |
 | `agent-bus controller run` | `controller.run` | `--root P` |
 | `agent-bus controller migrate` | `controller.migrate` | `--root P` |
-| `agent-bus install configure` | `install.configure` | `--origin URL --hat H --machine M --trust-root-file F [--operator-bearer-file F] [--connect HOST:PORT] [--wake-config F] [--provider-program F] [--terminal-program P] [--launch-account A] [--account-switch-program P] [--agents LIST] [--alias] [--registration-secret-file F] [--model M]`. The last four are D133; see [Local operations](#local-operations). |
+| `agent-bus install configure` | `install.configure` | `--origin URL --hat H --machine M --trust-root-file F [--operator-bearer-file F] [--connect HOST:PORT\|none] [--wake-config F] [--provider-program F] [--terminal-program P] [--launch-account A] [--account-switch-program P] [--agents LIST] [--alias] [--registration-secret-file F] [--model M]`. An omitted `--connect` keeps the saved address when the saved origin equals `--origin` byte for byte and otherwise leaves none, and `--connect none` clears it. The last four are D133; see [Local operations](#local-operations). |
 | `agent-bus claude [args...]` | (none: starts the provider, below) | Operator class (D133). No options of its own: everything after `claude` belongs to the provider and is not parsed by the command registry. See [Plain session launch](#plain-session-launch-agent-bus-claude). |
 | `agent-bus attach` | (none: MCP listener or local channel answer, below) | One of five forms: `--conversation C`; `--conversation C --channel-nonce N`; `--launch-id L --conversation C`; `--conversation C --wait-for-join` (the launcher's, agent-bus#428); `--provider codex` (the Codex form, D134), which takes no conversation, nonce or launch id. |
 | `agent-bus identity issue` | `identity.issue` | `--max-registrations N --expires-in-seconds S --secret-out F` |
@@ -4052,7 +4052,9 @@ procedure and the strict current-format open used by `migrate --journal`.
 given `--operator-bearer-file`. This is the form used by the `root` fixture.
 It checks no provider, writes no wake configuration and mints no conversation
 reference. The response data contains `config_file`, `origin`, `hat` and
-`machine`. Repeating the same content returns `unchanged`.
+`machine`. Repeating the same content returns `unchanged`. An omitted
+`--connect` keeps the saved address when the saved origin equals `--origin`
+byte for byte, and `--connect none` clears it (D137).
 
 **Per-conversation form.** With `--wake-config F`, where `F` is an
 absolute destination path, the command also checks the provider floor and

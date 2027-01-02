@@ -14,9 +14,11 @@ home:
 agent-bus install configure --agents codex
 ```
 
-Give it the same options as the profile's first `install configure`. It
-installs the Codex skill and writes the `[mcp_servers.agent-bus]` entry of
-that home's `config.toml`. Restart Codex afterwards.
+Give it the same options as the profile's first `install configure`. A
+`--connect` address that run saved is kept for the same origin, so it need
+not be given again. The command installs the Codex skill and writes the
+`[mcp_servers.agent-bus]` entry of that home's `config.toml`. Restart Codex
+afterwards.
 
 The installer refuses, and changes nothing, when `config.toml` is a symbolic
 link, or when the entry is written in a form it is not sure of, such as an
