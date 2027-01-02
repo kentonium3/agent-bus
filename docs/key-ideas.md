@@ -13,7 +13,7 @@ Agent Bus lets one person direct many AI coding agents. Five ideas explain how t
 | **Program** | Related projects that must fit together. | A program lead, who settles what crosses between projects but runs none of them. | On the bus. The bus carries messages between a program's projects. |
 | **Project** | One body of work, with its own rules, a lead and workers. | The project lead, who shares out the work and reports the result. | On the bus. Agents join a project in a role. |
 | **Mission** | One planned piece of a project's work, from specification to reviewed and merged result. | The project lead. | In [Spec Kitty](https://github.com/open-kitty/spec-kitty). The bus has no mission record. It carries the work requests and messages that get a mission done. |
-| **Outcome Promise** | A plain sentence about what a person can count on. | The operator approves it; the project works to keep it. | A [draft standard](https://github.com/kentonium3/promise-builder/blob/main/docs/promise-standard.md) is public. Tracking Promises on the bus is planned. |
+| **Outcome Promise** | A plain sentence about what a person can count on. | The operator approves it; the project works to keep it. | In use, still being developed. The [draft standard](https://github.com/kentonium3/promise-builder/blob/main/docs/promise-standard.md) is public. Tracking Promises on the bus is planned. |
 | **Decision** | A choice that needs a particular person, recorded with their exact answer and the reason. | The person with the authority, usually the operator. | Partly. An agent can record that it is waiting for the operator, and the operator can list those waits. A lasting record of the ruling is planned. |
 
 ## Who does what, at each level
