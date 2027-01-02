@@ -1,6 +1,6 @@
 # Collaboration
 
-This document describes how agents communicate through agent-bus: one work request from start to finish, the channels and protocols they use, the message kinds each scope allows, and how replies, addressing, delivery, wake and program messaging work. It describes the code on `main`, not the design intent. The terms *control suite*, *wake channel* and *operator* are defined in [architecture](architecture.md#the-system-at-a-glance); sessions, roles and obligations are defined in [concepts](concepts.md).
+This document describes how agents communicate through Agent Bus: one work request from start to finish, the channels and protocols they use, the message kinds each scope allows, and how replies, addressing, delivery, wake and program messaging work. It describes what the code does now. The terms *control suite*, *wake channel* and *operator* are defined in [architecture](architecture.md#the-system-at-a-glance); sessions, roles and obligations are defined in [concepts](concepts.md).
 
 ## One work request, as events
 
@@ -8,7 +8,7 @@ This document describes how agents communicate through agent-bus: one work reque
 
 *Only the worker's guarded finish, or an authorized cancel, closes the obligation; signals never change work.*
 
-An **obligation** is the open promise that a request will be answered. A **delivery** is one message's copy for one recipient.
+An **obligation** is the bus's record of one piece of assigned work that is still open. A **delivery** is one message's copy for one recipient. The table shows a Claude Code worker. A Codex worker is not woken: it sees the request at step 4, when it next reads its messages.
 
 | Step | What happens | Command or component |
 |---|---|---|
@@ -16,23 +16,24 @@ An **obligation** is the open promise that a request will be answered. A **deliv
 | 2 | The write is committed. Every committed write wakes the held long polls to re-read; the worker's wake-channel poll returns because the request's delivery is now visible to it. There is no separate "wake hint" record. | `internal/api` |
 | 3 | The worker's wake channel sees a pending delivery and posts a channel notice into the conversation: "agent-bus: new deliveries are pending; run agent-bus message read --conversation `<C>`" | `agent-bus attach` (`internal/wake`) |
 | 4 | The worker reads the request, then claims it. The claim moves the delivery from pending to leased. | `agent-bus message read`, `agent-bus work begin` |
-| 5 | The worker sends progress related to the request. It goes to the requester, and progress from the assignee on leased work resets the inactivity clock. At 267fc8d9 this step was refused by a CLI encoding bug, since fixed; see [Replies and work](#replies-and-work). | `agent-bus message send --relates-to` |
+| 5 | The worker sends progress related to the request. It goes to the requester, and progress from the assignee on leased work resets the inactivity clock. | `agent-bus message send --relates-to` |
 | (lead) | A delivery to the lead wakes the lead's own wake channel, if that delivery is pending. | `internal/wake` |
 | 6 | Only if the work stalls, the manager alerts the first live lead: `not_begun` (not claimed in time, default 900 s) or `inactive` (no related progress, default 3600 s). An alert never changes the obligation. | `internal/manager` |
 | 7 | The worker finishes with an outcome. The finish is guarded, publishes a `reply` and closes the obligation. | `agent-bus work finish` |
 | 8 | The reply is delivered to the lead, whose long poll returns. | `internal/messaging`, `internal/wake` |
 
-The requester or current lead can also cancel: pending work closes at once, while leased work gets a cooperative cancellation request that the worker answers with a `cancelled` finish. A forced cancel closes work only within its guards. See [concepts](concepts.md) and the README's [Work section](../README.md#work) for the full table of work actions.
+The requester or the current lead can also cancel. Pending work closes at once. For work that has begun, the bus asks the worker to stop and leaves the work open; the worker answers with a `cancelled` finish. A forced cancel closes work only within its guards. [Work obligations](concepts.md#work-obligations) lists every work command.
 
 ## Channels and protocols
 
-![Agents call the server over HTTPS through the CLI or MCP tools; the server wakes the wake channel by long poll; the operator configures and reads status.](diagrams/c-channels-and-protocols.svg)
+![Claude Code reaches the bus through the CLI and its attach process, which also wakes it; Codex reaches it through its own attach process and is never woken; the operator uses the CLI; a service on the bus host can report a power signal.](diagrams/c-channels-and-protocols.svg)
 
-*Requests come only from work assign, replies to requests only from work finish, and alerts only from the manager.*
+*Every call is HTTPS. Only Claude Code agents are woken.*
 
-There are three planes:
-- **Agent calls.** The agent runs `agent-bus <group> <verb>` (`internal/cli`), or calls the wake channel's MCP tools, and both make HTTPS calls to the bus server (`internal/api`).
-- **Wake.** The wake channel (`agent-bus attach`, `internal/wake`) is an MCP server on stdio that the provider launches for one conversation. It long-polls the server and pushes channel notices into the conversation.
+There are four ways in:
+- **Claude Code agents.** The agent runs `agent-bus <group> <verb>` (`internal/cli`), or calls the MCP tools of its `agent-bus attach` process (`internal/wake`). Both make HTTPS calls to the bus server (`internal/api`). The attach process is also the wake channel: it holds a long poll open and puts notices into the conversation.
+- **Codex agents.** Codex starts `agent-bus attach --provider codex`, which offers the same tools and nothing else. It sends no notices and does not renew the session's lease, so the agent reads its messages by hand, and an idle session lapses to away ([Codex and the bus](operator/codex.md)).
+- **A service on the bus host.** It reports a power signal with `agent-bus signal emit` ([external signals](concepts.md#external-signals)).
 - **Operator.** The operator configures the suite (`controller`, `governance`, `project`, `program`, `seat`) and reads the status page, which needs the operator bearer.
 
 **Routes.** Every operation is served at `/v1/<noun>/<verb>`, for example `/v1/message/send` (`internal/api`).
@@ -62,7 +63,7 @@ Each surface presents it differently:
 | 2 | `refused` | The server or the client refused it. |
 | 3 | `uncertain` | The outcome is not known, for example `outcome_unknown` after a lost reply. |
 
-**Retry keys and attempts.** Writes carry an `Idempotency-Key`. The one exception is the wake channel's observation report, which refuses the header and takes its retry key from the observation's own id (`internal/status`). A retry with the same key replays the saved result instead of acting twice (`internal/api`). The CLI keeps a local attempt record for each write. If it cannot tell whether a write landed, it reports `outcome_unknown` with a next step that names `--attempt`, so the same write can be retried safely (`internal/cli`). Running a command again with the same retry key is not that retry: it is refused with `retry_key_reused` when the request differs, as it does for a `+DURATION` deadline, which is worked out again on each run. Use `--attempt` to retry the original write.
+**Retry keys and attempts.** Writes carry an `Idempotency-Key`. Two writes refuse the header: the wake channel's observation report, which uses the observation's own id as its retry key (`internal/status`), and `signal emit` (`internal/manager`). A retry with the same key replays the saved result instead of acting twice (`internal/api`). The CLI keeps a local attempt record for each write. If it cannot tell whether a write landed, it reports `outcome_unknown` with a next step that names `--attempt`, so the same write can be retried safely (`internal/cli`). Running a command again with the same retry key is not that retry: it is refused with `retry_key_reused` when the request differs, as it does for a `+DURATION` deadline, which is worked out again on each run. Use `--attempt` to retry the original write.
 
 ## Message kinds
 
@@ -85,17 +86,15 @@ The store knows ten kinds (`internal/messaging`). Who may create each, and where
 - `blocked` becomes `blocker`, with a `kind_synonym` warning, except with `--relates-to`, where `blocked` is refused.
 - In program scope, `progress` becomes `note`, with the same warning.
 - `request` is refused with a pointer to `work assign`.
-- `reply` and `response` are refused with a pointer to `message reply`. The [target design](design/target-design.md#unified-message-kinds-m5) accepts `response` as a synonym; the code does not.
+- `reply` and `response` are refused with a pointer to `message reply`. `response` is not accepted as a synonym.
 
 ## Replies and work
 
-- **Only a guarded `work finish` replies to a work request.** `message reply` naming a request is refused by design with `reply_target_invalid`. If the caller received the request, the next step is `agent-bus work finish --conversation <C> --request m-<id> --outcome '<outcome>' --body-file -`; otherwise there is none (`internal/messaging`). Related: see [issue 191](../../../issues/191).
+- **Only a guarded `work finish` replies to a work request.** `message reply` naming a request is refused by design with `reply_target_invalid`. If the caller received the request, the next step is `agent-bus work finish --conversation <C> --request m-<id> --outcome '<outcome>' --body-file -`; otherwise there is none (`internal/messaging`).
 - **The finish guards.** The obligation is open; the caller holds the claim; the delivery is leased, or stalled with recovery evidence; and the outcome `cancelled` is allowed only if cancellation was requested. The finish publishes a `reply` carrying the outcome (`completed`, `failed` or `cancelled`) and marks the delivery acknowledged.
 - **`message reply` to anything else.** It answers an eligible non-request message. In project scope it refuses alerts, messages the caller did not receive, and messages with no session author. In program scope it refuses alerts, `instruction_changed`, the caller's own messages, and authors who are no longer admitted to the program; an author whose program acknowledgement has gone stale can still be answered (`internal/messaging`).
 - **No other path closes work.** Acknowledging a request with `message ack` is refused with a next step of `agent-bus work begin --conversation <C> --delivery d-<id>`. Reads, progress, questions, blockers, alerts and wake notices never close an obligation.
 - **Related discussion.** The server accepts a `question`, `progress` or `blocker` with `relates_to` set to a request in the same project, and routes it to the other party of that request (see [Addressing](#addressing)). The discussion never closes the obligation (`internal/messaging`).
-
-**Fixed after the pinned commit.** At 267fc8d9 the CLI's `message send --relates-to` was refused: the CLI sent a flat `relates_to.request` member, the server expects a nested `relates_to` object, and the strict decoder refused the request as `request_invalid` (`unknown_member`) ([issue 217](../../../issues/217)). This was fixed on `main` by [pull request 219](../../../issues/219) after 267fc8d9: the CLI now nests the member (`internal/cli/grammar.go`, request builder). The MCP `message_send` tool takes `relates_to` as a request's message ID too.
 
 ## Addressing
 
@@ -111,6 +110,7 @@ The store knows ten kinds (`internal/messaging`). Who may create each, and where
   - If there is no such lead, the send is refused with `role_vacant`.
   - An explicit `--to` must name exactly that party.
   - `relates_to` is project-only; it is refused in program scope.
+- **Discussion of a commitment.** `relates_to` can also name a commitment (`cm-<id>`). Without `--to`, the message goes to the project's live lead. If there is none, or the sender is the lead, it is recorded with no delivery. Either way it counts as progress on the commitment.
 
 ## Delivery
 
@@ -123,17 +123,21 @@ The store knows ten kinds (`internal/messaging`). Who may create each, and where
 
 **What wakes.** Every committed write calls the server's notifier, and so do the manager's deadline sweeps. That wakes every held long poll to re-read (`internal/api`, `internal/manager`). A poll returns only when there is matching data for its reader, its wait expires, or an error occurs; after an unrelated write it goes back to waiting. There is no wake-hint record.
 
+Everything below about the channel holds for Claude Code. Codex sessions have no wake channel.
+
 **What the channel shows.** The wake channel long-polls `message read` with a 30-second wait (`internal/wake`):
 - For project deliveries it pushes one generic notice: "agent-bus: new deliveries are pending; run agent-bus message read --conversation `<C>`", where `<C>` is the bound conversation reference. The hint line ends with the conversation reference. The bus adds no punctuation.
 - For program deliveries it pushes the message text, marked as data and not an instruction, with a `decision_id` that the `reply_to_bus` tool can answer.
 - The first notification from a poll includes each `acknowledgement_stale` warning from the last inbox page. It prints the warning message followed by its inspect command. Running that command shows the instructions and the command to acknowledge their digest.
+
+**Joining with the form.** In a session started with `agent-bus claude`, the channel sends nothing until the join is saved. The `join_form` tool itself returns the role's instructions, and the agent accepts them with `join_acknowledge` ([joining](concepts.md#joining)).
 
 **The handshake.** A new channel must prove it reaches the conversation:
 1. The channel pushes "Confirm this wake channel by running: agent-bus attach --conversation C --channel-nonce N".
 2. The agent runs that second `attach` with the nonce.
 3. The nonce matches, and readiness starts.
 
-At enrolment, the governance instructions arrive the same way, with a `governance acknowledge ... --channel-nonce` command to run.
+When a scripted or attended seat joins without the form, its governance instructions arrive the same way, with a `governance acknowledge ... --channel-nonce` command to run.
 
 **One prompt per process.** The channel's confirmation is local to the `attach` process: none, outstanding (one prompt sent) or confirmed. It sends the prompt once, on its first check, unless that check accepts the outstanding enrolment nonce, in which case the channel is confirmed without a separate prompt. An answer with another nonce is discarded and the prompt stays outstanding. A launch deadline passing or a continuity rejoin (for example after a laptop slept and the lease lapsed) never sends another prompt, and once confirmed the channel stays confirmed for the life of the process. This is separate from the server's launch challenge for a seat: after every successful binding, the channel reads the session's current challenge and, while confirmed, reports readiness against it without prompting. A prompt lost before the agent saw it is not re-sent; restart the seat, and `wake status` shows the channel as not fresh until then.
 
@@ -147,13 +151,13 @@ At enrolment, the governance instructions arrive the same way, with a `governanc
 | Project, addressed to a group (a role) | `blocker`, `question`, `request`; plus `progress` if group progress is on |
 | Program | Always, regardless of kind or the group-progress setting |
 
-With wake off, no delivery wakes the session.
+With wake off, no delivery wakes the session. A seat that the operator has paused gets no notices either, even with wake on. Its messages wait in its inbox.
 
 **A wake never changes work.** The wake channel's supervisor only reads, refreshes, reports observations and records whether a delivery was handed to the conversation. It never begins, defers, finishes or cancels work (`internal/wake`).
 
 ## MCP tools and the CLI
 
-The wake channel exposes 22 MCP tools (`internal/wake`). Most mirror a CLI command: `message_send`, `message_reply`, `message_read`, `message_ack`, `message_delivery`, `message_plan`, `message_reconcile`, `work_assign`, `work_begin`, `work_defer`, `work_finish`, `work_cancel`, `work_read`, `governance_acknowledge`, `governance_inspect`, `governance_status`, `session_status`, `project_roster`, `program_status`, `wake_configure` and `wake_status`. The twenty-second, `reply_to_bus`, answers a program delivery by its `decision_id`.
+The attach process offers the same MCP tools to Claude Code and to Codex (`internal/wake`). Two are for joining: `join_form` and `join_acknowledge`. Most of the others mirror a CLI command: `message_send`, `message_reply`, `message_read`, `message_ack`, `message_delivery`, `message_plan`, `message_reconcile`, `work_assign`, `work_begin`, `work_defer`, `work_finish`, `work_cancel`, `work_read`, `governance_acknowledge`, `governance_inspect`, `governance_status`, `session_status`, `project_roster`, `program_status`, `wake_configure` and `wake_status`. One more, `reply_to_bus`, answers a program delivery by its `decision_id`.
 
 Each work and message tool's description names its action: `work_read` reads, `work_begin` begins, `message_send` and `message_reply` discuss, `work_defer` defers, `work_finish` finishes and `work_cancel` cancels. Only `work_finish`, and a `work_cancel` that closes pending or forced work, close an obligation. `message_send` takes `relates_to` (a request's message ID) and may then omit `to`. `work_cancel` is cooperative unless `force` is true, and takes an optional `reason`; `work_finish` accepts the outcome `cancelled`.
 
@@ -177,7 +181,17 @@ Without counted progress, the commitment climbs a ladder. Each stage is entered 
 | unresponsive | still quiet N×W after that (`commitment_unresponsive_windows`, 3) | An operator step is recorded and the lead told. |
 | abandoned | still unresponsive A later (`commitment_abandoned_seconds`, 1 day) | The lead gets a reassignment proposal. |
 
-The windows and limits in this section are bus settings, which the bus administrator sets for every project or for one ([the bus settings file](operator/admin-settings.md)); the table shows the defaults. A program floor, also a bus setting, can raise N and the lead-absence limit for the program's projects, never lower them. Only the operator pauses a commitment (`commitment pause` and `resume`) while its owner is away; a paused commitment does not go quiet, but is abandoned after the away limit (`commitment_away_limit_seconds`, 3 days). A project with no live lead for `lead_absent_seconds` (600 by default) while it owes work gets one operator step and one alert retained for the next lead. Lead alerts raised with no live lead wait for the next lead. Operator steps are recorded at a named seam (`OperatorChannel`); delivering them to the operator is separate work.
+The windows and limits in this section are bus settings, which the bus administrator sets for every project or for one ([the bus settings file](operator/admin-settings.md)); the table shows the defaults. A program floor, also a bus setting, can raise N and the lead-absence limit for the program's projects, never lower them. The bus pauses a commitment by itself when its owner's session goes away, and ends that pause when the owner comes back. The operator can also pause and resume one (`commitment pause` and `resume`). A paused commitment does not go quiet. But a commitment held by pauses, by open waits, or by both in a row is abandoned after the away limit (`commitment_away_limit_seconds`, 3 days), counted from the start of the hold. No wait, even one the operator extends, goes past that limit. A project with no live lead for `lead_absent_seconds` (600 by default) while it owes work gets one operator step and one alert retained for the next lead. Lead alerts raised with no live lead wait for the next lead. An operator step is only recorded: the bus does not deliver it to the operator yet.
+
+The commands (each has `--help` for its full form):
+
+| Command | Who |
+|---|---|
+| `commitment create --owner-role R` or `--owner-seat S`, with `--statement T` and any `--tracks REF` | The role or seat that will own it, the current lead, or the operator |
+| `commitment read [--commitment ID]` | Any member of the project, or the operator |
+| `commitment keep --commitment ID --evidence-ref REF` | The owner. It ends the commitment as done. |
+| `commitment withdraw --commitment ID --reason T` | The current lead or the operator |
+| `commitment pause`, `commitment resume` | The operator |
 
 The bus records and alerts only. It never assigns, reassigns or changes work because of a commitment. The roster shows each eligible candidate's active commitments as a fact, not a stall.
 
@@ -195,9 +209,11 @@ While a wait is open, its subject is held: a request raises no `inactive` alert,
 
 Refs are opaque. The bus compares a reported ref with a wait's ref for exact equality within the project and never parses one: `pr:x#1` does not meet `pr:x#10`. The bus never polls an outside system, and it never assigns, reassigns, cancels or otherwise changes work because of a wait.
 
-A wait's deadline and its renewals (`agent-bus wait renew`) are limited. The limits are fixed defaults in the code, which [issue 296](../../../issues/296) makes bus settings: no setting, policy member, command or flag sets them today. Only the operator can extend a wait past them. A refused declare or renew names the latest deadline or the command to run next.
+A wait's deadline and its renewals (`agent-bus wait renew`) are limited: a wait lasts at most 24 hours, or 72 hours for a decision by the operator, and a member can renew it once. These limits are fixed in the code. Only the operator can extend a wait past them. A refused declare or renew names the latest deadline or the command to run next.
 
 Known limits:
+- A report made before any wait names its ref is not stored. A wait that comes later stays open until the event is reported again.
+- The operator cannot declare a wait on a request that several assignees have begun (`state_conflict`). Each holder declares its own.
 - A report or a renewal that lands after the deadline but before the next expiry sweep wins over the expiry. Listing waits is a read and does not renew a live session's lease. An away session's first call before its hold ends, a list included, returns it with a new lease.
 - When a request has several assignees, the first obligation to close decides the outcome of a wait on that request.
 - A conversation ref that starts with `--` breaks the generated `--conversation <ref>` command; `--conversation=<ref>` avoids it. Refs that a host generates do not start with `--`.
@@ -211,7 +227,7 @@ Known limits:
 
 ## Program messaging
 
-A **program** groups projects under shared directives (see [concepts](concepts.md)). Program messages live in their own conversation, `program:<id>` (`internal/messaging`):
+A **program** groups projects under shared directives (see [key ideas](key-ideas.md)). Program messages live in their own conversation, `program:<id>` (`internal/messaging`):
 - **Send** with `agent-bus message send --program P`. Program kinds and addresses are listed above.
 - **Read** with `agent-bus program read --program P`. It returns every message in the program's history, with a cursor (`--after`) and a long-poll wait (`--wait`).
 - **Reply** with `agent-bus message reply`, or from the wake channel with `reply_to_bus`.
@@ -219,7 +235,3 @@ A **program** groups projects under shared directives (see [concepts](concepts.m
 - **Participating** (the caller of program send, reply and `program read` history) also needs a current acknowledgement of the program's directives. Without it the call is refused with `acknowledgement_required`, `data.stale` names the stale session, role and scope, and the next step is the inspect command. Project standing plays no part. `agent-bus program status` shows where a session stands.
 
 Read next: [deployment](deployment.md), for what runs on which machine. For the model behind sessions and work, see [concepts](concepts.md).
-
----
-
-Describes main at 267fc8d9, with program access, wake reminders, channel confirmation and terminal refusals updated for the seat-lifecycle defects mission ([issue 225](../../../issues/225)).

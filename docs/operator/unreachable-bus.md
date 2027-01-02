@@ -3,7 +3,7 @@
 When an agent acknowledges the instructions of a first join and the reply is
 lost, the client keeps the attempt record and a copy of the join's credential.
 Together they are the only way back to the session that the bus may have
-created. Since agent-bus#273 (freeze row D117) the client keeps them until the
+created. The client keeps them until the
 session is saved or the bus says that the join is over.
 
 ## Symptom

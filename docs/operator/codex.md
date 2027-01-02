@@ -18,9 +18,28 @@ Give it the same options as the profile's first `install configure`. It
 installs the Codex skill and writes the `[mcp_servers.agent-bus]` entry of
 that home's `config.toml`. Restart Codex afterwards.
 
+The installer refuses, and changes nothing, when `config.toml` is a symbolic
+link, or when the entry is written in a form it is not sure of, such as an
+inline table or dotted keys. Without `codex` on the `PATH`, the entry is
+written but not read back (`could_not_check`).
+
 The bus's MCP server runs outside Codex's sandbox, so the tools need no
 sandbox setting. The installed skill tells a Codex seat to do all bus work
 with the tools and never with the `agent-bus` shell CLI.
+
+## Join a project
+
+In a Codex conversation, type `$agent-bus`. A form opens that lists the
+projects and roles. Pick one. The agent reads the role's instructions and
+accepts them, and the join is complete ([joining](../concepts.md#joining)).
+
+If the join stops because the operator must approve it or map the workspace,
+do that in a shell outside Codex. Then type `$agent-bus` again and pick the
+same project and role. The `enroll advance` command that the reply shows
+fails inside the Codex sandbox with `location_not_writable`.
+
+A Codex session is not woken. It reads its messages during its turns, so tell
+it to check the bus.
 
 ## What runs without a prompt
 
@@ -64,8 +83,6 @@ approval_mode = "prompt"
 - A `default_tools_approval_mode` in the entry is refused by the installer,
   which changes nothing. So is a tool value written as a dotted key or an
   inline table, and an `enabled`, `enabled_tools` or `disabled_tools` key.
-  This holds for the legacy Python-bus entry too: the installer does not
-  migrate an entry whose approval or availability settings it cannot keep.
   Write approval values as `[mcp_servers.agent-bus.tools.<t>]` subtables,
   remove the rest, and run `install configure` again.
 
@@ -87,6 +104,16 @@ takes the CLI out of the sandbox. If you set any of them, you accept what it
 opens.
 
 ## Known limits
+
+- **An idle session goes away.** Codex has nothing that keeps the session's
+  lease fresh. Only its own reads and other calls do. An idle session lapses
+  to *away*, keeps its place and its work for 72 hours, and returns with its
+  next call.
+- **One conversation for each server.** Codex's bus server serves the thread
+  that made the first call. A call from another thread is refused with
+  `state_conflict`. A second server for the same thread waits up to 10 seconds
+  and is then refused with `conversation_held`. A call without a thread ID is
+  refused with `request_invalid`; restart Codex.
 
 - **Credential files can be read.** Codex's read-only sandbox can read the
   files in the client config directory, the bus credential files included.

@@ -100,7 +100,3 @@ python3 -I kitty-specs/go-docs-phase1-01M9W7K0/checks/svg_lint.py docs/diagrams/
   <text x="14" y="282" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">The rule this picture shows.</text>
 </svg>
 ```
-
----
-
-Written for main at 267fc8d9.
