@@ -1,3 +1,4 @@
+// Throwaway probe for D-039 measurement; this PR is closed unmerged.
 package cli
 
 import (
