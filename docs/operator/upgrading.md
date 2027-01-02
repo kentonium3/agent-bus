@@ -7,7 +7,7 @@ A server refuses a store of another format with `migration_required`. So a relea
 ## Before you start
 
 - Take a snapshot: `agent-bus controller snapshot`, with the controller running. The migration takes one too, but a rollback does not check the older program against the store first ([issue 82](../../../../issues/82)). A migration can also take its snapshot of a damaged store and only then refuse it, so that snapshot does not prove that the store is sound.
-- Choose how to migrate, because it decides how you can [go back](#going-back): `agent-bus install apply` with `--root <bus root>` migrates the store itself and can be rolled back for a short time. Migrating by hand, as in the steps below, cannot.
+- Plan to go back by restoring a snapshot, not by `agent-bus install rollback`. See [going back](#going-back).
 - A store older than format 7 also gets its settings moved into the settings file: see [upgrade an older store](admin-settings.md#upgrade-an-older-store).
 
 ## To store format 9
@@ -17,10 +17,10 @@ This applies when your store has format 8 or older. Format 9 added agent names a
 1. **Every agent machine first.** Install the new release on each one and restart every `agent-bus attach`, which means restarting each provider session that runs one.
 2. **Stop the controller**: `agent-bus controller stop --root <bus root>`.
 3. **Install the new binary** on the controller host.
-4. **Migrate the store offline**, with the new binary: `agent-bus controller migrate --root <bus root> --plan` lists the steps and changes nothing, and the same command without `--plan` migrates. Both are refused while the server runs. The migration takes a snapshot first. It adds two families, the seat numbers and the index of join seats, and rewrites no existing record. It seeds each project and role's number from the seat ids that already end in that pair and a number, so a number an operator already used is not given again. Running it again answers `unchanged`.
+4. **Migrate the store offline**, with the new binary: `agent-bus controller migrate --root <bus root> --plan` lists the steps and changes nothing, and the same command without `--plan` migrates. Both are refused while the server runs. The migration takes a snapshot first. The step from format 8 to 9 adds two families, the seat numbers and the index of join seats, and rewrites no existing record; steps from older formats can rewrite records. It seeds each project and role's number from the seat ids that already end in that pair and a number, so a number an operator already used is not given again. Running it again answers `unchanged`.
 5. **Start the controller**: `agent-bus controller start --root <bus root>`. Names, the seat maximum and `agent-bus project limits` work from this start.
 
-`agent-bus install apply` with `--root <bus root>` runs the same migration as part of its own steps, in place of steps 2 to 4, and it stops and starts a controller that runs as the bus service. Agent machines still go first.
+`agent-bus install apply` with `--root <bus root>` runs the same migration as part of its own steps, in place of steps 2 to 4, and it stops and starts a controller that runs as the bus service. Stop a controller that you started by hand yourself first. Agent machines still go first.
 
 What happens out of order:
 
@@ -41,8 +41,6 @@ What happens out of order:
 
 ## Going back
 
-**After `agent-bus install apply --root <bus root>` migrated the store**, `agent-bus install rollback` returns to the previous release and the store as it was. It needs a previous release recorded by the installer, and it works only while nothing has been written since the migration. After any write, such as one message, it is refused with `rollback_unverified`.
+**Do not count on `agent-bus install rollback` after a migration.** It can put the store back only if `install apply --root <bus root>` ran the migration and nothing has been written to the store since. Restarting the server can already write to it. Otherwise it is refused with `rollback_unverified`. It never undoes a `controller migrate` that you ran yourself.
 
-**After you ran `agent-bus controller migrate` yourself**, also as the separate step of a machine update, `install rollback` cannot put the store back. The installer has no record of that migration.
-
-In that case, or once something has been written, the only way back is to restore the migration's snapshot with the older program. That is a reset: everything that happened since is lost, every session is retired, every credential is revoked, and every agent must join again. So check the new release before agents use it, and after that prefer to fix forward.
+**Plan to restore the migration's snapshot** with the older program's `agent-bus controller restore`. That is a reset: everything that happened since the migration is lost, every session is retired, every credential is revoked, and every agent must join again. So check the new release before agents use it, and after that prefer to fix forward.

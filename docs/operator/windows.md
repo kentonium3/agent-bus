@@ -33,12 +33,9 @@ agent-bus attach --conversation <C> --channel-nonce <nonce from the channel prom
 
 Rules for the first call:
 
-- Always pass `--project` when the operator gave you one. Without it, the first
-  call asks for the project. A later call that still names none can pick the
-  only open project, when yours is full.
-- A lead must pass `--role lead`. Without `--role`, the first call asks for the
-  role if the project has no lead yet, and otherwise assumes worker. Once the
-  wake channel has started the join, it always asks.
+- Always pass `--project` when the operator gave you one. Without it, the bus
+  may choose the only open project for you, when yours is full.
+- A lead must pass `--role lead`. Without `--role`, the bus may assume worker.
 - After the first call, run the commands the bus returns unchanged. They carry
   the project and role you named. If you named none, check that the command
   names the right ones.
@@ -68,9 +65,9 @@ run the first command again with the right `--project` and `--role`.
 Type `/exit`, run
 `agent-bus launch print --wake-config 'C:\<private dir>\worker.json' --workspace '<repo>' --resume`,
 paste the line, and confirm the channel again. Attach reconnects the same session
-without a second membership. It cannot do so once the session was removed, or
-was retired more than a week ago, or if its role has no room left: the reply
-then gives the command for a new join. **After the first start, always use `launch print --resume`**
+without a second membership. Some sessions cannot come
+back, for example one that the operator removed. Then do what the reply says.
+**After the first start, always use `launch print --resume`**
 with the same wake file; omitting `--resume` prints a new-session line with the
 existing reference, which Claude may refuse.
 
@@ -87,9 +84,8 @@ existing reference, which Claude may refuse.
 - Waiting for a lead who is absent was tested only in CI, not on a real machine.
 - A missing provider reports `unsupported` with version-floor data, which can
   read as though the provider is too old.
-- A poll in flight at the `--wait` deadline is allowed to finish, so `--wait S`
-  can exceed S seconds by the time of that request and of any request that has to
-  follow it. This avoids leaving a join whose outcome is unknown.
+- `--wait S` limits the waiting, not the requests themselves, so the command can
+  take longer than S seconds.
 - Two joins of one conversation with exactly the same timestamp are not
   always put in the right order ([#170](../../../../issues/170)).
 - After a join was replaced by a newer one, `enroll advance` can keep answering

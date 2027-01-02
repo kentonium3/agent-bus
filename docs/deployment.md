@@ -58,7 +58,7 @@ There are two kinds of update:
 
 When the release changes the store format, read [upgrading a bus](operator/upgrading.md) first.
 
-Each step is written to the journal before the next one starts, so an interrupted apply resumes where it stopped. `agent-bus install rollback` swaps `current` back to the previous release. If `install apply --root` migrated the store, rollback works only until something new is written to it; then it is refused with `rollback_unverified`. It cannot undo a migration you ran yourself with `controller migrate` ([going back](operator/upgrading.md#going-back)).
+Each step is written to the journal before the next one starts, so an interrupted apply resumes where it stopped. `agent-bus install rollback` swaps `current` back to the previous release. Do not count on it after a store migration: a restart alone can end it, and the way back is then a snapshot ([going back](operator/upgrading.md#going-back)).
 
 What a server checks when it starts:
 
@@ -87,7 +87,7 @@ agent-bus install configure --origin https://bus.example.test:8443 --hat <hat> \
 
 `--agents claude` installs the `/agent-bus` skill for Claude Code.
 
-Then register the agent, once per machine and hat. The operator makes a registration secret with `agent-bus identity issue --max-registrations <n> --expires-in-seconds <s> --secret-out <file>`, and the machine uses it:
+Then register the agent, once for each client profile. The operator makes a registration secret with `agent-bus identity issue --max-registrations <n> --expires-in-seconds <s> --secret-out <file>`, and the machine uses it:
 
 ```sh
 agent-bus identity register --registration-secret-file <file> --provider claude_code --model <model>

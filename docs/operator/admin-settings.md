@@ -417,16 +417,13 @@ agent-bus controller settings check --root <R>
 Compare each project's values with the exports you last published. Then start
 the controller. Convert each export before its next publish.
 
-**To go back** to the older release, `agent-bus install rollback` works only
-if `install apply --root <R>` ran the migration, and only while nothing has
-been written to the store since. After a `controller migrate` that you ran
-yourself, it cannot put the store back. When it works, it
-switches to the previous release and puts back the store as it was, with its
-sessions and credentials. After any later write, such as one message, it is
-refused `rollback_unverified` with reason `store_written` and changes nothing.
-On a bus in use, expect that soon after the controller starts.
+**To go back** to the older release, do not count on `agent-bus install
+rollback`. It can put the store back only if `install apply --root <R>` ran
+the migration and nothing has been written to the store since, and a restart
+of the controller can already write to it. Otherwise it is refused
+`rollback_unverified` and changes nothing.
 
-Otherwise the only way back is to restore the migration's snapshot with
+The way to plan for is to restore the migration's snapshot with
 the older binary's `controller restore`. That is a reset: what happened on
 the bus after the update is lost, every session is retired and every
 credential is revoked, and every agent must enrol again. The older binary

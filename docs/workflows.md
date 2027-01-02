@@ -76,9 +76,9 @@ Exact rules: [commitments](collaboration.md#commitments-and-the-absence-ladder),
 
 ## A power warning
 
-![An urgent power warning goes to project leads first; if a lead does not acknowledge it in time the bus tells the agents itself, and those who were told and are still members hear the end.](diagrams/power-warning.svg)
+![An urgent power warning goes to project leads first; if a lead does not acknowledge it and there is still time, the bus tells the agents itself, and those who were told and are still members hear the end.](diagrams/power-warning.svg)
 
-*An urgent warning: leads first, then the bus itself if a lead does not acknowledge it.*
+*An urgent warning: leads first, then the bus itself if a lead does not acknowledge it and there is still time.*
 
 Power warnings are off until the operator turns them on.
 
