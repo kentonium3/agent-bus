@@ -872,10 +872,10 @@ below, and this document enforces it in the place named.
 
 ## Expiry defaults
 
-Every expiry is a rule with a stated value (9.7). The lease,
-retirement and stall values are bus settings
-([the bus settings file](../operator/admin-settings.md)); the rest are fixed in
-the code.
+Every expiry is a rule with a stated value (9.7). The away hold
+and the resume window are fixed in the code, and the work claim follows the
+session. The other times are bus settings
+([the bus settings file](../operator/admin-settings.md)).
 
 | Rule | Default | Applied by | Effect |
 |---|---|---|---|

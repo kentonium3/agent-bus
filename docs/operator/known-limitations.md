@@ -25,13 +25,13 @@ This page lists the smaller limits of the current release that no other page cov
 - `inactive` uses the threshold in force when it fires. `not_begun` keeps the deadline set when the work was assigned. A changed threshold applies from the next controller restart.
 - A cancellation notice says "The requester asks you to stop" even when the lead cancels.
 - For deferred work that is pending again, `--force` is stricter than a plain cancel: it needs the assignee to be away, gone, left or retired.
-- A caller in the same project can tell from the answer to `work cancel` whether a request exists (`forbidden` or `not_found`).
-- The copy of an `inactive` alert that the end of a wait sends to the holder is sent once and not kept. The lead's copy is kept.
+- A caller in the same project whose role may assign work can tell from the answer to `work cancel` whether a request exists (`forbidden` or `not_found`).
+- The copy of an `inactive` alert that the end of a wait sends to the holder is stored as one message and is not raised again. The lead's copy is held until a lead is live.
 
 ## Time and restarts
 
 - Time when the controller is down counts as silence for a commitment. A stage that fell due is entered at the next start, and the next stage counts from then.
-- A commitment alert raised while no lead is live waits for the next lead to join or acknowledge, or for the next start. That lead gets only the alert for the current stage.
+- A commitment alert raised while no lead is live waits for the next lead to join or acknowledge, for an away lead to come back, or for the next start. That lead gets only the alert for the current stage.
 - The status line's refresh is a call by the session. After a sleep it brings an away session back, like any other call.
 - A retirement time shorter than the away hold changes nothing: the 72-hour hold runs out first, and retirement counts from there.
 - A wake hand-over that expires while its session is away can still raise `handover_uncertain`.

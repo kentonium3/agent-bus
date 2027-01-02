@@ -2,7 +2,7 @@
 
 > **Built.** This is the design of the bus settings file, with later additions for agent names and the limit on a project's number of agents. Where it says "no code" or "today", it describes the time before it was built. To use the file, read [the bus settings file](../operator/admin-settings.md).
 
-Status: design for #252, 2026-12-21. Revised after one read-only Codex review (findings and dispositions at the end), then updated with Kent's decisions (Kent, 2026-12-21, relayed by the lead in m-lpx36d546eqj8zpbdd9qim77x9), listed under "Decided 2026-12-21". No code. No question remains open: role capacity was decided by the lead.
+Status: design for #252, 2026-12-21. Revised after one read-only Codex review (findings and dispositions at the end), then updated with Kent's decisions (Kent, 2026-12-21, relayed by the lead), listed under "Decided 2026-12-21". No code. No question remains open: role capacity was decided by the lead.
 
 ## Why
 
@@ -352,7 +352,7 @@ Agents never see the file or its commands. The only admin values they see are th
 
 ## Decided 2026-12-21
 
-Kent decided questions 1 to 12 of the first revision, and the lead decided 13 (Kent, 2026-12-21, relayed by the lead in m-lpx36d546eqj8zpbdd9qim77x9). The numbers below are the original question numbers.
+Kent decided questions 1 to 12 of the first revision, and the lead decided 13 (Kent, 2026-12-21, relayed by the lead). The numbers below are the original question numbers.
 
 1. Seat-machine settings (mission C) stay code constants.
 2. Bus-wide `defaults` with per-project overrides kept. Quality posture is project-level (2026-11-25). New projects inherit `defaults`.
@@ -367,11 +367,11 @@ Kent decided questions 1 to 12 of the first revision, and the lead decided 13 (K
 11. A restore brings back the snapshot's settings.
 12. The version-3 export change is made in a local generator, not upstream.
 
-13. **Role open-work capacity moves to the admin file with the limit** (the lead's decision, 2026-12-21, m-86lmm854obxokve6xbjmzxrfg6). The lead's reason: Kent ruled role limits to be admin settings because they are capacity, and `roles[].capacity` is the same kind of operating setting.
+13. **Role open-work capacity moves to the admin file with the limit** (the lead's decision, 2026-12-21). The lead's reason: Kent ruled role limits to be admin settings because they are capacity, and `roles[].capacity` is the same kind of operating setting.
 
 ## Review record
 
-Both rounds were run by Codex `gpt-6.1-sol` at xhigh effort, read-only, on 2026-12-21, cross-vendor from the author (Claude Opus 5.5). The lead then ordered a narrowed round 3 on the round-2 fixes. **The round-3 fixes are unreviewed.** By the lead's ruling (2026-12-21, m-720nzg8jwhv6zrxmafjxa0726c) there is no round 4: the admin-settings mission's post-plan Codex review owns them, and starts with them, reviewed against a real plan.
+Both rounds were run by Codex `gpt-6.1-sol` at xhigh effort, read-only, on 2026-12-21, cross-vendor from the author (Claude Opus 5.5). The lead then ordered a narrowed round 3 on the round-2 fixes. **The round-3 fixes are unreviewed.** By the lead's ruling (2026-12-21) there is no round 4: the admin-settings mission's post-plan Codex review owns them, and starts with them, reviewed against a real plan.
 
 | Round | Verdict | Main findings | Dispositions |
 |---|---|---|---|
