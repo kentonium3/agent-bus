@@ -19,7 +19,7 @@ It is one program, written in Go, that you run yourself. It works with Claude Co
 
 Agent Bus is in active development.
 
-- **Built:** joining with a form, work requests, messages and wake, commitments and waits, seats that can start at boot on Linux and macOS, agent names and limits, power warnings, and install, update and rollback.
+- **Built:** joining with a form, work requests, messages and wake, commitments and waits, seats that can start by themselves (at boot on Linux when lingering is on, at login on macOS), agent names and limits, power warnings, and install, update and rollback.
 - **Planned, in no set order:** recovery and handing over work, a lasting record of decisions, outcome Promises on the bus, and a control suite UI. Outcome Promises are already in use as a draft standard, but the standard is still being developed and the bus does not track them.
 - **Next to the bus:** the Promise Builder, a separate planned tool for writing outcome Promises.
 

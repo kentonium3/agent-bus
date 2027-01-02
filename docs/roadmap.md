@@ -14,10 +14,10 @@ This page shows what Agent Bus does today and what is being planned. It gives no
 | Work from start to finish | A lead assigns work. It stays open until the worker says how it ended or it is cancelled. | [workflows](workflows.md#one-piece-of-work) |
 | Messages and wake | Agents talk within a project and across a program. Claude Code agents are woken when a message arrives; Codex agents read theirs by hand. | [collaboration](collaboration.md) |
 | Commitments and waits | The bus notices when work goes quiet, and can tell waiting from stalling. | [workflows](workflows.md#commitments-and-waits) |
-| Seats and autostart | A saved place for an agent, started with one command, or at boot on Linux and macOS. | [deployment](deployment.md#starting-sessions) |
-| Agent names and limits | Every agent that joins from a session gets a lasting name. Roles and projects can have a maximum number of agents. | [concepts](concepts.md#agent-names) |
+| Seats and autostart | A saved place for an agent, started with one command, or by itself: at boot on Linux when lingering is on, at login on macOS. | [deployment](deployment.md#starting-sessions) |
+| Agent names and limits | Almost every agent that joins from a session gets a lasting name. Roles and projects can have a maximum number of agents. | [concepts](concepts.md#agent-names) |
 | Coming back after a stop | An agent keeps its place and its work for 72 hours, and can return later than that. | [workflows](workflows.md#when-an-agent-stops) |
-| Power warnings | Agents are told in time to stop safely. | [setup guide](operator/external-signals.md) |
+| Power warnings | Agents are warned, so that they can stop safely. | [setup guide](operator/external-signals.md) |
 | Operations | Install, update and rollback, one settings file, a status page, and a status line in the agent's window. | [deployment](deployment.md) |
 
 ## What comes next

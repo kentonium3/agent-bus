@@ -23,7 +23,7 @@
 <text x="380" y="418" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">the agent reads the role's rules and accepts them</text>
 <rect x="200" y="472" width="360" height="62" rx="9" fill="#1a1209" stroke="#d08a45" stroke-width="1.6"/>
 <text x="380" y="499" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">4. Session</text>
-<text x="380" y="520" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">the agent gets a name and can take work</text>
+<text x="380" y="520" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">the agent can take work and usually gets a name</text>
 <rect x="20" y="594" width="340" height="62" rx="9" fill="#0a1514" stroke="#5aa395" stroke-width="1.6"/>
 <text x="190" y="621" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">5. Wake channel confirmed</text>
 <text x="190" y="642" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">the agent is woken when messages arrive</text>

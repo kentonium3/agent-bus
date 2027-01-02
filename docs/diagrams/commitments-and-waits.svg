@@ -39,5 +39,5 @@
 <path d="M230 240 L252 240 L252 170 L350 170 L350 132" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
 <text x="262" y="164" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">deadline passes</text>
 <text x="14" y="316" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">A wait holds the clock for a limited time; after three days held, the commitment is abandoned. The bus never reassigns work.</text>
-<text x="14" y="334" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">Progress at any stage returns it to Active, and it can finish from any stage. Times are the defaults.</text>
+<text x="14" y="334" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">Progress at any stage returns it to Active, unless it is paused. It can finish from any stage. Times are the defaults.</text>
 </svg>

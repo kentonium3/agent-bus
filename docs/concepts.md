@@ -186,7 +186,7 @@ The two timed defaults are bus settings (`stall_not_begun_seconds`, `stall_inact
 
 ## External signals
 
-A service on the bus host, such as a UPS hook, can tell the bus that the host is about to lose power. The bus then tells the agents in fixed wording, in time to stop safely (`internal/manager`). The only signal type is `power`, and it is off until the bus administrator turns it on in the bus settings. The [setup guide](operator/external-signals.md) covers the settings, the hook and its credential.
+A service on the bus host, such as a UPS hook, can tell the bus that the host is about to lose power. The bus then tells the agents in fixed wording, so that they can stop safely (`internal/manager`). The only signal type is `power`, and it is off until the bus administrator turns it on in the bus settings. The [setup guide](operator/external-signals.md) covers the settings, the hook and its credential.
 
 | Term | What it is |
 |---|---|

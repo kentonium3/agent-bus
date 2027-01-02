@@ -2,7 +2,7 @@
 
 This guide is for the admin of a bus. It sets up one thing: a service on the
 bus host tells the bus that the power is failing, and the bus tells the
-agents in time to stop safely.
+agents, so that they can stop safely.
 
 The service is called the **hook** here. It is usually a script that your UPS
 software runs when the power state changes. The only signal type is `power`.
