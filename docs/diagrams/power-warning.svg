@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 450" role="img"
+     aria-label="An urgent power warning goes to project leads first; if a lead does not acknowledge it in time the bus tells the agents itself, and everyone who was told hears the end.">
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#e6e6e6" stroke-width="1.6"/></marker>
+<marker id="sig" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#a07fd8" stroke-width="1.6"/></marker>
+</defs>
+<rect width="760" height="450" rx="10" fill="#000"/>
+<text x="14" y="24" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="13" font-weight="700">An urgent power warning</text>
+<rect x="20" y="60" width="210" height="62" rx="9" fill="#0d0d0d" stroke="#6e6e6e" stroke-width="1.6"/>
+<text x="125" y="87" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Power service</text>
+<text x="125" y="108" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">a hook on the bus host</text>
+<rect x="275" y="60" width="210" height="62" rx="9" fill="#1a1209" stroke="#d08a45" stroke-width="1.6"/>
+<text x="380" y="87" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Bus server</text>
+<text x="380" y="108" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">passes the warning on</text>
+<rect x="530" y="60" width="210" height="62" rx="9" fill="#0a1514" stroke="#5aa395" stroke-width="1.6"/>
+<text x="635" y="87" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Project leads</text>
+<text x="635" y="108" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">2 minutes to acknowledge</text>
+<rect x="530" y="200" width="210" height="62" rx="9" fill="#0a1514" stroke="#5aa395" stroke-width="1.6"/>
+<text x="635" y="227" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Lead directs</text>
+<text x="635" y="248" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">its own agents stop safely</text>
+<rect x="275" y="200" width="210" height="62" rx="9" fill="#13101c" stroke="#a07fd8" stroke-width="1.6"/>
+<text x="380" y="227" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Bus tells the agents</text>
+<text x="380" y="248" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">if its lead has not acknowledged</text>
+<rect x="275" y="320" width="210" height="62" rx="9" fill="#13101c" stroke="#a07fd8" stroke-width="1.6"/>
+<text x="380" y="347" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">The end</text>
+<text x="380" y="368" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">sent to everyone who was told</text>
+<path d="M230 91 L275 91" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="232" y="82" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">reports</text>
+<path d="M485 91 L530 91" fill="none" stroke="#a07fd8" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#sig)"/>
+<text x="490" y="82" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">warns</text>
+<path d="M635 122 L635 200" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="643" y="166" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">acknowledges</text>
+<path d="M380 122 L380 200" fill="none" stroke="#a07fd8" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#sig)"/>
+<text x="388" y="166" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">2 minutes pass</text>
+<path d="M125 122 L125 351 L275 351" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="133" y="305" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">power is back, or the warning expires</text>
+<text x="14" y="416" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">A warning is information. It stops, moves and cancels no work; the agents do the safe stop.</text>
+<text x="14" y="434" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">Default settings; off until turned on. With no lead, or 5 minutes or less left, everyone is told at once.</text>
+</svg>

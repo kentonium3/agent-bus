@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 450" role="img"
+     aria-label="An agent that stops is first away and keeps its work, then gone with its work stalled, then retired; the lead is told and decides what happens to the work.">
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#e6e6e6" stroke-width="1.6"/></marker>
+<marker id="sig" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#a07fd8" stroke-width="1.6"/></marker>
+</defs>
+<rect width="760" height="450" rx="10" fill="#000"/>
+<text x="14" y="24" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="13" font-weight="700">When an agent stops</text>
+<rect x="20" y="60" width="210" height="62" rx="9" fill="#0a1514" stroke="#5aa395" stroke-width="1.6"/>
+<text x="125" y="87" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Working</text>
+<text x="125" y="108" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">its lease is renewed as it works</text>
+<rect x="275" y="60" width="210" height="62" rx="9" fill="#1a1209" stroke="#d08a45" stroke-width="1.6"/>
+<text x="380" y="87" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Away</text>
+<text x="380" y="108" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">keeps its place and its work</text>
+<rect x="530" y="60" width="210" height="62" rx="9" fill="#1a1209" stroke="#d08a45" stroke-width="1.6"/>
+<text x="635" y="87" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Gone</text>
+<text x="635" y="108" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">work it had started is stalled</text>
+<rect x="530" y="200" width="210" height="62" rx="9" fill="#0d0d0d" stroke="#6e6e6e" stroke-width="1.6"/>
+<text x="635" y="227" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Retired</text>
+<text x="635" y="248" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">its place is free for another</text>
+<rect x="275" y="200" width="210" height="62" rx="9" fill="#0a1514" stroke="#5aa395" stroke-width="1.6"/>
+<text x="380" y="227" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Lead decides</text>
+<text x="380" y="248" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">told when it is away, then gone</text>
+<rect x="20" y="200" width="210" height="62" rx="9" fill="#0a1514" stroke="#5aa395" stroke-width="1.6"/>
+<text x="125" y="227" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Assigned again</text>
+<text x="125" y="248" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">old work cancelled, new request</text>
+<rect x="275" y="320" width="210" height="62" rx="9" fill="#0a1514" stroke="#5aa395" stroke-width="1.6" stroke-dasharray="6 5"/>
+<text x="380" y="347" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Hand over (planned)</text>
+<text x="380" y="368" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">with the work saved so far</text>
+<path d="M230 82 L275 82" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="238" y="74" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">stops</text>
+<path d="M275 108 L230 108" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="232" y="136" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">returns</text>
+<path d="M485 91 L530 91" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="486" y="80" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">72 hours</text>
+<path d="M635 122 L635 200" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="643" y="166" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">7 days</text>
+<path d="M560 122 L560 150 L125 150 L125 122" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="395" y="144" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">can still return</text>
+<path d="M590 122 L590 176 L380 176 L380 200" fill="none" stroke="#a07fd8" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#sig)"/>
+<text x="430" y="170" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">alert</text>
+<path d="M275 231 L230 231" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="232" y="222" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">replaces</text>
+<path d="M380 262 L380 320" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="388" y="296" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">planned</text>
+<text x="14" y="416" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">Open work never disappears and is never moved by itself: the lead decides. Times are the defaults.</text>
+<text x="14" y="434" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">Today another agent starts from a new request. Handing over saved work is planned, not built.</text>
+</svg>

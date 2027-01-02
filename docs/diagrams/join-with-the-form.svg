@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 710" role="img"
+     aria-label="An operator picks a project and role in a form, the agent accepts the role instructions, and only then does the session exist; Claude Code agents are then woken, Codex agents read by hand.">
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#e6e6e6" stroke-width="1.6"/></marker>
+<marker id="sig" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#a07fd8" stroke-width="1.6"/></marker>
+</defs>
+<rect width="760" height="710" rx="10" fill="#000"/>
+<text x="14" y="24" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="13" font-weight="700">Joining a project</text>
+<rect x="20" y="44" width="340" height="62" rx="9" fill="#0a1514" stroke="#5aa395" stroke-width="1.6"/>
+<text x="190" y="71" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Claude Code</text>
+<text x="190" y="92" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">agent-bus claude, then /agent-bus</text>
+<rect x="400" y="44" width="340" height="62" rx="9" fill="#0a1514" stroke="#5aa395" stroke-width="1.6"/>
+<text x="570" y="71" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Codex</text>
+<text x="570" y="92" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">codex, then $agent-bus</text>
+<rect x="200" y="166" width="360" height="62" rx="9" fill="#0a1514" stroke="#5aa395" stroke-width="1.6"/>
+<text x="380" y="193" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">1. Join form</text>
+<text x="380" y="214" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">the operator picks a project and a role</text>
+<rect x="200" y="268" width="360" height="62" rx="9" fill="#13101c" stroke="#a07fd8" stroke-width="1.6"/>
+<text x="380" y="295" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">2. Checks</text>
+<text x="380" y="316" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">room, workspace, and approval if the role needs it</text>
+<rect x="200" y="370" width="360" height="62" rx="9" fill="#13101c" stroke="#a07fd8" stroke-width="1.6"/>
+<text x="380" y="397" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">3. Instructions</text>
+<text x="380" y="418" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">the agent reads the role's rules and accepts them</text>
+<rect x="200" y="472" width="360" height="62" rx="9" fill="#1a1209" stroke="#d08a45" stroke-width="1.6"/>
+<text x="380" y="499" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">4. Session</text>
+<text x="380" y="520" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">the agent gets a name and can take work</text>
+<rect x="20" y="594" width="340" height="62" rx="9" fill="#0a1514" stroke="#5aa395" stroke-width="1.6"/>
+<text x="190" y="621" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">5. Wake channel confirmed</text>
+<text x="190" y="642" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">the agent is woken when messages arrive</text>
+<rect x="400" y="594" width="340" height="62" rx="9" fill="#0d0d0d" stroke="#6e6e6e" stroke-width="1.6"/>
+<text x="570" y="621" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">5. Reads by hand</text>
+<text x="570" y="642" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">the agent checks its inbox during a turn</text>
+<path d="M190 106 L190 136 L320 136 L320 166" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="230" y="130" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">opens</text>
+<path d="M570 106 L570 136 L440 136 L440 166" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="500" y="130" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">opens</text>
+<path d="M380 228 L380 268" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="388" y="252" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">submit</text>
+<path d="M380 330 L380 370" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="388" y="354" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">pass</text>
+<path d="M380 432 L380 472" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="388" y="456" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">accept</text>
+<path d="M300 534 L300 564 L190 564 L190 594" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="200" y="558" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">in Claude Code</text>
+<path d="M460 534 L460 564 L570 564 L570 594" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="500" y="558" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">in Codex</text>
+<text x="14" y="676" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">Nothing is joined until the operator answers the form and the agent accepts the instructions.</text>
+<text x="14" y="694" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">Cancelling the form joins nothing.</text>
+</svg>
