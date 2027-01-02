@@ -107,9 +107,10 @@ fi
 
 # 2 to 4, and 6. Both comparisons, the pull request's own changes and what the test merge
 # changes on main, hold only added or changed documents, and none starts with #!.
+# A submodule may be set to be left out of comparisons; --ignore-submodules=none overrides that.
 for range in "$fork $HEAD_SHA" "$base $GITHUB_SHA"; do
   read -r from to <<<"$range"
-  if ! git diff-tree -r -z --raw --no-renames --no-abbrev "$from" "$to" > "$work/changes"; then full 'git diff-tree failed'; fi
+  if ! git diff-tree -r -z --raw --no-renames --no-abbrev --ignore-submodules=none "$from" "$to" > "$work/changes"; then full 'git diff-tree failed'; fi
   if [[ ! -s "$work/changes" ]]; then full 'a comparison is empty'; fi
   while IFS= read -r -d '' meta || [[ -n "$meta" ]]; do
     if ! IFS= read -r -d '' path; then full 'a comparison is not readable'; fi
@@ -122,8 +123,9 @@ for range in "$fork $HEAD_SHA" "$base $GITHUB_SHA"; do
 done
 
 # 3. No two tracked paths differ only in case: a system that folds case would check out one of them.
+# Folders are listed too (-t), so a file cannot collide with a folder of another PR either.
 # The listing takes no path pattern, because git ls-tree does not expand one and would print nothing.
-if ! git ls-tree -r -z --name-only --full-tree HEAD > "$work/tree"; then full 'git ls-tree failed'; fi
+if ! git ls-tree -r -t -z --name-only --full-tree HEAD > "$work/tree"; then full 'git ls-tree failed'; fi
 if [[ ! -s "$work/tree" ]]; then full 'the tested tree is empty'; fi
 if ! tr '[:upper:]' '[:lower:]' < "$work/tree" > "$work/lower"; then full 'folding the case of the tracked paths failed'; fi
 if ! sort -z "$work/lower" > "$work/sorted"; then full 'sorting the tracked paths failed'; fi

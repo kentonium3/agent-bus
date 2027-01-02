@@ -153,6 +153,9 @@ func decisionCases() []decisionCase {
 		{name: "a reserved name in capitals, with two extensions", reason: "Windows reserves", change: add("docs/LPT1.example.md")},
 		{name: "a folder that ends in a dot", reason: "ends in a dot", change: add("docs/example-a./example.md")},
 		{name: "two paths that differ only in case", reason: "differ only in case", change: add("docs/Example-Guide.md")},
+		{name: "a new folder that differs from a document only in case", reason: "differ only in case", change: add("docs/EXAMPLE-GUIDE.md/example-appendix.md")},
+		{name: "a new document that differs from a folder only in case", reason: "differ only in case", seed: add("docs/example-topic.md/example-part.md"), change: add("docs/Example-Topic.md")},
+		{name: "a new folder that differs from a folder only in case", reason: "differ only in case", change: add("docs/Operator/example-new.md")},
 		{name: "a deleted document", reason: notPlain, change: func(s *scratch) { s.git("rm", "-q", "docs/example-guide.md") }},
 		{name: "a renamed document", reason: notPlain, change: func(s *scratch) { s.git("mv", "docs/example-guide.md", "docs/example-moved.md") }},
 		{name: "an executable document", reason: notPlain, change: func(s *scratch) {
@@ -169,6 +172,17 @@ func decisionCases() []decisionCase {
 			// A repository inside the tree is added as a link to its commit.
 			s.git("init", "-q", "docs/example-module.md")
 			s.git("-C", "docs/example-module.md", "commit", "-q", "--allow-empty", "-m", "example-commit")
+		}},
+		{name: "a submodule that is set to be ignored, updated beside the readme", reason: notDocument, seed: func(s *scratch) {
+			// Without --ignore-submodules=none, a comparison leaves out a submodule with ignore = all.
+			s.git("init", "-q", "example-module")
+			s.git("-C", "example-module", "commit", "-q", "--allow-empty", "-m", "example-commit 1")
+			s.write(".gitmodules", "[submodule \"example-module\"]\n\tpath = example-module\n\turl = ./example-module\n\tignore = all\n")
+			s.git("add", "-f", "example-module")
+		}, change: func(s *scratch) {
+			s.write("README.md", "example-text\n")
+			s.git("-C", "example-module", "commit", "-q", "--allow-empty", "-m", "example-commit 2")
+			s.git("add", "-f", "example-module")
 		}},
 		{name: "a document that starts with #!", reason: "starts with #!", change: func(s *scratch) { s.write("docs/example-new.md", "#!/bin/sh\n") }},
 		{name: "a name outside ASCII", reason: "a character outside", change: add("docs/example-\u00e9.md")},
@@ -322,7 +336,9 @@ func TestDocsOnlyDecision(t *testing.T) {
 	// A broken script must not pass the cases above.
 	for _, mutant := range []struct{ name, from, to string }{
 		{"a decision that starts as true", "\ndecision=false\n", "\ndecision=true\n"},
-		{"a tree listing by pattern", "git ls-tree -r -z --name-only --full-tree HEAD", "git ls-tree -r -z --name-only --full-tree HEAD -- '*.go'"},
+		{"a tree listing by pattern", "git ls-tree -r -t -z --name-only --full-tree HEAD", "git ls-tree -r -t -z --name-only --full-tree HEAD -- '*.go'"},
+		{"a tree listing without folders", "git ls-tree -r -t -z ", "git ls-tree -r -z "},
+		{"comparisons that leave out ignored submodules", "--no-abbrev --ignore-submodules=none", "--no-abbrev"},
 		{"no search for Go files", "  0) full 'a Go file is tracked", "  0) : 'a Go file is tracked"},
 		{"no search for Go files at the root", `'^([^/]*|docs/.*)\.go$'`, `'^docs/.*\.go$'`},
 		{"no search for Go files under docs", `'^([^/]*|docs/.*)\.go$'`, `'^[^/]*\.go$'`},

@@ -377,10 +377,20 @@ func rewriteVerdictTables(t *testing.T, root string) {
 	}
 }
 
+// testGuard and testSetup are the first three steps of the test row, as ci.yml writes them.
+const (
+	testGuard = "      - name: Decide whether this row does its work\n        id: guard\n        env:\n          " + modeEnv + "\n        shell: bash\n        run: |\n" +
+		"          # The Ubuntu row does all its work on every run: it holds the hygiene scan and the tests that read documents.\n" +
+		"          full=true\n          if [[ \"$DOCS_ONLY\" == true" + testException + " ]]; then full=false; fi\n          echo \"full=$full\" | tee -a \"$GITHUB_OUTPUT\"\n"
+	testSetup = "      - id: autocrlf\n        run: git config --global core.autocrlf false\n        shell: bash\n" +
+		"      - id: checkout\n        uses: actions/checkout@v5\n        with:\n          fetch-depth: 0\n"
+)
+
 // docsOnlyMutants break the wiring between the decision and the work that it skips.
 var docsOnlyMutants = []mutant{
 	{"select that defaults to true", mainWorkflow, "docs_only: ${{ steps.decide.outputs.docs_only }}", "docs_only: ${{ steps.decide.outputs.docs_only || 'true' }}", "job select: outputs"},
-	{"select that tolerates a failure", mainWorkflow, "  select:\n", "  select:\n    timeout-minutes: 1\n", "job select: keys"},
+	{"select that tolerates a failure", mainWorkflow, "  select:\n", "  select:\n    continue-on-error: true\n", "unsupported setting continue-on-error"},
+	{"select with a setting of its own", mainWorkflow, "  select:\n", "  select:\n    timeout-minutes: 1\n", "job select: keys"},
 	{"shallow select", mainWorkflow, "        with:\n          fetch-depth: 0\n      - name: Decide whether only documents", "      - name: Decide whether only documents", "job select: steps"},
 	{"decision on the event's merge commit", mainWorkflow, "HEAD_SHA: ${{ github.event.pull_request.head.sha }}", "HEAD_SHA: ${{ github.sha }}", "job select: steps"},
 	{"other decision script", mainWorkflow, "run: " + decisionRun, "run: bash scripts/ci/other.sh", "could run an unseen Go command"},
@@ -415,7 +425,8 @@ var docsOnlyMutants = []mutant{
 	{"inverted guard term", mainWorkflow, "      - id: vet\n        if: " + guardTerm + "\n", "      - id: vet\n        if: steps.guard.outputs.full != 'true'\n", "job test step vet"},
 	{"test guard that skips the Ubuntu row", mainWorkflow, testException + " ]]", " ]]", "job test: guard script"},
 	{"guard that never skips", mainWorkflow, `if [[ "$DOCS_ONLY" == true ]]; then full=false; fi`, `if [[ "$DOCS_ONLY" == true ]]; then full=true; fi`, "job vectors-slice4a: guard script"},
-	{"guard after the checkout", mainWorkflow, "        id: guard\n", "        id: late\n", "job test: steps"},
+	{"guard after the checkout", mainWorkflow, testGuard + testSetup, testSetup + testGuard, "job test: steps"},
+	{"row without a step named guard", mainWorkflow, "        id: guard\n", "        id: late\n", "job test: steps"},
 	{"step missing from a table", mainWorkflow, "            gofmt full:Linux,macOS,Windows docs:Linux\n", "", "job test: verdict table"},
 	{"table that lets a step skip", mainWorkflow, "            unit full:Linux,macOS,Windows docs:Linux\n", "            unit full:Linux docs:Linux\n", "job test: verdict table"},
 	{"table that skips the Ubuntu hygiene scan", mainWorkflow, "            hygiene full:Linux docs:Linux\n", "            hygiene full:Linux docs:-\n", "job test: verdict table"},
